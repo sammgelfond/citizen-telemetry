@@ -1,0 +1,184 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { detectSoundAlerts } from "../src/soundAlerts.ts";
+
+test("detects landing gear state changes without repeating unchanged states", () => {
+  const previous = {
+    "vehicle.state.flight.state.gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED"
+  };
+  const deployed = {
+    "vehicle.state.flight.state.gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED"
+  };
+
+  assert.deepEqual(detectSoundAlerts({}, deployed), []);
+  assert.deepEqual(detectSoundAlerts(previous, deployed), ["gear_deployed"]);
+  assert.deepEqual(detectSoundAlerts(deployed, deployed), []);
+  assert.deepEqual(detectSoundAlerts(deployed, previous), ["gear_retracted"]);
+});
+
+test("detects health alerts only when values cross below 25 percent", () => {
+  const previous = {
+    "vehicle.state.shields.level": 40,
+    "vehicle.state.health": 30,
+    "actor.vitals.health.current": 80,
+    "actor.vitals.health.max": 100
+  };
+  const critical = {
+    "vehicle.state.shields.level": 0.2,
+    "vehicle.state.health": 25,
+    "actor.vitals.health.current": 20,
+    "actor.vitals.health.max": 100
+  };
+
+  assert.deepEqual(detectSoundAlerts(previous, critical), ["shields_low", "hull_low", "pilot_health_low"]);
+  assert.deepEqual(detectSoundAlerts(critical, critical), []);
+});
+
+test("uses saved built-in thresholds instead of the default 25 percent", () => {
+  const previous = { "vehicle.state.shields.level": 40 };
+  const current = { "vehicle.state.shields.level": 30 };
+  const savedRules = [{ id: "shields_low", enabled: false, threshold: 35 }];
+
+  assert.deepEqual(detectSoundAlerts(previous, current), []);
+  assert.deepEqual(detectSoundAlerts(previous, current, savedRules), ["shields_low"]);
+  assert.deepEqual(detectSoundAlerts(current, current, savedRules), []);
+});
+
+test("detects custom rules crossing G-force and altitude thresholds", () => {
+  const previous = {
+    "vehicle.state.flight.instruments.g_meter.current": 0.8,
+    "vehicle.state.flight.instruments.altitude": 150
+  };
+  const current = {
+    "vehicle.state.flight.instruments.g_meter.current": 1.2,
+    "vehicle.state.flight.instruments.altitude": 90
+  };
+  const savedRules = [
+    {
+      id: "custom-high-g",
+      custom: true,
+      label: "High G",
+      fieldPath: "vehicle.state.flight.instruments.g_meter.current",
+      operator: "above",
+      threshold: 1,
+      enabled: false
+    },
+    {
+      id: "custom-low-altitude",
+      custom: true,
+      label: "Low altitude",
+      fieldPath: "vehicle.state.flight.instruments.altitude",
+      operator: "below",
+      threshold: 100,
+      enabled: false
+    }
+  ];
+
+  assert.deepEqual(detectSoundAlerts(previous, current, savedRules), ["custom-high-g", "custom-low-altitude"]);
+  assert.deepEqual(detectSoundAlerts(current, current, savedRules), []);
+});
+
+test("supports custom boolean state, exact value, and preset event rules", () => {
+  const previous = {
+    "vehicle.state.power.engines": false,
+    "vehicle.state.flight.state.gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
+    "vehicle.state.flight.state.is_landed": false,
+    "vehicle.state.type": "VEHICLE_TYPE_SPACESHIP"
+  };
+  const current = {
+    "vehicle.state.power.engines": true,
+    "vehicle.state.flight.state.gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED",
+    "vehicle.state.flight.state.is_landed": true,
+    "vehicle.state.type": "VEHICLE_TYPE_GROUND"
+  };
+  const savedRules = [
+    {
+      id: "custom-engine-online",
+      custom: true,
+      label: "Engine online",
+      sourceType: "field",
+      fieldPath: "vehicle.state.power.engines",
+      valueKind: "boolean",
+      operator: "equals",
+      matchValue: true,
+      enabled: false
+    },
+    {
+      id: "custom-landing-state",
+      custom: true,
+      label: "Landed",
+      sourceType: "field",
+      fieldPath: "vehicle.state.flight.state.is_landed",
+      valueKind: "boolean",
+      operator: "changes",
+      enabled: false
+    },
+    {
+      id: "custom-vehicle-type",
+      custom: true,
+      label: "Ground vehicle",
+      sourceType: "field",
+      fieldPath: "vehicle.state.type",
+      valueKind: "string",
+      operator: "equals",
+      matchValue: "VEHICLE_TYPE_GROUND",
+      enabled: false
+    },
+    {
+      id: "custom-gear-down",
+      custom: true,
+      label: "Gear down",
+      sourceType: "gear_deployed",
+      enabled: false
+    }
+  ];
+
+  assert.deepEqual(
+    detectSoundAlerts(previous, current, savedRules),
+    [
+      "gear_deployed",
+      "custom-engine-online",
+      "custom-landing-state",
+      "custom-vehicle-type",
+      "custom-gear-down"
+    ]
+  );
+  assert.deepEqual(detectSoundAlerts(current, current, savedRules), []);
+});
+
+test("detects new major system warnings and player death events", () => {
+  const previous = {
+    "vehicle.state.annunciators.pwr": "ANNUNCIATOR_STATE_MINOR_ON",
+    "vehicle.state.annunciators.prox": "ANNUNCIATOR_STATE_NOMINAL"
+  };
+  const current = {
+    "vehicle.state.annunciators.pwr": "ANNUNCIATOR_STATE_MAJOR_ON",
+    "vehicle.state.annunciators.prox": "ANNUNCIATOR_STATE_MINOR_ON",
+    "events.events.0.type": "GAME_EVENT_TYPE_ACTOR_DEAD"
+  };
+
+  const savedRules = [
+    { id: "custom-proximity", custom: true, label: "Near object", sourceType: "proximity_warning", enabled: false },
+    { id: "custom-major", custom: true, label: "Major warning", sourceType: "major_system_alert", enabled: false },
+    { id: "custom-death", custom: true, label: "Death", sourceType: "pilot_death", enabled: false }
+  ];
+
+  assert.deepEqual(detectSoundAlerts(previous, current), ["proximity_warning", "major_system_alert", "pilot_death"]);
+  assert.deepEqual(
+    detectSoundAlerts(previous, current, savedRules),
+    [
+      "proximity_warning",
+      "major_system_alert",
+      "pilot_death",
+      "custom-proximity",
+      "custom-major",
+      "custom-death"
+    ]
+  );
+  assert.deepEqual(detectSoundAlerts(current, current, savedRules), []);
+  assert.deepEqual(
+    detectSoundAlerts(current, { ...current, "vehicle.state.annunciators.prox": "ANNUNCIATOR_STATE_MAJOR_ON" }),
+    []
+  );
+});

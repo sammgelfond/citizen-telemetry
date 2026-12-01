@@ -1,9 +1,31 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import {
+    detectSoundAlerts,
+    loadSoundAlerts,
+    removeSoundAlert,
+    saveSoundAlert,
+    SOUND_ALERTS,
+    type SoundAlertId,
+    type SoundAlertSourceType,
+    type StoredSoundAlert,
+    type TelemetryValueKind,
+    type ThresholdOperator
+  } from "./soundAlerts";
 
   type Scalar = string | number | boolean | null;
   type TelemetryValues = Record<string, Scalar>;
   type IndexedRecord = Record<string, Scalar>;
+  type TelemetryField = {
+    path: string;
+    label: string;
+    unit: string;
+    kind: TelemetryValueKind;
+    value: Scalar | undefined;
+  };
+  type AlertSourceOption =
+    | { id: string; label: string; kind: "field"; field: TelemetryField }
+    | { id: string; label: string; kind: "event"; sourceType: Exclude<SoundAlertSourceType, "field"> };
 
   const DEFAULT_LAYOUT = [
     "flight",
@@ -68,6 +90,139 @@
     { path: "vehicle.state.flight.instruments.hydrogen_fuel", label: "HYDROGEN" },
     { path: "vehicle.state.flight.instruments.quantum_fuel", label: "QUANTUM" },
     { path: "vehicle.state.flight.instruments.boost.reserves", label: "BOOST" }
+  ];
+
+  const KNOWN_NUMERIC_FIELDS = [
+    "vehicle.state.flight.instruments.g_meter.current",
+    "vehicle.state.flight.instruments.g_meter.max",
+    "vehicle.state.flight.instruments.altitude",
+    "vehicle.state.flight.instruments.radar_altitude",
+    "vehicle.state.flight.instruments.speed",
+    "vehicle.state.flight.instruments.vertical_speed_indicator",
+    "vehicle.state.flight.instruments.atmospheric_density",
+    "vehicle.state.flight.instruments.heading",
+    "vehicle.state.flight.instruments.hydrogen_fuel",
+    "vehicle.state.flight.instruments.quantum_fuel",
+    "vehicle.state.flight.instruments.boost.output",
+    "vehicle.state.flight.instruments.boost.reserves",
+    "vehicle.state.shields.level",
+    "vehicle.state.shields.faces.0",
+    "vehicle.state.shields.faces.1",
+    "vehicle.state.shields.faces.2",
+    "vehicle.state.shields.faces.3",
+    "vehicle.state.health",
+    "actor.vitals.health.current",
+    "actor.vitals.health.max",
+    "actor.vitals.oxygen.current",
+    "actor.vitals.oxygen.max",
+    "actor.vitals.hunger.current",
+    "actor.vitals.hunger.max",
+    "actor.vitals.thirst.current",
+    "actor.vitals.thirst.max",
+    "actor.vitals.body_temperature.current",
+    "actor.vitals.body_temperature.max",
+    "actor.vitals.gravity",
+    "actor.vitals.pressure",
+    "actor.vitals.heart_rate",
+    "actor.vitals.intoxication_level",
+    "actor.environment.external_temperature",
+    "actor.environment.ambient_radiation_rate",
+    "actor.state.uec_balance",
+    "weapons.preset_index",
+    "weapons.countermeasures.0.amount",
+    "force_feedback.gunfire",
+    "force_feedback.stick_shaker",
+    ...["angular", "linear"].flatMap((axisGroup) =>
+      ["x", "y", "z"].flatMap((axis) => [
+        `force_feedback.${axisGroup}.${axis}.resistance`,
+        `force_feedback.${axisGroup}.${axis}.damping`
+      ])
+    )
+  ];
+
+  const AVAILABILITY_SETTINGS = [
+    "ifcs_coupled",
+    "ifcs_esp",
+    "ifcs_gravity_compensation",
+    "ifcs_g_safe",
+    "ifcs_cruise_mode",
+    "ifcs_speed_limiter",
+    "ifcs_proximity_assist",
+    "ifcs_proximity_assist_landing",
+    "ifcs_stability",
+    "ifcs_core",
+    "ifcs_wind_compensation",
+    "ifcs_command_behaviour"
+  ];
+
+  const KNOWN_BOOLEAN_FIELDS = [
+    "vehicle.state.lights_enabled",
+    "vehicle.state.flight.state.is_landed",
+    "vehicle.state.flight.instruments.boost.engaged",
+    "vehicle.state.flight.instruments.boost.critical",
+    ...AVAILABILITY_SETTINGS.flatMap((setting) => [
+      `vehicle.state.flight.settings.${setting}.enabled`,
+      `vehicle.state.flight.settings.${setting}.active`
+    ]),
+    ...[
+      "ifcs_spacebreak_enables_boost",
+      "advanced_hud_enabled_scm",
+      "advanced_hud_enabled_nav",
+      "advanced_hud_labels",
+      "course_prediction",
+      "ifcs_g_safe_disabled_by_boost",
+      "flight_light_amplification"
+    ].map((setting) => `vehicle.state.flight.settings.${setting}`),
+    ...POWER_SYSTEMS.map((system) => system.path),
+    "weapons.settings.fallback_convergence_distance",
+    "weapons.settings.magnified_ui",
+    "weapons.settings.precision_lines",
+    "weapons.settings.staggered_fire",
+    "weapons.settings.use_lag_pips",
+    "weapons.settings.use_single_pips",
+    "weapons.settings.use_fading_pips",
+    "weapons.settings.gimbals_locked",
+    "weapons.weapons.0.is_powered",
+    "weapons.weapons.0.ready_to_fire",
+    "weapons.weapons.0.contained_in_preset",
+    "actor.environment.breathable_atmosphere",
+    "turret.light_amplification"
+  ];
+
+  const KNOWN_ENUM_FIELDS = [
+    ...SYSTEM_INDICATORS.map((indicator) => indicator.path),
+    "vehicle.state.type",
+    "vehicle.state.doors.open_state",
+    "vehicle.state.doors.lock_state",
+    "vehicle.state.flight.state.gear",
+    "vehicle.state.flight.state.vtol",
+    "vehicle.state.flight.state.transformation",
+    "vehicle.state.master_mode.mode",
+    "weapons.countermeasures.0.type",
+    "events.events.0.type",
+    "actor.state.locomotion",
+    "actor.state.crew_role"
+  ];
+
+  const KNOWN_STRING_FIELDS = [
+    "vehicle.state.name",
+    "vehicle.state.class_name",
+    "vehicle.state.manufacturer",
+    "weapons.preset_name",
+    "weapons.weapons.0.name",
+    "actor.state.seat_name"
+  ];
+
+  const EVENT_ALERT_SOURCES: {
+    id: string;
+    label: string;
+    sourceType: Exclude<SoundAlertSourceType, "field">;
+  }[] = [
+    { id: "preset:gear_deployed", label: "Landing gear · Deployed", sourceType: "gear_deployed" },
+    { id: "preset:gear_retracted", label: "Landing gear · Retracted", sourceType: "gear_retracted" },
+    { id: "preset:proximity_warning", label: "Proximity warning", sourceType: "proximity_warning" },
+    { id: "preset:major_system_alert", label: "Major system warning", sourceType: "major_system_alert" },
+    { id: "preset:pilot_death", label: "Pilot death", sourceType: "pilot_death" }
   ];
 
   const FIELD_LABELS: Record<string, string> = {
@@ -184,6 +339,15 @@
   let statusTone = "warning";
   let logActive = false;
   let logStatus = "LOG INACTIVE";
+  let activeTab: "dashboard" | "alerts" = "dashboard";
+  let savedSounds: Record<SoundAlertId, StoredSoundAlert> = {};
+  let soundStatus = "SOUNDS ARE STORED LOCALLY IN THIS BROWSER";
+  let soundStatusTone = "muted";
+  let customRuleName = "G-force alert";
+  let customRuleSourceId = "field:vehicle.state.flight.instruments.g_meter.current";
+  let customRuleOperator: ThresholdOperator = "above";
+  let customRuleThreshold = 1;
+  let customRuleExpectedValue = "";
   let frameCount = 0;
   let socket: WebSocket | null = null;
   let socketConnected = false;
@@ -191,17 +355,35 @@
   let draggingCard: string | null = null;
   let dragTarget: string | null = null;
   let notice = "LOCAL LAYOUT";
+  const playingSounds: { audio: HTMLAudioElement; url: string }[] = [];
 
   $: availableCards = Object.keys(CARD_CATALOG).filter((card) => !layout.includes(card));
   $: fieldCount = Object.keys(values).length;
+  $: enabledSoundCount = Object.values(savedSounds).filter((sound) => sound.enabled && sound.audio).length;
+  $: customSoundRules = Object.values(savedSounds).filter(
+    (sound): sound is StoredSoundAlert & { custom: true } => sound.custom === true
+  );
+  $: telemetryFields = getTelemetryFields(values, customSoundRules);
+  $: alertSourceOptions = getAlertSourceOptions(telemetryFields);
+  $: selectedRuleSource = alertSourceOptions.find((source) => source.id === customRuleSourceId);
+  $: numericFields = telemetryFields.filter((field) => field.kind === "number");
+  $: booleanFields = telemetryFields.filter((field) => field.kind === "boolean");
+  $: stringFields = telemetryFields.filter((field) => field.kind === "string");
+  $: legacySoundAlerts = SOUND_ALERTS.filter((alert) => Boolean(savedSounds[alert.id]?.audio));
 
   onMount(() => {
     loadLayout();
     loadWideCards();
+    void loadSavedSounds();
     connectSocket();
 
     return () => {
       socket?.close();
+      for (const playing of playingSounds) {
+        playing.audio.pause();
+        URL.revokeObjectURL(playing.url);
+      }
+      playingSounds.length = 0;
     };
   });
 
@@ -215,12 +397,20 @@
       try {
         const message = JSON.parse(String(event.data)) as Record<string, unknown>;
         if (message.type !== "state") return;
-        values = isTelemetryValues(message.values) ? message.values : {};
+        const nextValues = isTelemetryValues(message.values) ? message.values : {};
+        const nextFrameCount = typeof message.frameCount === "number" ? message.frameCount : frameCount;
+        const nextStatusTone = typeof message.statusTone === "string" ? message.statusTone : statusTone;
+        if (nextStatusTone === "good" && nextFrameCount > frameCount) {
+          for (const alertId of detectSoundAlerts(values, nextValues, Object.values(savedSounds))) {
+            if (savedSounds[alertId]?.enabled) playSound(alertId);
+          }
+        }
+        values = nextValues;
         statusText = typeof message.statusText === "string" ? message.statusText : statusText;
-        statusTone = typeof message.statusTone === "string" ? message.statusTone : statusTone;
+        statusTone = nextStatusTone;
         logActive = message.logActive === true;
         logStatus = typeof message.logStatus === "string" ? message.logStatus : logStatus;
-        frameCount = typeof message.frameCount === "number" ? message.frameCount : frameCount;
+        frameCount = nextFrameCount;
         address = typeof message.address === "string" ? message.address : address;
       } catch {
         statusText = "INVALID TELEMETRY MESSAGE";
@@ -235,6 +425,410 @@
         if (!socketConnected) connectSocket();
       }, 1500);
     });
+  }
+
+  async function loadSavedSounds(): Promise<void> {
+    try {
+      const sounds = await loadSoundAlerts();
+      const next: Record<SoundAlertId, StoredSoundAlert> = {};
+      for (const sound of sounds) next[sound.id] = sound;
+      savedSounds = next;
+      const soundCount = sounds.filter((sound) => sound.audio).length;
+      soundStatus = soundCount ? `${soundCount} CUSTOM SOUND(S) LOADED` : "NO CUSTOM SOUNDS ASSIGNED";
+      soundStatusTone = "muted";
+    } catch (error) {
+      soundStatus = `SOUND STORAGE ERROR · ${String(error)}`;
+      soundStatusTone = "error";
+    }
+  }
+
+  function setSoundStatus(message: string, isError = false): void {
+    soundStatus = message;
+    soundStatusTone = isError ? "error" : "muted";
+  }
+
+  function selectSound(alertId: SoundAlertId, event: Event): void {
+    const input = event.currentTarget;
+    if (!(input instanceof HTMLInputElement)) return;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.type && !file.type.startsWith("audio/")) {
+      setSoundStatus("PLEASE CHOOSE AN AUDIO FILE", true);
+      input.value = "";
+      return;
+    }
+
+    const sound: StoredSoundAlert = {
+      ...savedSounds[alertId],
+      id: alertId,
+      fileName: file.name,
+      audio: file,
+      enabled: true
+    };
+    savedSounds = { ...savedSounds, [alertId]: sound };
+    void saveSoundAlert(sound)
+      .then(() => setSoundStatus(`SAVED · ${file.name}`))
+      .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE SOUND · ${String(error)}`, true));
+  }
+
+  function setSoundEnabled(alertId: SoundAlertId, enabled: boolean): void {
+    const sound = savedSounds[alertId];
+    if (!sound?.audio) return;
+    const updated = { ...sound, enabled };
+    savedSounds = { ...savedSounds, [alertId]: updated };
+    void saveSoundAlert(updated)
+      .then(() => setSoundStatus(`${enabled ? "ENABLED" : "DISABLED"} · ${sound.fileName}`))
+      .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE SOUND SETTING · ${String(error)}`, true));
+  }
+
+  function deleteSound(alertId: SoundAlertId): void {
+    const sound = savedSounds[alertId];
+    if (!sound) return;
+    void removeSoundAlert(alertId)
+      .then(() => {
+        const next = { ...savedSounds };
+        delete next[alertId];
+        savedSounds = next;
+        setSoundStatus("SOUND REMOVED");
+      })
+      .catch((error: unknown) => setSoundStatus(`COULD NOT REMOVE SOUND · ${String(error)}`, true));
+  }
+
+  function playSound(alertId: SoundAlertId): void {
+    const sound = savedSounds[alertId];
+    if (!sound?.audio) return;
+    const url = URL.createObjectURL(sound.audio);
+    const audio = new Audio(url);
+    audio.volume = 0.8;
+    const playing = { audio, url };
+    playingSounds.push(playing);
+    const release = (): void => {
+      const index = playingSounds.indexOf(playing);
+      if (index >= 0) playingSounds.splice(index, 1);
+      URL.revokeObjectURL(url);
+    };
+    audio.addEventListener("ended", release, { once: true });
+    audio.addEventListener(
+      "error",
+      () => {
+        release();
+        setSoundStatus(`COULD NOT PLAY · ${sound.fileName}`, true);
+      },
+      { once: true }
+    );
+    void audio
+      .play()
+      .then(() => setSoundStatus(`PLAYING · ${sound.fileName}`))
+      .catch((error: unknown) => {
+        release();
+        setSoundStatus(`PLAYBACK BLOCKED · ${String(error)}`, true);
+      });
+  }
+
+  function persistSoundRule(rule: StoredSoundAlert, successMessage: string): void {
+    savedSounds = { ...savedSounds, [rule.id]: rule };
+    void saveSoundAlert(rule)
+      .then(() => setSoundStatus(successMessage))
+      .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE ALERT · ${String(error)}`, true));
+  }
+
+  function addCustomSoundRule(): void {
+    const label = customRuleName.trim();
+    const source = selectedRuleSource;
+    if (!label || !source) return;
+    const rule: StoredSoundAlert = {
+      id: `custom-${crypto.randomUUID()}`,
+      custom: true,
+      label,
+      enabled: false
+    };
+    if (source.kind === "event") {
+      rule.sourceType = source.sourceType;
+    } else {
+      rule.sourceType = "field";
+      rule.fieldPath = source.field.path;
+      rule.valueKind = source.field.kind;
+      rule.operator = customRuleOperator;
+      if (source.field.kind === "number") {
+        if (customRuleOperator === "below" || customRuleOperator === "above" || customRuleOperator === "equals") {
+          rule.threshold = customRuleThreshold;
+        }
+      } else if (customRuleOperator === "equals") {
+        rule.matchValue =
+          source.field.kind === "boolean" ? customRuleExpectedValue === "true" : customRuleExpectedValue;
+      }
+    }
+    persistSoundRule(rule, `ALERT ADDED · ${label}`);
+  }
+
+  function setNewRuleSource(event: Event): void {
+    const select = event.currentTarget;
+    if (!(select instanceof HTMLSelectElement)) return;
+    customRuleSourceId = select.value;
+    const source = alertSourceOptions.find((option) => option.id === select.value);
+    if (source?.kind !== "field") return;
+    if (source.field.kind === "number") {
+      customRuleOperator = telemetryUnit(source.field.path) === "%" ? "below" : "above";
+      customRuleThreshold = suggestedThreshold(source.field.path);
+      return;
+    }
+    customRuleOperator = "changes";
+    customRuleExpectedValue = typeof source.field.value === "boolean" ? String(source.field.value) : String(source.field.value ?? "");
+  }
+
+  function updateCustomRule(
+    ruleId: SoundAlertId,
+    patch: Partial<
+      Pick<StoredSoundAlert, "label" | "sourceType" | "fieldPath" | "valueKind" | "operator" | "threshold" | "matchValue">
+    >
+  ): void {
+    const existing = savedSounds[ruleId];
+    if (!existing?.custom) return;
+    const updated = { ...existing, ...patch };
+    persistSoundRule(updated, `ALERT UPDATED · ${updated.label}`);
+  }
+
+  function updateCustomRuleSource(rule: StoredSoundAlert & { custom: true }, event: Event): void {
+    const select = event.currentTarget;
+    if (!(select instanceof HTMLSelectElement)) return;
+    const source = alertSourceOptions.find((option) => option.id === select.value);
+    if (!source) return;
+    if (source.kind === "event") {
+      updateCustomRule(rule.id, {
+        label: rule.label,
+        sourceType: source.sourceType,
+        fieldPath: undefined,
+        valueKind: undefined,
+        operator: undefined,
+        threshold: undefined,
+        matchValue: undefined
+      });
+      return;
+    }
+
+    const operator: ThresholdOperator = source.field.kind === "number"
+      ? telemetryUnit(source.field.path) === "%" ? "below" : "above"
+      : "changes";
+    updateCustomRule(rule.id, {
+      label: rule.label,
+      sourceType: "field",
+      fieldPath: source.field.path,
+      valueKind: source.field.kind,
+      operator,
+      threshold: source.field.kind === "number" ? suggestedThreshold(source.field.path) : undefined,
+      matchValue: undefined
+    });
+  }
+
+  function telemetryFieldForRule(rule: StoredSoundAlert): TelemetryField | undefined {
+    return rule.fieldPath ? telemetryFields.find((field) => field.path === rule.fieldPath) : undefined;
+  }
+
+  function sourceOptionId(rule: StoredSoundAlert): string {
+    return rule.sourceType && rule.sourceType !== "field"
+      ? `preset:${rule.sourceType}`
+      : `field:${rule.fieldPath ?? ""}`;
+  }
+
+  function setCustomRuleOperator(rule: StoredSoundAlert & { custom: true }, event: Event): void {
+    const select = event.currentTarget;
+    if (!(select instanceof HTMLSelectElement)) return;
+    if (!isThresholdOperator(select.value)) return;
+    const matchValue =
+      select.value === "equals" && rule.valueKind !== "number"
+        ? rule.matchValue ?? (rule.valueKind === "boolean" ? false : "")
+        : rule.matchValue;
+    updateCustomRule(rule.id, {
+      label: rule.label,
+      sourceType: rule.sourceType ?? "field",
+      fieldPath: rule.fieldPath,
+      valueKind: rule.valueKind,
+      operator: select.value,
+      threshold:
+        rule.valueKind === "number" && (select.value === "below" || select.value === "above" || select.value === "equals")
+          ? rule.threshold ?? (rule.fieldPath ? suggestedThreshold(rule.fieldPath) : undefined)
+          : rule.threshold,
+      matchValue
+    });
+  }
+
+  function updateCustomRuleLabel(rule: StoredSoundAlert & { custom: true }, event: Event): void {
+    const input = event.currentTarget;
+    if (!(input instanceof HTMLInputElement)) return;
+    const label = input.value.trim();
+    if (!label) {
+      input.value = rule.label ?? "Custom alert";
+      return;
+    }
+    updateCustomRule(rule.id, {
+      label,
+      sourceType: rule.sourceType ?? "field",
+      fieldPath: rule.fieldPath,
+      valueKind: rule.valueKind,
+      operator: rule.operator,
+      threshold: rule.threshold,
+      matchValue: rule.matchValue
+    });
+  }
+
+  function updateCustomRuleThreshold(rule: StoredSoundAlert & { custom: true }, event: Event): void {
+    const input = event.currentTarget;
+    if (!(input instanceof HTMLInputElement)) return;
+    const threshold = Number(input.value);
+    if (!Number.isFinite(threshold)) return;
+    updateCustomRule(rule.id, {
+      label: rule.label,
+      sourceType: rule.sourceType ?? "field",
+      fieldPath: rule.fieldPath,
+      valueKind: rule.valueKind,
+      operator: rule.operator ?? "below",
+      threshold,
+      matchValue: rule.matchValue
+    });
+  }
+
+  function updateCustomRuleMatchValue(rule: StoredSoundAlert & { custom: true }, event: Event): void {
+    const input = event.currentTarget;
+    if (!(input instanceof HTMLInputElement) && !(input instanceof HTMLSelectElement)) return;
+    const valueKind = rule.valueKind ?? "string";
+    const matchValue = valueKind === "boolean" ? input.value === "true" : input.value;
+    updateCustomRule(rule.id, {
+      label: rule.label,
+      sourceType: rule.sourceType ?? "field",
+      fieldPath: rule.fieldPath,
+      valueKind,
+      operator: rule.operator ?? "equals",
+      threshold: rule.threshold,
+      matchValue
+    });
+  }
+
+  function removeCustomRule(ruleId: SoundAlertId): void {
+    void removeSoundAlert(ruleId)
+      .then(() => {
+        const next = { ...savedSounds };
+        delete next[ruleId];
+        savedSounds = next;
+        setSoundStatus("CUSTOM ALERT REMOVED");
+      })
+      .catch((error: unknown) => setSoundStatus(`COULD NOT REMOVE ALERT · ${String(error)}`, true));
+  }
+
+  function getTelemetryFields(
+    currentValues: TelemetryValues,
+    savedRules: readonly StoredSoundAlert[]
+  ): TelemetryField[] {
+    const kinds = new Map<string, TelemetryValueKind>();
+    for (const path of KNOWN_NUMERIC_FIELDS) kinds.set(path, "number");
+    for (const path of KNOWN_BOOLEAN_FIELDS) kinds.set(path, "boolean");
+    for (const path of KNOWN_ENUM_FIELDS) kinds.set(path, "string");
+    for (const path of KNOWN_STRING_FIELDS) kinds.set(path, "string");
+    for (const [path, value] of Object.entries(currentValues)) {
+      if (value !== null) {
+        kinds.set(path, typeof value === "number" ? "number" : typeof value === "boolean" ? "boolean" : "string");
+      }
+    }
+    for (const rule of savedRules) {
+      if (rule.fieldPath && !kinds.has(rule.fieldPath)) {
+        const kind = rule.valueKind ?? (rule.operator === "below" || rule.operator === "above" ? "number" : "string");
+        kinds.set(rule.fieldPath, kind);
+      }
+    }
+
+    return [...kinds.entries()]
+      .map(([path, kind]) => ({
+        path,
+        label: fieldLabel(path),
+        unit: telemetryUnit(path),
+        kind,
+        value: currentValues[path]
+      }))
+      .sort((left, right) => left.label.localeCompare(right.label) || left.path.localeCompare(right.path));
+  }
+
+  function getAlertSourceOptions(fields: TelemetryField[]): AlertSourceOption[] {
+    const fieldOptions: AlertSourceOption[] = fields.map((field) => ({
+      id: `field:${field.path}`,
+      label: `${field.label}${field.unit ? ` (${field.unit})` : ""} · ${field.path}`,
+      kind: "field",
+      field
+    }));
+    const eventOptions: AlertSourceOption[] = EVENT_ALERT_SOURCES.map((source) => ({
+      ...source,
+      kind: "event"
+    }));
+    return [...fieldOptions, ...eventOptions];
+  }
+
+  function isThresholdOperator(value: string): value is ThresholdOperator {
+    return value === "below" || value === "above" || value === "changes" || value === "equals";
+  }
+
+  function telemetryUnit(path: string): string {
+    if (path === "vehicle.state.flight.instruments.g_meter.current" || path === "vehicle.state.flight.instruments.g_meter.max") return "G";
+    if (path.includes("altitude")) return "m";
+    if (path === "vehicle.state.shields.level" || path === "vehicle.state.health" || path === "actor.vitals.health.current") return "%";
+    return "";
+  }
+
+  function thresholdBounds(path: string): { min: number; max: number; step: number } {
+    const unit = telemetryUnit(path);
+    if (unit === "%") return { min: 0, max: 100, step: 1 };
+    if (unit === "G") return { min: 0, max: 100, step: 0.1 };
+    if (unit === "m") return { min: -100000, max: 100000, step: 1 };
+    const current = values[path];
+    const scale = Math.max(100, typeof current === "number" ? Math.ceil(Math.abs(current) * 2) : 1000);
+    return { min: -scale, max: scale, step: 0.1 };
+  }
+
+  function suggestedThreshold(path: string): number {
+    const unit = telemetryUnit(path);
+    if (unit === "%") return 25;
+    if (unit === "G") return 1;
+    if (unit === "m") return 100;
+    const value = values[path];
+    return typeof value === "number" ? value : 0;
+  }
+
+  function fieldOptionLabel(field: TelemetryField): string {
+    return `${field.label}${field.unit ? ` (${field.unit})` : ""} · ${field.path} · ${fieldValueLabel(field.path)}`;
+  }
+
+  function fieldValueLabel(path: string): string {
+    const value = values[path];
+    if (value === undefined || value === null) return "WAITING FOR DATA";
+    if (typeof value !== "number") return formatValue(value);
+    const unit = telemetryUnit(path);
+    const displayedValue = displayThresholdValue(path, value);
+    return `${formatMetric(displayedValue ?? value)}${unit ? ` ${unit}` : ""}`;
+  }
+
+  function describeCustomRule(rule: StoredSoundAlert): string {
+    if (rule.sourceType && rule.sourceType !== "field") {
+      return EVENT_ALERT_SOURCES.find((source) => source.sourceType === rule.sourceType)?.label ?? rule.sourceType;
+    }
+    const path = rule.fieldPath ?? "";
+    const operator = rule.operator ?? "changes";
+    if (operator === "changes") return `${fieldLabel(path)} · ANY CHANGE`;
+    if (operator === "equals") {
+      const expected = typeof rule.threshold === "number" ? rule.threshold : rule.matchValue;
+      return `${fieldLabel(path)} · EQUALS ${String(expected ?? "")}${telemetryUnit(path)}`;
+    }
+    return `${fieldLabel(path)} · ${operator.toUpperCase()} ${formatMetric(rule.threshold ?? 0)}${telemetryUnit(path)}`;
+  }
+
+  function displayThresholdValue(path: string, value: number | null): number | null {
+    if (value === null) return null;
+    if (path === "vehicle.state.shields.level" || path === "vehicle.state.health") {
+      return Math.max(0, Math.min(100, Math.abs(value) <= 1 ? value * 100 : value));
+    }
+    if (path === "actor.vitals.health.current") {
+      const maximum = values["actor.vitals.health.max"];
+      if (typeof maximum === "number" && maximum > 0) {
+        return Math.max(0, Math.min(100, (value / maximum) * 100));
+      }
+    }
+    return value;
   }
 
   function isTelemetryValues(value: unknown): value is TelemetryValues {
@@ -589,6 +1183,27 @@
     <span class="log-status">{logStatus}</span>
   </section>
 
+  <div class="section-tabs" role="tablist" aria-label="Dashboard sections" tabindex="0">
+    <button
+      id="dashboard-tab"
+      class:active={activeTab === "dashboard"}
+      role="tab"
+      aria-selected={activeTab === "dashboard"}
+      aria-controls="dashboard-panel"
+      onclick={() => (activeTab = "dashboard")}
+    >DASHBOARD</button>
+    <button
+      id="alerts-tab"
+      class:active={activeTab === "alerts"}
+      role="tab"
+      aria-selected={activeTab === "alerts"}
+      aria-controls="alerts-panel"
+      onclick={() => (activeTab = "alerts")}
+    >ALERTS & SOUNDS <span>{enabledSoundCount}</span></button>
+  </div>
+
+  {#if activeTab === "dashboard"}
+    <div id="dashboard-panel" class="dashboard-tab-panel" role="tabpanel" aria-labelledby="dashboard-tab" tabindex="0">
   <section class="layout-bar" aria-label="Dashboard customization">
     <div class="layout-actions">
       <div class="add-wrap">
@@ -919,6 +1534,290 @@
         </article>
       {/each}
     </section>
+  {/if}
+    </div>
+  {:else}
+    <div id="alerts-panel" class="sound-alerts-panel" role="tabpanel" aria-labelledby="alerts-tab" tabindex="0">
+      <header class="sound-alerts-heading">
+        <div>
+          <p>ONE PICKER · YOUR RULES · LOCAL AUDIO</p>
+          <h2>SOUND ALERTS</h2>
+          <span>Choose any telemetry field or game event, then decide when its sound should play.</span>
+        </div>
+        <div class="sound-alerts-status" class:error={soundStatusTone === "error"} aria-live="polite">
+          {soundStatus}
+        </div>
+      </header>
+      <section class="sound-rule-builder" aria-labelledby="custom-alert-title">
+        <div class="sound-rule-builder-heading">
+          <h3 id="custom-alert-title">CREATE A SOUND RULE</h3>
+          <span>Choose from known telemetry fields, live stream fields, or game events.</span>
+        </div>
+        <div class="sound-rule-builder-fields">
+          <label>
+            ALERT NAME
+            <input bind:value={customRuleName} maxlength="48" placeholder="e.g. High G warning" />
+          </label>
+          <label>
+            WHAT TO LISTEN FOR
+            <select bind:value={customRuleSourceId} onchange={setNewRuleSource}>
+              <optgroup label="NUMERIC TELEMETRY">
+                {#each numericFields as field (field.path)}
+                  <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
+                {/each}
+              </optgroup>
+              <optgroup label="BOOLEAN TELEMETRY">
+                {#each booleanFields as field (field.path)}
+                  <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
+                {/each}
+              </optgroup>
+              <optgroup label="STATE / TEXT TELEMETRY">
+                {#each stringFields as field (field.path)}
+                  <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
+                {/each}
+              </optgroup>
+              <optgroup label="GAME EVENTS">
+                {#each EVENT_ALERT_SOURCES as source (source.id)}
+                  <option value={source.id}>{source.label}</option>
+                {/each}
+              </optgroup>
+            </select>
+          </label>
+          {#if selectedRuleSource?.kind === "field"}
+            {#if selectedRuleSource.field.kind === "number"}
+              <label>
+                TRIGGER WHEN
+                <select bind:value={customRuleOperator}>
+                  <option value="below">Value falls below</option>
+                  <option value="above">Value rises above</option>
+                  <option value="equals">Value reaches exactly</option>
+                  <option value="changes">Any value change</option>
+                </select>
+              </label>
+              {#if customRuleOperator === "below" || customRuleOperator === "above" || customRuleOperator === "equals"}
+                <label class="sound-rule-threshold">
+                  THRESHOLD · {telemetryUnit(selectedRuleSource.field.path) || "VALUE"}
+                  <input
+                    type="range"
+                    min={thresholdBounds(selectedRuleSource.field.path).min}
+                    max={thresholdBounds(selectedRuleSource.field.path).max}
+                    step={thresholdBounds(selectedRuleSource.field.path).step}
+                    bind:value={customRuleThreshold}
+                    aria-label="Custom alert threshold slider"
+                  />
+                  <input
+                    type="number"
+                    min={thresholdBounds(selectedRuleSource.field.path).min}
+                    step={thresholdBounds(selectedRuleSource.field.path).step}
+                    bind:value={customRuleThreshold}
+                    aria-label="Custom alert threshold value"
+                  />
+                </label>
+              {/if}
+            {:else}
+              <label>
+                TRIGGER WHEN
+                <select bind:value={customRuleOperator}>
+                  <option value="changes">Value changes</option>
+                  <option value="equals">Value becomes</option>
+                </select>
+              </label>
+              {#if customRuleOperator === "equals"}
+                {#if selectedRuleSource.field.kind === "boolean"}
+                  <label>
+                    MATCH VALUE
+                    <select bind:value={customRuleExpectedValue}>
+                      <option value="true">ON</option>
+                      <option value="false">OFF</option>
+                    </select>
+                  </label>
+                {:else}
+                  <label>
+                    MATCH VALUE
+                    <input bind:value={customRuleExpectedValue} placeholder="Enter exact value" />
+                  </label>
+                {/if}
+              {/if}
+            {/if}
+          {/if}
+          <button class="button add-alert-button" onclick={addCustomSoundRule}>ADD ALERT</button>
+        </div>
+      </section>
+      <div class="sound-alert-rules">
+        {#each customSoundRules as rule (rule.id)}
+          {@const ruleField = telemetryFieldForRule(rule)}
+          {@const fieldKind = ruleField?.kind ?? rule.valueKind ?? "number"}
+          {@const bounds = thresholdBounds(rule.fieldPath ?? "")}
+          <article class="sound-alert-rule custom-sound-alert-rule">
+            <div class="sound-alert-description">
+              <span class="sound-alert-icon" aria-hidden="true">♪</span>
+              <div>
+                <h3>{rule.label}</h3>
+                <p>{describeCustomRule(rule)} · {rule.fieldPath ? fieldValueLabel(rule.fieldPath) : "EVENT TRIGGER"}</p>
+              </div>
+            </div>
+            <div class="custom-rule-settings">
+              <label>
+                ALERT NAME
+                <input
+                  type="text"
+                  maxlength="48"
+                  value={rule.label}
+                  aria-label="Custom alert name"
+                  onchange={(event) => updateCustomRuleLabel(rule, event)}
+                />
+              </label>
+              <label>
+                WHAT TO LISTEN FOR
+                <select value={sourceOptionId(rule)} onchange={(event) => updateCustomRuleSource(rule, event)}>
+                  <optgroup label="NUMERIC TELEMETRY">
+                    {#each numericFields as field (field.path)}
+                      <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
+                    {/each}
+                  </optgroup>
+                  <optgroup label="BOOLEAN TELEMETRY">
+                    {#each booleanFields as field (field.path)}
+                      <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
+                    {/each}
+                  </optgroup>
+                  <optgroup label="STATE / TEXT TELEMETRY">
+                    {#each stringFields as field (field.path)}
+                      <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
+                    {/each}
+                  </optgroup>
+                  <optgroup label="GAME EVENTS">
+                    {#each EVENT_ALERT_SOURCES as source (source.id)}
+                      <option value={source.id}>{source.label}</option>
+                    {/each}
+                  </optgroup>
+                </select>
+              </label>
+              {#if (rule.sourceType === "field" || !rule.sourceType) && ruleField}
+                <label>
+                  TRIGGER WHEN
+                  <select value={rule.operator} onchange={(event) => setCustomRuleOperator(rule, event)}>
+                    {#if fieldKind === "number"}
+                      <option value="below">Value falls below</option>
+                      <option value="above">Value rises above</option>
+                      <option value="equals">Value reaches exactly</option>
+                      <option value="changes">Any value change</option>
+                    {:else}
+                      <option value="changes">Value changes</option>
+                      <option value="equals">Value becomes</option>
+                    {/if}
+                  </select>
+                </label>
+              {/if}
+            </div>
+            {#if (rule.sourceType === "field" || !rule.sourceType) && fieldKind === "number" && (rule.operator === "below" || rule.operator === "above" || rule.operator === "equals")}
+              <div class="sound-rule-threshold">
+              <label for={`threshold-${rule.id}`}>
+                ALERT {rule.operator === "above" ? "ABOVE" : rule.operator === "below" ? "BELOW" : "AT"}
+                <strong>{formatMetric(rule.threshold ?? 0)}{telemetryUnit(rule.fieldPath ?? "")}</strong>
+              </label>
+              <input
+                id={`threshold-${rule.id}`}
+                type="range"
+                min={bounds.min}
+                max={bounds.max}
+                step={bounds.step}
+                value={rule.threshold ?? 0}
+                aria-label={`${rule.label} threshold slider`}
+                onchange={(event) => updateCustomRuleThreshold(rule, event)}
+              />
+              <input
+                type="number"
+                min={bounds.min}
+                step={bounds.step}
+                value={rule.threshold ?? 0}
+                aria-label={`${rule.label} threshold value`}
+                onchange={(event) => updateCustomRuleThreshold(rule, event)}
+              />
+              </div>
+            {:else if (rule.sourceType === "field" || !rule.sourceType) && rule.operator === "equals" && fieldKind !== "number"}
+              <label class="custom-rule-match-value">
+                MATCH VALUE
+                {#if fieldKind === "boolean"}
+                  <select
+                    value={String(rule.matchValue ?? false)}
+                    aria-label={`${rule.label} matching value`}
+                    onchange={(event) => updateCustomRuleMatchValue(rule, event)}
+                  >
+                    <option value="true">ON</option>
+                    <option value="false">OFF</option>
+                  </select>
+                {:else}
+                  <input
+                    type="text"
+                    value={String(rule.matchValue ?? "")}
+                    aria-label={`${rule.label} matching value`}
+                    onchange={(event) => updateCustomRuleMatchValue(rule, event)}
+                  />
+                {/if}
+              </label>
+            {/if}
+            <label class="sound-alert-toggle">
+              <input
+                type="checkbox"
+                checked={rule.enabled}
+                disabled={!rule.audio}
+                onchange={(event) => setSoundEnabled(rule.id, event.currentTarget.checked)}
+              />
+              <span>ENABLED</span>
+            </label>
+            <label class="sound-file-picker" title={rule.fileName ?? "Choose a local audio file"}>
+              <span>{rule.fileName ?? "CHOOSE AUDIO FILE"}</span>
+              <input
+                type="file"
+                accept="audio/*"
+                aria-label={`Choose a sound for ${rule.label}`}
+                onchange={(event) => selectSound(rule.id, event)}
+              />
+            </label>
+            <button class="button" disabled={!rule.audio} onclick={() => playSound(rule.id)}>PREVIEW</button>
+            <button class="button remove-sound-button" onclick={() => removeCustomRule(rule.id)}>DELETE</button>
+          </article>
+        {/each}
+        {#each legacySoundAlerts as alert (alert.id)}
+          {@const sound = savedSounds[alert.id]}
+          <article class="sound-alert-rule legacy-sound-alert-rule">
+            <div class="sound-alert-description">
+              <span class="sound-alert-icon" aria-hidden="true">♪</span>
+              <div>
+                <h3>{alert.label}</h3>
+                <p>Previously saved rule · create a new rule above to customize further.</p>
+              </div>
+            </div>
+            <label class="sound-alert-toggle">
+              <input
+                type="checkbox"
+                checked={sound?.enabled ?? false}
+                disabled={!sound?.audio}
+                onchange={(event) => setSoundEnabled(alert.id, event.currentTarget.checked)}
+              />
+              <span>ENABLED</span>
+            </label>
+            <label class="sound-file-picker" title={sound?.fileName ?? "Choose a local audio file"}>
+              <span>{sound?.fileName ?? "CHOOSE AUDIO FILE"}</span>
+              <input
+                type="file"
+                accept="audio/*"
+                aria-label={`Choose a sound for ${alert.label}`}
+                onchange={(event) => selectSound(alert.id, event)}
+              />
+            </label>
+            <button class="button" disabled={!sound?.audio} onclick={() => playSound(alert.id)}>PREVIEW</button>
+            <button class="button remove-sound-button" disabled={!sound?.audio} onclick={() => deleteSound(alert.id)}>REMOVE</button>
+          </article>
+        {/each}
+        {#if !customSoundRules.length && !legacySoundAlerts.length}
+          <p class="sound-alerts-empty">NO SOUND RULES YET · PICK A TELEMETRY FIELD OR EVENT ABOVE</p>
+        {/if}
+      </div>
+      <p class="sound-alerts-footnote">
+        Number fields can use threshold crossings; state fields can use changes or exact values. Your rules and audio files stay in this browser.
+      </p>
+    </div>
   {/if}
 
   <footer class="telemetry-footer">

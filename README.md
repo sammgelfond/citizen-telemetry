@@ -10,6 +10,12 @@ Drag a card by its title to move it. While dragging, a preview marks the destina
 
 Shield faces are numbered because the API reference does not specify their front/back/left/right orientation. Cards are visual only; no button controls the ship.
 
+## Sound alerts
+
+Open **ALERTS & SOUNDS** and use the single **WHAT TO LISTEN FOR** menu to choose any numeric, boolean, or state/text telemetry field, or a game event such as proximity warning, landing gear, or player death. Numeric fields can trigger when rising above, falling below, reaching an exact slider/typed threshold, or changing; boolean and state fields can trigger on changes or an exact value. Fields known to the telemetry schema are available before connecting, and any extra fields in the live stream appear automatically.
+
+Sound files and preferences are stored in this browser's local IndexedDB database and are not uploaded. Alerts play only while the dashboard is open and telemetry is connected. Custom numeric fields are discovered from the telemetry stream; known flight, shield, and pilot metrics can also be configured before connecting.
+
 ## Install and launch
 
 From the project directory, in PowerShell:
