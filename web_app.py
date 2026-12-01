@@ -12,11 +12,13 @@ from typing import Any
 from aiohttp import WSMsgType, web
 
 from dashboard import DEFAULT_CARD_LAYOUT, card_layout_path, load_card_layout, save_card_layout
+from sound_profiles import SoundProfileStore
 from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
 
 
 ROOT = Path(__file__).resolve().parent
 WEB_DIST = ROOT / "web" / "dist"
+SOUND_PROFILE_DIR = ROOT / "config" / "saves"
 DEFAULT_ADDRESS = "127.0.0.1:2942"
 
 
@@ -36,6 +38,7 @@ class TelemetryWebApp:
         self.log_status = "LOG INACTIVE"
         self.clients: set[web.WebSocketResponse] = set()
         self.layout_path = card_layout_path()
+        self.sound_profiles = SoundProfileStore(SOUND_PROFILE_DIR)
         self.ready = threading.Event()
         self.start_error: BaseException | None = None
         self.thread: threading.Thread | None = None
@@ -86,13 +89,7 @@ class TelemetryWebApp:
     async def _serve(self) -> None:
         self.loop = asyncio.get_running_loop()
         self.shutdown_event = asyncio.Event()
-        app = web.Application(client_max_size=16 * 1024)
-        app.router.add_get("/ws", self._websocket)
-        app.router.add_get("/api/layout", self._get_layout)
-        app.router.add_post("/api/layout", self._save_layout)
-        app.router.add_get("/{path:.*}", self._serve_file)
-
-        self._runner = web.AppRunner(app, access_log=None)
+        self._runner = web.AppRunner(self._create_http_app(), access_log=None)
         await self._runner.setup()
         site = web.TCPSite(self._runner, "127.0.0.1", 0)
         await site.start()
@@ -113,6 +110,17 @@ class TelemetryWebApp:
                 await client.close()
             if self._runner is not None:
                 await self._runner.cleanup()
+
+    def _create_http_app(self) -> web.Application:
+        app = web.Application(client_max_size=64 * 1024 * 1024)
+        app.router.add_get("/ws", self._websocket)
+        app.router.add_get("/api/layout", self._get_layout)
+        app.router.add_post("/api/layout", self._save_layout)
+        app.router.add_get("/api/sound-profiles", self._get_sound_profiles)
+        app.router.add_post("/api/sound-profiles", self._save_sound_profile)
+        app.router.add_get("/api/sound-profiles/{profile_id}", self._load_sound_profile)
+        app.router.add_get("/{path:.*}", self._serve_file)
+        return app
 
     async def _serve_file(self, request: web.Request) -> web.StreamResponse:
         requested = request.match_info.get("path", "")
@@ -152,6 +160,43 @@ class TelemetryWebApp:
         except OSError as error:
             return web.json_response({"error": f"Could not save layout: {error}"}, status=500)
         return web.json_response({"layout": layout})
+
+    async def _get_sound_profiles(self, _request: web.Request) -> web.Response:
+        try:
+            profiles = self.sound_profiles.list_profiles()
+        except (OSError, ValueError) as error:
+            return web.json_response({"error": f"Could not list sound profiles: {error}"}, status=500)
+        return web.json_response({"profiles": profiles})
+
+    async def _save_sound_profile(self, request: web.Request) -> web.Response:
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        if not isinstance(payload, dict) or not isinstance(payload.get("profile"), dict):
+            return web.json_response({"error": "Sound profile payload is invalid."}, status=400)
+        profile_id = payload.get("id")
+        if profile_id is not None and not isinstance(profile_id, str):
+            return web.json_response({"error": "Sound profile identifier is invalid."}, status=400)
+        try:
+            profile = self.sound_profiles.save_profile(payload["profile"], profile_id)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save sound profile: {error}"}, status=500)
+        return web.json_response({"profile": profile})
+
+    async def _load_sound_profile(self, request: web.Request) -> web.Response:
+        profile_id = request.match_info["profile_id"]
+        try:
+            profile = self.sound_profiles.load_profile(profile_id)
+        except FileNotFoundError:
+            return web.json_response({"error": "Sound profile was not found."}, status=404)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not load sound profile: {error}"}, status=500)
+        return web.json_response({"profile": profile})
 
     async def _websocket(self, request: web.Request) -> web.WebSocketResponse:
         client = web.WebSocketResponse(heartbeat=25, max_msg_size=16 * 1024)

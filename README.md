@@ -2,19 +2,33 @@
 
 A Windows application for reading Star Citizen telemetry. Python receives the gRPC stream and writes logs; the Svelte/TypeScript interface is served locally and displayed in a pywebview window. The dark dashboard shows ship identification, flight instruments, landing gear, systems, shields, weapons and countermeasures, pilot status, events, force feedback, and turret telemetry.
 
+**Star Citizen Live compatibility: build 13220821 (user-confirmed).**
+
 The application is read-only and sends no commands to the game. Dashboard cards include a ship silhouette, flight instruments, shield quadrants, landing gear/VTOL, and a dedicated view for weapons, gimbals, and countermeasures. The telemetry does not provide ammunition counts or firing history. The local server is bound to `127.0.0.1`; phone access is not enabled.
+
+## Screenshots
+
+The telemetry values shown below are illustrative preview data.
+
+| Dashboard | Sound profiles |
+| --- | --- |
+| ![Telemetry dashboard preview](screenshots/dashboard.png) | ![Sound profile selector and alert setup](screenshots/sound-alerts.png) |
+
+![Repeat and volume controls for a sound alert](screenshots/sound-alert-rule.png)
 
 ## Customize the dashboard
 
-Drag a card by its title to move it. While dragging, a preview marks the destination before you release. Use **−** to collapse a card to its title and **+** to expand it. **+ ADD CARD** shows another card, **×** removes it, and **RESET** restores the default layout. The layout is saved locally in `%LOCALAPPDATA%\CitizenTelemetry\dashboard-layout.json`.
+Drag a card by its title to move it. While dragging, a preview marks the destination before you release. Drag the lower-right corner grip to resize a card; width snaps to the dashboard grid and height grows with the drag. Card sizes are saved in this browser and adapt to narrower screens. Use **−** to collapse a card to its title and **+** to expand it. **+ ADD CARD** shows another card, **×** removes it, and **RESET** restores the default layout. The layout is saved locally in `%LOCALAPPDATA%\CitizenTelemetry\dashboard-layout.json`.
 
 Shield faces are numbered because the API reference does not specify their front/back/left/right orientation. Cards are visual only; no button controls the ship.
 
 ## Sound alerts
 
-Open **ALERTS & SOUNDS** and use the single **WHAT TO LISTEN FOR** menu to choose any numeric, boolean, or state/text telemetry field, or a game event such as proximity warning, landing gear, or player death. Numeric fields can trigger when rising above, falling below, reaching an exact slider/typed threshold, or changing; boolean and state fields can trigger on changes or an exact value. Fields known to the telemetry schema are available before connecting, and any extra fields in the live stream appear automatically.
+Open **ALERTS & SOUNDS** and use the single **WHAT TO LISTEN FOR** menu to choose any numeric, boolean, or state/text telemetry field, or a game event such as proximity warning, landing gear, or player death. Numeric fields can trigger when rising above, falling below, reaching an exact slider/typed threshold, or changing; boolean and state fields can trigger on changes or an exact value. Field-based alerts can repeat their sound every 1–60 seconds while the condition remains active, such as a low-altitude warning. Fields known to the telemetry schema are available before connecting, and any extra fields in the live stream appear automatically.
 
 Sound files and preferences are stored in this browser's local IndexedDB database and are not uploaded. Alerts play only while the dashboard is open and telemetry is connected. Custom numeric fields are discovered from the telemetry stream; known flight, shield, and pilot metrics can also be configured before connecting.
+
+Each alert has its own volume control. Save and load named profiles from the **SAVED PROFILES** menu; profiles include alert settings, embedded audio, repeat intervals, and volume levels. The profiles are stored in `config/saves/` beside the application, and loading one replaces the current alert settings.
 
 ## Install and launch
 

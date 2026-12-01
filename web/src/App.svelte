@@ -1,9 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import {
+    createSoundProfileData,
     detectSoundAlerts,
+    isSoundAlertConditionActive,
     loadSoundAlerts,
+    parseSoundProfileData,
     removeSoundAlert,
+    replaceSoundAlerts,
     saveSoundAlert,
     SOUND_ALERTS,
     type SoundAlertId,
@@ -14,8 +18,21 @@
   } from "./soundAlerts";
 
   type Scalar = string | number | boolean | null;
+  type SoundProfileSummary = { id: string; name: string };
   type TelemetryValues = Record<string, Scalar>;
   type IndexedRecord = Record<string, Scalar>;
+  type CardSize = { columns: number; height: number };
+  type ActiveCardResize = {
+    cardId: string;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startColumns: number;
+    startHeight: number;
+    minColumns: number;
+    maxColumns: number;
+    columnStep: number;
+  };
   type TelemetryField = {
     path: string;
     label: string;
@@ -334,6 +351,9 @@
   let layout = [...DEFAULT_LAYOUT];
   let collapsedCards = new Set<string>();
   let wideCards = new Set<string>();
+  let cardSizes: Record<string, CardSize> = {};
+  let gridColumns = 4;
+  let activeCardResize: ActiveCardResize | null = null;
   let address = "127.0.0.1:2942";
   let statusText = "DISCONNECTED";
   let statusTone = "warning";
@@ -343,6 +363,11 @@
   let savedSounds: Record<SoundAlertId, StoredSoundAlert> = {};
   let soundStatus = "SOUNDS ARE STORED LOCALLY IN THIS BROWSER";
   let soundStatusTone = "muted";
+  let soundProfileName = "Star Citizen Alerts";
+  let soundProfiles: SoundProfileSummary[] = [];
+  let selectedSoundProfileId = "";
+  let savingSoundProfile = false;
+  let loadingSoundProfile = false;
   let customRuleName = "G-force alert";
   let customRuleSourceId = "field:vehicle.state.flight.instruments.g_meter.current";
   let customRuleOperator: ThresholdOperator = "above";
@@ -356,6 +381,8 @@
   let dragTarget: string | null = null;
   let notice = "LOCAL LAYOUT";
   const playingSounds: { audio: HTMLAudioElement; url: string }[] = [];
+  const repeatTimers = new Map<SoundAlertId, number>();
+  let activeRepeatAlertIds = new Set<SoundAlertId>();
 
   $: availableCards = Object.keys(CARD_CATALOG).filter((card) => !layout.includes(card));
   $: fieldCount = Object.keys(values).length;
@@ -374,16 +401,18 @@
   onMount(() => {
     loadLayout();
     loadWideCards();
+    loadCardSizes();
+    updateGridColumns();
+    window.addEventListener("resize", updateGridColumns);
     void loadSavedSounds();
+    void refreshSoundProfiles();
     connectSocket();
 
     return () => {
+      window.removeEventListener("resize", updateGridColumns);
+      stopAllRepeatingSounds();
       socket?.close();
-      for (const playing of playingSounds) {
-        playing.audio.pause();
-        URL.revokeObjectURL(playing.url);
-      }
-      playingSounds.length = 0;
+      stopPlayingSounds();
     };
   });
 
@@ -401,9 +430,19 @@
         const nextFrameCount = typeof message.frameCount === "number" ? message.frameCount : frameCount;
         const nextStatusTone = typeof message.statusTone === "string" ? message.statusTone : statusTone;
         if (nextStatusTone === "good" && nextFrameCount > frameCount) {
-          for (const alertId of detectSoundAlerts(values, nextValues, Object.values(savedSounds))) {
-            if (savedSounds[alertId]?.enabled) playSound(alertId);
+          if (!loadingSoundProfile) {
+            const soundRules = Object.values(savedSounds);
+            updateRepeatingAlerts(nextValues, soundRules);
+            for (const alertId of detectSoundAlerts(values, nextValues, soundRules)) {
+              const sound = savedSounds[alertId];
+              if (
+                sound?.enabled &&
+                !(sound.repeat && isSoundAlertConditionActive(nextValues, sound))
+              ) playSound(alertId);
+            }
           }
+        } else if (nextStatusTone !== "good") {
+          stopAllRepeatingSounds();
         }
         values = nextValues;
         statusText = typeof message.statusText === "string" ? message.statusText : statusText;
@@ -413,12 +452,14 @@
         frameCount = nextFrameCount;
         address = typeof message.address === "string" ? message.address : address;
       } catch {
+        stopAllRepeatingSounds();
         statusText = "INVALID TELEMETRY MESSAGE";
         statusTone = "warning";
       }
     });
     socket.addEventListener("close", () => {
       socketConnected = false;
+      stopAllRepeatingSounds();
       statusText = "LOCAL SERVER DISCONNECTED";
       statusTone = "warning";
       window.setTimeout(() => {
@@ -445,6 +486,151 @@
   function setSoundStatus(message: string, isError = false): void {
     soundStatus = message;
     soundStatusTone = isError ? "error" : "muted";
+  }
+
+  async function responseErrorMessage(response: Response): Promise<string> {
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      return `HTTP ${response.status}`;
+    }
+    if (typeof payload === "object" && payload !== null && "error" in payload) {
+      const error = payload.error;
+      if (typeof error === "string") return error;
+    }
+    return `HTTP ${response.status}`;
+  }
+
+  function isSoundProfileSummary(value: unknown): value is SoundProfileSummary {
+    return (
+      typeof value === "object" &&
+      value !== null &&
+      "id" in value &&
+      typeof value.id === "string" &&
+      "name" in value &&
+      typeof value.name === "string"
+    );
+  }
+
+  async function refreshSoundProfiles(): Promise<void> {
+    try {
+      const response = await fetch("/api/sound-profiles");
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+      const payload: unknown = await response.json();
+      if (
+        typeof payload !== "object" ||
+        payload === null ||
+        !("profiles" in payload) ||
+        !Array.isArray(payload.profiles) ||
+        !payload.profiles.every(isSoundProfileSummary)
+      ) {
+        throw new Error("The local server returned an invalid profile list.");
+      }
+      soundProfiles = payload.profiles;
+      if (!soundProfiles.some((profile) => profile.id === selectedSoundProfileId)) {
+        selectedSoundProfileId = "";
+      }
+    } catch (error) {
+      setSoundStatus(`COULD NOT LIST PROFILES · ${String(error)}`, true);
+    }
+  }
+
+  function selectSoundProfile(event: Event): void {
+    const input = event.currentTarget;
+    if (!(input instanceof HTMLSelectElement)) return;
+    selectedSoundProfileId = input.value;
+    const selected = soundProfiles.find((profile) => profile.id === selectedSoundProfileId);
+    if (selected) soundProfileName = selected.name;
+  }
+
+  function setSoundVolume(alertId: SoundAlertId, event: Event): void {
+    const input = event.currentTarget;
+    if (!(input instanceof HTMLInputElement)) return;
+    const sound = savedSounds[alertId];
+    if (!sound) return;
+    const rawVolume = Number(input.value);
+    if (!Number.isFinite(rawVolume)) return;
+    const volume = Math.max(0, Math.min(100, Math.round(rawVolume)));
+    const updated = { ...sound, volume };
+    savedSounds = { ...savedSounds, [alertId]: updated };
+    void saveSoundAlert(updated)
+      .then(() => setSoundStatus(`VOLUME SAVED · ${sound.label ?? sound.fileName ?? alertId} · ${volume}%`))
+      .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE VOLUME · ${String(error)}`, true));
+  }
+
+  async function saveSoundProfile(): Promise<void> {
+    try {
+      if (
+        selectedSoundProfileId &&
+        !window.confirm(`Update the saved profile "${soundProfileName.trim()}"?`)
+      ) {
+        return;
+      }
+      savingSoundProfile = true;
+      const profile = await createSoundProfileData(soundProfileName, Object.values(savedSounds));
+      const response = await fetch("/api/sound-profiles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: selectedSoundProfileId || undefined,
+          profile
+        })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+      const payload: unknown = await response.json();
+      if (typeof payload !== "object" || payload === null || !("profile" in payload)) {
+        throw new Error("The local server returned an invalid saved profile.");
+      }
+      const savedProfile = payload.profile;
+      if (!isSoundProfileSummary(savedProfile)) {
+        throw new Error("The local server returned an invalid saved profile.");
+      }
+      selectedSoundProfileId = savedProfile.id;
+      soundProfileName = savedProfile.name;
+      soundProfiles = [
+        ...soundProfiles.filter((profileEntry) => profileEntry.id !== savedProfile.id),
+        savedProfile
+      ].sort((left, right) => left.name.localeCompare(right.name));
+      setSoundStatus(`PROFILE SAVED · ${savedProfile.name}`);
+    } catch (error) {
+      setSoundStatus(`COULD NOT SAVE PROFILE · ${String(error)}`, true);
+    } finally {
+      savingSoundProfile = false;
+    }
+  }
+
+  async function loadSoundProfile(): Promise<void> {
+    if (!selectedSoundProfileId) {
+      setSoundStatus("SELECT A SAVED PROFILE FIRST", true);
+      return;
+    }
+    try {
+      loadingSoundProfile = true;
+      const response = await fetch(`/api/sound-profiles/${encodeURIComponent(selectedSoundProfileId)}`);
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+      const payload: unknown = await response.json();
+      if (typeof payload !== "object" || payload === null || !("profile" in payload)) {
+        throw new Error("The local server returned an invalid sound profile.");
+      }
+      const profile = parseSoundProfileData(payload.profile);
+      if (!window.confirm(`Load "${profile.name}" and replace all current sound alerts and audio files?`)) {
+        setSoundStatus("PROFILE LOAD CANCELLED");
+        return;
+      }
+      stopAllRepeatingSounds();
+      stopPlayingSounds();
+      await replaceSoundAlerts(profile.alerts);
+      const next: Record<SoundAlertId, StoredSoundAlert> = {};
+      for (const alert of profile.alerts) next[alert.id] = alert;
+      savedSounds = next;
+      soundProfileName = profile.name;
+      setSoundStatus(`PROFILE LOADED · ${profile.name}`);
+    } catch (error) {
+      setSoundStatus(`COULD NOT LOAD PROFILE · ${String(error)}`, true);
+    } finally {
+      loadingSoundProfile = false;
+    }
   }
 
   function selectSound(alertId: SoundAlertId, event: Event): void {
@@ -474,6 +660,7 @@
   function setSoundEnabled(alertId: SoundAlertId, enabled: boolean): void {
     const sound = savedSounds[alertId];
     if (!sound?.audio) return;
+    if (!enabled) stopRepeatingSound(alertId);
     const updated = { ...sound, enabled };
     savedSounds = { ...savedSounds, [alertId]: updated };
     void saveSoundAlert(updated)
@@ -484,6 +671,7 @@
   function deleteSound(alertId: SoundAlertId): void {
     const sound = savedSounds[alertId];
     if (!sound) return;
+    stopRepeatingSound(alertId);
     void removeSoundAlert(alertId)
       .then(() => {
         const next = { ...savedSounds };
@@ -499,7 +687,7 @@
     if (!sound?.audio) return;
     const url = URL.createObjectURL(sound.audio);
     const audio = new Audio(url);
-    audio.volume = 0.8;
+    audio.volume = (sound.volume ?? 80) / 100;
     const playing = { audio, url };
     playingSounds.push(playing);
     const release = (): void => {
@@ -523,6 +711,70 @@
         release();
         setSoundStatus(`PLAYBACK BLOCKED · ${String(error)}`, true);
       });
+  }
+
+  function stopPlayingSounds(): void {
+    for (const playing of playingSounds) {
+      playing.audio.pause();
+      URL.revokeObjectURL(playing.url);
+    }
+    playingSounds.length = 0;
+  }
+
+  function stopRepeatingSound(alertId: SoundAlertId): void {
+    const timer = repeatTimers.get(alertId);
+    if (timer !== undefined) window.clearTimeout(timer);
+    repeatTimers.delete(alertId);
+    activeRepeatAlertIds.delete(alertId);
+  }
+
+  function stopAllRepeatingSounds(): void {
+    for (const timer of repeatTimers.values()) window.clearTimeout(timer);
+    repeatTimers.clear();
+    activeRepeatAlertIds = new Set();
+  }
+
+  function scheduleSoundRepeat(alertId: SoundAlertId): void {
+    const sound = savedSounds[alertId];
+    if (!sound?.enabled || !sound.audio || !sound.repeat || !activeRepeatAlertIds.has(alertId)) return;
+    const intervalSeconds = sound.repeatIntervalSeconds ?? 5;
+    const timer = window.setTimeout(() => {
+      repeatTimers.delete(alertId);
+      const currentSound = savedSounds[alertId];
+      if (!activeRepeatAlertIds.has(alertId)) return;
+      if (!currentSound?.enabled || !currentSound.audio || !currentSound.repeat) {
+        stopRepeatingSound(alertId);
+        return;
+      }
+      playSound(alertId);
+      scheduleSoundRepeat(alertId);
+    }, intervalSeconds * 1000);
+    repeatTimers.set(alertId, timer);
+  }
+
+  function updateRepeatingAlerts(
+    currentValues: TelemetryValues,
+    soundRules: readonly StoredSoundAlert[]
+  ): void {
+    const activeRules = soundRules.filter(
+      (rule) =>
+        rule.repeat === true &&
+        rule.enabled &&
+        Boolean(rule.audio) &&
+        isSoundAlertConditionActive(currentValues, rule)
+    );
+    const activeIds = new Set(activeRules.map((rule) => rule.id));
+    for (const [alertId, timer] of repeatTimers) {
+      if (activeIds.has(alertId)) continue;
+      window.clearTimeout(timer);
+      repeatTimers.delete(alertId);
+    }
+    activeRepeatAlertIds = activeIds;
+    for (const rule of activeRules) {
+      if (repeatTimers.has(rule.id)) continue;
+      playSound(rule.id);
+      scheduleSoundRepeat(rule.id);
+    }
   }
 
   function persistSoundRule(rule: StoredSoundAlert, successMessage: string): void {
@@ -579,12 +831,28 @@
   function updateCustomRule(
     ruleId: SoundAlertId,
     patch: Partial<
-      Pick<StoredSoundAlert, "label" | "sourceType" | "fieldPath" | "valueKind" | "operator" | "threshold" | "matchValue">
+      Pick<
+        StoredSoundAlert,
+        | "label"
+        | "sourceType"
+        | "fieldPath"
+        | "valueKind"
+        | "operator"
+        | "threshold"
+        | "matchValue"
+        | "repeat"
+        | "repeatIntervalSeconds"
+      >
     >
   ): void {
     const existing = savedSounds[ruleId];
     if (!existing?.custom) return;
     const updated = { ...existing, ...patch };
+    if (
+      updated.repeat !== true ||
+      updated.operator === "changes" ||
+      (updated.sourceType !== undefined && updated.sourceType !== "field")
+    ) stopRepeatingSound(ruleId);
     persistSoundRule(updated, `ALERT UPDATED · ${updated.label}`);
   }
 
@@ -601,7 +869,8 @@
         valueKind: undefined,
         operator: undefined,
         threshold: undefined,
-        matchValue: undefined
+        matchValue: undefined,
+        repeat: false
       });
       return;
     }
@@ -616,7 +885,8 @@
       valueKind: source.field.kind,
       operator,
       threshold: source.field.kind === "number" ? suggestedThreshold(source.field.path) : undefined,
-      matchValue: undefined
+      matchValue: undefined,
+      repeat: false
     });
   }
 
@@ -648,8 +918,29 @@
         rule.valueKind === "number" && (select.value === "below" || select.value === "above" || select.value === "equals")
           ? rule.threshold ?? (rule.fieldPath ? suggestedThreshold(rule.fieldPath) : undefined)
           : rule.threshold,
-      matchValue
+      matchValue,
+      repeat: select.value === "changes" ? false : rule.repeat,
+      repeatIntervalSeconds: rule.repeatIntervalSeconds
     });
+  }
+
+  function setCustomRuleRepeat(rule: StoredSoundAlert & { custom: true }, event: Event): void {
+    const input = event.currentTarget;
+    if (!(input instanceof HTMLInputElement)) return;
+    updateCustomRule(rule.id, {
+      repeat: input.checked,
+      repeatIntervalSeconds: input.checked ? rule.repeatIntervalSeconds ?? 5 : rule.repeatIntervalSeconds
+    });
+  }
+
+  function setCustomRuleRepeatInterval(rule: StoredSoundAlert & { custom: true }, event: Event): void {
+    const input = event.currentTarget;
+    if (!(input instanceof HTMLInputElement)) return;
+    const rawInterval = Number(input.value);
+    if (!Number.isFinite(rawInterval)) return;
+    const intervalSeconds = Math.max(1, Math.min(60, Math.round(rawInterval)));
+    input.value = String(intervalSeconds);
+    updateCustomRule(rule.id, { repeatIntervalSeconds: intervalSeconds });
   }
 
   function updateCustomRuleLabel(rule: StoredSoundAlert & { custom: true }, event: Event): void {
@@ -704,6 +995,7 @@
   }
 
   function removeCustomRule(ruleId: SoundAlertId): void {
+    stopRepeatingSound(ruleId);
     void removeSoundAlert(ruleId)
       .then(() => {
         const next = { ...savedSounds };
@@ -926,12 +1218,118 @@
     }
   }
 
+  function loadCardSizes(): void {
+    try {
+      const saved = JSON.parse(localStorage.getItem("cardSizes") ?? "{}") as unknown;
+      if (typeof saved !== "object" || saved === null || Array.isArray(saved)) return;
+      const next: Record<string, CardSize> = {};
+      for (const [cardId, value] of Object.entries(saved as Record<string, unknown>)) {
+        const definition = CARD_CATALOG[cardId];
+        if (typeof value !== "object" || value === null || !definition) continue;
+        const size = value as Record<string, unknown>;
+        if (
+          typeof size.columns !== "number" ||
+          !Number.isInteger(size.columns) ||
+          size.columns < definition.span ||
+          size.columns > 4 ||
+          typeof size.height !== "number" ||
+          !Number.isFinite(size.height) ||
+          size.height < 0 ||
+          size.height > 2000
+        ) continue;
+        next[cardId] = { columns: size.columns, height: size.height };
+      }
+      cardSizes = next;
+    } catch (error) {
+      cardSizes = {};
+      notice = `CARD SIZE SETTINGS ERROR · ${String(error)}`;
+    }
+  }
+
+  function requestedCardColumns(cardId: string): number {
+    const definition = CARD_CATALOG[cardId];
+    if (!definition) return 1;
+    return cardSizes[cardId]?.columns ?? (wideCards.has(cardId) ? 4 : definition.span);
+  }
+
+  function saveCardSizes(): void {
+    try {
+      localStorage.setItem("cardSizes", JSON.stringify(cardSizes));
+      notice = "CARD SIZES SAVED";
+    } catch (error) {
+      notice = `COULD NOT SAVE CARD SIZES · ${String(error)}`;
+    }
+  }
+
+  function updateGridColumns(): void {
+    gridColumns = window.matchMedia("(max-width: 720px)").matches
+      ? 1
+      : window.matchMedia("(max-width: 1120px)").matches
+        ? 2
+        : 4;
+  }
+
   function toggleWidth(card: string): void {
     const next = new Set(wideCards);
-    if (next.has(card)) next.delete(card);
-    else next.add(card);
+    const definition = CARD_CATALOG[card];
+    if (!definition) return;
+    const currentColumns = requestedCardColumns(card);
+    const targetColumns = currentColumns > definition.span ? definition.span : 4;
+    if (targetColumns === 4) next.add(card);
+    else next.delete(card);
     wideCards = next;
     localStorage.setItem("wideCards", JSON.stringify([...wideCards]));
+    cardSizes = {
+      ...cardSizes,
+      [card]: { columns: targetColumns, height: cardSizes[card]?.height ?? 0 }
+    };
+    saveCardSizes();
+  }
+
+  function startCardResize(event: PointerEvent, cardId: string): void {
+    const handle = event.currentTarget;
+    if (!(handle instanceof HTMLButtonElement) || event.button !== 0) return;
+    const card = handle.closest(".card");
+    const grid = card?.closest(".dashboard-grid");
+    const definition = CARD_CATALOG[cardId];
+    if (!card || !(grid instanceof HTMLElement) || !definition) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    const gap = Number.parseFloat(getComputedStyle(grid).columnGap) || 0;
+    const columnWidth = (grid.clientWidth - gap * (gridColumns - 1)) / gridColumns;
+    activeCardResize = {
+      cardId,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startColumns: Math.min(requestedCardColumns(cardId), gridColumns),
+      startHeight: cardSizes[cardId]?.height || card.getBoundingClientRect().height,
+      minColumns: Math.min(definition.span, gridColumns),
+      maxColumns: gridColumns,
+      columnStep: Math.max(1, columnWidth + gap)
+    };
+    handle.setPointerCapture(event.pointerId);
+  }
+
+  function resizeCard(event: PointerEvent, cardId: string): void {
+    const resize = activeCardResize;
+    if (!resize || resize.cardId !== cardId || resize.pointerId !== event.pointerId) return;
+    const columns = Math.max(
+      resize.minColumns,
+      Math.min(
+        resize.maxColumns,
+        resize.startColumns + Math.round((event.clientX - resize.startX) / resize.columnStep)
+      )
+    );
+    const height = Math.max(0, Math.round(resize.startHeight + event.clientY - resize.startY));
+    cardSizes = { ...cardSizes, [cardId]: { columns, height } };
+  }
+
+  function finishCardResize(event: PointerEvent): void {
+    if (!activeCardResize || activeCardResize.pointerId !== event.pointerId) return;
+    activeCardResize = null;
+    saveCardSizes();
   }
 
   function startDrag(event: DragEvent, card: string): void {
@@ -1221,7 +1619,7 @@
         {/if}
       </div>
       <button class="button" onclick={resetLayout}>RESET</button>
-      <span class="hint">DRAG HEADER · − COLLAPSE / + EXPAND · ↔ WIDTH · × REMOVE</span>
+      <span class="hint">DRAG HEADER TO MOVE · DRAG CORNER TO RESIZE · − COLLAPSE / ↔ WIDTH · × REMOVE</span>
     </div>
     <span class="notice">{notice}</span>
   </section>
@@ -1233,8 +1631,10 @@
       {#each layout as cardId (cardId)}
         {@const definition = CARD_CATALOG[cardId]}
         {@const isCollapsed = collapsedCards.has(cardId)}
+        {@const cardColumns = Math.min(cardSizes[cardId]?.columns ?? (wideCards.has(cardId) ? 4 : definition.span), gridColumns)}
         <article
-          class="card span-{wideCards.has(cardId) ? 4 : definition.span}"
+          class="card span-{cardColumns}"
+          style={`--card-min-height:${cardSizes[cardId]?.height ?? 0}px`}
           class:dragging={draggingCard === cardId}
           class:drop-target={dragTarget === cardId && draggingCard !== cardId}
           class:collapsed={isCollapsed}
@@ -1531,6 +1931,16 @@
               {/if}
             </div>
           {/if}
+          <button
+            class="card-resize-handle"
+            type="button"
+            title="Drag to resize card"
+            aria-label={`Resize ${definition.title}`}
+            onpointerdown={(event) => startCardResize(event, cardId)}
+            onpointermove={(event) => resizeCard(event, cardId)}
+            onpointerup={finishCardResize}
+            onpointercancel={finishCardResize}
+          ></button>
         </article>
       {/each}
     </section>
@@ -1548,6 +1958,49 @@
           {soundStatus}
         </div>
       </header>
+      <section class="sound-profile-bar" aria-label="Sound profiles">
+        <label>
+          PROFILE NAME
+          <input
+            type="text"
+            maxlength="60"
+            bind:value={soundProfileName}
+            aria-label="Sound profile name"
+            placeholder="My flight alerts"
+          />
+        </label>
+        <div class="sound-profile-select">
+          <label for="saved-sound-profiles">SAVED PROFILES</label>
+          <select
+            id="saved-sound-profiles"
+            value={selectedSoundProfileId}
+            onchange={selectSoundProfile}
+            aria-label="Saved sound profiles"
+          >
+            <option value="">NEW PROFILE</option>
+            {#each soundProfiles as profile (profile.id)}
+              <option value={profile.id}>{profile.name}</option>
+            {/each}
+          </select>
+        </div>
+        <div class="sound-profile-actions">
+          <button
+            class="button accent-button"
+            onclick={saveSoundProfile}
+            disabled={savingSoundProfile || loadingSoundProfile}
+          >
+            {savingSoundProfile ? "SAVING..." : "SAVE PROFILE"}
+          </button>
+          <button
+            class="button"
+            onclick={loadSoundProfile}
+            disabled={!selectedSoundProfileId || savingSoundProfile || loadingSoundProfile}
+          >
+            {loadingSoundProfile ? "LOADING..." : "LOAD SELECTED"}
+          </button>
+        </div>
+        <span>SAVED IN CONFIG/SAVES · PROFILES INCLUDE ALERTS, AUDIO & VOLUME</span>
+      </section>
       <section class="sound-rule-builder" aria-labelledby="custom-alert-title">
         <div class="sound-rule-builder-heading">
           <h3 id="custom-alert-title">CREATE A SOUND RULE</h3>
@@ -1708,6 +2161,34 @@
                   </select>
                 </label>
               {/if}
+              {#if (rule.sourceType === "field" || !rule.sourceType) && ruleField && rule.operator !== "changes"}
+                <div class="custom-rule-repeat">
+                  <label class="custom-rule-repeat-toggle">
+                    <input
+                      type="checkbox"
+                      checked={rule.repeat === true}
+                      aria-label={`${rule.label} repeat sound while active`}
+                      onchange={(event) => setCustomRuleRepeat(rule, event)}
+                    />
+                    <span>REPEAT WHILE ACTIVE</span>
+                  </label>
+                  {#if rule.repeat}
+                    <label class="custom-rule-repeat-interval">
+                      <span>EVERY</span>
+                      <input
+                        type="number"
+                        min="1"
+                        max="60"
+                        step="1"
+                        value={rule.repeatIntervalSeconds ?? 5}
+                        aria-label={`${rule.label} repeat interval in seconds`}
+                        onchange={(event) => setCustomRuleRepeatInterval(rule, event)}
+                      />
+                      <span>SEC</span>
+                    </label>
+                  {/if}
+                </div>
+              {/if}
             </div>
             {#if (rule.sourceType === "field" || !rule.sourceType) && fieldKind === "number" && (rule.operator === "below" || rule.operator === "above" || rule.operator === "equals")}
               <div class="sound-rule-threshold">
@@ -1756,6 +2237,19 @@
                 {/if}
               </label>
             {/if}
+            <label class="sound-volume-control">
+              <span>VOLUME <strong>{rule.volume ?? 80}%</strong></span>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value={rule.volume ?? 80}
+                disabled={!rule.audio}
+                aria-label={`${rule.label} volume`}
+                onchange={(event) => setSoundVolume(rule.id, event)}
+              />
+            </label>
             <label class="sound-alert-toggle">
               <input
                 type="checkbox"
@@ -1788,6 +2282,19 @@
                 <p>Previously saved rule · create a new rule above to customize further.</p>
               </div>
             </div>
+            <label class="sound-volume-control">
+              <span>VOLUME <strong>{sound?.volume ?? 80}%</strong></span>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value={sound?.volume ?? 80}
+                disabled={!sound?.audio}
+                aria-label={`${alert.label} volume`}
+                onchange={(event) => setSoundVolume(alert.id, event)}
+              />
+            </label>
             <label class="sound-alert-toggle">
               <input
                 type="checkbox"
@@ -1815,7 +2322,7 @@
         {/if}
       </div>
       <p class="sound-alerts-footnote">
-        Number fields can use threshold crossings; state fields can use changes or exact values. Your rules and audio files stay in this browser.
+        Number fields can use threshold crossings; state fields can use changes or exact values. Alert settings and audio stay local; saved profiles are in config/saves.
       </p>
     </div>
   {/if}

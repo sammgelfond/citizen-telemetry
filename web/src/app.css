@@ -341,6 +341,77 @@ button {
   color: var(--error);
 }
 
+.sound-profile-bar {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid var(--edge-soft);
+  border-radius: 5px;
+  background: #171815;
+}
+
+.sound-profile-bar > label:first-child {
+  display: grid;
+  min-width: min(230px, 100%);
+  flex: 1 1 230px;
+  gap: 5px;
+  color: var(--muted);
+  font: 600 0.53rem "Cascadia Code", Consolas, monospace;
+}
+
+.sound-profile-bar input[type="text"] {
+  width: 100%;
+  min-height: 29px;
+  padding: 5px 7px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--panel-deep);
+  color: var(--text);
+  font: 0.57rem "Cascadia Code", Consolas, monospace;
+}
+
+.sound-profile-select {
+  display: grid;
+  min-width: min(190px, 100%);
+  flex: 1 1 190px;
+  gap: 5px;
+}
+
+.sound-profile-select label {
+  color: var(--muted);
+  font: 600 0.53rem "Cascadia Code", Consolas, monospace;
+}
+
+.sound-profile-select select {
+  width: 100%;
+  min-height: 29px;
+  padding: 5px 7px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--panel-deep);
+  color: var(--text);
+  font: 0.57rem "Cascadia Code", Consolas, monospace;
+}
+
+.sound-profile-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.sound-profile-actions .button {
+  min-height: 29px;
+  white-space: nowrap;
+}
+
+.sound-profile-bar > span {
+  flex: 1 1 100%;
+  color: var(--muted);
+  font: 0.53rem "Cascadia Code", Consolas, monospace;
+}
+
 .sound-rule-builder {
   display: grid;
   gap: 10px;
@@ -480,11 +551,70 @@ button {
   background: #171815;
 }
 
+.sound-volume-control {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(110px, 170px) minmax(80px, 1fr);
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font: 600 0.53rem "Cascadia Code", Consolas, monospace;
+}
+
+.sound-volume-control strong {
+  margin-left: 4px;
+  color: var(--accent-bright);
+}
+
+.sound-volume-control input {
+  width: 100%;
+  accent-color: var(--accent-bright);
+}
+
+.sound-volume-control input:disabled {
+  opacity: 0.45;
+}
+
 .custom-rule-settings {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: minmax(150px, 0.8fr) minmax(250px, 1.7fr) minmax(160px, 0.8fr);
   gap: 8px;
+}
+
+.custom-rule-repeat {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  color: var(--muted);
+  font: 600 0.53rem "Cascadia Code", Consolas, monospace;
+}
+
+.custom-rule-repeat-toggle,
+.custom-rule-repeat-interval {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.custom-rule-repeat-toggle {
+  cursor: pointer;
+}
+
+.custom-rule-repeat-toggle input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent-bright);
+}
+
+.custom-rule-repeat-interval input {
+  width: 52px;
+  min-height: 27px;
+  padding: 4px 5px;
 }
 
 .sound-alert-description {
@@ -728,6 +858,7 @@ button {
 .card {
   position: relative;
   min-width: 0;
+  min-height: var(--card-min-height, 0px);
   overflow: hidden;
   border: 1px solid #3b3b34;
   border-radius: 7px;
@@ -746,6 +877,10 @@ button {
   grid-column: span 2;
 }
 
+.card.span-3 {
+  grid-column: span 3;
+}
+
 .card.span-4 {
   grid-column: span 4;
 }
@@ -761,6 +896,32 @@ button {
 
 .card.collapsed {
   align-self: start;
+  min-height: 0;
+}
+
+.card-resize-handle {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid #62563d;
+  border-radius: 3px;
+  background:
+    linear-gradient(135deg, transparent 56%, var(--accent) 59% 64%, transparent 67% 75%, var(--accent) 78% 83%, transparent 86%),
+    #161713;
+  cursor: nwse-resize;
+  opacity: 0.72;
+  touch-action: none;
+  transition: opacity 120ms ease, border-color 120ms ease;
+}
+
+.card-resize-handle:hover,
+.card-resize-handle:active {
+  border-color: var(--accent-bright);
+  opacity: 1;
 }
 
 .card-header {
@@ -2027,6 +2188,22 @@ input:focus-visible {
     text-align: left;
   }
 
+  .sound-profile-bar > label:first-child {
+    flex-basis: 100%;
+  }
+
+  .sound-profile-select {
+    flex-basis: 100%;
+  }
+
+  .sound-profile-actions {
+    width: 100%;
+  }
+
+  .sound-profile-actions .button {
+    flex: 1 1 0;
+  }
+
   .sound-alert-rule {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
@@ -2056,6 +2233,10 @@ input:focus-visible {
 
   .sound-alert-description {
     grid-column: 1 / -1;
+  }
+
+  .sound-volume-control {
+    grid-template-columns: 90px minmax(80px, 1fr);
   }
 
   .sound-file-picker {

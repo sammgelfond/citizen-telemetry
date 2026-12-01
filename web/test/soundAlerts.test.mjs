@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { detectSoundAlerts } from "../src/soundAlerts.ts";
+import {
+  createSoundProfileData,
+  createSoundProfileBlob,
+  detectSoundAlerts,
+  isSoundAlertConditionActive,
+  parseSoundProfileData,
+  parseSoundProfileFile
+} from "../src/soundAlerts.ts";
 
 test("detects landing gear state changes without repeating unchanged states", () => {
   const previous = {
@@ -77,6 +84,71 @@ test("detects custom rules crossing G-force and altitude thresholds", () => {
 
   assert.deepEqual(detectSoundAlerts(previous, current, savedRules), ["custom-high-g", "custom-low-altitude"]);
   assert.deepEqual(detectSoundAlerts(current, current, savedRules), []);
+});
+
+test("keeps repeatable alerts active while their configured field condition holds", () => {
+  const altitudeRule = {
+    id: "custom-terrain-warning",
+    custom: true,
+    label: "Terrain pull up",
+    sourceType: "field",
+    fieldPath: "vehicle.state.flight.instruments.altitude",
+    valueKind: "number",
+    operator: "below",
+    threshold: 100,
+    repeat: true,
+    repeatIntervalSeconds: 3,
+    enabled: true
+  };
+
+  assert.equal(isSoundAlertConditionActive({ "vehicle.state.flight.instruments.altitude": 90 }, altitudeRule), true);
+  assert.equal(isSoundAlertConditionActive({ "vehicle.state.flight.instruments.altitude": 100 }, altitudeRule), true);
+  assert.equal(isSoundAlertConditionActive({ "vehicle.state.flight.instruments.altitude": 120 }, altitudeRule), false);
+  assert.equal(isSoundAlertConditionActive({ "vehicle.state.flight.instruments.altitude": null }, altitudeRule), false);
+  assert.equal(
+    isSoundAlertConditionActive(
+      { "vehicle.state.flight.instruments.altitude": 90 },
+      { ...altitudeRule, operator: "changes" }
+    ),
+    false
+  );
+});
+
+test("saves and restores alert settings, interval, volume, and embedded audio in a profile", async () => {
+  const soundBytes = new Uint8Array([0, 1, 2, 255]);
+  const alerts = [
+    {
+      id: "custom-terrain-warning",
+      custom: true,
+      label: "Terrain pull up",
+      sourceType: "field",
+      fieldPath: "vehicle.state.flight.instruments.altitude",
+      valueKind: "number",
+      operator: "below",
+      threshold: 100,
+      repeat: true,
+      repeatIntervalSeconds: 3,
+      volume: 42,
+      enabled: true,
+      fileName: "terrain.wav",
+      audio: new Blob([soundBytes], { type: "audio/wav" })
+    }
+  ];
+
+  const profileData = await createSoundProfileData("Low altitude", alerts);
+  const apiRestored = parseSoundProfileData(profileData);
+  assert.equal(apiRestored.alerts[0].volume, 42);
+  assert.equal(await apiRestored.alerts[0].audio.text(), await alerts[0].audio.text());
+
+  const profileBlob = await createSoundProfileBlob("Low altitude", alerts);
+  const profileFile = new File([profileBlob], "low-altitude.json", { type: "application/json" });
+  const restored = await parseSoundProfileFile(profileFile);
+
+  assert.equal(restored.name, "Low altitude");
+  assert.equal(restored.alerts[0].repeatIntervalSeconds, 3);
+  assert.equal(restored.alerts[0].volume, 42);
+  assert.equal(restored.alerts[0].fileName, "terrain.wav");
+  assert.deepEqual(new Uint8Array(await restored.alerts[0].audio.arrayBuffer()), soundBytes);
 });
 
 test("supports custom boolean state, exact value, and preset event rules", () => {

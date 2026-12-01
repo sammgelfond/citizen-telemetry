@@ -4,10 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from aiohttp.test_utils import TestClient, TestServer
 from google.protobuf.json_format import MessageToDict
 
 import sc_telemetry_v1_pb2 as pb
 from dashboard import card_for_path, display_value
+from sound_profiles import PROFILE_FORMAT, PROFILE_VERSION, SoundProfileStore
 from telemetry_app import TelemetryLogWriter, changed_values, flatten_telemetry
 from web_app import TelemetryWebApp
 
@@ -131,6 +133,37 @@ class TelemetryWebAppStateTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(app.status_text, "DISCONNECTED")
         self.assertEqual(app.status_tone, "warning")
+
+    async def test_sound_profile_api_saves_lists_and_loads_named_profiles(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            app = TelemetryWebApp()
+            app.sound_profiles = SoundProfileStore(Path(directory))
+            client = TestClient(TestServer(app._create_http_app()))
+            await client.start_server()
+            try:
+                profile = {
+                    "format": PROFILE_FORMAT,
+                    "version": PROFILE_VERSION,
+                    "name": "Landing alerts",
+                    "alerts": [
+                        {
+                            "id": "low-altitude",
+                            "audio": {"type": "audio/wav", "base64": "c291bmQ="},
+                            "volume": 45,
+                        }
+                    ],
+                }
+                response = await client.post("/api/sound-profiles", json={"profile": profile})
+                self.assertEqual(response.status, 200)
+                saved = (await response.json())["profile"]
+
+                response = await client.get("/api/sound-profiles")
+                self.assertEqual((await response.json())["profiles"], [saved])
+
+                response = await client.get(f"/api/sound-profiles/{saved['id']}")
+                self.assertEqual((await response.json())["profile"], profile)
+            finally:
+                await client.close()
 
 
 if __name__ == "__main__":

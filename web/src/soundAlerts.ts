@@ -92,6 +92,16 @@ export interface StoredSoundAlert {
   operator?: ThresholdOperator;
   threshold?: number;
   matchValue?: string | boolean;
+  repeat?: boolean;
+  repeatIntervalSeconds?: number;
+  volume?: number;
+}
+
+export interface SoundProfileData {
+  format: "citizen-telemetry-sound-profile";
+  version: 1;
+  name: string;
+  alerts: Array<Omit<StoredSoundAlert, "audio"> & { audio?: { type: string; base64: string } }>;
 }
 
 const DATABASE_NAME = "citizen-telemetry-sound-alerts";
@@ -146,6 +156,18 @@ function isStoredSoundAlert(value: unknown): value is StoredSoundAlert {
   const hasFileName = record.fileName !== undefined;
   if (hasAudio !== hasFileName) return false;
   if (hasAudio && (!(record.audio instanceof Blob) || typeof record.fileName !== "string")) return false;
+  if (record.repeat !== undefined && typeof record.repeat !== "boolean") return false;
+  if (
+    record.repeatIntervalSeconds !== undefined &&
+    (typeof record.repeatIntervalSeconds !== "number" ||
+      !Number.isInteger(record.repeatIntervalSeconds) ||
+      record.repeatIntervalSeconds < 1 ||
+      record.repeatIntervalSeconds > 60)
+  ) return false;
+  if (
+    record.volume !== undefined &&
+    (typeof record.volume !== "number" || !Number.isInteger(record.volume) || record.volume < 0 || record.volume > 100)
+  ) return false;
 
   if (record.custom === true) {
     const hasValidIdentity =
@@ -236,6 +258,144 @@ export async function removeSoundAlert(id: SoundAlertId): Promise<void> {
   }
 }
 
+export async function replaceSoundAlerts(alerts: readonly StoredSoundAlert[]): Promise<void> {
+  if (!alerts.every(isStoredSoundAlert)) throw new Error("Profile contains invalid sound settings.");
+  const database = await openDatabase();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(STORE_NAME, "readwrite");
+      const store = transaction.objectStore(STORE_NAME);
+      store.clear();
+      for (const alert of alerts) store.put(alert);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error("Could not load sound profile."));
+      transaction.onabort = () => reject(transaction.error ?? new Error("Sound profile load was cancelled."));
+    });
+  } finally {
+    database.close();
+  }
+}
+
+export async function createSoundProfileBlob(
+  name: string,
+  alerts: readonly StoredSoundAlert[]
+): Promise<Blob> {
+  const profile = await createSoundProfileData(name, alerts);
+  return new Blob([JSON.stringify(profile)], { type: "application/json" });
+}
+
+export async function createSoundProfileData(
+  name: string,
+  alerts: readonly StoredSoundAlert[]
+): Promise<SoundProfileData> {
+  const profileName = name.trim();
+  if (!profileName) throw new Error("Enter a profile name before saving.");
+  if (!alerts.every(isStoredSoundAlert)) throw new Error("Saved sound settings are invalid.");
+
+  const serializedAlerts: SoundProfileData["alerts"] = await Promise.all(
+    alerts.map(async (alert) => {
+      const { audio, ...settings } = alert;
+      return {
+        ...settings,
+        ...(audio
+          ? {
+              audio: {
+                type: audio.type,
+                base64: await audioToBase64(audio)
+              }
+            }
+          : {})
+      };
+    })
+  );
+  return {
+    format: "citizen-telemetry-sound-profile",
+    version: 1,
+    name: profileName,
+    alerts: serializedAlerts
+  };
+}
+
+export async function parseSoundProfileFile(
+  file: File
+): Promise<{ name: string; alerts: StoredSoundAlert[] }> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await file.text());
+  } catch (error) {
+    throw new Error(`Could not read sound profile JSON: ${String(error)}`);
+  }
+  return parseSoundProfileData(parsed);
+}
+
+export function parseSoundProfileData(value: unknown): { name: string; alerts: StoredSoundAlert[] } {
+  const parsed = value;
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("Sound profile must be a JSON object.");
+  }
+  const profile = parsed as Record<string, unknown>;
+  if (
+    profile.format !== "citizen-telemetry-sound-profile" ||
+    profile.version !== 1 ||
+    typeof profile.name !== "string" ||
+    !profile.name.trim() ||
+    !Array.isArray(profile.alerts)
+  ) {
+    throw new Error("Sound profile format is not supported.");
+  }
+
+  const ids = new Set<string>();
+  const alerts: StoredSoundAlert[] = [];
+  for (const entry of profile.alerts) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      throw new Error("Sound profile contains an invalid alert.");
+    }
+    const alert = { ...(entry as Record<string, unknown>) };
+    const audio = alert.audio;
+    delete alert.audio;
+    if (audio !== undefined) {
+      if (typeof audio !== "object" || audio === null || Array.isArray(audio)) {
+        throw new Error("Sound profile contains invalid audio data.");
+      }
+      const audioFile = audio as Record<string, unknown>;
+      if (typeof audioFile.type !== "string" || typeof audioFile.base64 !== "string") {
+        throw new Error("Sound profile contains invalid audio data.");
+      }
+      alert.audio = audioFromBase64(audioFile.base64, audioFile.type);
+    }
+    if (!isStoredSoundAlert(alert) || ids.has(alert.id)) {
+      throw new Error("Sound profile contains invalid or duplicate alerts.");
+    }
+    ids.add(alert.id);
+    alerts.push(alert);
+  }
+
+  return { name: profile.name.trim(), alerts };
+}
+
+async function audioToBase64(audio: Blob): Promise<string> {
+  const bytes = new Uint8Array(await audio.arrayBuffer());
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function audioFromBase64(base64: string, type: string): Blob {
+  if (
+    base64.length % 4 !== 0 ||
+    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64)
+  ) {
+    throw new Error("Sound profile contains invalid audio encoding.");
+  }
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes.buffer], { type });
+}
+
 function normalizedPercent(value: unknown): number | null {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
   return Math.max(0, Math.min(100, Math.abs(value) <= 1 ? value * 100 : value));
@@ -302,6 +462,29 @@ function fieldRuleTriggered(
   }
   const expectedValue = rule.matchValue;
   return expectedValue !== undefined && previousValue !== expectedValue && currentValue === expectedValue;
+}
+
+export function isSoundAlertConditionActive(
+  values: Readonly<Record<string, unknown>>,
+  rule: StoredSoundAlert
+): boolean {
+  if ((rule.sourceType ?? "field") !== "field" || !rule.fieldPath || !rule.operator || rule.operator === "changes") {
+    return false;
+  }
+
+  if (rule.operator === "below" || rule.operator === "above") {
+    if (typeof rule.threshold !== "number") return false;
+    const value = numericValue(rule.fieldPath, values);
+    if (value === null) return false;
+    return rule.operator === "below" ? value <= rule.threshold : value >= rule.threshold;
+  }
+
+  const value = values[rule.fieldPath];
+  if (value === undefined || value === null) return false;
+  if (typeof value === "number" && typeof rule.threshold === "number") {
+    return numericValue(rule.fieldPath, values) === rule.threshold;
+  }
+  return rule.matchValue !== undefined && value === rule.matchValue;
 }
 
 export function detectSoundAlerts(

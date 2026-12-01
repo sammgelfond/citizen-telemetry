@@ -2,5 +2,6 @@
 __pycache__/
 *.py[cod]
 /logs/
+/config/saves/*.json
 /web/node_modules/
 /web/.vite/
