@@ -6,7 +6,13 @@ from pathlib import Path
 from google.protobuf.json_format import MessageToDict
 
 import sc_telemetry_v1_pb2 as pb
-from telemetry_app import changed_values, flatten_telemetry, TelemetryLogWriter
+from telemetry_app import (
+    TelemetryLogWriter,
+    changed_values,
+    display_value,
+    flatten_telemetry,
+    section_for_path,
+)
 
 
 class TelemetrySchemaTests(unittest.TestCase):
@@ -18,13 +24,55 @@ class TelemetrySchemaTests(unittest.TestCase):
         frame.actor.state.locomotion = pb.ACTOR_LOCOMOTION_STATE_EVA
         frame.events.events.add().type = pb.GameEvent.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT
 
-        values = flatten_telemetry(MessageToDict(frame, preserving_proto_field_name=True))
+        values = flatten_telemetry(
+            MessageToDict(
+                frame,
+                preserving_proto_field_name=True,
+                always_print_fields_with_no_presence=True,
+            )
+        )
 
         self.assertEqual(values["vehicle.state.name"], "Test ship")
         self.assertEqual(values["vehicle.state.flight.instruments.speed"], 125.5)
         self.assertEqual(values["actor.vitals.health.current"], 80)
         self.assertEqual(values["actor.state.locomotion"], "ACTOR_LOCOMOTION_STATE_EVA")
         self.assertEqual(values["events.events.0.type"], "GAME_EVENT_TYPE_ACTOR_ENTER_SEAT")
+
+    def test_decodes_all_telemetry_groups_for_the_dashboard(self) -> None:
+        frame = pb.TelemetryStreamResponse()
+        frame.vehicle.state.power.engines = True
+        frame.vehicle.state.shields.level = 0.75
+        frame.vehicle.state.flight.state.gear = pb.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED
+        frame.weapons.countermeasures.add().amount = 4
+        frame.force_feedback.angular.x.resistance = 0.5
+        frame.turret.light_amplification = True
+
+        values = flatten_telemetry(
+            MessageToDict(
+                frame,
+                preserving_proto_field_name=True,
+                always_print_fields_with_no_presence=True,
+            )
+        )
+
+        self.assertTrue(values["vehicle.state.power.engines"])
+        self.assertEqual(values["vehicle.state.shields.level"], 0.75)
+        self.assertEqual(
+            values["vehicle.state.flight.state.gear"],
+            "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED",
+        )
+        self.assertEqual(values["weapons.countermeasures.0.amount"], 4)
+        self.assertEqual(values["force_feedback.angular.x.resistance"], 0.5)
+        self.assertTrue(values["turret.light_amplification"])
+
+    def test_dashboard_groups_fields_and_localizes_deployment_state(self) -> None:
+        self.assertEqual(section_for_path("vehicle.state.flight.state.gear"), "flight")
+        self.assertEqual(section_for_path("vehicle.state.power.engines"), "systems")
+        self.assertEqual(section_for_path("force_feedback.angular.x.resistance"), "force_feedback")
+        self.assertEqual(
+            display_value("VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED"),
+            "Sorti",
+        )
 
     def test_default_scalar_fields_are_omitted_from_a_frame(self) -> None:
         values = flatten_telemetry(MessageToDict(pb.TelemetryStreamResponse()))

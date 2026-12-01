@@ -1,8 +1,8 @@
 # Lecteur de télémétrie Star Citizen
 
-Application Windows en Python qui affiche dans une fenêtre les champs reçus du flux gRPC local du jeu : vaisseau et instruments de vol, état du personnage, armes et événements.
+Application Windows en Python avec un tableau de bord sombre inspiré d’une tablette de vaisseau. Elle affiche les données du flux gRPC local : identification du vaisseau, instruments de vol et train, systèmes et voyants, boucliers, armes et contre-mesures, état du pilote, événements, retour de force et tourelle.
 
-L’application est en lecture seule : elle ne déclenche aucune action dans le jeu. Le schéma protobuf fourni ne décode qu’une sélection de champs utiles; les champs inconnus ou absents de ce schéma ne sont pas affichés. L’API du jeu étant non officielle et susceptible d’évoluer, les champs disponibles peuvent varier selon la version.
+L’application est en lecture seule : elle n’envoie aucune commande au jeu. Les valeurs sont rangées en panneaux et les booléens/états sont présentés de manière lisible. Le schéma protobuf reprend les groupes de télémétrie de la référence non officielle; les champs disponibles varient selon le build du jeu.
 
 ## Installation et lancement
 
