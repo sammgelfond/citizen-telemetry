@@ -1,12 +1,18 @@
-# Lecteur de télémétrie Star Citizen
+# Star Citizen Telemetry Reader
 
-Application Windows en Python avec un tableau de bord sombre inspiré d’une tablette de vaisseau. Elle affiche les données du flux gRPC local : identification du vaisseau, instruments de vol et train, systèmes et voyants, boucliers, armes et contre-mesures, état du pilote, événements, retour de force et tourelle.
+A Windows application for reading Star Citizen telemetry. Python receives the gRPC stream and writes logs; the Svelte/TypeScript interface is served locally and displayed in a pywebview window. The dark dashboard shows ship identification, flight instruments, landing gear, systems, shields, weapons and countermeasures, pilot status, events, force feedback, and turret telemetry.
 
-L’application est en lecture seule : elle n’envoie aucune commande au jeu. Les valeurs sont rangées en panneaux et les booléens/états sont présentés de manière lisible. Le schéma protobuf reprend les groupes de télémétrie de la référence non officielle; les champs disponibles varient selon le build du jeu.
+The application is read-only and sends no commands to the game. Dashboard cards include a ship silhouette, flight instruments, shield quadrants, landing gear/VTOL, and a dedicated view for weapons, gimbals, and countermeasures. The telemetry does not provide ammunition counts or firing history. The local server is bound to `127.0.0.1`; phone access is not enabled.
 
-## Installation et lancement
+## Customize the dashboard
 
-Depuis le dossier du projet, dans PowerShell :
+Drag a card by its title to move it. While dragging, a preview marks the destination before you release. Use **−** to collapse a card to its title and **+** to expand it. **+ ADD CARD** shows another card, **×** removes it, and **RESET** restores the default layout. The layout is saved locally in `%LOCALAPPDATA%\CitizenTelemetry\dashboard-layout.json`.
+
+Shield faces are numbered because the API reference does not specify their front/back/left/right orientation. Cards are visual only; no button controls the ship.
+
+## Install and launch
+
+From the project directory, in PowerShell:
 
 ```powershell
 py -3.15 -m venv .venv
@@ -14,36 +20,48 @@ py -3.15 -m venv .venv
 .\.venv\Scripts\python.exe telemetry_app.py
 ```
 
-Après l’installation, tu peux aussi lancer l’application en double-cliquant sur `lancer.bat`. Le fichier accepte également les options de l’application, par exemple `lancer.bat --address 127.0.0.1:2942`.
+After installation, you can also launch the application by double-clicking `lancer.bat`. It accepts application options too, for example `lancer.bat --address 127.0.0.1:2942`.
 
-Le lecteur se connecte par défaut à `127.0.0.1:2942`. Une autre adresse peut être saisie dans la fenêtre ou passée au lancement :
+The reader connects to `127.0.0.1:2942` by default. You can enter another address in the window or pass it at launch:
 
 ```powershell
 .\.venv\Scripts\python.exe telemetry_app.py --address 127.0.0.1:2942
 ```
 
-## Journal de télémétrie
+## Telemetry logging
 
-Le journal est désactivé au démarrage. Clique sur **Démarrer le log** pour écrire les changements de télémétrie, puis sur **Arrêter le log** pour fermer le fichier. Les journaux sont créés dans `logs/` sous forme de fichiers JSON Lines (`.jsonl`), avec un horodatage par entrée. Seuls les champs qui changent sont écrits; une valeur `null` indique qu’un champ est revenu à sa valeur par défaut et n’est plus transmis. Le fichier est actualisé à chaque entrée et n’est pas ajouté au contrôle de version.
+Logging is disabled at startup. Click **START LOG** to write telemetry changes, then **STOP LOG** to close the file. Logs are created in `logs/` as JSON Lines (`.jsonl`) files, with a timestamp for each entry. Only changed fields are written; a `null` value means a field has returned to its default and is no longer being transmitted. The file is flushed after each entry and is not tracked by version control.
 
-Les journaux peuvent contenir ton solde aUEC, le nom de ton vaisseau et des identifiants fournis par le jeu. Garde-les privés avant de les partager.
+Logs may contain your aUEC balance, ship name, and identifiers supplied by the game. Keep them private before sharing.
 
-## Activer la télémétrie dans le jeu
+## Enable in-game telemetry
 
-Le serveur doit être actif dans le client Star Citizen. Les versions et paramètres diffèrent : pour les builds 4.10.x, la référence de recherche mentionne `GRPC_CLIENT_SERVER_ENABLED=true` comme variable d’environnement Windows héritée par le RSI Launcher; des versions 5.0 peuvent utiliser `server.game.telemetry.enabled = 1` dans `USER.cfg`. Consulte les notes de version correspondant à ton build avant de modifier ces paramètres.
+The server must be enabled in the Star Citizen client. Settings vary by game version: for 4.10.x builds, research references `GRPC_CLIENT_SERVER_ENABLED=true` as a Windows environment variable inherited by the RSI Launcher; 5.0 versions may use `server.game.telemetry.enabled = 1` in `USER.cfg`. Check the release notes for your build before changing these settings.
 
-L’API de référence écoute normalement sur `127.0.0.1:2942`. Les trames apparaissent après l’apparition du personnage en jeu, pas dans les menus ou pendant le chargement. Aucune authentification n’est utilisée; garde le serveur lié à localhost et ne l’expose pas à ton réseau.
+The reference API normally listens on `127.0.0.1:2942`. Frames arrive after your character spawns in-game, not in menus or while loading. No authentication is used; keep the server bound to localhost and do not expose it to your network.
 
-## Développement
+## Development
 
-Le schéma ciblé est dans `sc_telemetry_v1.proto`. Après sa modification, régénère les modules gRPC/protobuf avec :
+The compiled interface is in `web/dist`. To modify it, install its dependencies and rebuild:
+
+```powershell
+cd .\web
+npm.cmd install
+npm.cmd run check
+npm.cmd run build
+cd ..
+```
+
+Normal launch uses the compiled files and does not require Node.js. The Python server sends telemetry state to the interface over a local WebSocket.
+
+The target schema is in `sc_telemetry_v1.proto`. After changing it, regenerate the gRPC/protobuf modules with:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. sc_telemetry_v1.proto
 ```
 
-Lance les tests avec :
+Run the tests with:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest

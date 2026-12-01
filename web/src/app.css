@@ -1,0 +1,1721 @@
+:root {
+  color-scheme: dark;
+  font-family: "Bahnschrift", "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  font-optical-sizing: auto;
+  font-size: 16px;
+  --background: #111210;
+  --panel: #1a1b18;
+  --panel-raised: #22231f;
+  --panel-deep: #151612;
+  --edge: #3a3b34;
+  --edge-soft: #2b2d27;
+  --accent: #d3b77f;
+  --accent-bright: #f0d7a2;
+  --signal: #73c9a4;
+  --warning: #d7a65e;
+  --error: #df696c;
+  --text: #e8e4da;
+  --muted: #96958c;
+  background: var(--background);
+  color: var(--text);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 360px;
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 18% -25%, #4a453422 0, transparent 48%),
+    repeating-linear-gradient(0deg, #ffffff03 0, #ffffff03 1px, transparent 1px, transparent 4px),
+    var(--background);
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+.app-shell {
+  display: flex;
+  width: min(100%, 1880px);
+  min-height: 100vh;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 auto;
+  padding: 11px 14px 8px;
+}
+
+.masthead {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 2px 6px;
+  border-bottom: 1px solid var(--edge-soft);
+}
+
+.brand-lockup {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-mark {
+  width: 35px;
+  height: 35px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.brand-lockup h1 {
+  margin: 0;
+  color: var(--text);
+  font: 700 1.04rem/1.1 "Bahnschrift", "Segoe UI", sans-serif;
+  letter-spacing: 0.13em;
+}
+
+.brand-lockup h1 span {
+  padding: 0 0.25rem;
+  color: var(--accent);
+}
+
+.brand-lockup p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font: 600 0.58rem/1.2 "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.12em;
+}
+
+.brand-lockup p i {
+  padding: 0 0.35rem;
+  color: var(--accent);
+  font-style: normal;
+}
+
+.masthead-readouts {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 16px;
+}
+
+.header-readout,
+.frame-readout {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  text-align: right;
+}
+
+.header-readout small,
+.frame-readout small {
+  color: var(--muted);
+  font: 600 0.53rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.12em;
+}
+
+.header-readout strong,
+.frame-readout strong {
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--accent-bright);
+  font: 700 0.7rem "Cascadia Code", Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.frame-readout strong {
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-status {
+  display: flex;
+  max-width: 330px;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border: 1px solid #735b39;
+  border-radius: 999px;
+  background: #d7a65e12;
+  color: var(--warning);
+  font: 700 0.57rem/1.15 "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.06em;
+}
+
+.live-status span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-status.good {
+  border-color: #3a755e;
+  background: #73c9a412;
+  color: var(--signal);
+}
+
+.status-dot,
+.weapon-light {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px color-mix(in srgb, currentColor 50%, transparent);
+}
+
+.connection-bar,
+.layout-bar {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 1px solid var(--edge-soft);
+  border-radius: 6px;
+  background: linear-gradient(180deg, #20211e, #191a17);
+}
+
+.connection-bar label,
+.hint,
+.log-status,
+.notice,
+.layout-bar,
+.telemetry-footer {
+  font: 600 0.57rem/1.3 "Cascadia Code", Consolas, monospace;
+}
+
+.connection-bar label {
+  padding: 0 4px;
+  color: var(--accent);
+  letter-spacing: 0.1em;
+}
+
+.connection-bar input {
+  width: 154px;
+  min-width: 120px;
+  padding: 7px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  outline: none;
+  background: var(--panel-deep);
+  color: var(--text);
+  font: 0.66rem "Cascadia Code", Consolas, monospace;
+}
+
+.connection-bar input:focus {
+  border-color: var(--accent);
+}
+
+.connection-bar input:disabled {
+  opacity: 0.65;
+}
+
+.button,
+.icon-button {
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: #272823;
+  color: var(--text);
+  cursor: pointer;
+  font: 700 0.56rem/1 "Cascadia Code", Consolas, monospace;
+  transition: background 130ms ease, border-color 130ms ease, color 130ms ease, transform 130ms ease;
+}
+
+.button {
+  min-height: 28px;
+  padding: 0 10px;
+}
+
+.button:hover:not(:disabled),
+.icon-button:hover {
+  border-color: #8a7959;
+  background: #32312a;
+  color: var(--accent-bright);
+}
+
+.button:active:not(:disabled),
+.icon-button:active {
+  transform: translateY(1px);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+.button.active {
+  border-color: #9c684d;
+  background: #442d27;
+  color: #ee9b7a;
+}
+
+.accent-button {
+  border-color: #816f4e;
+  color: var(--accent-bright);
+}
+
+.log-status,
+.notice {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layout-bar {
+  min-height: 34px;
+  justify-content: space-between;
+  gap: 12px;
+  background: #171815;
+}
+
+.layout-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.hint {
+  overflow: hidden;
+  padding-left: 7px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add-wrap {
+  position: relative;
+}
+
+.add-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 5px);
+  left: 0;
+  display: grid;
+  min-width: 230px;
+  max-height: 55vh;
+  gap: 2px;
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: #20211e;
+  box-shadow: 0 12px 30px #000b;
+}
+
+.add-menu button,
+.add-menu span {
+  padding: 9px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font: 600 0.64rem "Cascadia Code", Consolas, monospace;
+  text-align: left;
+}
+
+.add-menu button:hover {
+  background: #343128;
+  color: var(--accent-bright);
+}
+
+.add-menu span {
+  color: var(--muted);
+  cursor: default;
+}
+
+.dashboard-grid {
+  display: grid;
+  flex: 1 0 auto;
+  grid-auto-flow: row dense;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-content: start;
+  gap: 8px;
+}
+
+.card {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #3b3b34;
+  border-radius: 7px;
+  background:
+    linear-gradient(135deg, #ffffff04, transparent 38%),
+    var(--panel);
+  box-shadow: inset 0 1px 0 #ffffff08, 0 5px 15px #0004;
+  transition: opacity 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.card.span-1 {
+  grid-column: span 1;
+}
+
+.card.span-2 {
+  grid-column: span 2;
+}
+
+.card.span-4 {
+  grid-column: span 4;
+}
+
+.card.dragging {
+  opacity: 0.42;
+}
+
+.card.drop-target {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px #d3b77f55;
+}
+
+.card.collapsed {
+  align-self: start;
+}
+
+.card-header {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 7px;
+  border-bottom: 1px solid var(--edge-soft);
+  background: linear-gradient(90deg, #292a25, #20211e 70%);
+  cursor: grab;
+  user-select: none;
+}
+
+.card-header:active {
+  cursor: grabbing;
+}
+
+.drag-grip {
+  color: #77766d;
+  font-size: 0.82rem;
+  line-height: 1;
+}
+
+.card-header h2 {
+  flex: 1;
+  overflow: hidden;
+  margin: 0;
+  color: var(--accent);
+  font: 700 0.59rem/1.2 "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.1em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icon-button {
+  min-width: 21px;
+  height: 21px;
+  padding: 0 5px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.remove-button:hover {
+  border-color: #773f40;
+  background: #432324;
+  color: var(--error);
+}
+
+.card-body {
+  padding: 8px 9px 9px;
+}
+
+.value-list {
+  display: grid;
+  max-height: 126px;
+  gap: 1px;
+  overflow: auto;
+  scrollbar-color: #555449 transparent;
+  scrollbar-width: thin;
+}
+
+.value-row {
+  display: flex;
+  min-height: 20px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #ffffff0b;
+  color: var(--muted);
+  font: 0.61rem/1.25 "Cascadia Code", Consolas, monospace;
+}
+
+.value-row:last-child {
+  border-bottom: 0;
+}
+
+.value-row span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.value-row strong {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-size: 0.65rem;
+  text-align: right;
+}
+
+.empty-inline,
+.empty-state {
+  margin: 8px 0 3px;
+  color: var(--muted);
+  font: 0.6rem "Cascadia Code", Consolas, monospace;
+}
+
+.empty-state {
+  flex: 1;
+  padding: 38px 10px;
+  border: 1px dashed var(--edge);
+  border-radius: 6px;
+  text-align: center;
+}
+
+.ship-overview {
+  display: grid;
+  grid-template-columns: minmax(105px, 0.68fr) minmax(0, 2.5fr);
+  gap: 10px;
+  min-height: 178px;
+}
+
+.ship-identity {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-right: 1px solid var(--edge-soft);
+  color: var(--muted);
+  text-align: center;
+}
+
+.ship-identity svg {
+  width: min(100%, 112px);
+  height: 108px;
+  overflow: visible;
+}
+
+.ship-orbit {
+  fill: none;
+  stroke: #77705e;
+  stroke-dasharray: 4 5;
+  stroke-width: 1;
+}
+
+.ship-hull {
+  fill: #34342c;
+  stroke: var(--accent);
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+
+.ship-line {
+  fill: none;
+  stroke: var(--accent-bright);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}
+
+.ship-light {
+  fill: var(--signal);
+  filter: drop-shadow(0 0 4px var(--signal));
+}
+
+.ship-identity > span {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--accent-bright);
+  font: 700 0.57rem "Cascadia Code", Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ship-identity > small {
+  color: var(--muted);
+  font: 0.6rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.08em;
+}
+
+.ship-detail {
+  display: grid;
+  min-width: 0;
+  grid-template-rows: auto auto auto 1fr;
+  gap: 6px;
+}
+
+.ship-name {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.ship-name small,
+.ship-bar-row > span {
+  color: var(--muted);
+  font: 600 0.57rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.1em;
+}
+
+.ship-name strong {
+  overflow: hidden;
+  color: var(--text);
+  font: 700 0.66rem "Cascadia Code", Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ship-bars {
+  display: grid;
+  gap: 5px;
+}
+
+.ship-bar-row {
+  display: grid;
+  grid-template-columns: 58px minmax(30px, 1fr) 35px;
+  align-items: center;
+  gap: 7px;
+}
+
+.ship-bar-row strong {
+  color: var(--text);
+  font: 700 0.57rem "Cascadia Code", Consolas, monospace;
+  text-align: right;
+}
+
+.ship-bar {
+  height: 6px;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: #10110f;
+}
+
+.ship-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8b714c, var(--accent-bright));
+  transition: width 180ms ease;
+}
+
+.ship-bar span.unknown {
+  background: repeating-linear-gradient(135deg, #66645b 0 2px, transparent 2px 5px);
+}
+
+.ship-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ship-tags span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  color: var(--muted);
+  font: 600 0.51rem "Cascadia Code", Consolas, monospace;
+}
+
+.ship-tags span.good {
+  border-color: #3a765e;
+  background: #73c9a411;
+  color: var(--signal);
+}
+
+.ship-tags span i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ship-systems {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.system-tile {
+  display: grid;
+  min-height: 35px;
+  grid-template-columns: 1fr auto;
+  align-content: center;
+  align-items: center;
+  gap: 1px 4px;
+  padding: 3px 5px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: #191a17;
+  color: var(--muted);
+}
+
+.system-tile strong {
+  color: var(--text);
+  font: 700 0.61rem "Cascadia Code", Consolas, monospace;
+}
+
+.system-tile span {
+  grid-row: 2;
+  font: 0.58rem "Cascadia Code", Consolas, monospace;
+}
+
+.system-tile small {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  font: 600 0.53rem "Cascadia Code", Consolas, monospace;
+  text-align: right;
+}
+
+.system-tile.nominal {
+  border-color: #3a765e;
+  background: #193027;
+  color: var(--signal);
+}
+
+.system-tile.warning {
+  border-color: #806442;
+  background: #33291c;
+  color: var(--warning);
+}
+
+.system-tile.critical {
+  border-color: #8d4547;
+  background: #402426;
+  color: var(--error);
+}
+
+.system-tile.off,
+.system-tile.off strong {
+  color: #77776f;
+}
+
+.flight-display {
+  display: grid;
+  min-height: 154px;
+  grid-template-columns: minmax(170px, 0.85fr) minmax(0, 1.4fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.speed-gauge {
+  display: grid;
+  justify-items: center;
+  align-self: stretch;
+  padding: 3px 8px 0;
+  border-right: 1px solid var(--edge-soft);
+}
+
+.instrument-kicker {
+  color: var(--muted);
+  font: 600 0.57rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.14em;
+}
+
+.speed-gauge svg {
+  width: min(100%, 204px);
+  margin-top: -1px;
+  overflow: visible;
+}
+
+.gauge-track,
+.gauge-value {
+  fill: none;
+  stroke-linecap: round;
+  stroke-width: 6;
+}
+
+.gauge-track {
+  stroke: #3a3b35;
+}
+
+.gauge-value {
+  stroke: var(--accent);
+  filter: drop-shadow(0 0 3px #d3b77f77);
+}
+
+.gauge-needle {
+  stroke: var(--accent-bright);
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.gauge-hub {
+  fill: var(--accent-bright);
+}
+
+.gauge-number {
+  fill: var(--text);
+  font: 700 1.38rem "Bahnschrift", "Segoe UI", sans-serif;
+  text-anchor: middle;
+}
+
+.gauge-unit {
+  fill: var(--muted);
+  font: 600 0.53rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.16em;
+  text-anchor: middle;
+}
+
+.gauge-scale {
+  display: flex;
+  width: 80%;
+  justify-content: space-between;
+  margin-top: -16px;
+  color: var(--muted);
+  font: 0.56rem "Cascadia Code", Consolas, monospace;
+}
+
+.flight-readouts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.flight-readout {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  padding: 7px 8px 6px;
+  border: 1px solid var(--edge-soft);
+  border-radius: 4px;
+  background: #171815;
+}
+
+.flight-readout > span {
+  color: var(--muted);
+  font: 600 0.57rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.09em;
+}
+
+.flight-readout > strong {
+  overflow: hidden;
+  color: var(--text);
+  font: 700 0.93rem "Bahnschrift", "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flight-readout > strong small {
+  color: var(--muted);
+  font: 600 0.6rem "Cascadia Code", Consolas, monospace;
+}
+
+.readout-track,
+.heading-ticks {
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #3a3b35;
+}
+
+.readout-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--signal);
+}
+
+.readout-track span.negative {
+  margin-left: auto;
+  background: var(--warning);
+}
+
+.heading-ticks {
+  display: flex;
+  justify-content: space-between;
+  overflow: visible;
+  background: transparent;
+}
+
+.heading-ticks i {
+  width: 1px;
+  height: 4px;
+  background: var(--edge);
+}
+
+.heading-ticks i:nth-child(5) {
+  background: var(--accent);
+}
+
+.flight-status-strip {
+  display: flex;
+  min-height: 25px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 4px 7px;
+  border-top: 1px solid var(--edge-soft);
+  border-bottom: 1px solid var(--edge-soft);
+  color: var(--muted);
+  font: 600 0.56rem "Cascadia Code", Consolas, monospace;
+}
+
+.flight-status-strip span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.flight-status-strip span:first-child {
+  color: var(--signal);
+}
+
+.flight-status-strip span.offline {
+  color: var(--warning);
+}
+
+.flight-status-strip span:first-child i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.flight-status-strip span:last-child {
+  margin-left: auto;
+}
+
+.flight-status-strip strong {
+  color: var(--text);
+}
+
+.shield-graphic {
+  position: relative;
+  display: grid;
+  min-height: 152px;
+  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-rows: 1fr 1fr 1fr;
+  align-items: center;
+  justify-items: center;
+  padding: 5px 0 0;
+}
+
+.shield-face {
+  display: grid;
+  width: 62px;
+  min-height: 34px;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: #20211e;
+}
+
+.shield-face small {
+  color: var(--muted);
+  font: 600 0.56rem "Cascadia Code", Consolas, monospace;
+}
+
+.shield-face strong {
+  color: var(--text);
+  font: 700 0.68rem "Cascadia Code", Consolas, monospace;
+}
+
+.top-face {
+  grid-area: 1 / 2;
+}
+
+.right-face {
+  grid-area: 2 / 3;
+}
+
+.bottom-face {
+  grid-area: 3 / 2;
+}
+
+.left-face {
+  grid-area: 2 / 1;
+}
+
+.shield-graphic svg {
+  width: 43px;
+  height: 43px;
+  grid-area: 2 / 2;
+  overflow: visible;
+}
+
+.shield-graphic svg path {
+  fill: #2d2c25;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.shield-graphic > span {
+  position: absolute;
+  bottom: 1px;
+  color: var(--accent);
+  font: 700 0.55rem "Cascadia Code", Consolas, monospace;
+}
+
+.gear-graphic {
+  display: grid;
+  min-height: 132px;
+  justify-items: center;
+  gap: 3px;
+  padding-top: 5px;
+}
+
+.gear-graphic svg {
+  width: 150px;
+  height: 88px;
+}
+
+.gear-hull {
+  fill: #33332c;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.gear-strut {
+  fill: none;
+  stroke: var(--accent-bright);
+  stroke-width: 2.5;
+}
+
+.gear-wheel {
+  fill: var(--signal);
+  stroke: var(--background);
+  stroke-width: 2;
+}
+
+.gear-graphic strong {
+  color: var(--accent-bright);
+  font: 700 0.63rem "Cascadia Code", Consolas, monospace;
+}
+
+.gear-graphic > span {
+  color: var(--muted);
+  font: 600 0.55rem "Cascadia Code", Consolas, monospace;
+}
+
+.fuel-bank {
+  display: grid;
+  min-height: 137px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  justify-items: center;
+  gap: 8px;
+  padding: 7px 5px 5px;
+}
+
+.fuel-column {
+  display: grid;
+  min-width: 0;
+  justify-items: center;
+  gap: 5px;
+}
+
+.fuel-tube {
+  display: flex;
+  width: 20px;
+  height: 82px;
+  align-items: flex-end;
+  overflow: hidden;
+  padding: 2px;
+  border: 1px solid #676457;
+  border-radius: 4px 4px 2px 2px;
+  background: repeating-linear-gradient(180deg, #ffffff08 0 1px, transparent 1px 8px), #141512;
+}
+
+.fuel-tube span {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(0deg, #8a7150, var(--accent-bright));
+  box-shadow: 0 0 7px #d3b77f55;
+  transition: height 180ms ease;
+}
+
+.fuel-column:nth-child(2) .fuel-tube span {
+  background: linear-gradient(0deg, #507b71, var(--signal));
+}
+
+.fuel-column:nth-child(3) .fuel-tube span {
+  background: linear-gradient(0deg, #8a7149, #d2c49f);
+}
+
+.fuel-column strong {
+  color: var(--text);
+  font: 700 0.72rem "Bahnschrift", "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.fuel-column > span {
+  color: var(--muted);
+  font: 600 0.57rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+.fuel-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 2px 0;
+  border-top: 1px solid var(--edge-soft);
+  color: var(--muted);
+  font: 0.6rem "Cascadia Code", Consolas, monospace;
+}
+
+.fuel-footer i {
+  flex: 1;
+  border-top: 1px dashed var(--edge);
+}
+
+.fuel-footer strong {
+  color: var(--accent);
+  font-size: 0.53rem;
+}
+
+.power-overview {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 2px 7px;
+  border-bottom: 1px solid var(--edge);
+}
+
+.power-overview > strong {
+  color: var(--text);
+  font: 700 1.35rem "Bahnschrift", "Segoe UI", sans-serif;
+}
+
+.power-overview > strong small {
+  color: var(--muted);
+  font: 600 0.74rem "Cascadia Code", Consolas, monospace;
+}
+
+.power-overview > span {
+  color: var(--muted);
+  font: 600 0.56rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.08em;
+}
+
+.power-overview > i {
+  flex: 1;
+  border-top: 1px solid var(--edge);
+}
+
+.power-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding-top: 7px;
+}
+
+.power-node {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 5px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 5px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: #1b1c19;
+  color: var(--muted);
+}
+
+.power-node > i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #67675f;
+}
+
+.power-node > span {
+  overflow: hidden;
+  font: 0.61rem "Cascadia Code", Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.power-node > strong {
+  color: var(--muted);
+  font: 700 0.57rem "Cascadia Code", Consolas, monospace;
+}
+
+.power-node.enabled {
+  border-color: #3c725d;
+  background: #1c2a23;
+  color: var(--signal);
+}
+
+.power-node.enabled > i {
+  background: var(--signal);
+  box-shadow: 0 0 6px #73c9a477;
+}
+
+.power-node.enabled > strong {
+  color: var(--signal);
+}
+
+.power-node.disabled > strong {
+  color: #88877d;
+}
+
+.weapons-summary {
+  display: grid;
+  grid-template-columns: minmax(65px, 0.8fr) minmax(115px, 1.6fr) 48px 52px;
+  align-items: center;
+  gap: 7px;
+  min-height: 54px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--edge);
+}
+
+.configured-count {
+  display: grid;
+  justify-items: start;
+  gap: 1px;
+}
+
+.configured-count strong {
+  color: var(--accent-bright);
+  font: 700 1.3rem "Bahnschrift", "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.configured-count small,
+.countermeasure small {
+  color: var(--muted);
+  font: 600 0.57rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.gimbal-chip {
+  justify-self: center;
+  padding: 5px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  color: var(--muted);
+  font: 700 0.51rem "Cascadia Code", Consolas, monospace;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.gimbal-chip.good {
+  border-color: #3a765e;
+  background: #73c9a412;
+  color: var(--signal);
+}
+
+.gimbal-chip.warn {
+  border-color: #806442;
+  color: var(--warning);
+}
+
+.countermeasure {
+  display: grid;
+  width: 35px;
+  height: 35px;
+  align-content: center;
+  justify-items: center;
+  gap: 1px;
+  border: 1px solid #777263;
+  border-radius: 50%;
+}
+
+.countermeasure strong {
+  color: var(--text);
+  font: 700 0.72rem "Cascadia Code", Consolas, monospace;
+}
+
+.countermeasure small {
+  position: relative;
+  top: 8px;
+  font-size: 0.53rem;
+}
+
+.preset-line {
+  overflow: hidden;
+  padding: 5px 2px 3px;
+  color: var(--muted);
+  font: 0.52rem "Cascadia Code", Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weapon-list {
+  display: grid;
+  max-height: 130px;
+  overflow: auto;
+  scrollbar-color: #555449 transparent;
+  scrollbar-width: thin;
+}
+
+.weapon-row {
+  display: flex;
+  min-height: 21px;
+  align-items: center;
+  gap: 7px;
+  border-bottom: 1px solid #ffffff0b;
+}
+
+.weapon-light {
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--muted);
+  box-shadow: none;
+}
+
+.weapon-light.good {
+  background: var(--signal);
+  box-shadow: 0 0 6px #73c9a477;
+}
+
+.weapon-light.warn {
+  background: var(--warning);
+}
+
+.weapon-name {
+  flex: 1;
+  overflow: hidden;
+  color: var(--text);
+  font: 0.65rem "Cascadia Code", Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weapon-state {
+  color: var(--muted);
+  font: 700 0.61rem "Cascadia Code", Consolas, monospace;
+}
+
+.weapon-state.good {
+  color: var(--signal);
+}
+
+.weapon-state.warn {
+  color: var(--warning);
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 12px;
+  padding-top: 6px;
+}
+
+.settings-grid div {
+  display: flex;
+  min-width: 0;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--muted);
+  font: 0.58rem "Cascadia Code", Consolas, monospace;
+}
+
+.settings-grid span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-grid strong {
+  flex: 0 0 auto;
+  color: var(--text);
+}
+
+.weapon-note {
+  margin: 7px 0 0;
+  color: var(--muted);
+  font: 0.59rem "Cascadia Code", Consolas, monospace;
+}
+
+.vital-meters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  padding: 4px 0 9px;
+}
+
+.vital-meter {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+
+.ring {
+  position: relative;
+  display: grid;
+  width: clamp(42px, 4vw, 56px);
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 50%;
+  background: conic-gradient(var(--signal) var(--progress), #363832 0);
+}
+
+.ring::before {
+  position: absolute;
+  inset: 3.5px;
+  border-radius: 50%;
+  background: var(--panel);
+  content: "";
+}
+
+.ring strong {
+  z-index: 1;
+  color: var(--text);
+  font: 700 0.67rem "Cascadia Code", Consolas, monospace;
+}
+
+.ring.low {
+  background: conic-gradient(var(--error) var(--progress), #363832 0);
+}
+
+.vital-meter small {
+  color: var(--muted);
+  font: 600 0.57rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.04em;
+}
+
+.activity-feed {
+  display: grid;
+  min-height: 118px;
+  align-content: start;
+  gap: 5px;
+}
+
+.activity-item {
+  display: grid;
+  min-height: 37px;
+  grid-template-columns: 28px minmax(0, 1fr) 7px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  border: 1px solid var(--edge-soft);
+  border-left: 2px solid var(--accent);
+  border-radius: 3px;
+  background: #20211d;
+}
+
+.activity-index {
+  color: var(--accent);
+  font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+}
+
+.activity-item div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.activity-item strong {
+  overflow: hidden;
+  color: var(--text);
+  font: 600 0.66rem "Cascadia Code", Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-item small {
+  color: var(--muted);
+  font: 0.53rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.08em;
+}
+
+.activity-item > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--signal);
+  box-shadow: 0 0 6px #73c9a477;
+}
+
+.activity-empty {
+  display: grid;
+  min-height: 110px;
+  align-content: center;
+  justify-items: center;
+  gap: 7px;
+  border: 1px dashed var(--edge);
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+.activity-empty strong {
+  color: var(--accent);
+  font: 700 0.59rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.12em;
+}
+
+.activity-empty small {
+  font: 0.6rem "Cascadia Code", Consolas, monospace;
+}
+
+.activity-pulse {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #d3b77f13;
+}
+
+.drop-preview {
+  position: absolute;
+  z-index: 5;
+  inset: 4px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 7px;
+  border: 2px dashed var(--accent);
+  border-radius: 5px;
+  background: #211f19ed;
+  box-shadow: 0 0 0 2px #d3b77f33, inset 0 0 24px #d3b77f13;
+  pointer-events: none;
+  text-align: center;
+}
+
+.drop-preview strong {
+  color: var(--accent-bright);
+  font: 700 0.74rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.08em;
+}
+
+.drop-preview span,
+.drop-preview small {
+  color: var(--text);
+  font: 600 0.63rem "Cascadia Code", Consolas, monospace;
+}
+
+.drop-preview small {
+  color: var(--muted);
+}
+
+.telemetry-footer {
+  display: flex;
+  min-height: 19px;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+.telemetry-footer span:first-child {
+  color: var(--signal);
+}
+
+.telemetry-footer i {
+  color: #5d5c53;
+  font-style: normal;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1120px) {
+  .dashboard-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .card.span-4 {
+    grid-column: span 2;
+  }
+
+  .ship-overview {
+    grid-template-columns: minmax(90px, 0.65fr) minmax(0, 2.5fr);
+  }
+
+  .ship-systems {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .app-shell {
+    gap: 7px;
+    padding: 8px 8px 5px;
+  }
+
+  .masthead {
+    align-items: flex-start;
+  }
+
+  .brand-mark {
+    width: 29px;
+    height: 29px;
+  }
+
+  .brand-lockup h1 {
+    font-size: 0.82rem;
+  }
+
+  .brand-lockup p {
+    font-size: 0.48rem;
+  }
+
+  .masthead-readouts {
+    gap: 7px;
+  }
+
+  .header-readout {
+    display: none;
+  }
+
+  .live-status {
+    max-width: 42vw;
+    padding: 6px 7px;
+    font-size: 0.48rem;
+  }
+
+  .frame-readout strong {
+    font-size: 0.7rem;
+  }
+
+  .frame-readout small {
+    font-size: 0.43rem;
+  }
+
+  .connection-bar {
+    flex-wrap: wrap;
+  }
+
+  .connection-bar input {
+    flex: 1;
+  }
+
+  .connection-bar .log-status {
+    width: 100%;
+    margin: 2px 0 0;
+  }
+
+  .layout-bar {
+    align-items: flex-start;
+  }
+
+  .layout-actions {
+    flex-wrap: wrap;
+  }
+
+  .hint {
+    width: 100%;
+    padding: 4px 0 0;
+  }
+
+  .notice {
+    max-width: 40%;
+    white-space: normal;
+    text-align: right;
+  }
+
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .card.span-1,
+  .card.span-2,
+  .card.span-4 {
+    grid-column: span 1;
+  }
+
+  .ship-overview {
+    grid-template-columns: minmax(82px, 0.65fr) minmax(0, 2.5fr);
+    gap: 6px;
+  }
+
+  .ship-identity svg {
+    height: 86px;
+  }
+
+  .ship-systems {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .system-tile {
+    padding: 3px;
+  }
+
+  .system-tile strong {
+    font-size: 0.52rem;
+  }
+
+  .system-tile span {
+    font-size: 0.54rem;
+  }
+
+  .system-tile small {
+    font-size: 0.5rem;
+  }
+
+  .flight-display {
+    grid-template-columns: minmax(135px, 0.8fr) minmax(0, 1.2fr);
+    gap: 6px;
+  }
+
+  .speed-gauge {
+    padding: 3px 5px 0;
+  }
+
+  .flight-readout {
+    padding: 6px 5px;
+  }
+
+  .flight-status-strip {
+    gap: 6px;
+    font-size: 0.52rem;
+  }
+
+  .power-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .weapons-summary {
+    grid-template-columns: minmax(55px, 0.8fr) minmax(95px, 1.5fr) 42px 46px;
+    gap: 4px;
+  }
+
+  .gimbal-chip {
+    padding: 5px 4px;
+    font-size: 0.55rem;
+  }
+
+  .countermeasure {
+    width: 31px;
+    height: 31px;
+  }
+
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+}

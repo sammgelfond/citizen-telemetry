@@ -1,3 +1,4 @@
+import asyncio
 import json
 import tempfile
 import unittest
@@ -6,13 +7,9 @@ from pathlib import Path
 from google.protobuf.json_format import MessageToDict
 
 import sc_telemetry_v1_pb2 as pb
-from telemetry_app import (
-    TelemetryLogWriter,
-    changed_values,
-    display_value,
-    flatten_telemetry,
-    section_for_path,
-)
+from dashboard import card_for_path, display_value
+from telemetry_app import TelemetryLogWriter, changed_values, flatten_telemetry
+from web_app import TelemetryWebApp
 
 
 class TelemetrySchemaTests(unittest.TestCase):
@@ -65,13 +62,14 @@ class TelemetrySchemaTests(unittest.TestCase):
         self.assertEqual(values["force_feedback.angular.x.resistance"], 0.5)
         self.assertTrue(values["turret.light_amplification"])
 
-    def test_dashboard_groups_fields_and_localizes_deployment_state(self) -> None:
-        self.assertEqual(section_for_path("vehicle.state.flight.state.gear"), "flight")
-        self.assertEqual(section_for_path("vehicle.state.power.engines"), "systems")
-        self.assertEqual(section_for_path("force_feedback.angular.x.resistance"), "force_feedback")
+    def test_dashboard_groups_fields_and_formats_deployment_state_in_english(self) -> None:
+        self.assertEqual(card_for_path("vehicle.state.flight.state.gear"), "landing_gear")
+        self.assertEqual(card_for_path("vehicle.state.power.engines"), "power")
+        self.assertEqual(card_for_path("vehicle.state.shields.faces.0"), "shields")
+        self.assertEqual(card_for_path("force_feedback.angular.x.resistance"), "force_feedback")
         self.assertEqual(
             display_value("VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED"),
-            "Sorti",
+            "Deployed",
         )
 
     def test_default_scalar_fields_are_omitted_from_a_frame(self) -> None:
@@ -99,6 +97,40 @@ class TelemetrySchemaTests(unittest.TestCase):
             entry = json.loads(path.read_text(encoding="utf-8"))
             self.assertIn("timestamp", entry)
             self.assertEqual(entry["changes"], {"vehicle.speed": 12.5, "vehicle.lights": None})
+
+
+class TelemetryWebAppStateTests(unittest.IsolatedAsyncioTestCase):
+    async def test_finished_live_stream_updates_connection_status(self) -> None:
+        app = TelemetryWebApp()
+        app.messages.put(("connected", None))
+        app.messages.put(("frame", {"vehicle.state.flight.instruments.speed": 12.5}))
+        poll_task = asyncio.create_task(app._poll_telemetry())
+        try:
+            await asyncio.sleep(0.1)
+            self.assertEqual(app.status_text, "LIVE TELEMETRY · READ ONLY")
+
+            app.messages.put(("finished", None))
+            await asyncio.sleep(0.1)
+
+            self.assertEqual(app.status_text, "STREAM ENDED")
+            self.assertEqual(app.status_tone, "warning")
+            self.assertIsNone(app.connection)
+        finally:
+            poll_task.cancel()
+            try:
+                await poll_task
+            except asyncio.CancelledError:
+                pass
+
+    async def test_disconnect_clears_stale_live_status_without_connection(self) -> None:
+        app = TelemetryWebApp()
+        app.status_text = "LIVE TELEMETRY · READ ONLY"
+        app.status_tone = "good"
+
+        await app._handle_command(None, '{"command":"disconnect"}')
+
+        self.assertEqual(app.status_text, "DISCONNECTED")
+        self.assertEqual(app.status_tone, "warning")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,332 @@
+"""Local web bridge for the telemetry dashboard."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import queue
+import threading
+from pathlib import Path
+from typing import Any
+
+from aiohttp import WSMsgType, web
+
+from dashboard import DEFAULT_CARD_LAYOUT, card_layout_path, load_card_layout, save_card_layout
+from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
+
+
+ROOT = Path(__file__).resolve().parent
+WEB_DIST = ROOT / "web" / "dist"
+DEFAULT_ADDRESS = "127.0.0.1:2942"
+
+
+class TelemetryWebApp:
+    def __init__(self, address: str = DEFAULT_ADDRESS) -> None:
+        self.address = address
+        self.current_address = address
+        self.messages: queue.Queue[tuple[str, object]] = queue.Queue()
+        self.connection: TelemetryConnection | None = None
+        self.latest_values: dict[str, object] = {}
+        self.previous_values: dict[str, object] = {}
+        self.frame_count = 0
+        self.status_text = "DISCONNECTED"
+        self.status_tone = "warning"
+        self.log_writer = TelemetryLogWriter()
+        self.log_needs_snapshot = False
+        self.log_status = "LOG INACTIVE"
+        self.clients: set[web.WebSocketResponse] = set()
+        self.layout_path = card_layout_path()
+        self.ready = threading.Event()
+        self.start_error: BaseException | None = None
+        self.thread: threading.Thread | None = None
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self.shutdown_event: asyncio.Event | None = None
+        self._runner: web.AppRunner | None = None
+        self.url: str | None = None
+
+    def start(self) -> str:
+        if not (WEB_DIST / "index.html").is_file():
+            raise FileNotFoundError(
+                f"Web interface is missing: {WEB_DIST / 'index.html'}. "
+                "Build it with 'npm.cmd install' and 'npm.cmd run build' in web\\."
+            )
+        self.thread = threading.Thread(target=self._run_server, name="telemetry-web-server", daemon=True)
+        self.thread.start()
+        if not self.ready.wait(timeout=10):
+            raise TimeoutError("The local server did not start within the expected time.")
+        if self.start_error is not None:
+            raise RuntimeError("Could not start the local server.") from self.start_error
+        if self.url is None:
+            raise RuntimeError("The local server started without an available address.")
+        return self.url
+
+    def stop(self) -> None:
+        log_error: OSError | None = None
+        if self.connection is not None:
+            self.connection.stop()
+        if self.log_writer.is_active:
+            try:
+                self.log_writer.stop()
+            except OSError as error:
+                log_error = error
+        if self.loop is not None and self.shutdown_event is not None:
+            self.loop.call_soon_threadsafe(self.shutdown_event.set)
+        if self.thread is not None:
+            self.thread.join(timeout=3)
+        if log_error is not None:
+            raise RuntimeError(f"Could not close the log: {log_error}") from log_error
+
+    def _run_server(self) -> None:
+        try:
+            asyncio.run(self._serve())
+        except Exception as error:
+            self.start_error = error
+            self.ready.set()
+
+    async def _serve(self) -> None:
+        self.loop = asyncio.get_running_loop()
+        self.shutdown_event = asyncio.Event()
+        app = web.Application(client_max_size=16 * 1024)
+        app.router.add_get("/ws", self._websocket)
+        app.router.add_get("/api/layout", self._get_layout)
+        app.router.add_post("/api/layout", self._save_layout)
+        app.router.add_get("/{path:.*}", self._serve_file)
+
+        self._runner = web.AppRunner(app, access_log=None)
+        await self._runner.setup()
+        site = web.TCPSite(self._runner, "127.0.0.1", 0)
+        await site.start()
+        server = site._server
+        if server is None or not server.sockets:
+            raise RuntimeError("The local server could not acquire a port.")
+        port = server.sockets[0].getsockname()[1]
+        self.url = f"http://127.0.0.1:{port}/"
+        self.ready.set()
+
+        poll_task = asyncio.create_task(self._poll_telemetry())
+        try:
+            await self.shutdown_event.wait()
+        finally:
+            poll_task.cancel()
+            await asyncio.gather(poll_task, return_exceptions=True)
+            for client in tuple(self.clients):
+                await client.close()
+            if self._runner is not None:
+                await self._runner.cleanup()
+
+    async def _serve_file(self, request: web.Request) -> web.StreamResponse:
+        requested = request.match_info.get("path", "")
+        candidate = (WEB_DIST / requested).resolve()
+        try:
+            candidate.relative_to(WEB_DIST.resolve())
+        except ValueError:
+            raise web.HTTPNotFound()
+        if candidate.is_file():
+            return web.FileResponse(candidate)
+        if "." not in Path(requested).name:
+            return web.FileResponse(WEB_DIST / "index.html")
+        raise web.HTTPNotFound()
+
+    async def _get_layout(self, _request: web.Request) -> web.Response:
+        try:
+            layout = load_card_layout(self.layout_path)
+        except (OSError, ValueError) as error:
+            return web.json_response({"error": str(error)}, status=500)
+        return web.json_response({"layout": layout})
+
+    async def _save_layout(self, request: web.Request) -> web.Response:
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        layout = payload.get("layout") if isinstance(payload, dict) else None
+        valid_cards = set(DEFAULT_CARD_LAYOUT)
+        if (
+            not isinstance(layout, list)
+            or any(not isinstance(card, str) or card not in valid_cards for card in layout)
+            or len(layout) != len(set(layout))
+        ):
+            return web.json_response({"error": "Layout contains unknown or duplicate cards."}, status=400)
+        try:
+            save_card_layout(self.layout_path, layout)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save layout: {error}"}, status=500)
+        return web.json_response({"layout": layout})
+
+    async def _websocket(self, request: web.Request) -> web.WebSocketResponse:
+        client = web.WebSocketResponse(heartbeat=25, max_msg_size=16 * 1024)
+        await client.prepare(request)
+        self.clients.add(client)
+        await client.send_json(self._state())
+        try:
+            async for message in client:
+                if message.type == WSMsgType.TEXT:
+                    await self._handle_command(client, message.data)
+                elif message.type == WSMsgType.ERROR:
+                    break
+        finally:
+            self.clients.discard(client)
+        return client
+
+    async def _handle_command(self, client: web.WebSocketResponse, raw_message: str) -> None:
+        try:
+            command = json.loads(raw_message)
+        except json.JSONDecodeError:
+            await client.send_json({"type": "error", "message": "Invalid command JSON."})
+            return
+        if not isinstance(command, dict):
+            await client.send_json({"type": "error", "message": "Invalid command format."})
+            return
+
+        action = command.get("command")
+        if action == "connect":
+            address = command.get("address")
+            if not isinstance(address, str) or not address.strip():
+                self.status_text = "ENTER A HOST:PORT ADDRESS"
+                self.status_tone = "warning"
+            elif self.connection is not None:
+                self.status_text = "A CONNECTION IS ALREADY ACTIVE"
+                self.status_tone = "warning"
+            else:
+                self.current_address = address.strip()
+                self.latest_values = {}
+                self.previous_values = {}
+                self.frame_count = 0
+                self.status_text = f"CONNECTING TO {self.current_address}…"
+                self.status_tone = "warning"
+                self.connection = TelemetryConnection(self.current_address, self.messages)
+                self.connection.start()
+        elif action == "disconnect":
+            if self.connection is not None:
+                self.connection.stop()
+                self.status_text = "DISCONNECTING…"
+            else:
+                self.status_text = "DISCONNECTED"
+            self.status_tone = "warning"
+        elif action == "start_log":
+            self._start_log()
+        elif action == "stop_log":
+            self._stop_log()
+        else:
+            await client.send_json({"type": "error", "message": "Unknown command."})
+            return
+        await self._broadcast_state()
+
+    def _start_log(self) -> None:
+        if self.log_writer.is_active:
+            self.log_status = "LOG IS ALREADY ACTIVE"
+            return
+        try:
+            path = self.log_writer.start()
+        except OSError as error:
+            self.log_status = f"LOG ERROR: {error}"
+            return
+        self.log_needs_snapshot = True
+        self.log_status = f"LOG ACTIVE: {path.name}"
+
+    def _stop_log(self) -> None:
+        if not self.log_writer.is_active:
+            self.log_status = "LOG IS ALREADY STOPPED"
+            return
+        try:
+            path = self.log_writer.stop()
+        except OSError as error:
+            self.log_status = f"LOG CLOSE ERROR: {error}"
+            return
+        self.log_needs_snapshot = False
+        self.log_status = f"LOG STOPPED: {path.name if path else 'no file'}"
+
+    async def _poll_telemetry(self) -> None:
+        while True:
+            changed = False
+            while True:
+                try:
+                    kind, payload = self.messages.get_nowait()
+                except queue.Empty:
+                    break
+                changed = True
+                if kind == "connected":
+                    self.status_text = "SERVER CONNECTED · WAITING FOR FRAMES"
+                    self.status_tone = "good"
+                elif kind == "frame" and isinstance(payload, dict):
+                    self.frame_count += 1
+                    changes = changed_values(payload, self.previous_values)
+                    self.previous_values = self.latest_values
+                    self.latest_values = payload
+                    self.status_text = "LIVE TELEMETRY · READ ONLY"
+                    self.status_tone = "good"
+                    self._record_frame(changes)
+                elif kind in {"error", "ended"}:
+                    self.status_text = str(payload)
+                    self.status_tone = "warning"
+                elif kind == "finished":
+                    self.connection = None
+                    if self.status_text == "DISCONNECTING…":
+                        self.status_text = "DISCONNECTED"
+                    elif self.status_tone == "good":
+                        self.status_text = "STREAM ENDED"
+                        self.status_tone = "warning"
+            if changed:
+                await self._broadcast_state()
+            await asyncio.sleep(0.05)
+
+    def _record_frame(self, changes: dict[str, object | None]) -> None:
+        if not self.log_writer.is_active:
+            return
+        log_changes: dict[str, object | None] = (
+            self.latest_values if self.log_needs_snapshot else changes
+        )
+        if not log_changes:
+            return
+        try:
+            self.log_writer.record(log_changes)
+            self.log_needs_snapshot = False
+        except OSError as error:
+            path = self.log_writer.path
+            try:
+                self.log_writer.stop()
+            except OSError as close_error:
+                error = OSError(f"{error}; could not close file: {close_error}")
+            self.log_needs_snapshot = False
+            self.log_status = f"LOG WRITE ERROR: {error} · {path.name if path else ''}"
+
+    def _state(self) -> dict[str, Any]:
+        return {
+            "type": "state",
+            "values": self.latest_values,
+            "statusText": self.status_text,
+            "statusTone": self.status_tone,
+            "frameCount": self.frame_count,
+            "address": self.current_address,
+            "logActive": self.log_writer.is_active,
+            "logStatus": self.log_status,
+        }
+
+    async def _broadcast_state(self) -> None:
+        state = self._state()
+        for client in tuple(self.clients):
+            if client.closed:
+                self.clients.discard(client)
+                continue
+            try:
+                await client.send_json(state)
+            except (ConnectionError, RuntimeError):
+                self.clients.discard(client)
+
+
+def run_web_app(address: str) -> None:
+    import webview
+
+    app = TelemetryWebApp(address)
+    url = app.start()
+    try:
+        webview.create_window(
+            "Star Citizen | Flight Telemetry",
+            url,
+            width=1440,
+            height=920,
+            min_size=(960, 640),
+        )
+        webview.start()
+    finally:
+        app.stop()
