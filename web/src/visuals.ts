@@ -121,3 +121,36 @@ export function vehicleShape(raw: unknown): VehicleShape {
   if (raw === "VEHICLE_TYPE_BOAT") return "boat";
   return "spaceship";
 }
+
+export type HoloTone = "gold" | "good" | "caution" | "danger";
+
+/** Grey FleetYards render -> app colour (luminance times the tone), transparency kept. */
+export const HOLO_TINTS: Record<HoloTone, { matrix: string; glow: string }> = {
+  gold: { matrix: ".25 .5 .1 0 .02  .22 .44 .09 0 .01  .16 .31 .06 0 0  0 0 0 1 0", glow: "rgb(211 183 127 / 45%)" },
+  good: { matrix: ".14 .27 .05 0 0  .24 .47 .09 0 .02  .19 .37 .07 0 .01  0 0 0 1 0", glow: "rgb(115 201 164 / 45%)" },
+  caution: { matrix: ".26 .51 .1 0 .03  .2 .39 .08 0 .01  .11 .22 .04 0 0  0 0 0 1 0", glow: "rgb(215 166 94 / 50%)" },
+  danger: { matrix: ".27 .53 .1 0 .04  .13 .25 .05 0 0  .13 .26 .05 0 0  0 0 0 1 0", glow: "rgb(223 105 108 / 60%)" }
+};
+
+export function holoToneForLevel(level: LevelTone): HoloTone {
+  return level === "none" ? "gold" : level;
+}
+
+/** URL of the cached FleetYards top view for a reported class name, or null. */
+export function shipImageUrl(className: unknown, enabled: boolean): string | null {
+  if (!enabled || typeof className !== "string") return null;
+  const name = className.trim();
+  return /^[A-Za-z0-9_]{1,120}$/.test(name) ? `/api/ship-image/${name}` : null;
+}
+
+/**
+ * Readable ship name from what the game reports: "DRAK_Marauder_200000304238" -> "Marauder",
+ * "AEGS_Vanguard_Sentinel" -> "Vanguard Sentinel". A name the player chose is kept as is.
+ */
+export function shipDisplayName(raw: unknown): string | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const text = raw.trim();
+  const match = /^[A-Z]{2,5}_(.+?)(?:_\d+)*$/.exec(text);
+  if (!match || !/^[A-Za-z0-9_]+$/.test(text)) return text;
+  return match[1].replace(/_/g, " ");
+}

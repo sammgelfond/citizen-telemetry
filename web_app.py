@@ -18,6 +18,17 @@ from automations import PERCENT_FIELDS, AutomationEngine, numeric_value, automat
 from controls import controls_path, find_button, load_controls, save_controls
 from dashboard import DEFAULT_CARD_LAYOUT, card_layout_path, load_card_layout, save_card_layout
 from detached_windows import TAB_TITLES, DetachedWindows, windows_path
+from ship_images import ShipImages, ship_images_directory
+from remote_access import (
+    COOKIE_MAX_AGE,
+    COOKIE_NAME,
+    REMOTE_PORT,
+    RemoteAccess,
+    address_key,
+    is_private_client,
+    lan_addresses,
+    remote_settings_path,
+)
 from game_input import GameInputError, GameKeySender
 from grid_layout import grid_layout_path, load_grid_layout, save_grid_layout
 from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore
@@ -32,6 +43,27 @@ NO_FRAMES_HINT_SECONDS = 15
 CLIENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 REVISION_KEYS = ("grid", "sounds", "controls", "automations")
 NO_FRAMES_STATUS = "SERVER REACHABLE · NO FRAMES YET, SPAWN IN GAME"
+
+
+LOCAL_HOSTNAMES = {"127.0.0.1", "localhost"}
+REMOTE_APP = web.AppKey("remote", bool)
+PHONE_DEVICE = web.RequestKey("device", object)
+
+
+def _hostname(host: str | None) -> str:
+    if not host:
+        return ""
+    if host.startswith("["):
+        return host[1:].split("]", 1)[0].lower()
+    return host.rsplit(":", 1)[0].lower() if host.count(":") == 1 else host.lower()
+
+
+@web.middleware
+async def local_host_only(request: web.Request, handler: Any) -> web.StreamResponse:
+    """Block DNS rebinding: the PC app only answers to its own loopback name."""
+    if _hostname(request.host) not in LOCAL_HOSTNAMES:
+        return web.json_response({"error": "Unknown host."}, status=421)
+    return await handler(request)
 
 
 @web.middleware
@@ -70,6 +102,15 @@ class TelemetryWebApp:
         self.automation_log: deque[dict[str, Any]] = deque(maxlen=20)
         self._automation_tasks: set[asyncio.Task[None]] = set()
         self._automation_lock: asyncio.Lock | None = None
+        self.remote = RemoteAccess(remote_settings_path())
+        self.ship_images = ShipImages(ship_images_directory())
+        self.remote_port = REMOTE_PORT
+        self.remote_bind = "0.0.0.0"  # every interface; the guard still only answers home-network devices
+        self.remote_hosts: set[str] | None = None  # LAN addresses the phone may use as Host
+        self.remote_client_allowed = is_private_client
+        self.remote_error: str | None = None
+        self.remote_sockets: dict[web.WebSocketResponse, str] = {}
+        self._remote_runner: web.AppRunner | None = None
         self.windows = DetachedWindows(windows_path())
         self.windows.on_change = self._broadcast_soon
         # Bumped on every save so other windows know to reload; 'by' is the saving window.
@@ -138,6 +179,8 @@ class TelemetryWebApp:
         self.windows.base_url = self.url
         self.ready.set()
 
+        if self.remote.enabled:
+            await self._start_remote()
         poll_task = asyncio.create_task(self._poll_telemetry())
         try:
             await self.shutdown_event.wait()
@@ -146,13 +189,20 @@ class TelemetryWebApp:
             await asyncio.gather(poll_task, return_exceptions=True)
             for client in tuple(self.clients):
                 await client.close()
+            await self._stop_remote()
             if self._runner is not None:
                 await self._runner.cleanup()
 
     def _create_http_app(self) -> web.Application:
         self._load_automation_rules()
-        app = web.Application(client_max_size=64 * 1024 * 1024, middlewares=[same_origin_only])
+        app = web.Application(client_max_size=64 * 1024 * 1024, middlewares=[local_host_only, same_origin_only])
         app.router.add_get("/ws", self._websocket)
+        app.router.add_get("/api/remote/whoami", self._whoami)
+        app.router.add_get("/api/remote", self._get_remote)
+        app.router.add_post("/api/remote/enable", self._enable_remote)
+        app.router.add_post("/api/ship-images", self._set_ship_images)
+        app.router.add_post("/api/remote/code", self._new_remote_code)
+        app.router.add_post("/api/remote/revoke", self._revoke_remote)
         app.router.add_get("/api/layout", self._get_layout)
         app.router.add_post("/api/layout", self._save_layout)
         app.router.add_get("/api/grid", self._get_grid)
@@ -161,6 +211,7 @@ class TelemetryWebApp:
         app.router.add_post("/api/controls", self._save_controls)
         app.router.add_post("/api/controls/press", self._press_control)
         app.router.add_get("/api/automations", self._get_automations)
+        app.router.add_get("/api/ship-image/{name}", self._get_ship_image)
         app.router.add_post("/api/automations", self._save_automations)
         app.router.add_post("/api/automations/arm", self._arm_automations)
         app.router.add_post("/api/windows/open", self._open_window)
@@ -172,6 +223,153 @@ class TelemetryWebApp:
         app.router.add_get("/api/sound-profiles/{profile_id}", self._load_sound_profile)
         app.router.add_get("/{path:.*}", self._serve_file)
         return app
+
+    def _create_remote_app(self) -> web.Application:
+        """What a paired phone may reach: telemetry, reads, and cockpit presses. No settings."""
+        app = web.Application(client_max_size=64 * 1024, middlewares=[self._remote_guard, same_origin_only])
+        app[REMOTE_APP] = True
+        app.router.add_get("/ws", self._websocket)
+        app.router.add_get("/api/remote/whoami", self._whoami)
+        app.router.add_post("/api/remote/pair", self._pair_remote)
+        app.router.add_get("/api/grid", self._get_grid)
+        app.router.add_get("/api/controls", self._get_controls)
+        app.router.add_post("/api/controls/press", self._press_control)
+        app.router.add_get("/api/automations", self._get_automations)
+        app.router.add_get("/api/ship-image/{name}", self._get_ship_image)
+        app.router.add_get("/{path:.*}", self._serve_file)
+        return app
+
+    @web.middleware
+    async def _remote_guard(self, request: web.Request, handler: Any) -> web.StreamResponse:
+        if not self.remote_client_allowed(request.remote):
+            return web.json_response({"error": "Only devices on your home network can connect."}, status=403)
+        hosts = self.remote_hosts if self.remote_hosts is not None else set(lan_addresses())
+        if _hostname(request.host) not in hosts:
+            return web.json_response({"error": "Unknown host."}, status=421)
+        path = request.path
+        if path.startswith("/api/") or path == "/ws":
+            device = self.remote.device_for(request.cookies.get(COOKIE_NAME))
+            if device is None and path not in ("/api/remote/pair", "/api/remote/whoami"):
+                return web.json_response({"error": "This phone is not paired."}, status=401)
+            request[PHONE_DEVICE] = device
+        return await handler(request)
+
+    async def _start_remote(self) -> None:
+        if self._remote_runner is not None:
+            return
+        self.remote_hosts = set(lan_addresses())
+        runner = web.AppRunner(self._create_remote_app(), access_log=None)
+        await runner.setup()
+        try:
+            await web.TCPSite(runner, self.remote_bind, self.remote_port).start()
+        except OSError as error:
+            await runner.cleanup()
+            self.remote_error = f"Port {self.remote_port} is not available: {error.strerror or error}"
+            return
+        self.remote_error = None
+        self._remote_runner = runner
+
+    async def _stop_remote(self) -> None:
+        await self._close_remote_sockets(None)
+        if self._remote_runner is not None:
+            runner, self._remote_runner = self._remote_runner, None
+            await runner.cleanup()
+
+    async def _close_remote_sockets(self, device_id: str | None) -> None:
+        """Disconnect one phone (after revoking it), or every phone when device_id is None."""
+        for client, owner in tuple(self.remote_sockets.items()):
+            if device_id is None or owner == device_id:
+                self.remote_sockets.pop(client, None)
+                await client.close()
+
+    def _remote_info(self) -> dict[str, Any]:
+        addresses = sorted(self.remote_hosts, key=address_key) if self.remote_hosts else lan_addresses()
+        return {
+            "enabled": self.remote.enabled,
+            "listening": self._remote_runner is not None,
+            "port": self.remote_port,
+            "addresses": addresses,
+            "devices": self.remote.public_devices(),
+            "pairing": self.remote.code_status(),
+            "error": self.remote_error,
+        }
+
+    async def _whoami(self, request: web.Request) -> web.Response:
+        if not request.app.get(REMOTE_APP):
+            return web.json_response({"remote": False, "paired": True})
+        device = request.get(PHONE_DEVICE)
+        return web.json_response({"remote": True, "paired": device is not None, "device": device})
+
+    async def _get_remote(self, _request: web.Request) -> web.Response:
+        if self._remote_runner is not None:
+            # The PC may have a new address since phone access was turned on (DHCP, other Wi-Fi).
+            self.remote_hosts = set(lan_addresses())
+        return web.json_response(self._remote_info())
+
+    async def _enable_remote(self, request: web.Request) -> web.Response:
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        enabled = payload.get("enabled") if isinstance(payload, dict) else None
+        if not isinstance(enabled, bool):
+            return web.json_response({"error": "'enabled' must be true or false."}, status=400)
+        try:
+            self.remote.set_enabled(enabled)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save phone access: {error}"}, status=500)
+        if enabled:
+            await self._start_remote()
+        else:
+            self.remote_error = None
+            await self._stop_remote()
+        await self._broadcast_state()
+        return web.json_response(self._remote_info())
+
+    async def _new_remote_code(self, _request: web.Request) -> web.Response:
+        if not self.remote.enabled:
+            return web.json_response({"error": "Turn phone access on first."}, status=409)
+        self.remote.new_code()
+        return web.json_response(self._remote_info())
+
+    async def _revoke_remote(self, request: web.Request) -> web.Response:
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        device_id = payload.get("id") if isinstance(payload, dict) else None
+        if not isinstance(device_id, str):
+            return web.json_response({"error": "Device identifier is missing."}, status=400)
+        try:
+            removed = self.remote.revoke(device_id)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save phone access: {error}"}, status=500)
+        if not removed:
+            return web.json_response({"error": "This phone is not paired."}, status=404)
+        await self._close_remote_sockets(device_id)
+        await self._broadcast_state()
+        return web.json_response(self._remote_info())
+
+    async def _pair_remote(self, request: web.Request) -> web.Response:
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        code = payload.get("code") if isinstance(payload, dict) else None
+        try:
+            token = self.remote.pair(code, request.headers.get("User-Agent"))
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the pairing: {error}"}, status=500)
+        if token is None:
+            return web.json_response(
+                {"error": "Wrong or expired code. Show a new code on the PC and try again."}, status=403
+            )
+        response = web.json_response({"paired": True})
+        response.set_cookie(
+            COOKIE_NAME, token, max_age=COOKIE_MAX_AGE, httponly=True, samesite="Strict", path="/"
+        )
+        await self._broadcast_state()
+        return response
 
     async def _serve_file(self, request: web.Request) -> web.StreamResponse:
         requested = request.match_info.get("path", "")
@@ -284,6 +482,8 @@ class TelemetryWebApp:
                 shift=key["shift"],
                 alt=key["alt"],
                 hold_ms=button["holdMs"] if button["press"] == "hold" else None,
+                # A phone tap cannot bring the game forward and must never type into another app.
+                require_foreground=bool(request.app.get(REMOTE_APP)),
             )
         except GameInputError as error:
             return web.json_response({"error": str(error)}, status=409)
@@ -348,6 +548,28 @@ class TelemetryWebApp:
         except (OSError, ValueError) as error:
             self.automation.set_rules([])
             self.automation_error = str(error)
+
+    async def _get_ship_image(self, request: web.Request) -> web.Response:
+        found = await self.ship_images.image_for(request.match_info.get("name"))
+        if found is None:
+            return web.json_response({"error": "No image for this ship."}, status=404)
+        data, content_type = found
+        return web.Response(body=data, content_type=content_type, headers={"Cache-Control": "private, max-age=86400"})
+
+    async def _set_ship_images(self, request: web.Request) -> web.Response:
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        enabled = payload.get("enabled") if isinstance(payload, dict) else None
+        if not isinstance(enabled, bool):
+            return web.json_response({"error": "'enabled' must be true or false."}, status=400)
+        try:
+            self.ship_images.set_enabled(enabled)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the setting: {error}"}, status=500)
+        await self._broadcast_state()
+        return web.json_response({"enabled": enabled})
 
     async def _get_automations(self, _request: web.Request) -> web.Response:
         try:
@@ -489,15 +711,26 @@ class TelemetryWebApp:
         client = web.WebSocketResponse(heartbeat=25, max_msg_size=16 * 1024)
         await client.prepare(request)
         self.clients.add(client)
-        await client.send_json(self._state())
+        device = request.get(PHONE_DEVICE) if request.app.get(REMOTE_APP) else None
+        if device is not None:
+            self.remote_sockets[client] = device["id"]
+            await self._broadcast_state()  # the PC shows how many phones are connected
+        else:
+            await client.send_json(self._state())
         try:
             async for message in client:
                 if message.type == WSMsgType.TEXT:
+                    if request.app.get(REMOTE_APP):
+                        # Connecting, logging and settings stay on the PC.
+                        await client.send_json({"type": "error", "message": "Not available from the phone."})
+                        continue
                     await self._handle_command(client, message.data)
                 elif message.type == WSMsgType.ERROR:
                     break
         finally:
             self.clients.discard(client)
+            if self.remote_sockets.pop(client, None) is not None:
+                asyncio.ensure_future(self._broadcast_state())
         return client
 
     async def _handle_command(self, client: web.WebSocketResponse, raw_message: str) -> None:
@@ -658,6 +891,15 @@ class TelemetryWebApp:
             "windowsAvailable": self.windows.available,
             "detachedTabs": self.windows.open_tabs(),
             "revisions": self.revisions,
+            "shipImages": self.ship_images.enabled,
+            "phoneAccess": {
+                "enabled": self.remote.enabled,
+                "listening": self._remote_runner is not None,
+                "phones": len(set(self.remote_sockets.values())),
+                "paired": len(self.remote.devices),
+                "pairing": self.remote.code_status() is not None,
+                "error": self.remote_error,
+            },
         }
 
     async def _broadcast_state(self) -> None:

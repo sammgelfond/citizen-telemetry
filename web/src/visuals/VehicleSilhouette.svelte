@@ -1,14 +1,30 @@
 <script lang="ts">
   import { vehicleShape } from "../visuals";
+  import ShipHolo from "./ShipHolo.svelte";
 
-  let { type, live }: { type: unknown; live: boolean } = $props();
+  let {
+    type,
+    live,
+    shipImage = null
+  }: {
+    type: unknown;
+    live: boolean;
+    /** FleetYards top view of the current ship; the generic outline is shown without it. */
+    shipImage?: string | null;
+  } = $props();
+
+  let failedImage = $state<string | null>(null);
+  const showImage = $derived(shipImage !== null && failedImage !== shipImage);
 
   const shape = $derived(vehicleShape(type));
 </script>
 
 <svg class="vehicle-silhouette" viewBox="0 0 150 140" aria-hidden="true">
   <circle cx="75" cy="65" r="54" class="orbit" />
-  {#if shape === "ground"}
+  {#if showImage && shipImage}
+    <ShipHolo src={shipImage} cx={75} cy={65} size={100} onfail={() => (failedImage = shipImage)} />
+    <text class="credit" x="75" y="134">FLEETYARDS.NET</text>
+  {:else if shape === "ground"}
     <path class="hull" d="M28 82 40 60 90 57 108 67 124 69V84H28Z" />
     <path class="line" d="M48 64 86 62 96 69H48ZM28 74H124" />
     <circle class="wheel" cx="48" cy="88" r="10" />
@@ -36,6 +52,13 @@
     width: min(100%, 140px);
     height: auto;
     overflow: visible;
+  }
+
+  .credit {
+    fill: #77766d;
+    font: 5.5px "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.08em;
+    text-anchor: middle;
   }
 
   .orbit {

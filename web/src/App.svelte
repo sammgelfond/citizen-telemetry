@@ -34,11 +34,16 @@
     deploymentPhase,
     deploymentText,
     shieldFaces,
-    shieldPercent
+    shieldPercent,
+    shipDisplayName,
+    shipImageUrl
   } from "./visuals";
   import AutomationsTab from "./AutomationsTab.svelte";
   import { parseLog, type LogEntry } from "./automations";
   import CockpitTab from "./CockpitTab.svelte";
+  import PhoneAccessPanel from "./PhoneAccessPanel.svelte";
+  import PhonePairing from "./PhonePairing.svelte";
+  import { clientModeFrom, isPcHost, parsePhoneAccess, type ClientMode, type PhoneAccessState } from "./phone";
   import {
     changedElsewhere,
     newClientId,
@@ -431,6 +436,12 @@
   const clientId = newClientId();
   let activeTab: Tab = detachedView ?? "dashboard";
   let windowsAvailable = false;
+  // null while asking the server who we are; "phone" is a paired phone on the home Wi-Fi.
+  let clientMode: ClientMode | null = null;
+  let phoneAccess: PhoneAccessState = parsePhoneAccess(null);
+  let phoneAccessRevision = 0;
+  let showPhonePanel = false;
+  let shipImagesEnabled = true;
   let detachedTabs: Tab[] = [];
   let knownRevisions: Partial<Record<RevisionKey, number>> = {};
   let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0, automations: 0 };
@@ -496,7 +507,30 @@
   );
   $: legacySoundAlerts = SOUND_ALERTS.filter((alert) => Boolean(savedSounds[alert.id]?.audio));
 
-  onMount(() => {
+  async function detectClientMode(): Promise<ClientMode> {
+    // On the PC a failure can only mean the app is closing; a phone keeps asking until it gets an answer.
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        const response = await fetch("/api/remote/whoami");
+        if (response.ok) return clientModeFrom(await response.json());
+      } catch {
+        // retried below
+      }
+      if (isPcHost(location.hostname)) return "pc";
+      await new Promise((resolve) => window.setTimeout(resolve, Math.min(5000, 1000 * (attempt + 1))));
+    }
+  }
+
+  async function startApp(): Promise<void> {
+    clientMode = await detectClientMode();
+    if (clientMode === "pair") return;
+    if (clientMode === "phone") {
+      // A phone shows the dashboard and the cockpit buttons; everything else stays on the PC.
+      activeTab = location.hash === "#dashboard" ? "dashboard" : "cockpit";
+      void loadGrid();
+      connectSocket();
+      return;
+    }
     if (!detachedView) {
       if (location.hash === "#alerts") activeTab = "alerts";
       if (location.hash === "#cockpit") activeTab = "cockpit";
@@ -509,6 +543,10 @@
       void refreshSoundProfiles();
     }
     connectSocket();
+  }
+
+  onMount(() => {
+    void startApp();
 
     return () => {
       stopAllRepeatingSounds();
@@ -517,8 +555,9 @@
     };
   });
 
-  $: usesSounds = !detachedView || detachedView === "alerts";
-  $: shownTabDetached = !detachedView && detachedTabs.includes(activeTab);
+  $: isPhone = clientMode === "phone";
+  $: usesSounds = !isPhone && (!detachedView || detachedView === "alerts");
+  $: shownTabDetached = !detachedView && !isPhone && detachedTabs.includes(activeTab);
   $: activeTabDirty =
     (activeTab === "cockpit" && cockpitDirty) ||
     (activeTab === "automations" && automationsDirty) ||
@@ -550,6 +589,21 @@
     }
   }
 
+  async function setShipImages(enabled: boolean): Promise<void> {
+    shipImagesEnabled = enabled;
+    try {
+      const response = await fetch("/api/ship-images", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (error) {
+      shipImagesEnabled = !enabled;
+      notice = `SHIP IMAGES · ${String(error instanceof Error ? error.message : error)}`;
+    }
+  }
+
   async function closeTabWindow(tab: Tab): Promise<void> {
     windowError = "";
     try {
@@ -577,8 +631,8 @@
         const nextValues = isTelemetryValues(message.values) ? message.values : {};
         const nextFrameCount = typeof message.frameCount === "number" ? message.frameCount : frameCount;
         const nextStatusTone = typeof message.statusTone === "string" ? message.statusTone : statusTone;
-        // Alert sounds only play from the main window, never twice.
-        if (detachedView) {
+        // Alert sounds only play from the main window on the PC, never twice.
+        if (detachedView || isPhone) {
           // no alert playback here
         } else if (nextStatusTone === "good" && nextFrameCount > frameCount) {
           if (!loadingSoundProfile) {
@@ -609,6 +663,12 @@
         automationError = typeof message.automationError === "string" ? message.automationError : null;
         windowsAvailable = message.windowsAvailable === true;
         detachedTabs = parseTabs(message.detachedTabs);
+        shipImagesEnabled = message.shipImages !== false;
+        const nextPhoneAccess = parsePhoneAccess(message.phoneAccess);
+        if (JSON.stringify(nextPhoneAccess) !== JSON.stringify(phoneAccess)) {
+          phoneAccess = nextPhoneAccess;
+          phoneAccessRevision += 1;
+        }
         applyRevisions(message.revisions);
         logStatus = typeof message.logStatus === "string" ? message.logStatus : logStatus;
         frameCount = nextFrameCount;
@@ -623,9 +683,15 @@
       socketConnected = false;
       connectionActive = false;
       stopAllRepeatingSounds();
-      statusText = "LOCAL SERVER DISCONNECTED";
+      statusText = isPhone ? "PC NOT REACHABLE" : "LOCAL SERVER DISCONNECTED";
       statusTone = "warning";
-      window.setTimeout(() => {
+      window.setTimeout(async () => {
+        if (socketConnected) return;
+        // A phone removed on the PC, or after phone access was turned off, must pair again.
+        if (isPhone && (await detectClientMode()) === "pair") {
+          clientMode = "pair";
+          return;
+        }
         if (!socketConnected) connectSocket();
       }, 1500);
     });
@@ -1699,7 +1765,11 @@
   }}
 />
 
-<main class="app-shell" class:detached-shell={detachedView !== null}>
+{#if showPhonePanel && clientMode === "pc"}
+  <PhoneAccessPanel revision={phoneAccessRevision} onclose={() => (showPhonePanel = false)} />
+{/if}
+
+<main class="app-shell" class:detached-shell={detachedView !== null} class:phone-shell={clientMode === "phone" || clientMode === "pair"}>
   <header class="masthead">
     <div class="brand-lockup">
       <svg class="brand-mark" viewBox="0 0 36 36" role="img" aria-label="Citizen Telemetry emblem">
@@ -1713,26 +1783,46 @@
         {:else}
           <h1>FLIGHT SYSTEMS <span>/</span> TELEMETRY</h1>
         {/if}
-        <p>STAR CITIZEN <i>·</i> LOCAL LINK <i>·</i> COCKPIT KEYBINDS{#if automationsArmed} <button class="armed-badge" onclick={() => { if (!detachedView) activeTab = "automations"; }}>AUTOMATIONS ARMED</button>{/if}</p>
+        <p>STAR CITIZEN <i>·</i> {isPhone ? "PHONE LINK" : "LOCAL LINK"} <i>·</i> COCKPIT KEYBINDS{#if phoneAccess.listening && clientMode === "pc" && !detachedView} <button class="phone-badge" onclick={() => (showPhonePanel = true)}>PHONE ACCESS ON{phoneAccess.phones ? ` · ${phoneAccess.phones} CONNECTED` : ""}</button>{/if}{#if automationsArmed} <button class="armed-badge" onclick={() => { if (!detachedView) activeTab = "automations"; }}>AUTOMATIONS ARMED</button>{/if}</p>
       </div>
     </div>
     <div class="masthead-readouts">
       <div class="header-readout">
         <small>SHIP</small>
-        <strong>{value("vehicle.state.class_name", values) ? formatValue(value("vehicle.state.class_name", values)) : "NO SIGNAL"}</strong>
+        <strong>{shipDisplayName(value("vehicle.state.class_name", values)) ?? "NO SIGNAL"}</strong>
       </div>
       <div class:good={statusTone === "good"} class:warn={statusTone !== "good"} class="live-status">
         <span class="status-dot"></span>
         <span>{statusText}</span>
       </div>
-      <div class="frame-readout">
-        <strong>{frameCount.toLocaleString("en-US")}</strong>
-        <small>FRAMES · {fieldCount} FIELDS</small>
-      </div>
     </div>
   </header>
 
-  {#if !detachedView}
+  {#if clientMode === "pair"}
+    <PhonePairing onpaired={() => void startApp()} />
+  {:else if clientMode === null}
+    <p class="phone-loading">CONNECTING…</p>
+  {:else}
+  {#if isPhone}
+  <div class="section-tabs phone-tabs" role="tablist" aria-label="Sections">
+    <button
+      id="cockpit-tab"
+      class:active={activeTab === "cockpit"}
+      role="tab"
+      aria-selected={activeTab === "cockpit"}
+      aria-controls="cockpit-panel"
+      onclick={() => (activeTab = "cockpit")}
+    >COCKPIT</button>
+    <button
+      id="dashboard-tab"
+      class:active={activeTab === "dashboard"}
+      role="tab"
+      aria-selected={activeTab === "dashboard"}
+      aria-controls="dashboard-panel"
+      onclick={() => (activeTab = "dashboard")}
+    >DASHBOARD</button>
+  </div>
+  {:else if !detachedView}
   <section class="connection-bar" aria-label="Telemetry connection">
     <label for="address">ADDRESS</label>
     <input
@@ -1750,6 +1840,12 @@
       {logActive ? "STOP LOG" : "START LOG"}
     </button>
     <span class="log-status">{logStatus}</span>
+    <button
+      class="button phone-button"
+      class:active={phoneAccess.listening}
+      title="Use a phone on the same Wi-Fi as a second screen"
+      onclick={() => (showPhonePanel = true)}
+    >PHONE{phoneAccess.listening ? " · ON" : ""}</button>
   </section>
 
   <div class="section-tabs" role="tablist" aria-label="Dashboard sections" tabindex="0">
@@ -1813,6 +1909,7 @@
     </section>
   {:else if activeTab === "dashboard"}
     <div id="dashboard-panel" class="dashboard-tab-panel" role="tabpanel" aria-labelledby="dashboard-tab" tabindex="0">
+  {#if !isPhone}
   <section class="layout-bar" class:editing={editLayout} aria-label="Dashboard customization">
     <div class="layout-actions">
       <button
@@ -1847,11 +1944,16 @@
           {/if}
         </div>
         <button class="button" onclick={resetLayout}>RESET</button>
+        <label class="ship-images-toggle" title="Download top-view ship images from FleetYards.net and keep them on this PC">
+          <input type="checkbox" checked={shipImagesEnabled} onchange={(event) => setShipImages(event.currentTarget.checked)} />
+          SHIP IMAGES · FLEETYARDS.NET
+        </label>
         <span class="hint">DRAG A TITLE BAR TO MOVE · DRAG THE CORNER TO RESIZE · KEYBOARD: ARROWS MOVE, SHIFT+ARROWS RESIZE · ESC CANCELS</span>
       {/if}
     </div>
     <span class="notice">{notice}</span>
   </section>
+  {/if}
 
   {#if shownGrid.length === 0}
     <div class="empty-state">NO CARDS SHOWN · USE “✎ EDIT LAYOUT” THEN “+ ADD CARD”</div>
@@ -1911,14 +2013,14 @@
                 {@const shipName = value("vehicle.state.name", values)}
                 <div class="ship-overview">
                   <div class="ship-identity">
-                    <VehicleSilhouette type={value("vehicle.state.type", values)} live={statusTone === "good"} />
-                    <span>{shipClass ? formatValue(shipClass) : "UNKNOWN SHIP"}</span>
+                    <VehicleSilhouette type={value("vehicle.state.type", values)} live={statusTone === "good"} shipImage={shipImageUrl(shipClass, shipImagesEnabled)} />
+                    <span>{shipDisplayName(shipClass) ?? "UNKNOWN SHIP"}</span>
                     <small>IDENTIFICATION · {statusTone === "good" ? "LIVE STREAM" : "STANDBY"}</small>
                   </div>
                   <div class="ship-detail">
                     <div class="ship-name">
                       <small>PLATFORM</small>
-                      <strong>{shipName ? formatValue(shipName) : "NAME NOT TRANSMITTED"}</strong>
+                      <strong>{shipDisplayName(shipName) ?? "NAME NOT TRANSMITTED"}</strong>
                       <span>{[value("vehicle.state.manufacturer", values), value("vehicle.state.type", values)].filter((part) => part !== undefined && part !== null && part !== "").map((part) => formatValue(part)).join(" · ") || "—"}</span>
                     </div>
                     <div class="ship-bars">
@@ -2017,7 +2119,7 @@
               {:else if cardId === "shields"}
                 {@const shieldLevel = shieldPercent(value("vehicle.state.shields.level", values))}
                 <div class="shield-graphic" role="img" aria-label={`Shields ${shieldLevel === null ? "unknown" : `${Math.round(shieldLevel)} percent`}`}>
-                  <ShieldDiagram faces={shieldFaces(values)} level={shieldLevel} />
+                  <ShieldDiagram faces={shieldFaces(values)} level={shieldLevel} shipImage={shipImageUrl(value("vehicle.state.class_name", values), shipImagesEnabled)} />
                 </div>
               {:else if cardId === "landing_gear"}
                 {@const gearPhase = deploymentPhase(value("vehicle.state.flight.state.gear", values))}
@@ -2598,8 +2700,10 @@
       fields={telemetryFields}
       enumLabels={ENUM_LABELS}
       format={(value) => formatValue(value as Scalar | undefined)}
+      remote={isPhone}
     />
   </div>
+  {#if !isPhone}
   <div
     id="automations-panel"
     class="dashboard-tab-panel"
@@ -2624,10 +2728,11 @@
       serverError={automationError}
     />
   </div>
+  {/if}
+  {/if}
 
   <footer class="telemetry-footer">
     <span>STREAM {statusTone === "good" ? "ACTIVE" : "WAITING"}</span>
-    <i>·</i><span>{frameCount.toLocaleString("en-US")} FRAMES</span>
     <i>·</i><span>{fieldCount} FIELDS</span>
   </footer>
 </main>

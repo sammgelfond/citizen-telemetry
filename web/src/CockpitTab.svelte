@@ -28,7 +28,8 @@
     values,
     fields,
     enumLabels,
-    format
+    format,
+    remote = false
   }: {
     active: boolean;
     clientId: string;
@@ -39,6 +40,8 @@
     fields: Field[];
     enumLabels: Record<string, string>;
     format: (value: unknown) => string;
+    /** Shown on a paired phone: buttons only, panels are edited on the PC. */
+    remote?: boolean;
   } = $props();
 
   const DEPLOYMENT_FIELDS = new Set([
@@ -113,7 +116,7 @@
       saved = body.controls;
       controls = copy(body.controls);
       loaded = true;
-      say("Click a button to press its key in Star Citizen.");
+      say(remote ? "Tap a button to press its key in Star Citizen." : "Click a button to press its key in Star Citizen.");
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
     }
@@ -155,6 +158,7 @@
     if (editing || pressing || !button.key) return;
     pressing = button.id;
     let ok = false;
+    if (remote) navigator.vibrate?.(15);
     try {
       const response = await fetch("/api/controls/press", {
         method: "POST",
@@ -164,6 +168,7 @@
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "The key could not be sent.");
       ok = true;
+      if (remote) navigator.vibrate?.(5);
       say(`${button.label} · ${keyText(button.key)} sent to Star Citizen.`, "good");
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
@@ -274,8 +279,9 @@
 
 <svelte:window onkeydowncapture={onWindowKeydown} />
 
-<section class="cockpit" class:editing aria-label="Cockpit control panels">
+<section class="cockpit" class:editing class:remote aria-label="Cockpit control panels">
   <div class="cockpit-bar">
+    {#if !remote}
     <div class="cockpit-actions">
       {#if editing}
         <button class="button edit-done" onclick={save} disabled={saving}>{saving ? "SAVING…" : "DONE"}</button>
@@ -285,18 +291,25 @@
         <button class="button accent-button" onclick={startEditing} disabled={!loaded}>EDIT PANELS</button>
       {/if}
     </div>
+    {/if}
     <p class={`cockpit-message tone-${messageTone}`} role="status">{message}</p>
   </div>
 
+  {#if remote}
+  <p class="cockpit-note">
+    Buttons only work while <b>Star Citizen is the active window</b> on the PC. Edit panels on the PC.
+  </p>
+  {:else}
   <p class="cockpit-note">
     Each button brings Star Citizen to the front and presses the key you bound in the game
     (<b>Options → Keybindings</b>). The light shows the real state reported by the game.
   </p>
+  {/if}
 
   {#if loaded && controls.panels.length === 0}
     <div class="cockpit-empty">
-      <p>No panel yet.</p>
-      <button class="button accent-button" onclick={() => { editing = true; addPanel(); }}>+ CREATE A PANEL</button>
+      <p>No panel yet.{#if remote} Create one on the PC, in the COCKPIT tab.{/if}</p>
+      {#if !remote}<button class="button accent-button" onclick={() => { editing = true; addPanel(); }}>+ CREATE A PANEL</button>{/if}
     </div>
   {/if}
 
@@ -872,6 +885,25 @@
 
   @keyframes lamp-blink {
     to { opacity: 0.25; }
+  }
+
+  /* Paired phone: thumb-sized buttons, two per row, no double-tap zoom. */
+  .remote .panel-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .remote .button-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(140px, 42vw), 1fr));
+  }
+
+  .remote .control-button {
+    min-height: 96px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .remote .cockpit-message {
+    min-height: 1.3em;
   }
 
   @media (max-width: 900px) {

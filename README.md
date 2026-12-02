@@ -33,7 +33,9 @@ The screenshots show illustrative preview data.
 - Click **⧉ OPEN … IN NEW WINDOW** to move any tab to its own window, for example the COCKPIT on a second screen. Only the main window opens at launch; a detached window reopens where you last left it.
 - Build your own button panels in the **COCKPIT** tab: each button presses one of your Star Citizen keybinds (tap or hold, with Ctrl/Shift/Alt) and lights up from the real game state, for example LANDING GEAR glows when the gear is down and blinks while it moves.
 - Create rules in the **AUTOMATIONS** tab that press a keybind when the game reports a state, for example the missile warning indicator → countermeasures. Nothing is pressed until you switch **ARMED** on (off at every launch), keys are only sent while Star Citizen is the active window, and each press is listed in an activity log. Automating inputs from game state may fall under CIG's rules on automation; use it at your own discretion.
+- See your actual ship from above in the SHIELDS and SHIP & SYSTEMS cards, tinted to match the app; in SHIELDS it turns green, amber or red with your shield level. Images come from [FleetYards.net](https://fleetyards.net).
 - Optionally record telemetry changes to timestamped JSONL log files.
+- Use an Android phone on the same Wi-Fi as a second screen: click **PHONE**, turn access on, and scan the QR code. The phone shows the dashboard and your COCKPIT buttons. See [Phone access](#phone-access).
 
 The telemetry API is **read-only**. The COCKPIT tab does not use it to control the game: it brings the Star Citizen window to the front and simulates the key you bound in the game, exactly like your keyboard would. It works best with the game in borderless window mode and this app on a second screen. If Star Citizen runs as administrator, run this app the same way, or Windows blocks the key. The telemetry API does not provide ammunition counts or firing history.
 
@@ -62,17 +64,30 @@ py -3.15 -m venv .venv
 .\.venv\Scripts\python.exe telemetry_app.py
 ```
 
+## Phone access
+
+1. In the app, click **PHONE** (top right), then **TURN ON**.
+2. Click **PAIR A PHONE** and scan the QR code with the phone's camera, or open the address shown in Chrome on the phone and type the 6-digit code.
+3. The phone stays paired. Remove it at any time from the same panel.
+
+The first time, Windows asks whether Python may use the network: allow it on **private networks** only. The phone and the PC must be on the same Wi-Fi, and that network's profile must be **Private** in Windows settings. If the PC has several addresses (for example with a VPN), pick the one of your home Wi-Fi (usually `192.168…`).
+
+From the phone you can view telemetry and press COCKPIT buttons. Panels, alerts, automations and the telemetry connection are only changed on the PC. A phone button only presses its key while Star Citizen is the active window on the PC; it never brings the game to the front.
+
 ## Privacy and safety
 
 - The telemetry server binds to `127.0.0.1` by default. Keep it local; do not expose it to your network.
 - Sound files, alert rules, and dashboard layout are saved on your computer (in `%LOCALAPPDATA%\CitizenTelemetry`) and restored at every launch.
 - The COCKPIT and AUTOMATIONS tabs only send the keys saved on its buttons, and only to the Star Citizen window.
+- Phone access is off until you turn it on. It then listens on port 2950 of your home network, answers only devices with a private (home-network) address, and only phones paired with a one-time code that expires after 5 minutes; only a hash of each phone's key is saved. The connection is plain HTTP on your Wi-Fi: use it on a network you trust, and turn it off when you do not need it.
+- Ship images: the app downloads the public FleetYards.net ship list about once a week and the top view of a ship the first time you fly it, then keeps them in `%LOCALAPPDATA%\CitizenTelemetry\ship-images`. These requests contain nothing about you. To stay fully offline, click **EDIT LAYOUT** and untick **SHIP IMAGES · FLEETYARDS.NET**.
 - Logging is off until you choose **START LOG**. Logs can contain your aUEC balance, ship name, and game-provided identifiers; treat them as private.
 
 ## Troubleshooting
 
 - **The installer cannot find Python:** install Python 3.15 and its Python Launcher, then run `installer.bat` again.
 - **The dashboard has no telemetry:** check that the telemetry server is enabled for your game version, confirm its address and port, and enter the game world.
+- **The phone cannot connect:** check that both are on the same Wi-Fi (not mobile data or a guest network), that the Wi-Fi profile is Private in Windows, and that Python is allowed on private networks in Windows Firewall. Pause any VPN on the phone.
 - **The window does not open:** run `lancer.bat` from a terminal to see any error message.
 
 ## Development

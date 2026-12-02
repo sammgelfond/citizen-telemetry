@@ -7,12 +7,16 @@ import {
   annunciatorTone,
   deploymentPhase,
   deploymentText,
+  holoToneForLevel,
+  HOLO_TINTS,
   isMoving,
   levelTone,
   polarPoint,
   shieldArcs,
   shieldFaces,
   shieldPercent,
+  shipDisplayName,
+  shipImageUrl,
   vehicleShape
 } from "../src/visuals.ts";
 
@@ -77,4 +81,23 @@ test("vehicle shape follows the reported type", () => {
   assert.equal(vehicleShape("VEHICLE_TYPE_GROUND"), "ground");
   assert.equal(vehicleShape("VEHICLE_TYPE_BOAT"), "boat");
   assert.equal(vehicleShape(undefined), "spaceship");
+});
+
+test("ship images: safe URL from the class name, tone from the shield level", () => {
+  assert.equal(shipImageUrl("DRAK_Marauder_200000304238", true), "/api/ship-image/DRAK_Marauder_200000304238");
+  assert.equal(shipImageUrl("DRAK_Marauder_1", false), null);
+  assert.equal(shipImageUrl("../api/grid", true), null);
+  assert.equal(shipImageUrl(undefined, true), null);
+  assert.equal(holoToneForLevel("none"), "gold");
+  assert.equal(holoToneForLevel("danger"), "danger");
+  for (const tint of Object.values(HOLO_TINTS)) assert.equal(tint.matrix.trim().split(/\s+/).length, 20);
+});
+
+test("ship names drop the maker code and the instance number", () => {
+  assert.equal(shipDisplayName("DRAK_Marauder_200000304238"), "Marauder");
+  assert.equal(shipDisplayName("AEGS_Vanguard_Sentinel_200000001"), "Vanguard Sentinel");
+  assert.equal(shipDisplayName("RSI_Perseus"), "Perseus");
+  assert.equal(shipDisplayName("ORIG_100i"), "100i");
+  assert.equal(shipDisplayName("Black Pearl"), "Black Pearl");
+  assert.equal(shipDisplayName(""), null);
 });

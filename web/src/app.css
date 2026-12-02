@@ -1168,14 +1168,17 @@ button {
   background: currentColor;
 }
 
+/* At most 5 per row; tiles wrap to a new row instead of getting too narrow to read. */
 .ship-systems {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(58px, calc((100% - 16px) / 5)), 1fr));
   gap: 4px;
 }
 
 .system-tile {
+  container-type: inline-size;
   display: grid;
+  min-width: 0;
   min-height: 35px;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-content: center;
@@ -1210,6 +1213,15 @@ button {
   }
 }
 
+.system-tile strong,
+.system-tile span,
+.system-tile small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .system-tile strong {
   grid-column: 2;
   color: var(--text);
@@ -1227,6 +1239,42 @@ button {
   grid-row: 1 / span 2;
   font: 600 0.53rem "Cascadia Code", Consolas, monospace;
   text-align: right;
+}
+
+/* Medium tile: the state goes under the code, the long name is dropped. */
+@container (max-width: 125px) {
+  .system-tile > span {
+    display: none;
+  }
+
+  .system-tile > small {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: left;
+  }
+}
+
+/* Small tile: the icon makes room for the code and its state. */
+@container (max-width: 80px) {
+  .system-tile > svg {
+    display: none;
+  }
+
+  .system-tile > strong,
+  .system-tile > small {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Tiny tile: the code only; the colour and the tooltip give the state. */
+@container (max-width: 40px) {
+  .system-tile > small {
+    display: none;
+  }
+
+  .system-tile > strong {
+    grid-row: 1 / span 2;
+  }
 }
 
 .system-tile.nominal {
@@ -1981,10 +2029,6 @@ input:focus-visible {
     grid-template-columns: minmax(90px, 0.65fr) minmax(0, 2.5fr);
   }
 
-  .ship-systems {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-
   .sound-alert-rule {
     grid-template-columns: minmax(180px, 1fr) auto minmax(140px, 180px) auto auto;
   }
@@ -2179,10 +2223,6 @@ input:focus-visible {
 
   .ship-identity svg {
     height: 86px;
-  }
-
-  .ship-systems {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 
   .system-tile {
@@ -2631,4 +2671,108 @@ input:focus-visible {
 .section-tabs button .detached-mark {
   color: var(--accent);
   font-weight: 700;
+}
+
+/* Phone access */
+.phone-badge {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid #5f8f6a;
+  border-radius: 999px;
+  background: #1d2e22;
+  color: #a8e0b2;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.connection-bar .phone-button {
+  margin-left: auto;
+}
+
+.connection-bar .phone-button.active {
+  border-color: #5f8f6a;
+  color: #a8e0b2;
+}
+
+.phone-loading {
+  margin: 40px 0;
+  color: var(--muted, #8d8b7d);
+  letter-spacing: 0.14em;
+  text-align: center;
+}
+
+.phone-shell {
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+}
+
+.phone-shell .masthead {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.phone-shell .masthead-readouts {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.phone-shell .brand-lockup p {
+  font-size: 0.62rem;
+}
+
+.phone-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.phone-tabs button {
+  flex: 1;
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+/* Narrow windows: the header and the tab bar wrap instead of running off the edge. */
+@media (max-width: 720px) {
+  .masthead {
+    flex-wrap: wrap;
+  }
+
+  .masthead-readouts {
+    min-width: 0;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+
+  .section-tabs {
+    flex-wrap: wrap;
+  }
+
+  .window-actions {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .detach-button {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.ship-images-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  font: 600 0.62rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.ship-images-toggle input {
+  accent-color: var(--accent);
 }

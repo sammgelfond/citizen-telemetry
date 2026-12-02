@@ -1,7 +1,20 @@
 <script lang="ts">
-  import { levelTone, polarPoint, shieldArcs } from "../visuals";
+  import { holoToneForLevel, levelTone, polarPoint, shieldArcs } from "../visuals";
+  import ShipHolo from "./ShipHolo.svelte";
 
-  let { faces, level }: { faces: (number | null)[]; level: number | null } = $props();
+  let {
+    faces,
+    level,
+    shipImage = null
+  }: {
+    faces: (number | null)[];
+    level: number | null;
+    /** FleetYards top view of the current ship; the drawn outline is shown without it. */
+    shipImage?: string | null;
+  } = $props();
+
+  let failedImage = $state<string | null>(null);
+  const showImage = $derived(shipImage !== null && failedImage !== shipImage);
 
   const CX = 110;
   const CY = 95;
@@ -16,10 +29,16 @@
 </script>
 
 <svg class="shield-diagram" viewBox="0 0 220 190" aria-hidden="true">
-  <path
-    class="shield-ship"
-    d="M110 58 117 74 128 80 124 96 110 91 96 96 92 80 103 74Z"
-  />
+  {#if showImage && shipImage}
+    <!-- The ship takes the colour of the global shield level. -->
+    <ShipHolo src={shipImage} cx={CX} cy={CY} size={94} tone={holoToneForLevel(levelTone(level))} onfail={() => (failedImage = shipImage)} />
+    <text class="credit" x="218" y="188">FLEETYARDS.NET</text>
+  {:else}
+    <path
+      class="shield-ship"
+      d="M110 58 117 74 128 80 124 96 110 91 96 96 92 80 103 74Z"
+    />
+  {/if}
   {#each arcs as arc (arc.index)}
     {@const raw = segments[arc.index] ?? null}
     {@const filled = raw === null ? 0 : (arc.span * raw) / 100}
@@ -52,10 +71,10 @@
       </text>
     {/if}
   {/each}
-  <text class={`global-value tone-${levelTone(level)}`} x={CX} y={CY + 30}>
+  <text class={`global-value tone-${levelTone(level)}`} class:over-ship={showImage} x={CX} y={CY + 30}>
     {level === null ? "—" : `${Math.round(level)}%`}
   </text>
-  <text class="global-label" x={CX} y={CY + 41}>GLOBAL</text>
+  <text class="global-label" class:over-ship={showImage} x={CX} y={CY + 41}>GLOBAL</text>
 </svg>
 
 <style>
@@ -122,6 +141,21 @@
     stroke: none;
     font-family: "Cascadia Code", Consolas, monospace;
     text-anchor: middle;
+  }
+
+  /* Readable on top of the ship image. */
+  .over-ship {
+    paint-order: stroke;
+    stroke: #1a1b18;
+    stroke-width: 3.5px;
+    stroke-linejoin: round;
+  }
+
+  .credit {
+    fill: #77766d;
+    font-size: 5.5px;
+    letter-spacing: 0.08em;
+    text-anchor: end;
   }
 
   .face-number,
