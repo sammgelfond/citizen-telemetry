@@ -1046,38 +1046,6 @@ button {
   text-align: center;
 }
 
-.ship-identity svg {
-  width: min(100%, 112px);
-  height: 108px;
-  overflow: visible;
-}
-
-.ship-orbit {
-  fill: none;
-  stroke: #77705e;
-  stroke-dasharray: 4 5;
-  stroke-width: 1;
-}
-
-.ship-hull {
-  fill: #34342c;
-  stroke: var(--accent);
-  stroke-width: 1.7;
-  stroke-linejoin: round;
-}
-
-.ship-line {
-  fill: none;
-  stroke: var(--accent-bright);
-  stroke-width: 1.3;
-  stroke-linecap: round;
-}
-
-.ship-light {
-  fill: var(--signal);
-  filter: drop-shadow(0 0 4px var(--signal));
-}
-
 .ship-identity > span {
   max-width: 100%;
   overflow: hidden;
@@ -1209,29 +1177,53 @@ button {
 .system-tile {
   display: grid;
   min-height: 35px;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-content: center;
   align-items: center;
-  gap: 1px 4px;
-  padding: 3px 5px;
+  gap: 1px 6px;
+  padding: 3px 6px;
   border: 1px solid var(--edge);
   border-radius: 3px;
   background: #191a17;
   color: var(--muted);
 }
 
+.system-tile > svg {
+  grid-row: 1 / span 2;
+}
+
+.system-tile.flashing {
+  animation: annunciator-flash 1s steps(2, jump-none) infinite;
+}
+
+@keyframes annunciator-flash {
+  50% {
+    filter: brightness(1.7);
+    box-shadow: 0 0 0 1px currentColor;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .system-tile.flashing {
+    animation: none;
+    box-shadow: 0 0 0 1px currentColor;
+  }
+}
+
 .system-tile strong {
+  grid-column: 2;
   color: var(--text);
   font: 700 0.61rem "Cascadia Code", Consolas, monospace;
 }
 
 .system-tile span {
+  grid-column: 2;
   grid-row: 2;
   font: 0.58rem "Cascadia Code", Consolas, monospace;
 }
 
 .system-tile small {
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 1 / span 2;
   font: 600 0.53rem "Cascadia Code", Consolas, monospace;
   text-align: right;
@@ -1452,104 +1444,35 @@ button {
 }
 
 .shield-graphic {
-  position: relative;
-  display: grid;
-  min-height: 152px;
-  grid-template-columns: 1fr 1fr 1fr;
-  grid-template-rows: 1fr 1fr 1fr auto;
+  display: flex;
+  height: 100%;
+  min-height: 150px;
   align-items: center;
-  justify-items: center;
-  row-gap: 4px;
-  padding: 5px 0 0;
-}
-
-.shield-face {
-  display: grid;
-  width: 62px;
-  min-height: 34px;
-  align-content: center;
-  justify-items: center;
-  gap: 2px;
-  border: 1px solid var(--edge);
-  border-radius: 4px;
-  background: #20211e;
-}
-
-.shield-face small {
-  color: var(--muted);
-  font: 600 0.56rem "Cascadia Code", Consolas, monospace;
-}
-
-.shield-face strong {
-  color: var(--text);
-  font: 700 0.68rem "Cascadia Code", Consolas, monospace;
-}
-
-.top-face {
-  grid-area: 1 / 2;
-}
-
-.right-face {
-  grid-area: 2 / 3;
-}
-
-.bottom-face {
-  grid-area: 3 / 2;
-}
-
-.left-face {
-  grid-area: 2 / 1;
-}
-
-.shield-graphic svg {
-  width: 43px;
-  height: 43px;
-  grid-area: 2 / 2;
-  overflow: visible;
-}
-
-.shield-graphic svg path {
-  fill: #2d2c25;
-  stroke: var(--accent);
-  stroke-width: 2;
-}
-
-.shield-graphic > span {
-  grid-area: 4 / 1 / 5 / -1;
-  margin-top: 4px;
-  color: var(--accent);
-  font: 700 0.55rem "Cascadia Code", Consolas, monospace;
+  justify-content: center;
+  padding: 2px 0;
 }
 
 .gear-graphic {
   display: grid;
   min-height: 132px;
+  align-content: center;
   justify-items: center;
-  gap: 3px;
+  gap: 4px;
   padding-top: 5px;
 }
 
-.gear-graphic svg {
-  width: 150px;
-  height: 88px;
+.gear-graphic .gear-state-deployed {
+  color: var(--signal);
 }
 
-.gear-hull {
-  fill: #33332c;
-  stroke: var(--accent);
-  stroke-width: 2;
+.gear-graphic .gear-state-deploying,
+.gear-graphic .gear-state-retracting {
+  color: var(--warning);
 }
 
-.gear-strut {
-  fill: none;
-  stroke: var(--accent-bright);
-  stroke-width: 2.5;
-}
-
-.gear-wheel {
-  fill: var(--signal);
-  stroke: var(--background);
-  stroke-width: 2;
+.gear-graphic .gear-state-absent,
+.gear-graphic .gear-state-unknown {
+  color: var(--muted);
 }
 
 .gear-graphic strong {
@@ -2617,4 +2540,24 @@ input:focus-visible {
 
 .sound-alerts-panel .custom-rule-settings > label {
   align-content: start;
+}
+
+.armed-badge {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid #c0785a;
+  border-radius: 999px;
+  background: #3a2620;
+  color: #ffb08f;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.section-tabs button span.armed-dot {
+  width: auto;
+  padding: 0 7px;
+  background: #ee7d5a2e;
+  color: #ffb08f;
 }

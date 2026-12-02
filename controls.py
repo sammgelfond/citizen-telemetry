@@ -1,0 +1,181 @@
+"""Cockpit panels: buttons that press the player's Star Citizen keybinds."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from dashboard import card_layout_path
+from game_input import MAX_HOLD_MS, MIN_HOLD_MS, SCAN_CODES
+from sound_profiles import _write_json_atomically
+
+
+CONTROLS_FORMAT_VERSION = 1
+MAX_PANELS = 24
+MAX_BUTTONS_PER_PANEL = 48
+MAX_TEXT_LENGTH = 40
+DEFAULT_HOLD_MS = 500
+ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+FIELD_PATTERN = re.compile(r"^[A-Za-z0-9_.]{1,160}$")
+VALUE_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
+
+
+def _button(button_id: str, label: str, code: str, key_label: str, field: str) -> dict[str, Any]:
+    return {
+        "id": button_id,
+        "label": label,
+        "key": {"code": code, "label": key_label, "ctrl": False, "shift": False, "alt": False},
+        "press": "tap",
+        "holdMs": DEFAULT_HOLD_MS,
+        "state": {"field": field, "activeValue": None},
+    }
+
+
+# Star Citizen default keybinds; the player can change any of them in the editor.
+DEFAULT_CONTROLS: dict[str, Any] = {
+    "version": CONTROLS_FORMAT_VERSION,
+    "panels": [
+        {
+            "id": "landing",
+            "title": "LANDING",
+            "buttons": [
+                _button("gear", "LANDING GEAR", "KeyN", "N", "vehicle.state.flight.state.gear"),
+                _button("vtol", "VTOL", "KeyK", "K", "vehicle.state.flight.state.vtol"),
+                _button("lights", "LIGHTS", "KeyL", "L", "vehicle.state.lights_enabled"),
+            ],
+        }
+    ],
+}
+
+
+def controls_path() -> Path:
+    return card_layout_path().with_name("controls.json")
+
+
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _text(value: object, what: str, allow_empty: bool = False) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{what} must be text.")
+    cleaned = value.strip()
+    if not cleaned and not allow_empty:
+        raise ValueError(f"{what} cannot be empty.")
+    if len(cleaned) > MAX_TEXT_LENGTH:
+        raise ValueError(f"{what} is longer than {MAX_TEXT_LENGTH} characters.")
+    return cleaned
+
+
+def _identifier(value: object, what: str) -> str:
+    if not isinstance(value, str) or not ID_PATTERN.match(value):
+        raise ValueError(f"{what} identifier is invalid.")
+    return value
+
+
+def _validate_key(key: object) -> dict[str, Any] | None:
+    if key is None:
+        return None
+    if not isinstance(key, dict):
+        raise ValueError("Button key is invalid.")
+    code = key.get("code")
+    if not isinstance(code, str) or code not in SCAN_CODES:
+        raise ValueError("Button key is not supported.")
+    modifiers = {}
+    for name in ("ctrl", "shift", "alt"):
+        flag = key.get(name, False)
+        if not isinstance(flag, bool):
+            raise ValueError("Key modifiers must be true or false.")
+        modifiers[name] = flag
+    label = _text(key.get("label", code), "Key label")
+    return {"code": code, "label": label, **modifiers}
+
+
+def _validate_state(state: object) -> dict[str, Any]:
+    if state is None:
+        return {"field": None, "activeValue": None}
+    if not isinstance(state, dict):
+        raise ValueError("Button state source is invalid.")
+    field = state.get("field")
+    active_value = state.get("activeValue")
+    if field is not None and (not isinstance(field, str) or not FIELD_PATTERN.match(field)):
+        raise ValueError("Button state field is invalid.")
+    if active_value is not None and (not isinstance(active_value, str) or not VALUE_PATTERN.match(active_value)):
+        raise ValueError("Button state value is invalid.")
+    return {"field": field, "activeValue": active_value if field is not None else None}
+
+
+def _validate_button(button: object) -> dict[str, Any]:
+    if not isinstance(button, dict):
+        raise ValueError("Panel contains an invalid button.")
+    press = button.get("press", "tap")
+    if press not in ("tap", "hold"):
+        raise ValueError("Button press must be 'tap' or 'hold'.")
+    hold_ms = button.get("holdMs", DEFAULT_HOLD_MS)
+    if not _is_int(hold_ms) or not MIN_HOLD_MS <= hold_ms <= MAX_HOLD_MS:
+        raise ValueError(f"Hold time must be between {MIN_HOLD_MS} and {MAX_HOLD_MS} ms.")
+    return {
+        "id": _identifier(button.get("id"), "Button"),
+        "label": _text(button.get("label"), "Button name"),
+        "key": _validate_key(button.get("key")),
+        "press": press,
+        "holdMs": hold_ms,
+        "state": _validate_state(button.get("state")),
+    }
+
+
+def validate_controls(data: object) -> dict[str, Any]:
+    """Return a clean copy of the cockpit configuration or raise ValueError."""
+    if not isinstance(data, dict) or not isinstance(data.get("panels"), list):
+        raise ValueError("Cockpit configuration is invalid.")
+    panels = data["panels"]
+    if len(panels) > MAX_PANELS:
+        raise ValueError(f"At most {MAX_PANELS} panels are allowed.")
+    panel_ids: set[str] = set()
+    button_ids: set[str] = set()
+    cleaned = []
+    for panel in panels:
+        if not isinstance(panel, dict) or not isinstance(panel.get("buttons"), list):
+            raise ValueError("Cockpit configuration contains an invalid panel.")
+        panel_id = _identifier(panel.get("id"), "Panel")
+        if panel_id in panel_ids:
+            raise ValueError("Two panels share the same identifier.")
+        panel_ids.add(panel_id)
+        if len(panel["buttons"]) > MAX_BUTTONS_PER_PANEL:
+            raise ValueError(f"A panel can hold at most {MAX_BUTTONS_PER_PANEL} buttons.")
+        buttons = []
+        for raw_button in panel["buttons"]:
+            button = _validate_button(raw_button)
+            if button["id"] in button_ids:
+                raise ValueError("Two buttons share the same identifier.")
+            button_ids.add(button["id"])
+            buttons.append(button)
+        cleaned.append({"id": panel_id, "title": _text(panel.get("title"), "Panel name"), "buttons": buttons})
+    return {"version": CONTROLS_FORMAT_VERSION, "panels": cleaned}
+
+
+def load_controls(path: Path) -> dict[str, Any]:
+    """Return the saved cockpit, or the default Landing panel when nothing is saved."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return validate_controls(DEFAULT_CONTROLS)
+    except json.JSONDecodeError as error:
+        raise ValueError(f"Cockpit file is damaged: {error}") from error
+    return validate_controls(data)
+
+
+def save_controls(path: Path, data: object) -> dict[str, Any]:
+    cleaned = validate_controls(data)
+    _write_json_atomically(path, cleaned)
+    return cleaned
+
+
+def find_button(controls: dict[str, Any], button_id: str) -> dict[str, Any] | None:
+    for panel in controls["panels"]:
+        for button in panel["buttons"]:
+            if button["id"] == button_id:
+                return button
+    return None

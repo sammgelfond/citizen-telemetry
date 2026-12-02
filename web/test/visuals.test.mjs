@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  annunciatorFlashing,
+  annunciatorLabel,
+  annunciatorTone,
+  deploymentPhase,
+  deploymentText,
+  isMoving,
+  levelTone,
+  polarPoint,
+  shieldArcs,
+  shieldFaces,
+  shieldPercent,
+  vehicleShape
+} from "../src/visuals.ts";
+
+test("maps deployment states, keeping a missing field distinct from an unknown one", () => {
+  assert.equal(deploymentPhase(undefined), "absent");
+  assert.equal(deploymentPhase("VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED"), "unknown");
+  assert.equal(deploymentPhase("VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED"), "retracted");
+  assert.equal(deploymentPhase("VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING"), "deploying");
+  assert.equal(deploymentPhase("VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED"), "deployed");
+  assert.equal(deploymentPhase("VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING"), "retracting");
+  assert.equal(isMoving("deploying"), true);
+  assert.equal(isMoving("deployed"), false);
+  assert.equal(deploymentText("absent", "LANDING GEAR"), "NO LANDING GEAR");
+  assert.equal(deploymentText("retracting", "GEAR"), "GEAR RETRACTING");
+});
+
+test("flashing annunciators keep their severity instead of falling back to N/A", () => {
+  assert.equal(annunciatorTone("ANNUNCIATOR_STATE_MINOR_FLASHING"), "warning");
+  assert.equal(annunciatorLabel("ANNUNCIATOR_STATE_MINOR_FLASHING"), "CAUTION");
+  assert.equal(annunciatorTone("ANNUNCIATOR_STATE_MAJOR_FLASHING"), "critical");
+  assert.equal(annunciatorFlashing("ANNUNCIATOR_STATE_MAJOR_FLASHING"), true);
+  assert.equal(annunciatorFlashing("ANNUNCIATOR_STATE_MAJOR_ON"), false);
+  assert.equal(annunciatorTone(undefined), "unknown");
+  assert.equal(annunciatorLabel("ANNUNCIATOR_STATE_UNSPECIFIED"), "N/A");
+});
+
+test("shield values and colour thresholds", () => {
+  assert.equal(shieldPercent(0.84), 84);
+  assert.equal(shieldPercent(72), 72);
+  assert.equal(shieldPercent(140), 100);
+  assert.equal(shieldPercent("x"), null);
+  assert.equal(levelTone(60), "good");
+  assert.equal(levelTone(59.9), "caution");
+  assert.equal(levelTone(29), "danger");
+  assert.equal(levelTone(null), "none");
+});
+
+test("shield arcs split the ring evenly with face 1 at the top", () => {
+  assert.deepEqual(shieldArcs(1), [{ index: 0, start: 0, span: 360, middle: 0 }]);
+  const four = shieldArcs(4, 8);
+  assert.deepEqual(four.map((arc) => arc.middle), [0, 90, 180, 270]);
+  assert.ok(four.every((arc) => arc.span === 82));
+  assert.equal(four[0].start, -41);
+  assert.equal(shieldArcs(2).length, 2);
+  const top = polarPoint(50, 50, 10, 0);
+  assert.ok(Math.abs(top.x - 50) < 1e-9 && Math.abs(top.y - 40) < 1e-9);
+  const right = polarPoint(50, 50, 10, 90);
+  assert.ok(Math.abs(right.x - 60) < 1e-9 && Math.abs(right.y - 50) < 1e-9);
+});
+
+test("reads shield faces in index order and ignores other fields", () => {
+  const faces = shieldFaces({
+    "vehicle.state.shields.faces.1": 0.5,
+    "vehicle.state.shields.faces.0": 0.9,
+    "vehicle.state.shields.level": 0.7,
+    "vehicle.state.shields.faces.10": 0.1
+  });
+  assert.deepEqual(faces, [90, 50, 10]);
+});
+
+test("vehicle shape follows the reported type", () => {
+  assert.equal(vehicleShape("VEHICLE_TYPE_GROUND"), "ground");
+  assert.equal(vehicleShape("VEHICLE_TYPE_BOAT"), "boat");
+  assert.equal(vehicleShape(undefined), "spaceship");
+});

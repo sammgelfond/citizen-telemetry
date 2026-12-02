@@ -27,6 +27,22 @@
     type GridItem,
     type GridLimits
   } from "./gridLayout";
+  import {
+    annunciatorFlashing,
+    annunciatorLabel,
+    annunciatorTone,
+    deploymentPhase,
+    deploymentText,
+    shieldFaces,
+    shieldPercent
+  } from "./visuals";
+  import AutomationsTab from "./AutomationsTab.svelte";
+  import { parseLog, type LogEntry } from "./automations";
+  import CockpitTab from "./CockpitTab.svelte";
+  import GearDiagram from "./visuals/GearDiagram.svelte";
+  import ShieldDiagram from "./visuals/ShieldDiagram.svelte";
+  import SystemIcon from "./visuals/SystemIcon.svelte";
+  import VehicleSilhouette from "./visuals/VehicleSilhouette.svelte";
 
   type Scalar = string | number | boolean | null;
   type SoundProfileSummary = { id: string; name: string };
@@ -91,6 +107,31 @@
     { id: "turret", x: 0, y: 40, w: 3, h: 8 },
     { id: "other", x: 3, y: 40, w: 9, h: 8 }
   ];
+
+  const INDICATOR_NAMES: Record<string, string> = {
+    PWR: "Power",
+    WPN: "Weapons",
+    THR: "Thrusters",
+    SHLD: "Shields",
+    COOL: "Cooling",
+    QDRV: "Quantum drive",
+    RADR: "Radar",
+    PROX: "Proximity",
+    HIT: "Impact",
+    MISL: "Missile warning"
+  };
+
+  const PATH_LABELS: Record<string, string> = {
+    "vehicle.state.doors.open_state": "Doors · open / closed",
+    "vehicle.state.doors.lock_state": "Doors · locked / unlocked",
+    "vehicle.state.master_mode.mode": "Master mode (NAV / SCM)",
+    "vehicle.state.master_mode.spooled": "Master mode · spooled",
+    "vehicle.state.flight.state.is_landed": "Landed",
+    "vehicle.state.flight.state.transformation": "Transformation",
+    "actor.state.seat_name": "Seat",
+    "force_feedback.gunfire": "Gunfire rumble",
+    "force_feedback.stick_shaker": "Stick shaker"
+  };
 
   const SYSTEM_INDICATORS = [
     { path: "vehicle.state.annunciators.pwr", code: "PWR", label: "POWER" },
@@ -375,7 +416,11 @@
   let logActive = false;
   let connectionActive = false;
   let logStatus = "LOG INACTIVE";
-  let activeTab: "dashboard" | "alerts" = "dashboard";
+  let activeTab: "dashboard" | "alerts" | "cockpit" | "automations" = "dashboard";
+  let automationsArmed = false;
+  let automationMet: Record<string, boolean> = {};
+  let automationLog: LogEntry[] = [];
+  let automationError: string | null = null;
   let savedSounds: Record<SoundAlertId, StoredSoundAlert> = {};
   let soundsReady = false;
   let soundSyncTimer: number | undefined;
@@ -433,6 +478,8 @@
 
   onMount(() => {
     if (location.hash === "#alerts") activeTab = "alerts";
+    if (location.hash === "#cockpit") activeTab = "cockpit";
+    if (location.hash === "#automations") activeTab = "automations";
     void loadGrid();
     void loadSavedSounds();
     void refreshSoundProfiles();
@@ -478,6 +525,13 @@
         statusTone = nextStatusTone;
         logActive = message.logActive === true;
         connectionActive = message.connectionActive === true;
+        automationsArmed = message.automationsArmed === true;
+        automationMet =
+          typeof message.automationMet === "object" && message.automationMet !== null
+            ? (message.automationMet as Record<string, boolean>)
+            : {};
+        automationLog = parseLog(message.automationLog);
+        automationError = typeof message.automationError === "string" ? message.automationError : null;
         logStatus = typeof message.logStatus === "string" ? message.logStatus : logStatus;
         frameCount = nextFrameCount;
         address = typeof message.address === "string" ? message.address : address;
@@ -1448,6 +1502,18 @@
   function fieldLabel(path: string): string {
     const parts = path.split(".");
     const leaf = parts.at(-1) ?? path;
+    const indicator = SYSTEM_INDICATORS.find((item) => item.path === path);
+    if (indicator) return `${INDICATOR_NAMES[indicator.code] ?? indicator.label} indicator (${indicator.code})`;
+    if (path.startsWith("vehicle.state.shields.faces.")) return `Shield face ${Number(leaf) + 1}`;
+    if (path === "vehicle.state.shields.level") return "Shield level";
+    if (PATH_LABELS[path]) return PATH_LABELS[path];
+    if (path.startsWith("force_feedback.") && parts.length === 4) {
+      const kind = parts[1] === "angular" ? "Rotation" : "Translation";
+      return `${kind} ${parts[2].toUpperCase()} · ${FIELD_LABELS[leaf] ?? leaf}`;
+    }
+    if (path.startsWith("vehicle.state.flight.instruments.boost.")) {
+      return `Boost · ${(FIELD_LABELS[leaf] ?? leaf.replaceAll("_", " ")).toLowerCase()}`;
+    }
     const label = FIELD_LABELS[leaf] ?? leaf.replaceAll("_", " ");
     if (path.startsWith("weapons.weapons.")) return `Weapon ${Number(parts[2]) + 1} · ${label}`;
     if (path.startsWith("weapons.countermeasures.")) return `Countermeasure ${Number(parts[2]) + 1} · ${label}`;
@@ -1509,15 +1575,6 @@
     return amounts.length ? String(amounts.reduce((sum, amount) => sum + amount, 0)) : "--";
   }
 
-  function deploymentLabel(path: string, label: string, currentValues: TelemetryValues): string {
-    const state = value(path, currentValues);
-    if (typeof state !== "string") return `${label}: UNKNOWN`;
-    if (state.endsWith("_DEPLOYED")) return `${label} DEPLOYED`;
-    if (state.endsWith("_RETRACTED")) return `${label} RETRACTED`;
-    if (state.endsWith("_DEPLOYING") || state.endsWith("_RETRACTING")) return `${label} MOVING`;
-    return `${label}: ${formatValue(state)}`;
-  }
-
   function numberValue(path: string, currentValues: TelemetryValues): number | null {
     const raw = value(path, currentValues);
     return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
@@ -1530,23 +1587,6 @@
 
   function gaugeAngle(raw: number | null, maximum: number): number {
     return -90 + gaugePercent(raw, maximum) * 1.8;
-  }
-
-  function annunciatorTone(raw: Scalar | undefined): string {
-    if (raw === "ANNUNCIATOR_STATE_MAJOR_ON" || raw === "ANNUNCIATOR_STATE_MAJOR_FLASHING") return "critical";
-    if (raw === "ANNUNCIATOR_STATE_MINOR_ON") return "warning";
-    if (raw === "ANNUNCIATOR_STATE_OFF") return "off";
-    if (raw === "ANNUNCIATOR_STATE_NOMINAL") return "nominal";
-    return "unknown";
-  }
-
-  function annunciatorLabel(raw: Scalar | undefined): string {
-    const tone = annunciatorTone(raw);
-    if (tone === "critical") return "ALERT";
-    if (tone === "warning") return "CAUTION";
-    if (tone === "off") return "OFF";
-    if (tone === "nominal") return "NOMINAL";
-    return "N/A";
   }
 
   function onlinePowerSystems(currentValues: TelemetryValues): number {
@@ -1591,7 +1631,7 @@
       </svg>
       <div>
         <h1>FLIGHT SYSTEMS <span>/</span> TELEMETRY</h1>
-        <p>STAR CITIZEN <i>·</i> LOCAL LINK <i>·</i> READ ONLY</p>
+        <p>STAR CITIZEN <i>·</i> LOCAL LINK <i>·</i> COCKPIT KEYBINDS{#if automationsArmed} <button class="armed-badge" onclick={() => (activeTab = "automations")}>AUTOMATIONS ARMED</button>{/if}</p>
       </div>
     </div>
     <div class="masthead-readouts">
@@ -1646,6 +1686,22 @@
       aria-controls="alerts-panel"
       onclick={() => (activeTab = "alerts")}
     >ALERTS & SOUNDS <span>{enabledSoundCount}</span></button>
+    <button
+      id="cockpit-tab"
+      class:active={activeTab === "cockpit"}
+      role="tab"
+      aria-selected={activeTab === "cockpit"}
+      aria-controls="cockpit-panel"
+      onclick={() => (activeTab = "cockpit")}
+    >COCKPIT</button>
+    <button
+      id="automations-tab"
+      class:active={activeTab === "automations"}
+      role="tab"
+      aria-selected={activeTab === "automations"}
+      aria-controls="automations-panel"
+      onclick={() => (activeTab = "automations")}
+    >AUTOMATIONS{#if automationsArmed} <span class="armed-dot">ARMED</span>{/if}</button>
   </div>
 
   {#if activeTab === "dashboard"}
@@ -1748,12 +1804,7 @@
                 {@const shipName = value("vehicle.state.name", values)}
                 <div class="ship-overview">
                   <div class="ship-identity">
-                    <svg viewBox="0 0 150 140" role="img" aria-label="Vector ship silhouette">
-                      <circle cx="75" cy="65" r="54" class="ship-orbit" />
-                      <path d="m75 16 15 34 25 18-11 31-29-12-29 12-11-31 25-18Z" class="ship-hull" />
-                      <path d="M75 19v68M50 50l25 13 25-13M46 99l29-12 29 12" class="ship-line" />
-                      <circle cx="75" cy="116" r="4" class="ship-light" />
-                    </svg>
+                    <VehicleSilhouette type={value("vehicle.state.type", values)} live={statusTone === "good"} />
                     <span>{shipClass ? formatValue(shipClass) : "UNKNOWN SHIP"}</span>
                     <small>IDENTIFICATION · {statusTone === "good" ? "LIVE STREAM" : "STANDBY"}</small>
                   </div>
@@ -1791,7 +1842,16 @@
                       {#each SYSTEM_INDICATORS as indicator (indicator.code)}
                         {@const signal = value(indicator.path, values)}
                         {@const tone = annunciatorTone(signal)}
-                        <div class="system-tile" class:nominal={tone === "nominal"} class:warning={tone === "warning"} class:critical={tone === "critical"} class:off={tone === "off"}>
+                        <div
+                          class="system-tile"
+                          class:nominal={tone === "nominal"}
+                          class:warning={tone === "warning"}
+                          class:critical={tone === "critical"}
+                          class:off={tone === "off"}
+                          class:flashing={annunciatorFlashing(signal)}
+                          title={`${indicator.label} · ${formatValue(signal)}`}
+                        >
+                          <SystemIcon code={indicator.code} />
                           <strong>{indicator.code}</strong>
                           <span>{indicator.label}</span>
                           <small>{annunciatorLabel(signal)}</small>
@@ -1848,26 +1908,26 @@
                   <span>BOOST <strong>{visualValue("vehicle.state.flight.instruments.boost.reserves", values)}</strong></span>
                 </div>
               {:else if cardId === "shields"}
-                {@const shieldLevel = percent(value("vehicle.state.shields.level", values))}
-                <div class="shield-graphic">
-                  <div class="shield-face top-face"><small>FACE 1</small><strong>{visualValue("vehicle.state.shields.faces.0", values)}</strong></div>
-                  <div class="shield-face right-face"><small>FACE 2</small><strong>{visualValue("vehicle.state.shields.faces.1", values)}</strong></div>
-                  <div class="shield-face bottom-face"><small>FACE 3</small><strong>{visualValue("vehicle.state.shields.faces.2", values)}</strong></div>
-                  <div class="shield-face left-face"><small>FACE 4</small><strong>{visualValue("vehicle.state.shields.faces.3", values)}</strong></div>
-                  <svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 7 47 30 30 53 13 30Z" /></svg>
-                  <span>GLOBAL {shieldLevel === null ? "—" : `${Math.round(shieldLevel)}%`}</span>
+                {@const shieldLevel = shieldPercent(value("vehicle.state.shields.level", values))}
+                <div class="shield-graphic" role="img" aria-label={`Shields ${shieldLevel === null ? "unknown" : `${Math.round(shieldLevel)} percent`}`}>
+                  <ShieldDiagram faces={shieldFaces(values)} level={shieldLevel} />
                 </div>
               {:else if cardId === "landing_gear"}
+                {@const gearPhase = deploymentPhase(value("vehicle.state.flight.state.gear", values))}
+                {@const vtolPhase = deploymentPhase(value("vehicle.state.flight.state.vtol", values))}
+                {@const landed = value("vehicle.state.flight.state.is_landed", values)}
                 <div class="gear-graphic">
-                  <svg viewBox="0 0 180 110" role="img" aria-label="Landing gear vector diagram">
-                    <path d="M90 10 108 45 132 58 122 73 90 61 58 73 48 58 72 45Z" class="gear-hull" />
-                    <path d="M90 14v48M62 71 52 93M118 71l10 22M90 62v34" class="gear-strut" />
-                    <circle cx="52" cy="96" r="5" class="gear-wheel" />
-                    <circle cx="128" cy="96" r="5" class="gear-wheel" />
-                    <circle cx="90" cy="98" r="5" class="gear-wheel" />
-                  </svg>
-                  <strong>{deploymentLabel("vehicle.state.flight.state.gear", "GEAR", values)}</strong>
-                  <span>{deploymentLabel("vehicle.state.flight.state.vtol", "VTOL", values)}</span>
+                  <GearDiagram
+                    gear={value("vehicle.state.flight.state.gear", values)}
+                    vtol={value("vehicle.state.flight.state.vtol", values)}
+                    {landed}
+                  />
+                  <strong class={`gear-state gear-state-${gearPhase}`}>{deploymentText(gearPhase, gearPhase === "absent" ? "LANDING GEAR" : "GEAR")}</strong>
+                  <span>
+                    {#if vtolPhase !== "absent"}{deploymentText(vtolPhase, "VTOL")}{/if}
+                    {#if vtolPhase !== "absent" && landed === true} · {/if}
+                    {#if landed === true}LANDED{/if}
+                  </span>
                 </div>
               {:else if cardId === "fuel"}
                 <div class="fuel-bank">
@@ -2013,7 +2073,7 @@
     </section>
   {/if}
     </div>
-  {:else}
+  {:else if activeTab === "alerts"}
     <div id="alerts-panel" class="sound-alerts-panel" role="tabpanel" aria-labelledby="alerts-tab" tabindex="0">
       <header class="sound-alerts-heading">
         <div>
@@ -2413,6 +2473,44 @@
       </p>
     </div>
   {/if}
+  <!-- Kept mounted so unsaved panel edits survive a tab switch. -->
+  <div
+    id="cockpit-panel"
+    class="dashboard-tab-panel"
+    style:display={activeTab === "cockpit" ? null : "none"}
+    role="tabpanel"
+    aria-labelledby="cockpit-tab"
+    tabindex="0"
+  >
+    <CockpitTab
+      active={activeTab === "cockpit"}
+      {values}
+      fields={telemetryFields}
+      enumLabels={ENUM_LABELS}
+      format={(value) => formatValue(value as Scalar | undefined)}
+    />
+  </div>
+  <div
+    id="automations-panel"
+    class="dashboard-tab-panel"
+    style:display={activeTab === "automations" ? null : "none"}
+    role="tabpanel"
+    aria-labelledby="automations-tab"
+    tabindex="0"
+  >
+    <AutomationsTab
+      active={activeTab === "automations"}
+      {values}
+      fields={telemetryFields}
+      enumLabels={ENUM_LABELS}
+      format={(value) => formatValue(value as Scalar | undefined)}
+      {fieldLabel}
+      armed={automationsArmed}
+      met={automationMet}
+      log={automationLog}
+      serverError={automationError}
+    />
+  </div>
 
   <footer class="telemetry-footer">
     <span>STREAM {statusTone === "good" ? "ACTIVE" : "WAITING"}</span>

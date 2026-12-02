@@ -110,7 +110,7 @@ class TelemetryWebAppStateTests(unittest.IsolatedAsyncioTestCase):
         poll_task = asyncio.create_task(app._poll_telemetry())
         try:
             await asyncio.sleep(0.1)
-            self.assertEqual(app.status_text, "LIVE TELEMETRY · READ ONLY")
+            self.assertEqual(app.status_text, "LIVE TELEMETRY")
 
             app.messages.put(("finished", None))
             await asyncio.sleep(0.1)
@@ -175,7 +175,7 @@ class TelemetryWebAppStateTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_disconnect_clears_stale_live_status_without_connection(self) -> None:
         app = TelemetryWebApp()
-        app.status_text = "LIVE TELEMETRY · READ ONLY"
+        app.status_text = "LIVE TELEMETRY"
         app.status_tone = "good"
 
         await app._handle_command(None, '{"command":"disconnect"}')

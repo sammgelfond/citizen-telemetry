@@ -1,6 +1,6 @@
 # Citizen Telemetry
 
-**A read-only, real-time Star Citizen telemetry dashboard for Windows.**
+**A real-time Star Citizen telemetry dashboard, button panel and automation tool for Windows.**
 
 [English](README.md) · [Français](README.fr.md)
 
@@ -26,9 +26,11 @@ The screenshots show illustrative preview data.
 - Click **EDIT LAYOUT** to place cards anywhere on a 12-column grid, resize them freely, add or remove them; your layout is saved on your computer.
 - Create sound alerts for telemetry values and game events, with repeat intervals and per-alert volume.
 - Save and load named sound profiles.
+- Build your own button panels in the **COCKPIT** tab: each button presses one of your Star Citizen keybinds (tap or hold, with Ctrl/Shift/Alt) and lights up from the real game state, for example LANDING GEAR glows when the gear is down and blinks while it moves.
+- Create rules in the **AUTOMATIONS** tab that press a keybind when the game reports a state, for example the missile warning indicator → countermeasures. Nothing is pressed until you switch **ARMED** on (off at every launch), keys are only sent while Star Citizen is the active window, and each press is listed in an activity log. Automating inputs from game state may fall under CIG's rules on automation; use it at your own discretion.
 - Optionally record telemetry changes to timestamped JSONL log files.
 
-The app is **read-only**: it displays telemetry and does not send controls or commands to the game. The telemetry API does not provide ammunition counts or firing history.
+The telemetry API is **read-only**. The COCKPIT tab does not use it to control the game: it brings the Star Citizen window to the front and simulates the key you bound in the game, exactly like your keyboard would. It works best with the game in borderless window mode and this app on a second screen. If Star Citizen runs as administrator, run this app the same way, or Windows blocks the key. The telemetry API does not provide ammunition counts or firing history.
 
 ## Get started
 
@@ -59,6 +61,7 @@ py -3.15 -m venv .venv
 
 - The telemetry server binds to `127.0.0.1` by default. Keep it local; do not expose it to your network.
 - Sound files, alert rules, and dashboard layout are saved on your computer (in `%LOCALAPPDATA%\CitizenTelemetry`) and restored at every launch.
+- The COCKPIT and AUTOMATIONS tabs only send the keys saved on its buttons, and only to the Star Citizen window.
 - Logging is off until you choose **START LOG**. Logs can contain your aUEC balance, ship name, and game-provided identifiers; treat them as private.
 
 ## Troubleshooting

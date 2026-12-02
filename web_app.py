@@ -7,12 +7,16 @@ import json
 import queue
 import threading
 import time
+from collections import deque
 from pathlib import Path
 from typing import Any
 
 from aiohttp import WSMsgType, web
 
+from automations import PERCENT_FIELDS, AutomationEngine, numeric_value, automations_path, load_automations, save_automations
+from controls import controls_path, find_button, load_controls, save_controls
 from dashboard import DEFAULT_CARD_LAYOUT, card_layout_path, load_card_layout, save_card_layout
+from game_input import GameInputError, GameKeySender
 from grid_layout import grid_layout_path, load_grid_layout, save_grid_layout
 from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore
 from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
@@ -54,6 +58,14 @@ class TelemetryWebApp:
         self.clients: set[web.WebSocketResponse] = set()
         self.layout_path = card_layout_path()
         self.grid_path = grid_layout_path()
+        self.controls_path = controls_path()
+        self.key_sender: GameKeySender | None = None
+        self.automations_path = automations_path()
+        self.automation = AutomationEngine()
+        self.automation_error: str | None = None
+        self.automation_log: deque[dict[str, Any]] = deque(maxlen=20)
+        self._automation_tasks: set[asyncio.Task[None]] = set()
+        self._automation_lock: asyncio.Lock | None = None
         self.sound_profiles = SoundProfileStore(SOUND_PROFILE_DIR)
         self.current_sounds = CurrentSoundAlertsStore(self.layout_path.with_name("sound-alerts.json"))
         self.ready = threading.Event()
@@ -129,12 +141,19 @@ class TelemetryWebApp:
                 await self._runner.cleanup()
 
     def _create_http_app(self) -> web.Application:
+        self._load_automation_rules()
         app = web.Application(client_max_size=64 * 1024 * 1024, middlewares=[same_origin_only])
         app.router.add_get("/ws", self._websocket)
         app.router.add_get("/api/layout", self._get_layout)
         app.router.add_post("/api/layout", self._save_layout)
         app.router.add_get("/api/grid", self._get_grid)
         app.router.add_post("/api/grid", self._save_grid)
+        app.router.add_get("/api/controls", self._get_controls)
+        app.router.add_post("/api/controls", self._save_controls)
+        app.router.add_post("/api/controls/press", self._press_control)
+        app.router.add_get("/api/automations", self._get_automations)
+        app.router.add_post("/api/automations", self._save_automations)
+        app.router.add_post("/api/automations/arm", self._arm_automations)
         app.router.add_get("/api/sound-alerts", self._get_current_sounds)
         app.router.add_post("/api/sound-alerts", self._save_current_sounds)
         app.router.add_get("/api/sound-profiles", self._get_sound_profiles)
@@ -203,6 +222,148 @@ class TelemetryWebApp:
         except OSError as error:
             return web.json_response({"error": f"Could not save grid: {error}"}, status=500)
         return web.json_response({"grid": grid})
+
+    async def _get_controls(self, _request: web.Request) -> web.Response:
+        try:
+            controls = load_controls(self.controls_path)
+        except (OSError, ValueError) as error:
+            return web.json_response({"error": f"Could not load cockpit panels: {error}"}, status=500)
+        return web.json_response({"controls": controls})
+
+    async def _save_controls(self, request: web.Request) -> web.Response:
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        if not isinstance(payload, dict):
+            return web.json_response({"error": "Cockpit payload is invalid."}, status=400)
+        try:
+            controls = save_controls(self.controls_path, payload.get("controls"))
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save cockpit panels: {error}"}, status=500)
+        return web.json_response({"controls": controls})
+
+    async def _press_control(self, request: web.Request) -> web.Response:
+        """Press the key saved for a button. Only saved keys can be sent, never arbitrary ones."""
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        button_id = payload.get("buttonId") if isinstance(payload, dict) else None
+        if not isinstance(button_id, str):
+            return web.json_response({"error": "Button identifier is missing."}, status=400)
+        try:
+            button = find_button(load_controls(self.controls_path), button_id)
+        except (OSError, ValueError) as error:
+            return web.json_response({"error": f"Could not load cockpit panels: {error}"}, status=500)
+        if button is None:
+            return web.json_response({"error": "This button no longer exists. Save the panel first."}, status=404)
+        key = button["key"]
+        if key is None:
+            return web.json_response({"error": "No key is bound to this button."}, status=400)
+        try:
+            await asyncio.to_thread(
+                self._sender().press,
+                key["code"],
+                ctrl=key["ctrl"],
+                shift=key["shift"],
+                alt=key["alt"],
+                hold_ms=button["holdMs"] if button["press"] == "hold" else None,
+            )
+        except GameInputError as error:
+            return web.json_response({"error": str(error)}, status=409)
+        return web.json_response({"pressed": button_id})
+
+    def _sender(self) -> GameKeySender:
+        if self.key_sender is None:
+            self.key_sender = GameKeySender()
+        return self.key_sender
+
+    def _load_automation_rules(self) -> None:
+        try:
+            self.automation.set_rules(load_automations(self.automations_path)["rules"])
+            self.automation_error = None
+        except (OSError, ValueError) as error:
+            self.automation.set_rules([])
+            self.automation_error = str(error)
+
+    async def _get_automations(self, _request: web.Request) -> web.Response:
+        try:
+            automations = load_automations(self.automations_path)
+        except (OSError, ValueError) as error:
+            return web.json_response({"error": f"Could not load automations: {error}"}, status=500)
+        return web.json_response({"automations": automations})
+
+    async def _save_automations(self, request: web.Request) -> web.Response:
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        if not isinstance(payload, dict):
+            return web.json_response({"error": "Automations payload is invalid."}, status=400)
+        try:
+            automations = save_automations(self.automations_path, payload.get("automations"))
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save automations: {error}"}, status=500)
+        self.automation.set_rules(automations["rules"])
+        self.automation_error = None
+        await self._broadcast_state()
+        return web.json_response({"automations": automations})
+
+    async def _arm_automations(self, request: web.Request) -> web.Response:
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        armed = payload.get("armed") if isinstance(payload, dict) else None
+        if not isinstance(armed, bool):
+            return web.json_response({"error": "'armed' must be true or false."}, status=400)
+        self.automation.armed = armed
+        await self._broadcast_state()
+        return web.json_response({"armed": armed})
+
+    def _fire_automations(self, values: dict[str, object]) -> None:
+        for rule in self.automation.on_frame(values, time.monotonic()):
+            path = rule["condition"]["field"]
+            value = numeric_value(path, values) if path in PERCENT_FIELDS else values.get(path)
+            task = asyncio.create_task(self._run_automation(rule, value))
+            self._automation_tasks.add(task)
+            task.add_done_callback(self._automation_tasks.discard)
+
+    async def _run_automation(self, rule: dict[str, Any], value: object) -> None:
+        key = rule["key"]
+        result, message = "sent", ""
+        if self._automation_lock is None:
+            self._automation_lock = asyncio.Lock()
+        try:
+            # Rules firing on the same frame (e.g. decoy and noise) go one after the other.
+            async with self._automation_lock:
+                await asyncio.to_thread(
+                    self._sender().press,
+                    key["code"],
+                    ctrl=key["ctrl"],
+                    shift=key["shift"],
+                    alt=key["alt"],
+                    hold_ms=rule["holdMs"] if rule["press"] == "hold" else None,
+                    require_foreground=True,
+                )
+        except GameInputError as error:
+            result, message = error.reason, str(error)
+        self.automation_log.appendleft(
+            {
+                "time": time.time() * 1000,
+                "ruleId": rule["id"],
+                "rule": rule["name"],
+                "value": value if isinstance(value, (str, int, float, bool)) else None,
+                "result": result,
+                "message": message,
+            }
+        )
+        await self._broadcast_state()
 
     async def _get_current_sounds(self, _request: web.Request) -> web.Response:
         try:
@@ -355,6 +516,8 @@ class TelemetryWebApp:
                 except queue.Empty:
                     break
                 changed = True
+                if kind in {"connected", "error", "ended", "finished"}:
+                    self.automation.reset()
                 if kind == "connected":
                     self.connected_at = time.monotonic()
                     self.status_text = "SERVER CONNECTED · WAITING FOR FRAMES"
@@ -363,7 +526,8 @@ class TelemetryWebApp:
                     self.frame_count += 1
                     changes = changed_values(payload, self.latest_values)
                     self.latest_values = payload
-                    self.status_text = "LIVE TELEMETRY · READ ONLY"
+                    self._fire_automations(payload)
+                    self.status_text = "LIVE TELEMETRY"
                     self.status_tone = "good"
                     self._record_frame(changes)
                 elif kind in {"error", "ended"}:
@@ -426,6 +590,10 @@ class TelemetryWebApp:
             "connectionActive": self.connection is not None,
             "logActive": self.log_writer.is_active,
             "logStatus": self.log_status,
+            "automationsArmed": self.automation.armed,
+            "automationMet": self.automation.met(),
+            "automationLog": list(self.automation_log),
+            "automationError": self.automation_error,
         }
 
     async def _broadcast_state(self) -> None:
