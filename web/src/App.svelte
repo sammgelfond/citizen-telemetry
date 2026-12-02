@@ -16,21 +16,30 @@
     type TelemetryValueKind,
     type ThresholdOperator
   } from "./soundAlerts";
+  import {
+    GRID_COLUMNS,
+    bottomRow,
+    clampItem,
+    findFreeSpot,
+    gridFromOrder,
+    isGridItem,
+    placeItem,
+    type GridItem,
+    type GridLimits
+  } from "./gridLayout";
 
   type Scalar = string | number | boolean | null;
   type SoundProfileSummary = { id: string; name: string };
   type TelemetryValues = Record<string, Scalar>;
   type IndexedRecord = Record<string, Scalar>;
-  type CardSize = { columns: number; height: number };
-  type ActiveCardResize = {
-    cardId: string;
+  type GridInteraction = {
+    kind: "move" | "resize";
+    id: string;
     pointerId: number;
     startX: number;
     startY: number;
-    startColumns: number;
-    startHeight: number;
-    minColumns: number;
-    maxColumns: number;
+    start: GridItem;
+    original: GridItem[];
     columnStep: number;
   };
   type TelemetryField = {
@@ -44,39 +53,44 @@
     | { id: string; label: string; kind: "field"; field: TelemetryField }
     | { id: string; label: string; kind: "event"; sourceType: Exclude<SoundAlertSourceType, "field"> };
 
-  const DEFAULT_LAYOUT = [
-    "flight",
-    "ship",
-    "shields",
-    "landing_gear",
-    "fuel",
-    "power",
-    "weapons",
-    "vitals",
-    "environment",
-    "flight_settings",
-    "events",
-    "force_feedback",
-    "turret",
-    "other"
-  ];
-
-  const CARD_CATALOG: Record<string, { title: string; span: number }> = {
-    flight: { title: "FLIGHT & INSTRUMENTS", span: 2 },
-    ship: { title: "SHIP & SYSTEMS", span: 2 },
-    shields: { title: "SHIELDS", span: 1 },
-    landing_gear: { title: "GEAR & VTOL", span: 1 },
-    fuel: { title: "FUEL", span: 1 },
-    power: { title: "POWER", span: 1 },
-    weapons: { title: "WEAPONS", span: 2 },
-    vitals: { title: "PILOT STATUS", span: 1 },
-    environment: { title: "ENVIRONMENT", span: 1 },
-    flight_settings: { title: "FLIGHT SETTINGS", span: 2 },
-    events: { title: "ACTIVITY", span: 1 },
-    force_feedback: { title: "FORCE FEEDBACK", span: 1 },
-    turret: { title: "TURRET", span: 1 },
-    other: { title: "OTHER DATA", span: 2 }
+  const CARD_CATALOG: Record<string, { title: string } & GridLimits> = {
+    flight: { title: "FLIGHT & INSTRUMENTS", minW: 4, minH: 7 },
+    ship: { title: "SHIP & SYSTEMS", minW: 5, minH: 8 },
+    shields: { title: "SHIELDS", minW: 3, minH: 6 },
+    landing_gear: { title: "GEAR & VTOL", minW: 2, minH: 5 },
+    fuel: { title: "FUEL", minW: 2, minH: 6 },
+    power: { title: "POWER", minW: 3, minH: 6 },
+    weapons: { title: "WEAPONS", minW: 3, minH: 6 },
+    vitals: { title: "PILOT STATUS", minW: 3, minH: 5 },
+    environment: { title: "ENVIRONMENT", minW: 2, minH: 3 },
+    flight_settings: { title: "FLIGHT SETTINGS", minW: 3, minH: 3 },
+    events: { title: "ACTIVITY", minW: 2, minH: 4 },
+    force_feedback: { title: "FORCE FEEDBACK", minW: 2, minH: 3 },
+    turret: { title: "TURRET", minW: 2, minH: 3 },
+    other: { title: "OTHER DATA", minW: 2, minH: 3 }
   };
+
+  /** Grid geometry: 12 columns, rows of GRID_ROW_HEIGHT px separated by GRID_GAP px. */
+  const GRID_ROW_HEIGHT = 24;
+  const GRID_GAP = 8;
+  const EDIT_SPARE_ROWS = 8;
+
+  const DEFAULT_GRID: GridItem[] = [
+    { id: "flight", x: 0, y: 0, w: 6, h: 10 },
+    { id: "ship", x: 6, y: 0, w: 6, h: 10 },
+    { id: "shields", x: 0, y: 10, w: 3, h: 9 },
+    { id: "landing_gear", x: 3, y: 10, w: 3, h: 9 },
+    { id: "fuel", x: 6, y: 10, w: 3, h: 9 },
+    { id: "power", x: 9, y: 10, w: 3, h: 9 },
+    { id: "weapons", x: 0, y: 19, w: 6, h: 11 },
+    { id: "vitals", x: 6, y: 19, w: 3, h: 11 },
+    { id: "environment", x: 9, y: 19, w: 3, h: 11 },
+    { id: "flight_settings", x: 0, y: 30, w: 6, h: 10 },
+    { id: "events", x: 6, y: 30, w: 3, h: 10 },
+    { id: "force_feedback", x: 9, y: 30, w: 3, h: 10 },
+    { id: "turret", x: 0, y: 40, w: 3, h: 8 },
+    { id: "other", x: 3, y: 40, w: 9, h: 8 }
+  ];
 
   const SYSTEM_INDICATORS = [
     { path: "vehicle.state.annunciators.pwr", code: "PWR", label: "POWER" },
@@ -102,6 +116,8 @@
     { path: "vehicle.state.power.shield_generators", label: "Shield generators" },
     { path: "vehicle.state.power.gravity_generators", label: "Gravity generators" }
   ];
+
+  const VISUAL_CARDS = new Set(["flight", "shields", "landing_gear", "vitals"]);
 
   const FUEL_METERS = [
     { path: "vehicle.state.flight.instruments.hydrogen_fuel", label: "HYDROGEN" },
@@ -348,20 +364,23 @@
   };
 
   let values: TelemetryValues = {};
-  let layout = [...DEFAULT_LAYOUT];
-  let collapsedCards = new Set<string>();
-  let wideCards = new Set<string>();
-  let cardSizes: Record<string, CardSize> = {};
-  let gridColumns = 4;
-  let activeCardResize: ActiveCardResize | null = null;
+  let grid: GridItem[] = DEFAULT_GRID.map((item) => ({ ...item }));
+  let previewGrid: GridItem[] | null = null;
+  let gridInteraction: GridInteraction | null = null;
+  let editLayout = false;
+  let gridElement: HTMLElement | null = null;
   let address = "127.0.0.1:2942";
   let statusText = "DISCONNECTED";
   let statusTone = "warning";
   let logActive = false;
+  let connectionActive = false;
   let logStatus = "LOG INACTIVE";
   let activeTab: "dashboard" | "alerts" = "dashboard";
   let savedSounds: Record<SoundAlertId, StoredSoundAlert> = {};
-  let soundStatus = "SOUNDS ARE STORED LOCALLY IN THIS BROWSER";
+  let soundsReady = false;
+  let soundSyncTimer: number | undefined;
+  let soundSync: Promise<void> = Promise.resolve();
+  let soundStatus = "LOADING SAVED ALERTS…";
   let soundStatusTone = "muted";
   let soundProfileName = "Star Citizen Alerts";
   let soundProfiles: SoundProfileSummary[] = [];
@@ -373,18 +392,23 @@
   let customRuleOperator: ThresholdOperator = "above";
   let customRuleThreshold = 1;
   let customRuleExpectedValue = "";
+  let customRuleFilter = "";
   let frameCount = 0;
   let socket: WebSocket | null = null;
   let socketConnected = false;
   let showAddMenu = false;
-  let draggingCard: string | null = null;
-  let dragTarget: string | null = null;
   let notice = "LOCAL LAYOUT";
   const playingSounds: { audio: HTMLAudioElement; url: string }[] = [];
   const repeatTimers = new Map<SoundAlertId, number>();
   let activeRepeatAlertIds = new Set<SoundAlertId>();
 
-  $: availableCards = Object.keys(CARD_CATALOG).filter((card) => !layout.includes(card));
+  $: availableCards = Object.keys(CARD_CATALOG).filter((card) => !grid.some((item) => item.id === card));
+  // DOM order follows the committed grid so cards are not re-inserted mid-drag.
+  $: gridOrder = [...grid].sort((left, right) => left.y - right.y || left.x - right.x).map((item) => item.id);
+  $: shownGrid = gridOrder
+    .map((id) => (previewGrid ?? grid).find((item) => item.id === id))
+    .filter((item): item is GridItem => item !== undefined);
+  $: gridRows = Math.max(1, bottomRow(shownGrid) + (editLayout ? EDIT_SPARE_ROWS : 0));
   $: fieldCount = Object.keys(values).length;
   $: enabledSoundCount = Object.values(savedSounds).filter((sound) => sound.enabled && sound.audio).length;
   $: customSoundRules = Object.values(savedSounds).filter(
@@ -396,20 +420,25 @@
   $: numericFields = telemetryFields.filter((field) => field.kind === "number");
   $: booleanFields = telemetryFields.filter((field) => field.kind === "boolean");
   $: stringFields = telemetryFields.filter((field) => field.kind === "string");
+  $: filteredNumericFields = numericFields.filter((field) => matchesFieldFilter(field, customRuleFilter, customRuleSourceId));
+  $: filteredBooleanFields = booleanFields.filter((field) => matchesFieldFilter(field, customRuleFilter, customRuleSourceId));
+  $: filteredStringFields = stringFields.filter((field) => matchesFieldFilter(field, customRuleFilter, customRuleSourceId));
+  $: filteredEventSources = EVENT_ALERT_SOURCES.filter(
+    (source) =>
+      !customRuleFilter.trim() ||
+      source.id === customRuleSourceId ||
+      source.label.toLowerCase().includes(customRuleFilter.trim().toLowerCase())
+  );
   $: legacySoundAlerts = SOUND_ALERTS.filter((alert) => Boolean(savedSounds[alert.id]?.audio));
 
   onMount(() => {
-    loadLayout();
-    loadWideCards();
-    loadCardSizes();
-    updateGridColumns();
-    window.addEventListener("resize", updateGridColumns);
+    if (location.hash === "#alerts") activeTab = "alerts";
+    void loadGrid();
     void loadSavedSounds();
     void refreshSoundProfiles();
     connectSocket();
 
     return () => {
-      window.removeEventListener("resize", updateGridColumns);
       stopAllRepeatingSounds();
       socket?.close();
       stopPlayingSounds();
@@ -448,6 +477,7 @@
         statusText = typeof message.statusText === "string" ? message.statusText : statusText;
         statusTone = nextStatusTone;
         logActive = message.logActive === true;
+        connectionActive = message.connectionActive === true;
         logStatus = typeof message.logStatus === "string" ? message.logStatus : logStatus;
         frameCount = nextFrameCount;
         address = typeof message.address === "string" ? message.address : address;
@@ -459,6 +489,7 @@
     });
     socket.addEventListener("close", () => {
       socketConnected = false;
+      connectionActive = false;
       stopAllRepeatingSounds();
       statusText = "LOCAL SERVER DISCONNECTED";
       statusTone = "warning";
@@ -468,19 +499,77 @@
     });
   }
 
+  /**
+   * The local server keeps the alerts on disk; the browser's IndexedDB is only a
+   * cache, because the app window starts with empty browser storage on each launch.
+   */
   async function loadSavedSounds(): Promise<void> {
+    let sounds: StoredSoundAlert[];
+    let serverError: unknown = null;
     try {
-      const sounds = await loadSoundAlerts();
-      const next: Record<SoundAlertId, StoredSoundAlert> = {};
-      for (const sound of sounds) next[sound.id] = sound;
-      savedSounds = next;
-      const soundCount = sounds.filter((sound) => sound.audio).length;
-      soundStatus = soundCount ? `${soundCount} CUSTOM SOUND(S) LOADED` : "NO CUSTOM SOUNDS ASSIGNED";
-      soundStatusTone = "muted";
+      const response = await fetch("/api/sound-alerts");
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+      const payload = (await response.json()) as { profile?: unknown };
+      if (payload.profile) {
+        sounds = parseSoundProfileData(payload.profile).alerts;
+        await replaceSoundAlerts(sounds);
+      } else {
+        sounds = await loadSoundAlerts();
+        if (sounds.length) queueSoundSync();
+      }
     } catch (error) {
-      soundStatus = `SOUND STORAGE ERROR · ${String(error)}`;
-      soundStatusTone = "error";
+      serverError = error;
+      try {
+        sounds = await loadSoundAlerts();
+      } catch (storageError) {
+        setSoundStatus(`SOUND STORAGE ERROR · ${String(storageError)}`, true);
+        return;
+      }
     }
+    const next: Record<SoundAlertId, StoredSoundAlert> = {};
+    for (const sound of sounds) next[sound.id] = sound;
+    savedSounds = next;
+    soundsReady = true;
+    if (serverError) {
+      setSoundStatus(`COULD NOT LOAD SAVED ALERTS · ${String(serverError)}`, true);
+      return;
+    }
+    const soundCount = sounds.filter((sound) => sound.audio).length;
+    setSoundStatus(soundCount ? `${soundCount} CUSTOM SOUND(S) LOADED` : "NO CUSTOM SOUNDS ASSIGNED");
+  }
+
+  function queueSoundSync(): void {
+    if (soundSyncTimer !== undefined) window.clearTimeout(soundSyncTimer);
+    soundSyncTimer = window.setTimeout(() => {
+      soundSyncTimer = undefined;
+      soundSync = soundSync.then(syncSoundsToServer);
+    }, 400);
+  }
+
+  async function syncSoundsToServer(): Promise<void> {
+    // Never overwrite the saved file before it has been loaded.
+    if (!soundsReady) return;
+    try {
+      const profile = await createSoundProfileData("Current alerts", Object.values(savedSounds));
+      const response = await fetch("/api/sound-alerts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (error) {
+      setSoundStatus(`ALERTS NOT SAVED TO DISK · ${String(error)}`, true);
+    }
+  }
+
+  async function storeSound(sound: StoredSoundAlert): Promise<void> {
+    await saveSoundAlert(sound);
+    queueSoundSync();
+  }
+
+  async function deleteStoredSound(alertId: SoundAlertId): Promise<void> {
+    await removeSoundAlert(alertId);
+    queueSoundSync();
   }
 
   function setSoundStatus(message: string, isError = false): void {
@@ -554,7 +643,7 @@
     const volume = Math.max(0, Math.min(100, Math.round(rawVolume)));
     const updated = { ...sound, volume };
     savedSounds = { ...savedSounds, [alertId]: updated };
-    void saveSoundAlert(updated)
+    void storeSound(updated)
       .then(() => setSoundStatus(`VOLUME SAVED · ${sound.label ?? sound.fileName ?? alertId} · ${volume}%`))
       .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE VOLUME · ${String(error)}`, true));
   }
@@ -624,6 +713,7 @@
       const next: Record<SoundAlertId, StoredSoundAlert> = {};
       for (const alert of profile.alerts) next[alert.id] = alert;
       savedSounds = next;
+      queueSoundSync();
       soundProfileName = profile.name;
       setSoundStatus(`PROFILE LOADED · ${profile.name}`);
     } catch (error) {
@@ -652,7 +742,7 @@
       enabled: true
     };
     savedSounds = { ...savedSounds, [alertId]: sound };
-    void saveSoundAlert(sound)
+    void storeSound(sound)
       .then(() => setSoundStatus(`SAVED · ${file.name}`))
       .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE SOUND · ${String(error)}`, true));
   }
@@ -663,7 +753,7 @@
     if (!enabled) stopRepeatingSound(alertId);
     const updated = { ...sound, enabled };
     savedSounds = { ...savedSounds, [alertId]: updated };
-    void saveSoundAlert(updated)
+    void storeSound(updated)
       .then(() => setSoundStatus(`${enabled ? "ENABLED" : "DISABLED"} · ${sound.fileName}`))
       .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE SOUND SETTING · ${String(error)}`, true));
   }
@@ -672,7 +762,7 @@
     const sound = savedSounds[alertId];
     if (!sound) return;
     stopRepeatingSound(alertId);
-    void removeSoundAlert(alertId)
+    void deleteStoredSound(alertId)
       .then(() => {
         const next = { ...savedSounds };
         delete next[alertId];
@@ -779,7 +869,7 @@
 
   function persistSoundRule(rule: StoredSoundAlert, successMessage: string): void {
     savedSounds = { ...savedSounds, [rule.id]: rule };
-    void saveSoundAlert(rule)
+    void storeSound(rule)
       .then(() => setSoundStatus(successMessage))
       .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE ALERT · ${String(error)}`, true));
   }
@@ -996,7 +1086,7 @@
 
   function removeCustomRule(ruleId: SoundAlertId): void {
     stopRepeatingSound(ruleId);
-    void removeSoundAlert(ruleId)
+    void deleteStoredSound(ruleId)
       .then(() => {
         const next = { ...savedSounds };
         delete next[ruleId];
@@ -1083,7 +1173,22 @@
   }
 
   function fieldOptionLabel(field: TelemetryField): string {
-    return `${field.label}${field.unit ? ` (${field.unit})` : ""} · ${field.path} · ${fieldValueLabel(field.path)}`;
+    const current = values[field.path];
+    const suffix = current === undefined || current === null ? "" : ` — ${fieldValueLabel(field.path)}`;
+    return `${field.label}${field.unit ? ` (${field.unit})` : ""}${suffix}`;
+  }
+
+  function sourceHint(sourceId: string, currentValues: TelemetryValues): string {
+    if (sourceId.startsWith("preset:")) return "GAME EVENT · plays once each time it happens";
+    const path = sourceId.slice("field:".length);
+    const current = currentValues[path];
+    return `${path} · NOW ${current === undefined || current === null ? "WAITING FOR DATA" : fieldValueLabel(path)}`;
+  }
+
+  function matchesFieldFilter(field: TelemetryField, filter: string, selectedId: string): boolean {
+    const query = filter.trim().toLowerCase();
+    if (!query || `field:${field.path}` === selectedId) return true;
+    return field.label.toLowerCase().includes(query) || field.path.toLowerCase().includes(query);
   }
 
   function fieldValueLabel(path: string): string {
@@ -1138,30 +1243,43 @@
     socket.send(JSON.stringify({ command, ...extra }));
   }
 
-  async function loadLayout(): Promise<void> {
+  async function loadGrid(): Promise<void> {
     try {
-      const response = await fetch("/api/layout");
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const data = (await response.json()) as { layout?: unknown };
-      if (
-        Array.isArray(data.layout) &&
-        data.layout.every((card) => typeof card === "string" && card in CARD_CATALOG)
-      ) {
-        layout = [...new Set(data.layout as string[])];
+      const response = await fetch("/api/grid");
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+      const data = (await response.json()) as { grid?: unknown };
+      if (Array.isArray(data.grid)) {
+        const saved = data.grid.filter(isGridItem).filter((item) => item.id in CARD_CATALOG);
+        grid = saved.map((item) => clampItem(item, CARD_CATALOG));
+        notice = "LAYOUT LOADED";
+        return;
       }
+      await loadLegacyLayout();
     } catch (error) {
       notice = `DEFAULT LAYOUT · ${String(error)}`;
     }
   }
 
-  async function saveLayout(): Promise<void> {
+  /** Older versions saved only the card order; turn it into grid positions. */
+  async function loadLegacyLayout(): Promise<void> {
+    const response = await fetch("/api/layout");
+    if (!response.ok) return;
+    const data = (await response.json()) as { layout?: unknown };
+    if (!Array.isArray(data.layout)) return;
+    const order = data.layout.filter((card): card is string => typeof card === "string" && card in CARD_CATALOG);
+    const isDefaultOrder =
+      order.length === DEFAULT_GRID.length && order.every((card, index) => card === DEFAULT_GRID[index].id);
+    if (!isDefaultOrder) grid = gridFromOrder(order, DEFAULT_GRID, CARD_CATALOG);
+  }
+
+  async function saveGrid(): Promise<void> {
     try {
-      const response = await fetch("/api/layout", {
+      const response = await fetch("/api/grid", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ layout })
+        body: JSON.stringify({ grid })
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
       notice = "LAYOUT SAVED";
     } catch (error) {
       notice = `SAVE ERROR · ${String(error)}`;
@@ -1181,189 +1299,96 @@
   }
 
   function addCard(card: string): void {
-    if (!CARD_CATALOG[card] || layout.includes(card)) return;
-    layout = [...layout, card];
+    if (!CARD_CATALOG[card] || grid.some((item) => item.id === card)) return;
+    const preferred = DEFAULT_GRID.find((item) => item.id === card);
+    const limits = CARD_CATALOG[card];
+    grid = [...grid, findFreeSpot(grid, card, preferred?.w ?? limits.minW, preferred?.h ?? limits.minH)];
     showAddMenu = false;
-    void saveLayout();
+    void saveGrid();
   }
 
   function removeCard(card: string): void {
-    layout = layout.filter((item) => item !== card);
-    collapsedCards.delete(card);
-    collapsedCards = new Set(collapsedCards);
-    void saveLayout();
+    grid = grid.filter((item) => item.id !== card);
+    void saveGrid();
   }
 
-  function resetLayout(): void {
-    layout = [...DEFAULT_LAYOUT];
-    collapsedCards = new Set();
-    void saveLayout();
+  async function resetLayout(): Promise<void> {
+    if (!window.confirm("Reset card positions, sizes and visibility to the default layout?")) return;
+    grid = DEFAULT_GRID.map((item) => ({ ...item }));
+    await saveGrid();
   }
 
-  function toggleCollapsed(card: string): void {
-    const next = new Set(collapsedCards);
-    if (next.has(card)) next.delete(card);
-    else next.add(card);
-    collapsedCards = next;
+  function cardStyle(item: GridItem): string {
+    return `grid-column:${item.x + 1} / span ${item.w};grid-row:${item.y + 1} / span ${item.h}`;
   }
 
-  function loadWideCards(): void {
-    try {
-      const saved = JSON.parse(localStorage.getItem("wideCards") ?? "[]") as unknown;
-      if (Array.isArray(saved) && saved.every((item) => typeof item === "string")) {
-        wideCards = new Set(saved);
-      }
-    } catch {
-      wideCards = new Set();
-    }
-  }
-
-  function loadCardSizes(): void {
-    try {
-      const saved = JSON.parse(localStorage.getItem("cardSizes") ?? "{}") as unknown;
-      if (typeof saved !== "object" || saved === null || Array.isArray(saved)) return;
-      const next: Record<string, CardSize> = {};
-      for (const [cardId, value] of Object.entries(saved as Record<string, unknown>)) {
-        const definition = CARD_CATALOG[cardId];
-        if (typeof value !== "object" || value === null || !definition) continue;
-        const size = value as Record<string, unknown>;
-        if (
-          typeof size.columns !== "number" ||
-          !Number.isInteger(size.columns) ||
-          size.columns < definition.span ||
-          size.columns > 4 ||
-          typeof size.height !== "number" ||
-          !Number.isFinite(size.height) ||
-          size.height < 0 ||
-          size.height > 2000
-        ) continue;
-        next[cardId] = { columns: size.columns, height: size.height };
-      }
-      cardSizes = next;
-    } catch (error) {
-      cardSizes = {};
-      notice = `CARD SIZE SETTINGS ERROR · ${String(error)}`;
-    }
-  }
-
-  function requestedCardColumns(cardId: string): number {
-    const definition = CARD_CATALOG[cardId];
-    if (!definition) return 1;
-    return cardSizes[cardId]?.columns ?? (wideCards.has(cardId) ? 4 : definition.span);
-  }
-
-  function saveCardSizes(): void {
-    try {
-      localStorage.setItem("cardSizes", JSON.stringify(cardSizes));
-      notice = "CARD SIZES SAVED";
-    } catch (error) {
-      notice = `COULD NOT SAVE CARD SIZES · ${String(error)}`;
-    }
-  }
-
-  function updateGridColumns(): void {
-    gridColumns = window.matchMedia("(max-width: 720px)").matches
-      ? 1
-      : window.matchMedia("(max-width: 1120px)").matches
-        ? 2
-        : 4;
-  }
-
-  function toggleWidth(card: string): void {
-    const next = new Set(wideCards);
-    const definition = CARD_CATALOG[card];
-    if (!definition) return;
-    const currentColumns = requestedCardColumns(card);
-    const targetColumns = currentColumns > definition.span ? definition.span : 4;
-    if (targetColumns === 4) next.add(card);
-    else next.delete(card);
-    wideCards = next;
-    localStorage.setItem("wideCards", JSON.stringify([...wideCards]));
-    cardSizes = {
-      ...cardSizes,
-      [card]: { columns: targetColumns, height: cardSizes[card]?.height ?? 0 }
-    };
-    saveCardSizes();
-  }
-
-  function startCardResize(event: PointerEvent, cardId: string): void {
-    const handle = event.currentTarget;
-    if (!(handle instanceof HTMLButtonElement) || event.button !== 0) return;
-    const card = handle.closest(".card");
-    const grid = card?.closest(".dashboard-grid");
-    const definition = CARD_CATALOG[cardId];
-    if (!card || !(grid instanceof HTMLElement) || !definition) return;
-
+  function startGridInteraction(event: PointerEvent, item: GridItem, kind: GridInteraction["kind"]): void {
+    if (!editLayout || event.button !== 0 || !gridElement) return;
+    const target = event.target;
+    if (kind === "move" && target instanceof Element && target.closest("button:not(.drag-grip)")) return;
     event.preventDefault();
-    event.stopPropagation();
-    const gap = Number.parseFloat(getComputedStyle(grid).columnGap) || 0;
-    const columnWidth = (grid.clientWidth - gap * (gridColumns - 1)) / gridColumns;
-    activeCardResize = {
-      cardId,
+    const columnWidth = (gridElement.clientWidth - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS;
+    gridInteraction = {
+      kind,
+      id: item.id,
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      startColumns: Math.min(requestedCardColumns(cardId), gridColumns),
-      startHeight: cardSizes[cardId]?.height || card.getBoundingClientRect().height,
-      minColumns: Math.min(definition.span, gridColumns),
-      maxColumns: gridColumns,
-      columnStep: Math.max(1, columnWidth + gap)
+      start: { ...item },
+      original: grid.map((entry) => ({ ...entry })),
+      columnStep: Math.max(1, columnWidth + GRID_GAP)
     };
-    handle.setPointerCapture(event.pointerId);
+    previewGrid = gridInteraction.original;
+    if (event.currentTarget instanceof Element) event.currentTarget.setPointerCapture(event.pointerId);
   }
 
-  function resizeCard(event: PointerEvent, cardId: string): void {
-    const resize = activeCardResize;
-    if (!resize || resize.cardId !== cardId || resize.pointerId !== event.pointerId) return;
-    const columns = Math.max(
-      resize.minColumns,
-      Math.min(
-        resize.maxColumns,
-        resize.startColumns + Math.round((event.clientX - resize.startX) / resize.columnStep)
-      )
-    );
-    const height = Math.max(0, Math.round(resize.startHeight + event.clientY - resize.startY));
-    cardSizes = { ...cardSizes, [cardId]: { columns, height } };
+  function updateGridInteraction(event: PointerEvent): void {
+    const active = gridInteraction;
+    if (!active || active.pointerId !== event.pointerId) return;
+    const columns = Math.round((event.clientX - active.startX) / active.columnStep);
+    const rows = Math.round((event.clientY - active.startY) / (GRID_ROW_HEIGHT + GRID_GAP));
+    const moved =
+      active.kind === "move"
+        ? { ...active.start, x: active.start.x + columns, y: active.start.y + rows }
+        : { ...active.start, w: active.start.w + columns, h: active.start.h + rows };
+    previewGrid = placeItem(active.original, moved, CARD_CATALOG);
   }
 
-  function finishCardResize(event: PointerEvent): void {
-    if (!activeCardResize || activeCardResize.pointerId !== event.pointerId) return;
-    activeCardResize = null;
-    saveCardSizes();
+  function finishGridInteraction(event: PointerEvent): void {
+    const active = gridInteraction;
+    if (!active || active.pointerId !== event.pointerId) return;
+    const changed = JSON.stringify(previewGrid) !== JSON.stringify(active.original);
+    if (previewGrid) grid = previewGrid;
+    gridInteraction = null;
+    previewGrid = null;
+    if (changed) void saveGrid();
   }
 
-  function startDrag(event: DragEvent, card: string): void {
-    if ((event.target as HTMLElement | null)?.closest("button")) {
-      event.preventDefault();
-      return;
-    }
-    draggingCard = card;
-    event.dataTransfer?.setData("text/plain", card);
-    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+  function cancelGridInteraction(): void {
+    gridInteraction = null;
+    previewGrid = null;
   }
 
-  function allowDrop(event: DragEvent, target: string): void {
+  /** Keyboard editing: arrows move the card, Shift+arrows resize it. */
+  function moveCardWithKeyboard(event: KeyboardEvent, item: GridItem): void {
+    if (!editLayout || event.target !== event.currentTarget) return;
+    const deltas: Record<string, [number, number]> = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1]
+    };
+    const delta = deltas[event.key];
+    if (!delta) return;
     event.preventDefault();
-    if (draggingCard && draggingCard !== target) dragTarget = target;
-  }
-
-  function dropCard(event: DragEvent, target: string): void {
-    event.preventDefault();
-    const source = draggingCard ?? event.dataTransfer?.getData("text/plain");
-    if (!source || source === target || !layout.includes(source) || !layout.includes(target)) {
-      clearDrag();
-      return;
-    }
-    const next = layout.filter((card) => card !== source);
-    next.splice(next.indexOf(target), 0, source);
-    layout = next;
-    clearDrag();
-    void saveLayout();
-  }
-
-  function clearDrag(): void {
-    draggingCard = null;
-    dragTarget = null;
+    const [dx, dy] = delta;
+    const moved = event.shiftKey
+      ? { ...item, w: item.w + dx, h: item.h + dy }
+      : { ...item, x: item.x + dx, y: item.y + dy };
+    const next = placeItem(grid, moved, CARD_CATALOG);
+    if (JSON.stringify(next) === JSON.stringify(grid)) return;
+    grid = next;
+    void saveGrid();
   }
 
   function cardValues(card: string, currentValues: TelemetryValues): [string, Scalar][] {
@@ -1541,6 +1566,21 @@
   <meta name="description" content="Local Star Citizen telemetry dashboard." />
 </svelte:head>
 
+<svelte:window
+  onkeydown={(event) => {
+    if (event.key === "Escape") {
+      showAddMenu = false;
+      cancelGridInteraction();
+    }
+  }}
+  onpointermove={updateGridInteraction}
+  onpointerup={finishGridInteraction}
+  onpointercancel={cancelGridInteraction}
+  onpointerdown={(event) => {
+    if (showAddMenu && !(event.target instanceof Element && event.target.closest(".add-wrap"))) showAddMenu = false;
+  }}
+/>
+
 <main class="app-shell">
   <header class="masthead">
     <div class="brand-lockup">
@@ -1572,9 +1612,17 @@
 
   <section class="connection-bar" aria-label="Telemetry connection">
     <label for="address">ADDRESS</label>
-    <input id="address" bind:value={address} disabled={statusTone === "good"} />
-    <button class="button" onclick={connectTelemetry} disabled={!socketConnected || statusTone === "good"}>CONNECT</button>
-    <button class="button" onclick={disconnectTelemetry} disabled={!socketConnected || statusTone !== "good"}>DISCONNECT</button>
+    <input
+      id="address"
+      bind:value={address}
+      disabled={connectionActive}
+      spellcheck="false"
+      onkeydown={(event) => {
+        if (event.key === "Enter" && socketConnected && !connectionActive) connectTelemetry();
+      }}
+    />
+    <button class="button" onclick={connectTelemetry} disabled={!socketConnected || connectionActive}>CONNECT</button>
+    <button class="button" onclick={disconnectTelemetry} disabled={!socketConnected || !connectionActive}>DISCONNECT</button>
     <button class:active={logActive} class="button" onclick={toggleLog} disabled={!socketConnected}>
       {logActive ? "STOP LOG" : "START LOG"}
     </button>
@@ -1602,76 +1650,95 @@
 
   {#if activeTab === "dashboard"}
     <div id="dashboard-panel" class="dashboard-tab-panel" role="tabpanel" aria-labelledby="dashboard-tab" tabindex="0">
-  <section class="layout-bar" aria-label="Dashboard customization">
+  <section class="layout-bar" class:editing={editLayout} aria-label="Dashboard customization">
     <div class="layout-actions">
-      <div class="add-wrap">
-        <button class="button accent-button" onclick={() => (showAddMenu = !showAddMenu)}>+ ADD CARD</button>
-        {#if showAddMenu}
-          <div class="add-menu">
-            {#if availableCards.length === 0}
-              <span>ALL CARDS ARE ALREADY SHOWN</span>
-            {:else}
-              {#each availableCards as card}
-                <button onclick={() => addCard(card)}>{CARD_CATALOG[card].title}</button>
-              {/each}
-            {/if}
-          </div>
-        {/if}
-      </div>
-      <button class="button" onclick={resetLayout}>RESET</button>
-      <span class="hint">DRAG HEADER TO MOVE · DRAG CORNER TO RESIZE · − COLLAPSE / ↔ WIDTH · × REMOVE</span>
+      <button
+        class="button"
+        class:accent-button={!editLayout}
+        class:edit-done={editLayout}
+        aria-pressed={editLayout}
+        onclick={() => {
+          editLayout = !editLayout;
+          showAddMenu = false;
+          cancelGridInteraction();
+        }}
+      >{editLayout ? "✓ DONE" : "✎ EDIT LAYOUT"}</button>
+      {#if editLayout}
+        <div class="add-wrap">
+          <button
+            class="button accent-button"
+            aria-haspopup="true"
+            aria-expanded={showAddMenu}
+            onclick={() => (showAddMenu = !showAddMenu)}
+          >+ ADD CARD</button>
+          {#if showAddMenu}
+            <div class="add-menu">
+              {#if availableCards.length === 0}
+                <span>ALL CARDS ARE ALREADY SHOWN</span>
+              {:else}
+                {#each availableCards as card}
+                  <button onclick={() => addCard(card)}>{CARD_CATALOG[card].title}</button>
+                {/each}
+              {/if}
+            </div>
+          {/if}
+        </div>
+        <button class="button" onclick={resetLayout}>RESET</button>
+        <span class="hint">DRAG A TITLE BAR TO MOVE · DRAG THE CORNER TO RESIZE · KEYBOARD: ARROWS MOVE, SHIFT+ARROWS RESIZE · ESC CANCELS</span>
+      {/if}
     </div>
     <span class="notice">{notice}</span>
   </section>
 
-  {#if layout.length === 0}
-    <div class="empty-state">NO CARDS SHOWN · USE “+ ADD CARD”</div>
+  {#if shownGrid.length === 0}
+    <div class="empty-state">NO CARDS SHOWN · USE “✎ EDIT LAYOUT” THEN “+ ADD CARD”</div>
   {:else}
-    <section class="dashboard-grid" aria-label="Telemetry dashboard">
-      {#each layout as cardId (cardId)}
+    <section
+      class="dashboard-grid"
+      class:editing={editLayout}
+      class:interacting={gridInteraction !== null}
+      bind:this={gridElement}
+      style={`--grid-rows:${gridRows};--grid-row-height:${GRID_ROW_HEIGHT}px;--grid-gap:${GRID_GAP}px`}
+      aria-label="Telemetry dashboard"
+    >
+      {#if editLayout}
+        <div class="grid-guides" aria-hidden="true">
+          {#each Array.from({ length: GRID_COLUMNS }) as _, column}
+            <span style={`grid-column:${column + 1}`}></span>
+          {/each}
+        </div>
+      {/if}
+      {#each shownGrid as item (item.id)}
+        {@const cardId = item.id}
         {@const definition = CARD_CATALOG[cardId]}
-        {@const isCollapsed = collapsedCards.has(cardId)}
-        {@const cardColumns = Math.min(cardSizes[cardId]?.columns ?? (wideCards.has(cardId) ? 4 : definition.span), gridColumns)}
         <article
-          class="card span-{cardColumns}"
-          style={`--card-min-height:${cardSizes[cardId]?.height ?? 0}px`}
-          class:dragging={draggingCard === cardId}
-          class:drop-target={dragTarget === cardId && draggingCard !== cardId}
-          class:collapsed={isCollapsed}
-          ondragover={(event) => allowDrop(event, cardId)}
-          ondragleave={() => {
-            if (dragTarget === cardId) dragTarget = null;
-          }}
-          ondrop={(event) => dropCard(event, cardId)}
+          class="card"
+          class:active-card={gridInteraction?.id === cardId}
+          style={cardStyle(item)}
         >
-          {#if dragTarget === cardId && draggingCard !== cardId}
-            <div class="drop-preview">
-              <strong>DROP PREVIEW</strong>
-              <span>BEFORE · {definition.title}</span>
-              <small>RELEASE TO PLACE</small>
-            </div>
-          {/if}
-
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <header
             class="card-header"
             role="group"
-            aria-label={`Move ${definition.title}`}
-            draggable="true"
-            ondragstart={(event) => startDrag(event, cardId)}
-            ondragend={clearDrag}
+            aria-label={definition.title}
+            onpointerdown={(event) => startGridInteraction(event, item, "move")}
           >
-            <span class="drag-grip" aria-hidden="true">⠿</span>
+            {#if editLayout}
+              <button
+                class="drag-grip"
+                type="button"
+                title="Drag to move · arrow keys move · Shift+arrows resize"
+                aria-label={`Move or resize ${definition.title} with arrow keys and Shift+arrow keys`}
+                onkeydown={(event) => moveCardWithKeyboard(event, item)}
+              >⠿</button>
+            {/if}
             <h2>{definition.title}</h2>
-            <button class="icon-button" title={isCollapsed ? "Expand card" : "Collapse card"} onclick={() => toggleCollapsed(cardId)}>
-              {isCollapsed ? "+" : "−"}
-            </button>
-            <button class="icon-button" title={wideCards.has(cardId) ? "Narrow card" : "Widen card"} onclick={() => toggleWidth(cardId)}>
-              ↔
-            </button>
-            <button class="icon-button remove-button" title="Remove card" onclick={() => removeCard(cardId)}>×</button>
+            {#if editLayout}
+              <span class="card-size-badge">{item.w}×{item.h}</span>
+              <button class="icon-button remove-button" title="Remove card" onclick={() => removeCard(cardId)}>×</button>
+            {/if}
           </header>
 
-          {#if !isCollapsed}
             <div class="card-body">
               {#if cardId === "ship"}
                 {@const hullValue = numberValue("vehicle.state.health", values)}
@@ -1694,7 +1761,7 @@
                     <div class="ship-name">
                       <small>PLATFORM</small>
                       <strong>{shipName ? formatValue(shipName) : "NAME NOT TRANSMITTED"}</strong>
-                      <span>{visualValue("vehicle.state.manufacturer", values)} · {formatValue(value("vehicle.state.type", values))}</span>
+                      <span>{[value("vehicle.state.manufacturer", values), value("vehicle.state.type", values)].filter((part) => part !== undefined && part !== null && part !== "").map((part) => formatValue(part)).join(" · ") || "—"}</span>
                     </div>
                     <div class="ship-bars">
                       <div class="ship-bar-row">
@@ -1781,13 +1848,14 @@
                   <span>BOOST <strong>{visualValue("vehicle.state.flight.instruments.boost.reserves", values)}</strong></span>
                 </div>
               {:else if cardId === "shields"}
+                {@const shieldLevel = percent(value("vehicle.state.shields.level", values))}
                 <div class="shield-graphic">
                   <div class="shield-face top-face"><small>FACE 1</small><strong>{visualValue("vehicle.state.shields.faces.0", values)}</strong></div>
                   <div class="shield-face right-face"><small>FACE 2</small><strong>{visualValue("vehicle.state.shields.faces.1", values)}</strong></div>
                   <div class="shield-face bottom-face"><small>FACE 3</small><strong>{visualValue("vehicle.state.shields.faces.2", values)}</strong></div>
                   <div class="shield-face left-face"><small>FACE 4</small><strong>{visualValue("vehicle.state.shields.faces.3", values)}</strong></div>
                   <svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 7 47 30 30 53 13 30Z" /></svg>
-                  <span>GLOBAL {percent(value("vehicle.state.shields.level", values)) ?? "—"}{percent(value("vehicle.state.shields.level", values)) === null ? "" : "%"}</span>
+                  <span>GLOBAL {shieldLevel === null ? "—" : `${Math.round(shieldLevel)}%`}</span>
                 </div>
               {:else if cardId === "landing_gear"}
                 <div class="gear-graphic">
@@ -1916,31 +1984,30 @@
               {/if}
 
               {#if cardId !== "weapons" && cardId !== "ship" && cardId !== "power" && cardId !== "events" && cardId !== "fuel"}
-                <div class="value-list">
-                  {#each cardValues(cardId, values) as [path, raw] (path)}
-                    <div class="value-row" title={path}>
-                      <span>{fieldLabel(path)}</span>
-                      <strong>{formatValue(raw)}</strong>
-                    </div>
-                  {:else}
-                    <p class="empty-inline">
-                      {cardId === "shields" ? "SHIELD LEVELS NOT PROVIDED BY THE STREAM" : "WAITING FOR DATA"}
-                    </p>
-                  {/each}
-                </div>
+                {@const rows = cardValues(cardId, values)}
+                {#if rows.length || !VISUAL_CARDS.has(cardId)}
+                  <div class="value-list">
+                    {#each rows as [path, raw] (path)}
+                      <div class="value-row" title={path}>
+                        <span>{fieldLabel(path)}</span>
+                        <strong>{formatValue(raw)}</strong>
+                      </div>
+                    {:else}
+                      <p class="empty-inline">{frameCount > 0 && statusTone === "good" ? "NO DATA FOR THIS CARD" : "WAITING FOR DATA"}</p>
+                    {/each}
+                  </div>
+                {/if}
               {/if}
             </div>
+          {#if editLayout}
+            <button
+              class="card-resize-handle"
+              type="button"
+              title="Drag to resize card"
+              aria-label={`Resize ${definition.title}`}
+              onpointerdown={(event) => startGridInteraction(event, item, "resize")}
+            ></button>
           {/if}
-          <button
-            class="card-resize-handle"
-            type="button"
-            title="Drag to resize card"
-            aria-label={`Resize ${definition.title}`}
-            onpointerdown={(event) => startCardResize(event, cardId)}
-            onpointermove={(event) => resizeCard(event, cardId)}
-            onpointerup={finishCardResize}
-            onpointercancel={finishCardResize}
-          ></button>
         </article>
       {/each}
     </section>
@@ -2007,93 +2074,112 @@
           <span>Choose from known telemetry fields, live stream fields, or game events.</span>
         </div>
         <div class="sound-rule-builder-fields">
-          <label>
-            ALERT NAME
+          <label class="rule-field rule-name">
+            <span><b>1</b> ALERT NAME</span>
             <input bind:value={customRuleName} maxlength="48" placeholder="e.g. High G warning" />
           </label>
-          <label>
-            WHAT TO LISTEN FOR
-            <select bind:value={customRuleSourceId} onchange={setNewRuleSource}>
-              <optgroup label="NUMERIC TELEMETRY">
-                {#each numericFields as field (field.path)}
-                  <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
-                {/each}
-              </optgroup>
-              <optgroup label="BOOLEAN TELEMETRY">
-                {#each booleanFields as field (field.path)}
-                  <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
-                {/each}
-              </optgroup>
-              <optgroup label="STATE / TEXT TELEMETRY">
-                {#each stringFields as field (field.path)}
-                  <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
-                {/each}
-              </optgroup>
-              <optgroup label="GAME EVENTS">
-                {#each EVENT_ALERT_SOURCES as source (source.id)}
-                  <option value={source.id}>{source.label}</option>
-                {/each}
-              </optgroup>
-            </select>
-          </label>
+          <div class="rule-field rule-source">
+            <label for="new-rule-source"><b>2</b> WHAT TO LISTEN FOR</label>
+            <div class="rule-source-inputs">
+              <input
+                type="search"
+                bind:value={customRuleFilter}
+                placeholder="Filter fields…"
+                aria-label="Filter telemetry fields"
+              />
+              <select id="new-rule-source" bind:value={customRuleSourceId} onchange={setNewRuleSource}>
+                {#if filteredNumericFields.length}
+                  <optgroup label="NUMBERS">
+                    {#each filteredNumericFields as field (field.path)}
+                      <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
+                    {/each}
+                  </optgroup>
+                {/if}
+                {#if filteredBooleanFields.length}
+                  <optgroup label="ON / OFF">
+                    {#each filteredBooleanFields as field (field.path)}
+                      <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
+                    {/each}
+                  </optgroup>
+                {/if}
+                {#if filteredStringFields.length}
+                  <optgroup label="STATES / TEXT">
+                    {#each filteredStringFields as field (field.path)}
+                      <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
+                    {/each}
+                  </optgroup>
+                {/if}
+                {#if filteredEventSources.length}
+                  <optgroup label="GAME EVENTS">
+                    {#each filteredEventSources as source (source.id)}
+                      <option value={source.id}>{source.label}</option>
+                    {/each}
+                  </optgroup>
+                {/if}
+              </select>
+            </div>
+            <small class="rule-hint">{sourceHint(customRuleSourceId, values)}</small>
+          </div>
           {#if selectedRuleSource?.kind === "field"}
-            {#if selectedRuleSource.field.kind === "number"}
-              <label>
-                TRIGGER WHEN
+            <label class="rule-field rule-trigger">
+              <span><b>3</b> TRIGGER WHEN</span>
+              {#if selectedRuleSource.field.kind === "number"}
                 <select bind:value={customRuleOperator}>
                   <option value="below">Value falls below</option>
                   <option value="above">Value rises above</option>
                   <option value="equals">Value reaches exactly</option>
                   <option value="changes">Any value change</option>
                 </select>
-              </label>
-              {#if customRuleOperator === "below" || customRuleOperator === "above" || customRuleOperator === "equals"}
-                <label class="sound-rule-threshold">
-                  THRESHOLD · {telemetryUnit(selectedRuleSource.field.path) || "VALUE"}
+              {:else}
+                <select bind:value={customRuleOperator}>
+                  <option value="changes">Value changes</option>
+                  <option value="equals">Value becomes</option>
+                </select>
+              {/if}
+            </label>
+            {#if selectedRuleSource.field.kind === "number" && (customRuleOperator === "below" || customRuleOperator === "above" || customRuleOperator === "equals")}
+              {@const bounds = thresholdBounds(selectedRuleSource.field.path)}
+              <div class="rule-field rule-value">
+                <span>THRESHOLD · {telemetryUnit(selectedRuleSource.field.path) || "VALUE"}</span>
+                <div class="rule-threshold-inputs">
                   <input
                     type="range"
-                    min={thresholdBounds(selectedRuleSource.field.path).min}
-                    max={thresholdBounds(selectedRuleSource.field.path).max}
-                    step={thresholdBounds(selectedRuleSource.field.path).step}
+                    min={bounds.min}
+                    max={bounds.max}
+                    step={bounds.step}
                     bind:value={customRuleThreshold}
                     aria-label="Custom alert threshold slider"
                   />
                   <input
                     type="number"
-                    min={thresholdBounds(selectedRuleSource.field.path).min}
-                    step={thresholdBounds(selectedRuleSource.field.path).step}
+                    min={bounds.min}
+                    step={bounds.step}
                     bind:value={customRuleThreshold}
                     aria-label="Custom alert threshold value"
                   />
-                </label>
-              {/if}
-            {:else}
-              <label>
-                TRIGGER WHEN
-                <select bind:value={customRuleOperator}>
-                  <option value="changes">Value changes</option>
-                  <option value="equals">Value becomes</option>
-                </select>
-              </label>
-              {#if customRuleOperator === "equals"}
+                </div>
+              </div>
+            {:else if selectedRuleSource.field.kind !== "number" && customRuleOperator === "equals"}
+              <label class="rule-field rule-value">
+                <span>MATCH VALUE</span>
                 {#if selectedRuleSource.field.kind === "boolean"}
-                  <label>
-                    MATCH VALUE
-                    <select bind:value={customRuleExpectedValue}>
-                      <option value="true">ON</option>
-                      <option value="false">OFF</option>
-                    </select>
-                  </label>
+                  <select bind:value={customRuleExpectedValue}>
+                    <option value="true">ON</option>
+                    <option value="false">OFF</option>
+                  </select>
                 {:else}
-                  <label>
-                    MATCH VALUE
-                    <input bind:value={customRuleExpectedValue} placeholder="Enter exact value" />
-                  </label>
+                  <input bind:value={customRuleExpectedValue} placeholder="Enter exact value" />
                 {/if}
-              {/if}
+              </label>
             {/if}
           {/if}
-          <button class="button add-alert-button" onclick={addCustomSoundRule}>ADD ALERT</button>
+          <div class="rule-actions">
+            <button
+              class="button accent-button add-alert-button"
+              onclick={addCustomSoundRule}
+              disabled={!customRuleName.trim() || !selectedRuleSource}
+            >+ ADD ALERT</button>
+          </div>
         </div>
       </section>
       <div class="sound-alert-rules">
@@ -2144,6 +2230,7 @@
                     {/each}
                   </optgroup>
                 </select>
+                <small class="rule-hint">{sourceHint(sourceOptionId(rule), values)}</small>
               </label>
               {#if (rule.sourceType === "field" || !rule.sourceType) && ruleField}
                 <label>
@@ -2322,7 +2409,7 @@
         {/if}
       </div>
       <p class="sound-alerts-footnote">
-        Number fields can use threshold crossings; state fields can use changes or exact values. Alert settings and audio stay local; saved profiles are in config/saves.
+        Number fields can use threshold crossings; state fields can use changes or exact values. Your current alerts and sounds are saved on this PC and come back at every launch; named profiles are in config/saves.
       </p>
     </div>
   {/if}

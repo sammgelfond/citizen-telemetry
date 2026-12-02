@@ -17,6 +17,41 @@ WINDOWS_RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL"} | {
 }
 
 
+def _write_json_atomically(path: Path, data: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = path.with_name(f".{path.stem}.{uuid.uuid4().hex}.tmp")
+    try:
+        temporary_path.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+        temporary_path.replace(path)
+    finally:
+        if temporary_path.exists():
+            temporary_path.unlink()
+
+
+class CurrentSoundAlertsStore:
+    """The alert rules and sounds currently in use, kept on disk between launches."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def load(self) -> dict[str, Any] | None:
+        try:
+            text = self.path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return None
+        try:
+            profile = json.loads(text)
+        except json.JSONDecodeError as error:
+            raise ValueError(f"Saved sound alerts are invalid: {self.path.name}") from error
+        return SoundProfileStore._validate_profile(profile)
+
+    def save(self, profile: object) -> None:
+        _write_json_atomically(self.path, SoundProfileStore._validate_profile(profile))
+
+
 class SoundProfileStore:
     def __init__(self, directory: Path) -> None:
         self.directory = directory
@@ -36,18 +71,7 @@ class SoundProfileStore:
     def save_profile(self, profile: object, profile_id: str | None = None) -> dict[str, str]:
         validated = self._validate_profile(profile)
         saved_id = profile_id if profile_id is not None else self._new_profile_id(validated["name"])
-        path = self._profile_path(saved_id)
-        self.directory.mkdir(parents=True, exist_ok=True)
-        temporary_path = self.directory / f".{saved_id}.{uuid.uuid4().hex}.tmp"
-        try:
-            temporary_path.write_text(
-                json.dumps(validated, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-                encoding="utf-8",
-            )
-            temporary_path.replace(path)
-        finally:
-            if temporary_path.exists():
-                temporary_path.unlink()
+        _write_json_atomically(self._profile_path(saved_id), validated)
         return {"id": saved_id, "name": validated["name"]}
 
     def _profile_path(self, profile_id: str) -> Path:

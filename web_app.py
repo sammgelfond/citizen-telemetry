@@ -6,13 +6,15 @@ import asyncio
 import json
 import queue
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
 from aiohttp import WSMsgType, web
 
 from dashboard import DEFAULT_CARD_LAYOUT, card_layout_path, load_card_layout, save_card_layout
-from sound_profiles import SoundProfileStore
+from grid_layout import grid_layout_path, load_grid_layout, save_grid_layout
+from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore
 from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
 
 
@@ -20,6 +22,19 @@ ROOT = Path(__file__).resolve().parent
 WEB_DIST = ROOT / "web" / "dist"
 SOUND_PROFILE_DIR = ROOT / "config" / "saves"
 DEFAULT_ADDRESS = "127.0.0.1:2942"
+NO_FRAMES_HINT_SECONDS = 15
+NO_FRAMES_STATUS = "SERVER REACHABLE · NO FRAMES YET, SPAWN IN GAME"
+
+
+@web.middleware
+async def same_origin_only(request: web.Request, handler: Any) -> web.StreamResponse:
+    """Refuse requests sent by other web pages (their Origin is a different site)."""
+    origin = request.headers.get("Origin")
+    if origin is not None and origin != f"{request.scheme}://{request.host}":
+        return web.json_response({"error": "Cross-origin requests are not allowed."}, status=403)
+    if request.method == "POST" and request.content_type != "application/json":
+        return web.json_response({"error": "Expected a JSON request body."}, status=415)
+    return await handler(request)
 
 
 class TelemetryWebApp:
@@ -29,7 +44,7 @@ class TelemetryWebApp:
         self.messages: queue.Queue[tuple[str, object]] = queue.Queue()
         self.connection: TelemetryConnection | None = None
         self.latest_values: dict[str, object] = {}
-        self.previous_values: dict[str, object] = {}
+        self.connected_at: float | None = None
         self.frame_count = 0
         self.status_text = "DISCONNECTED"
         self.status_tone = "warning"
@@ -38,7 +53,9 @@ class TelemetryWebApp:
         self.log_status = "LOG INACTIVE"
         self.clients: set[web.WebSocketResponse] = set()
         self.layout_path = card_layout_path()
+        self.grid_path = grid_layout_path()
         self.sound_profiles = SoundProfileStore(SOUND_PROFILE_DIR)
+        self.current_sounds = CurrentSoundAlertsStore(self.layout_path.with_name("sound-alerts.json"))
         self.ready = threading.Event()
         self.start_error: BaseException | None = None
         self.thread: threading.Thread | None = None
@@ -112,10 +129,14 @@ class TelemetryWebApp:
                 await self._runner.cleanup()
 
     def _create_http_app(self) -> web.Application:
-        app = web.Application(client_max_size=64 * 1024 * 1024)
+        app = web.Application(client_max_size=64 * 1024 * 1024, middlewares=[same_origin_only])
         app.router.add_get("/ws", self._websocket)
         app.router.add_get("/api/layout", self._get_layout)
         app.router.add_post("/api/layout", self._save_layout)
+        app.router.add_get("/api/grid", self._get_grid)
+        app.router.add_post("/api/grid", self._save_grid)
+        app.router.add_get("/api/sound-alerts", self._get_current_sounds)
+        app.router.add_post("/api/sound-alerts", self._save_current_sounds)
         app.router.add_get("/api/sound-profiles", self._get_sound_profiles)
         app.router.add_post("/api/sound-profiles", self._save_sound_profile)
         app.router.add_get("/api/sound-profiles/{profile_id}", self._load_sound_profile)
@@ -160,6 +181,50 @@ class TelemetryWebApp:
         except OSError as error:
             return web.json_response({"error": f"Could not save layout: {error}"}, status=500)
         return web.json_response({"layout": layout})
+
+    async def _get_grid(self, _request: web.Request) -> web.Response:
+        try:
+            grid = load_grid_layout(self.grid_path)
+        except (OSError, ValueError) as error:
+            return web.json_response({"error": str(error)}, status=500)
+        return web.json_response({"grid": grid})
+
+    async def _save_grid(self, request: web.Request) -> web.Response:
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        if not isinstance(payload, dict):
+            return web.json_response({"error": "Grid payload is invalid."}, status=400)
+        try:
+            grid = save_grid_layout(self.grid_path, payload.get("grid"))
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save grid: {error}"}, status=500)
+        return web.json_response({"grid": grid})
+
+    async def _get_current_sounds(self, _request: web.Request) -> web.Response:
+        try:
+            profile = self.current_sounds.load()
+        except (OSError, ValueError) as error:
+            return web.json_response({"error": f"Could not load sound alerts: {error}"}, status=500)
+        return web.json_response({"profile": profile})
+
+    async def _save_current_sounds(self, request: web.Request) -> web.Response:
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        if not isinstance(payload, dict):
+            return web.json_response({"error": "Sound alerts payload is invalid."}, status=400)
+        try:
+            self.current_sounds.save(payload.get("profile"))
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save sound alerts: {error}"}, status=500)
+        return web.json_response({"saved": True})
 
     async def _get_sound_profiles(self, _request: web.Request) -> web.Response:
         try:
@@ -235,7 +300,7 @@ class TelemetryWebApp:
             else:
                 self.current_address = address.strip()
                 self.latest_values = {}
-                self.previous_values = {}
+                self.connected_at = None
                 self.frame_count = 0
                 self.status_text = f"CONNECTING TO {self.current_address}…"
                 self.status_tone = "warning"
@@ -291,29 +356,44 @@ class TelemetryWebApp:
                     break
                 changed = True
                 if kind == "connected":
+                    self.connected_at = time.monotonic()
                     self.status_text = "SERVER CONNECTED · WAITING FOR FRAMES"
                     self.status_tone = "good"
                 elif kind == "frame" and isinstance(payload, dict):
                     self.frame_count += 1
-                    changes = changed_values(payload, self.previous_values)
-                    self.previous_values = self.latest_values
+                    changes = changed_values(payload, self.latest_values)
                     self.latest_values = payload
                     self.status_text = "LIVE TELEMETRY · READ ONLY"
                     self.status_tone = "good"
                     self._record_frame(changes)
                 elif kind in {"error", "ended"}:
+                    self.connected_at = None
                     self.status_text = str(payload)
                     self.status_tone = "warning"
                 elif kind == "finished":
                     self.connection = None
+                    self.connected_at = None
                     if self.status_text == "DISCONNECTING…":
                         self.status_text = "DISCONNECTED"
                     elif self.status_tone == "good":
                         self.status_text = "STREAM ENDED"
                         self.status_tone = "warning"
+            if self._waiting_too_long_for_frames():
+                self.connected_at = None
+                self.status_text = NO_FRAMES_STATUS
+                self.status_tone = "warning"
+                changed = True
             if changed:
                 await self._broadcast_state()
             await asyncio.sleep(0.05)
+
+    def _waiting_too_long_for_frames(self) -> bool:
+        return (
+            self.connected_at is not None
+            and self.frame_count == 0
+            and self.connection is not None
+            and time.monotonic() - self.connected_at >= NO_FRAMES_HINT_SECONDS
+        )
 
     def _record_frame(self, changes: dict[str, object | None]) -> None:
         if not self.log_writer.is_active:
@@ -343,6 +423,7 @@ class TelemetryWebApp:
             "statusTone": self.status_tone,
             "frameCount": self.frame_count,
             "address": self.current_address,
+            "connectionActive": self.connection is not None,
             "logActive": self.log_writer.is_active,
             "logStatus": self.log_status,
         }

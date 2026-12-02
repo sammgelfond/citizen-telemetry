@@ -1,6 +1,7 @@
 import asyncio
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -9,7 +10,7 @@ from google.protobuf.json_format import MessageToDict
 
 import sc_telemetry_v1_pb2 as pb
 from dashboard import card_for_path, display_value
-from sound_profiles import PROFILE_FORMAT, PROFILE_VERSION, SoundProfileStore
+from sound_profiles import PROFILE_FORMAT, PROFILE_VERSION, CurrentSoundAlertsStore, SoundProfileStore
 from telemetry_app import TelemetryLogWriter, changed_values, flatten_telemetry
 from web_app import TelemetryWebApp
 
@@ -124,6 +125,54 @@ class TelemetryWebAppStateTests(unittest.IsolatedAsyncioTestCase):
             except asyncio.CancelledError:
                 pass
 
+    async def test_log_records_only_changes_since_the_previous_frame(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            app = TelemetryWebApp()
+            app.log_writer = TelemetryLogWriter(Path(directory))
+            app._start_log()
+            app.messages.put(("frame", {"speed": 1, "gear": "UP"}))
+            app.messages.put(("frame", {"speed": 2, "gear": "UP"}))
+            app.messages.put(("frame", {"speed": 2, "gear": "DOWN"}))
+            poll_task = asyncio.create_task(app._poll_telemetry())
+            try:
+                await asyncio.sleep(0.1)
+            finally:
+                poll_task.cancel()
+                try:
+                    await poll_task
+                except asyncio.CancelledError:
+                    pass
+            path = app.log_writer.stop()
+            assert path is not None
+            entries = [json.loads(line)["changes"] for line in path.read_text(encoding="utf-8").splitlines()]
+
+        self.assertEqual(entries, [{"speed": 1, "gear": "UP"}, {"speed": 2}, {"gear": "DOWN"}])
+
+    async def test_state_reports_pending_connection_as_active(self) -> None:
+        app = TelemetryWebApp()
+        self.assertFalse(app._state()["connectionActive"])
+
+        app.connection = object()  # type: ignore[assignment]
+
+        self.assertTrue(app._state()["connectionActive"])
+
+    async def test_connected_server_without_frames_shows_spawn_hint(self) -> None:
+        app = TelemetryWebApp()
+        app.connection = object()  # type: ignore[assignment]
+        app.connected_at = time.monotonic() - 16
+        poll_task = asyncio.create_task(app._poll_telemetry())
+        try:
+            await asyncio.sleep(0.1)
+        finally:
+            poll_task.cancel()
+            try:
+                await poll_task
+            except asyncio.CancelledError:
+                pass
+
+        self.assertIn("SPAWN IN GAME", app.status_text)
+        self.assertEqual(app.status_tone, "warning")
+
     async def test_disconnect_clears_stale_live_status_without_connection(self) -> None:
         app = TelemetryWebApp()
         app.status_text = "LIVE TELEMETRY · READ ONLY"
@@ -162,6 +211,54 @@ class TelemetryWebAppStateTests(unittest.IsolatedAsyncioTestCase):
 
                 response = await client.get(f"/api/sound-profiles/{saved['id']}")
                 self.assertEqual((await response.json())["profile"], profile)
+            finally:
+                await client.close()
+
+    async def test_current_sound_alerts_survive_an_app_restart(self) -> None:
+        profile = {
+            "format": PROFILE_FORMAT,
+            "version": PROFILE_VERSION,
+            "name": "Current alerts",
+            "alerts": [{"id": "custom-1", "enabled": True, "audio": {"type": "audio/wav", "base64": "c291bmQ="}}],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "sound-alerts.json"
+            for step in ("save", "reload"):
+                app = TelemetryWebApp()
+                app.current_sounds = CurrentSoundAlertsStore(path)
+                client = TestClient(TestServer(app._create_http_app()))
+                await client.start_server()
+                try:
+                    if step == "save":
+                        response = await client.get("/api/sound-alerts")
+                        self.assertEqual(await response.json(), {"profile": None})
+                        response = await client.post("/api/sound-alerts", json={"profile": profile})
+                        self.assertEqual(response.status, 200)
+                        response = await client.post("/api/sound-alerts", json={"profile": {"name": "bad"}})
+                        self.assertEqual(response.status, 400)
+                    else:
+                        response = await client.get("/api/sound-alerts")
+                        self.assertEqual((await response.json())["profile"], profile)
+                finally:
+                    await client.close()
+
+    async def test_requests_from_other_websites_are_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            app = TelemetryWebApp()
+            app.grid_path = Path(directory) / "dashboard-grid.json"
+            client = TestClient(TestServer(app._create_http_app()))
+            await client.start_server()
+            try:
+                grid = {"grid": [{"id": "fuel", "x": 0, "y": 0, "w": 3, "h": 6}]}
+                response = await client.post("/api/grid", json=grid, headers={"Origin": "https://evil.example"})
+                self.assertEqual(response.status, 403)
+                response = await client.post("/api/grid", data=json.dumps(grid), headers={"Content-Type": "text/plain"})
+                self.assertEqual(response.status, 415)
+                self.assertFalse(app.grid_path.exists())
+
+                own_origin = f"http://{client.host}:{client.port}"
+                response = await client.post("/api/grid", json=grid, headers={"Origin": own_origin})
+                self.assertEqual(response.status, 200)
             finally:
                 await client.close()
 
