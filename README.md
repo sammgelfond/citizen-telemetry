@@ -30,6 +30,7 @@ The screenshots show illustrative preview data.
 - Click **EDIT LAYOUT** to place cards anywhere on a 12-column grid, resize them freely, add or remove them; your layout is saved on your computer.
 - Create sound alerts for telemetry values and game events, with repeat intervals and per-alert volume.
 - Save and load named sound profiles.
+- Click **⧉ OPEN … IN NEW WINDOW** to move any tab to its own window, for example the COCKPIT on a second screen. Only the main window opens at launch; a detached window reopens where you last left it.
 - Build your own button panels in the **COCKPIT** tab: each button presses one of your Star Citizen keybinds (tap or hold, with Ctrl/Shift/Alt) and lights up from the real game state, for example LANDING GEAR glows when the gear is down and blinks while it moves.
 - Create rules in the **AUTOMATIONS** tab that press a keybind when the game reports a state, for example the missile warning indicator → countermeasures. Nothing is pressed until you switch **ARMED** on (off at every launch), keys are only sent while Star Citizen is the active window, and each press is listed in an activity log. Automating inputs from game state may fall under CIG's rules on automation; use it at your own discretion.
 - Optionally record telemetry changes to timestamped JSONL log files.

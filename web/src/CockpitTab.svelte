@@ -22,12 +22,19 @@
 
   let {
     active,
+    clientId,
+    externalRevision = 0,
+    ondirty = () => {},
     values,
     fields,
     enumLabels,
     format
   }: {
     active: boolean;
+    clientId: string;
+    /** Increases when another window saved the panels. */
+    externalRevision?: number;
+    ondirty?: (dirty: boolean) => void;
     values: Record<string, unknown>;
     fields: Field[];
     enumLabels: Record<string, string>;
@@ -68,6 +75,17 @@
   const selectedButton = $derived(selectedPanel?.buttons.find((button) => button.id === selected?.buttonId));
   const fieldGroups = $derived(groupFields(fields));
 
+  $effect(() => ondirty(editing && dirty));
+
+  // Another window saved: take its version, unless there are unsaved changes here.
+  let seenRevision = 0;
+  $effect(() => {
+    const revision = externalRevision;
+    if (revision === seenRevision) return;
+    seenRevision = revision;
+    if (!dirty) void load();
+  });
+
   // Leaving the tab must never leave the key capture listening.
   $effect(() => {
     if (!active) capturing = false;
@@ -106,7 +124,7 @@
     try {
       const response = await fetch("/api/controls", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Client-Id": clientId },
         body: JSON.stringify({ controls })
       });
       const body = await response.json();
@@ -129,7 +147,8 @@
     editing = false;
     selected = null;
     capturing = false;
-    say("Changes discarded.");
+    // Re-read the file: another window may have saved while this copy was being edited.
+    void load().then(() => say("Changes discarded."));
   }
 
   async function press(button: CockpitButton) {

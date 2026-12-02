@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import queue
+import re
 import threading
 import time
 from collections import deque
@@ -16,6 +17,7 @@ from aiohttp import WSMsgType, web
 from automations import PERCENT_FIELDS, AutomationEngine, numeric_value, automations_path, load_automations, save_automations
 from controls import controls_path, find_button, load_controls, save_controls
 from dashboard import DEFAULT_CARD_LAYOUT, card_layout_path, load_card_layout, save_card_layout
+from detached_windows import TAB_TITLES, DetachedWindows, windows_path
 from game_input import GameInputError, GameKeySender
 from grid_layout import grid_layout_path, load_grid_layout, save_grid_layout
 from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore
@@ -27,6 +29,8 @@ WEB_DIST = ROOT / "web" / "dist"
 SOUND_PROFILE_DIR = ROOT / "config" / "saves"
 DEFAULT_ADDRESS = "127.0.0.1:2942"
 NO_FRAMES_HINT_SECONDS = 15
+CLIENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,64}$")
+REVISION_KEYS = ("grid", "sounds", "controls", "automations")
 NO_FRAMES_STATUS = "SERVER REACHABLE · NO FRAMES YET, SPAWN IN GAME"
 
 
@@ -66,6 +70,10 @@ class TelemetryWebApp:
         self.automation_log: deque[dict[str, Any]] = deque(maxlen=20)
         self._automation_tasks: set[asyncio.Task[None]] = set()
         self._automation_lock: asyncio.Lock | None = None
+        self.windows = DetachedWindows(windows_path())
+        self.windows.on_change = self._broadcast_soon
+        # Bumped on every save so other windows know to reload; 'by' is the saving window.
+        self.revisions: dict[str, dict[str, Any]] = {key: {"n": 0, "by": None} for key in REVISION_KEYS}
         self.sound_profiles = SoundProfileStore(SOUND_PROFILE_DIR)
         self.current_sounds = CurrentSoundAlertsStore(self.layout_path.with_name("sound-alerts.json"))
         self.ready = threading.Event()
@@ -127,6 +135,7 @@ class TelemetryWebApp:
             raise RuntimeError("The local server could not acquire a port.")
         port = server.sockets[0].getsockname()[1]
         self.url = f"http://127.0.0.1:{port}/"
+        self.windows.base_url = self.url
         self.ready.set()
 
         poll_task = asyncio.create_task(self._poll_telemetry())
@@ -154,6 +163,8 @@ class TelemetryWebApp:
         app.router.add_get("/api/automations", self._get_automations)
         app.router.add_post("/api/automations", self._save_automations)
         app.router.add_post("/api/automations/arm", self._arm_automations)
+        app.router.add_post("/api/windows/open", self._open_window)
+        app.router.add_post("/api/windows/close", self._close_window)
         app.router.add_get("/api/sound-alerts", self._get_current_sounds)
         app.router.add_post("/api/sound-alerts", self._save_current_sounds)
         app.router.add_get("/api/sound-profiles", self._get_sound_profiles)
@@ -221,6 +232,7 @@ class TelemetryWebApp:
             return web.json_response({"error": str(error)}, status=400)
         except OSError as error:
             return web.json_response({"error": f"Could not save grid: {error}"}, status=500)
+        await self._bump_revision("grid", request)
         return web.json_response({"grid": grid})
 
     async def _get_controls(self, _request: web.Request) -> web.Response:
@@ -243,6 +255,7 @@ class TelemetryWebApp:
             return web.json_response({"error": str(error)}, status=400)
         except OSError as error:
             return web.json_response({"error": f"Could not save cockpit panels: {error}"}, status=500)
+        await self._bump_revision("controls", request)
         return web.json_response({"controls": controls})
 
     async def _press_control(self, request: web.Request) -> web.Response:
@@ -275,6 +288,53 @@ class TelemetryWebApp:
         except GameInputError as error:
             return web.json_response({"error": str(error)}, status=409)
         return web.json_response({"pressed": button_id})
+
+    async def _bump_revision(self, key: str, request: web.Request) -> None:
+        client = request.headers.get("X-Client-Id", "")
+        self.revisions[key] = {
+            "n": self.revisions[key]["n"] + 1,
+            "by": client if CLIENT_ID_PATTERN.match(client) else None,
+        }
+        await self._broadcast_state()
+
+    async def _window_tab(self, request: web.Request) -> str | web.Response:
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        tab = payload.get("tab") if isinstance(payload, dict) else None
+        if not isinstance(tab, str) or tab not in TAB_TITLES:
+            return web.json_response({"error": "Unknown tab."}, status=400)
+        return tab
+
+    async def _open_window(self, request: web.Request) -> web.Response:
+        tab = await self._window_tab(request)
+        if isinstance(tab, web.Response):
+            return tab
+        if not self.windows.available:
+            return web.json_response({"error": "Separate windows are only available in the desktop app."}, status=409)
+        try:
+            await asyncio.to_thread(self.windows.open, tab)
+        except Exception as error:  # noqa: BLE001 - report any window failure to the user
+            return web.json_response({"error": f"Could not open the window: {error}"}, status=500)
+        return web.json_response({"detached": self.windows.open_tabs()})
+
+    async def _close_window(self, request: web.Request) -> web.Response:
+        tab = await self._window_tab(request)
+        if isinstance(tab, web.Response):
+            return tab
+        await asyncio.to_thread(self.windows.close, tab)
+        return web.json_response({"closed": tab})
+
+    def _broadcast_soon(self) -> None:
+        """Called from window threads: schedule a state broadcast on the server loop."""
+        loop = self.loop
+        if loop is None or loop.is_closed():
+            return
+        try:
+            loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self._broadcast_state()))
+        except RuntimeError:
+            pass  # loop shutting down
 
     def _sender(self) -> GameKeySender:
         if self.key_sender is None:
@@ -311,7 +371,7 @@ class TelemetryWebApp:
             return web.json_response({"error": f"Could not save automations: {error}"}, status=500)
         self.automation.set_rules(automations["rules"])
         self.automation_error = None
-        await self._broadcast_state()
+        await self._bump_revision("automations", request)
         return web.json_response({"automations": automations})
 
     async def _arm_automations(self, request: web.Request) -> web.Response:
@@ -385,6 +445,7 @@ class TelemetryWebApp:
             return web.json_response({"error": str(error)}, status=400)
         except OSError as error:
             return web.json_response({"error": f"Could not save sound alerts: {error}"}, status=500)
+        await self._bump_revision("sounds", request)
         return web.json_response({"saved": True})
 
     async def _get_sound_profiles(self, _request: web.Request) -> web.Response:
@@ -594,6 +655,9 @@ class TelemetryWebApp:
             "automationMet": self.automation.met(),
             "automationLog": list(self.automation_log),
             "automationError": self.automation_error,
+            "windowsAvailable": self.windows.available,
+            "detachedTabs": self.windows.open_tabs(),
+            "revisions": self.revisions,
         }
 
     async def _broadcast_state(self) -> None:
@@ -611,16 +675,22 @@ class TelemetryWebApp:
 def run_web_app(address: str) -> None:
     import webview
 
+    from detached_windows import PyWebviewBackend
+
     app = TelemetryWebApp(address)
     url = app.start()
     try:
-        webview.create_window(
+        main_window = webview.create_window(
             "Star Citizen | Flight Telemetry",
             url,
             width=1440,
             height=920,
             min_size=(960, 640),
         )
+        app.windows.backend = PyWebviewBackend()
+        if main_window is not None:
+            # Closing the main window closes the detached ones too, so the app really exits.
+            main_window.events.closed += app.windows.close_all
         webview.start()
     finally:
         app.stop()

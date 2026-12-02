@@ -39,6 +39,16 @@
   import AutomationsTab from "./AutomationsTab.svelte";
   import { parseLog, type LogEntry } from "./automations";
   import CockpitTab from "./CockpitTab.svelte";
+  import {
+    changedElsewhere,
+    newClientId,
+    parseDetachedView,
+    parseRevisions,
+    parseTabs,
+    TAB_NAMES,
+    type RevisionKey,
+    type Tab
+  } from "./windowing";
   import GearDiagram from "./visuals/GearDiagram.svelte";
   import ShieldDiagram from "./visuals/ShieldDiagram.svelte";
   import SystemIcon from "./visuals/SystemIcon.svelte";
@@ -416,7 +426,17 @@
   let logActive = false;
   let connectionActive = false;
   let logStatus = "LOG INACTIVE";
-  let activeTab: "dashboard" | "alerts" | "cockpit" | "automations" = "dashboard";
+  // A detached window shows a single tab (from ?window=); the main window shows them all.
+  const detachedView: Tab | null = parseDetachedView(location.search);
+  const clientId = newClientId();
+  let activeTab: Tab = detachedView ?? "dashboard";
+  let windowsAvailable = false;
+  let detachedTabs: Tab[] = [];
+  let knownRevisions: Partial<Record<RevisionKey, number>> = {};
+  let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0, automations: 0 };
+  let cockpitDirty = false;
+  let automationsDirty = false;
+  let windowError = "";
   let automationsArmed = false;
   let automationMet: Record<string, boolean> = {};
   let automationLog: LogEntry[] = [];
@@ -477,12 +497,17 @@
   $: legacySoundAlerts = SOUND_ALERTS.filter((alert) => Boolean(savedSounds[alert.id]?.audio));
 
   onMount(() => {
-    if (location.hash === "#alerts") activeTab = "alerts";
-    if (location.hash === "#cockpit") activeTab = "cockpit";
-    if (location.hash === "#automations") activeTab = "automations";
-    void loadGrid();
-    void loadSavedSounds();
-    void refreshSoundProfiles();
+    if (!detachedView) {
+      if (location.hash === "#alerts") activeTab = "alerts";
+      if (location.hash === "#cockpit") activeTab = "cockpit";
+      if (location.hash === "#automations") activeTab = "automations";
+    }
+    // A detached window only loads what its tab needs, so it never saves anything else.
+    if (!detachedView || detachedView === "dashboard") void loadGrid();
+    if (usesSounds) {
+      void loadSavedSounds();
+      void refreshSoundProfiles();
+    }
     connectSocket();
 
     return () => {
@@ -491,6 +516,53 @@
       stopPlayingSounds();
     };
   });
+
+  $: usesSounds = !detachedView || detachedView === "alerts";
+  $: shownTabDetached = !detachedView && detachedTabs.includes(activeTab);
+  $: activeTabDirty =
+    (activeTab === "cockpit" && cockpitDirty) ||
+    (activeTab === "automations" && automationsDirty) ||
+    (activeTab === "dashboard" && editLayout);
+
+  function applyRevisions(raw: unknown): void {
+    const result = changedElsewhere(knownRevisions, parseRevisions(raw), clientId);
+    knownRevisions = result.known;
+    for (const key of result.changed) {
+      if (key === "grid" && !editLayout && (!detachedView || detachedView === "dashboard")) void loadGrid();
+      if (key === "sounds" && usesSounds) void loadSavedSounds();
+      if (key === "controls" || key === "automations") {
+        externalRevisions = { ...externalRevisions, [key]: externalRevisions[key] + 1 };
+      }
+    }
+  }
+
+  async function openTabWindow(tab: Tab): Promise<void> {
+    windowError = "";
+    try {
+      const response = await fetch("/api/windows/open", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tab })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (error) {
+      windowError = `COULD NOT OPEN WINDOW · ${String(error instanceof Error ? error.message : error)}`;
+    }
+  }
+
+  async function closeTabWindow(tab: Tab): Promise<void> {
+    windowError = "";
+    try {
+      const response = await fetch("/api/windows/close", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tab })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (error) {
+      windowError = `COULD NOT CLOSE WINDOW · ${String(error instanceof Error ? error.message : error)}`;
+    }
+  }
 
   function connectSocket(): void {
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
@@ -505,7 +577,10 @@
         const nextValues = isTelemetryValues(message.values) ? message.values : {};
         const nextFrameCount = typeof message.frameCount === "number" ? message.frameCount : frameCount;
         const nextStatusTone = typeof message.statusTone === "string" ? message.statusTone : statusTone;
-        if (nextStatusTone === "good" && nextFrameCount > frameCount) {
+        // Alert sounds only play from the main window, never twice.
+        if (detachedView) {
+          // no alert playback here
+        } else if (nextStatusTone === "good" && nextFrameCount > frameCount) {
           if (!loadingSoundProfile) {
             const soundRules = Object.values(savedSounds);
             updateRepeatingAlerts(nextValues, soundRules);
@@ -532,6 +607,9 @@
             : {};
         automationLog = parseLog(message.automationLog);
         automationError = typeof message.automationError === "string" ? message.automationError : null;
+        windowsAvailable = message.windowsAvailable === true;
+        detachedTabs = parseTabs(message.detachedTabs);
+        applyRevisions(message.revisions);
         logStatus = typeof message.logStatus === "string" ? message.logStatus : logStatus;
         frameCount = nextFrameCount;
         address = typeof message.address === "string" ? message.address : address;
@@ -607,7 +685,7 @@
       const profile = await createSoundProfileData("Current alerts", Object.values(savedSounds));
       const response = await fetch("/api/sound-alerts", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Client-Id": clientId },
         body: JSON.stringify({ profile })
       });
       if (!response.ok) throw new Error(await responseErrorMessage(response));
@@ -1330,7 +1408,7 @@
     try {
       const response = await fetch("/api/grid", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Client-Id": clientId },
         body: JSON.stringify({ grid })
       });
       if (!response.ok) throw new Error(await responseErrorMessage(response));
@@ -1621,7 +1699,7 @@
   }}
 />
 
-<main class="app-shell">
+<main class="app-shell" class:detached-shell={detachedView !== null}>
   <header class="masthead">
     <div class="brand-lockup">
       <svg class="brand-mark" viewBox="0 0 36 36" role="img" aria-label="Citizen Telemetry emblem">
@@ -1630,8 +1708,12 @@
         <path d="M18 7v22M11 19h14" />
       </svg>
       <div>
-        <h1>FLIGHT SYSTEMS <span>/</span> TELEMETRY</h1>
-        <p>STAR CITIZEN <i>·</i> LOCAL LINK <i>·</i> COCKPIT KEYBINDS{#if automationsArmed} <button class="armed-badge" onclick={() => (activeTab = "automations")}>AUTOMATIONS ARMED</button>{/if}</p>
+        {#if detachedView}
+          <h1>{TAB_NAMES[detachedView]} <span>/</span> TELEMETRY</h1>
+        {:else}
+          <h1>FLIGHT SYSTEMS <span>/</span> TELEMETRY</h1>
+        {/if}
+        <p>STAR CITIZEN <i>·</i> LOCAL LINK <i>·</i> COCKPIT KEYBINDS{#if automationsArmed} <button class="armed-badge" onclick={() => { if (!detachedView) activeTab = "automations"; }}>AUTOMATIONS ARMED</button>{/if}</p>
       </div>
     </div>
     <div class="masthead-readouts">
@@ -1650,6 +1732,7 @@
     </div>
   </header>
 
+  {#if !detachedView}
   <section class="connection-bar" aria-label="Telemetry connection">
     <label for="address">ADDRESS</label>
     <input
@@ -1677,7 +1760,7 @@
       aria-selected={activeTab === "dashboard"}
       aria-controls="dashboard-panel"
       onclick={() => (activeTab = "dashboard")}
-    >DASHBOARD</button>
+    >DASHBOARD{#if detachedTabs.includes("dashboard")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
     <button
       id="alerts-tab"
       class:active={activeTab === "alerts"}
@@ -1685,7 +1768,7 @@
       aria-selected={activeTab === "alerts"}
       aria-controls="alerts-panel"
       onclick={() => (activeTab = "alerts")}
-    >ALERTS & SOUNDS <span>{enabledSoundCount}</span></button>
+    >ALERTS & SOUNDS <span>{enabledSoundCount}</span>{#if detachedTabs.includes("alerts")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
     <button
       id="cockpit-tab"
       class:active={activeTab === "cockpit"}
@@ -1693,7 +1776,7 @@
       aria-selected={activeTab === "cockpit"}
       aria-controls="cockpit-panel"
       onclick={() => (activeTab = "cockpit")}
-    >COCKPIT</button>
+    >COCKPIT{#if detachedTabs.includes("cockpit")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
     <button
       id="automations-tab"
       class:active={activeTab === "automations"}
@@ -1701,10 +1784,34 @@
       aria-selected={activeTab === "automations"}
       aria-controls="automations-panel"
       onclick={() => (activeTab = "automations")}
-    >AUTOMATIONS{#if automationsArmed} <span class="armed-dot">ARMED</span>{/if}</button>
+    >AUTOMATIONS{#if automationsArmed} <span class="armed-dot">ARMED</span>{/if}{#if detachedTabs.includes("automations")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
+    {#if windowsAvailable}
+      <div class="window-actions">
+        {#if windowError}<small class="window-error">{windowError}</small>{/if}
+        {#if !shownTabDetached}
+          <button
+            class="detach-button"
+            disabled={activeTabDirty}
+            title={activeTabDirty ? "Save or finish editing first" : "Open this tab in its own window, then place it on any screen"}
+            onclick={() => openTabWindow(activeTab)}
+          >⧉ OPEN {TAB_NAMES[activeTab]} IN NEW WINDOW</button>
+        {/if}
+      </div>
+    {/if}
   </div>
+  {/if}
 
-  {#if activeTab === "dashboard"}
+  {#if shownTabDetached}
+    <section class="detached-placeholder" aria-live="polite">
+      <span class="detached-icon" aria-hidden="true">⧉</span>
+      <h2>{TAB_NAMES[activeTab]} IS OPEN IN ITS OWN WINDOW</h2>
+      <p>Move that window to any screen. Close it, or bring it back, to see this tab here again.</p>
+      <div>
+        <button class="button accent-button" onclick={() => openTabWindow(activeTab)}>SHOW WINDOW</button>
+        <button class="button" onclick={() => closeTabWindow(activeTab)}>BRING BACK HERE</button>
+      </div>
+    </section>
+  {:else if activeTab === "dashboard"}
     <div id="dashboard-panel" class="dashboard-tab-panel" role="tabpanel" aria-labelledby="dashboard-tab" tabindex="0">
   <section class="layout-bar" class:editing={editLayout} aria-label="Dashboard customization">
     <div class="layout-actions">
@@ -2477,13 +2584,16 @@
   <div
     id="cockpit-panel"
     class="dashboard-tab-panel"
-    style:display={activeTab === "cockpit" ? null : "none"}
+    style:display={activeTab === "cockpit" && !shownTabDetached ? null : "none"}
     role="tabpanel"
     aria-labelledby="cockpit-tab"
     tabindex="0"
   >
     <CockpitTab
-      active={activeTab === "cockpit"}
+      active={activeTab === "cockpit" && !shownTabDetached}
+      {clientId}
+      externalRevision={externalRevisions.controls}
+      ondirty={(dirty) => (cockpitDirty = dirty)}
       {values}
       fields={telemetryFields}
       enumLabels={ENUM_LABELS}
@@ -2493,13 +2603,16 @@
   <div
     id="automations-panel"
     class="dashboard-tab-panel"
-    style:display={activeTab === "automations" ? null : "none"}
+    style:display={activeTab === "automations" && !shownTabDetached ? null : "none"}
     role="tabpanel"
     aria-labelledby="automations-tab"
     tabindex="0"
   >
     <AutomationsTab
-      active={activeTab === "automations"}
+      active={activeTab === "automations" && !shownTabDetached}
+      {clientId}
+      externalRevision={externalRevisions.automations}
+      ondirty={(dirty) => (automationsDirty = dirty)}
       {values}
       fields={telemetryFields}
       enumLabels={ENUM_LABELS}

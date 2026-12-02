@@ -33,6 +33,9 @@
 
   let {
     active,
+    clientId,
+    externalRevision = 0,
+    ondirty = () => {},
     values,
     fields,
     enumLabels,
@@ -44,6 +47,10 @@
     serverError
   }: {
     active: boolean;
+    clientId: string;
+    /** Increases when another window saved the automations. */
+    externalRevision?: number;
+    ondirty?: (dirty: boolean) => void;
     values: Record<string, unknown>;
     fields: Field[];
     enumLabels: Record<string, string>;
@@ -95,6 +102,17 @@
     if (!active) capturing = false;
   });
 
+  $effect(() => ondirty(dirty));
+
+  // Another window saved: take its version, unless there are unsaved changes here.
+  let seenRevision = 0;
+  $effect(() => {
+    const revision = externalRevision;
+    if (revision === seenRevision) return;
+    seenRevision = revision;
+    if (!dirty) void load();
+  });
+
   function kindOf(path: string | undefined): FieldKind {
     if (!path) return "string";
     const value = values[path];
@@ -117,7 +135,7 @@
       if (!response.ok) throw new Error(body.error ?? "Could not load automations.");
       saved = body.automations;
       draft = copy(body.automations);
-      selectedId = draft.rules[0]?.id ?? null;
+      if (!draft.rules.some((rule) => rule.id === selectedId)) selectedId = draft.rules[0]?.id ?? null;
       loaded = true;
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
@@ -133,7 +151,7 @@
     try {
       const response = await fetch("/api/automations", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Client-Id": clientId },
         body: JSON.stringify({ automations: draft })
       });
       const body = await response.json();
@@ -153,7 +171,8 @@
     draft = copy(saved);
     if (!draft.rules.some((rule) => rule.id === selectedId)) selectedId = draft.rules[0]?.id ?? null;
     capturing = false;
-    say("Changes discarded.");
+    // Re-read the file: another window may have saved meanwhile.
+    void load().then(() => say("Changes discarded."));
   }
 
   async function setArmed(next: boolean) {

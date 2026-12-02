@@ -30,6 +30,7 @@ Les captures montrent des données de démonstration.
 - Cliquez sur **EDIT LAYOUT** pour placer les cartes où vous voulez sur une grille de 12 colonnes, les redimensionner librement, en ajouter ou en retirer ; la disposition est enregistrée sur votre ordinateur.
 - Créez des alertes sonores à partir des valeurs télémétriques et des événements du jeu, avec répétition et volume par alerte.
 - Enregistrez et rechargez des profils d’alertes.
+- Cliquez sur **⧉ OPEN … IN NEW WINDOW** pour ouvrir un onglet dans sa propre fenêtre, par exemple le COCKPIT sur un second écran. Seule la fenêtre principale s’ouvre au lancement ; une fenêtre détachée se rouvre là où vous l’aviez laissée.
 - Créez vos propres panneaux de boutons dans l’onglet **COCKPIT** : chaque bouton appuie sur une de vos touches Star Citizen (appui court ou maintenu, avec Ctrl/Maj/Alt) et s’allume selon l’état réel du jeu, par exemple LANDING GEAR s’allume quand le train est sorti et clignote pendant qu’il bouge.
 - Créez des règles dans l’onglet **AUTOMATIONS** qui appuient sur une touche quand le jeu signale un état, par exemple voyant d’alerte missile → contre-mesures. Rien n’est envoyé tant que **ARMED** n’est pas activé (désactivé à chaque lancement), les touches ne partent que si Star Citizen est la fenêtre active, et chaque appui apparaît dans un journal. Automatiser des actions selon l’état du jeu peut relever des règles de CIG sur l’automatisation ; à utiliser à votre discrétion.
 - En option, enregistrez les changements de télémétrie dans des fichiers JSONL horodatés.
