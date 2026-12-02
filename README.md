@@ -12,17 +12,21 @@ View your ship, flight instruments, shields, systems, weapons, and more in a loc
 
 The screenshots show illustrative preview data.
 
-| Live dashboard | Sound alerts |
+| Live dashboard | Layout editing |
 | --- | --- |
-| ![Telemetry dashboard](screenshots/dashboard.png) | ![Sound alerts and saved profiles](screenshots/sound-alerts.png) |
+| ![Telemetry dashboard with the ship image, gear and VTOL panel, and fuel gauges](screenshots/dashboard.png) | ![Dashboard layout editing on a 12-column grid](screenshots/dashboard-edit.png) |
 
-| Layout editing | Alert rule |
+| Cockpit button panels | Sequences and ship profiles |
 | --- | --- |
-| ![Dashboard layout editing on a 12-column grid](screenshots/dashboard-edit.png) | ![Sound alert repeat and volume controls](screenshots/sound-alert-rule.png) |
+| ![Cockpit panels for the ship flown, with keybind buttons and state lights](screenshots/cockpit.png) | ![Sequence button editor with steps, and the per-ship profile picker](screenshots/cockpit-sequence.png) |
 
-| Cockpit button panels | Automations |
+| Automations | Sound alerts |
 | --- | --- |
-| ![Cockpit panels with keybind buttons and state lights](screenshots/cockpit.png) | ![Automation rules, arm switch and activity log](screenshots/automations.png) |
+| ![Automation rules, arm switch, ship profile and activity log](screenshots/automations.png) | ![Sound alerts and saved profiles](screenshots/sound-alerts.png) |
+
+| Alert rule |
+| --- |
+| ![Sound alert repeat and volume controls](screenshots/sound-alert-rule.png) |
 
 ## What you can do
 
