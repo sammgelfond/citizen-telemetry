@@ -16,12 +16,14 @@ Les captures montrent des données de démonstration.
 | --- | --- |
 | ![Tableau de bord télémétrique](screenshots/dashboard.png) | ![Alertes sonores et profils enregistrés](screenshots/sound-alerts.png) |
 
-![Répétition et volume des alertes sonores](screenshots/sound-alert-rule.png)
+| Édition de la disposition | Règle d’alerte |
+| --- | --- |
+| ![Édition de la disposition sur une grille de 12 colonnes](screenshots/dashboard-edit.png) | ![Répétition et volume des alertes sonores](screenshots/sound-alert-rule.png) |
 
 ## Fonctionnalités
 
 - Consultez l’état du vaisseau, les données de vol, les boucliers, le train d’atterrissage, les armes et d’autres données télémétriques.
-- Déplacez, redimensionnez, affichez ou masquez les cartes ; la disposition est enregistrée localement.
+- Cliquez sur **EDIT LAYOUT** pour placer les cartes où vous voulez sur une grille de 12 colonnes, les redimensionner librement, en ajouter ou en retirer ; la disposition est enregistrée sur votre ordinateur.
 - Créez des alertes sonores à partir des valeurs télémétriques et des événements du jeu, avec répétition et volume par alerte.
 - Enregistrez et rechargez des profils d’alertes.
 - En option, enregistrez les changements de télémétrie dans des fichiers JSONL horodatés.
@@ -56,7 +58,7 @@ py -3.15 -m venv .venv
 ## Confidentialité et sécurité
 
 - Le serveur de télémétrie écoute sur `127.0.0.1` par défaut. Gardez-le en local et ne l’exposez pas à votre réseau.
-- Les fichiers audio, préférences d’alertes et disposition du tableau de bord sont enregistrés localement dans le navigateur ou sur votre ordinateur.
+- Les fichiers audio, règles d’alerte et disposition du tableau de bord sont enregistrés sur votre ordinateur (dans `%LOCALAPPDATA%\CitizenTelemetry`) et restaurés à chaque lancement.
 - L’enregistrement est désactivé jusqu’à ce que vous choisissiez **START LOG**. Les journaux peuvent contenir votre solde aUEC, le nom du vaisseau et des identifiants fournis par le jeu ; gardez-les privés.
 
 ## Dépannage

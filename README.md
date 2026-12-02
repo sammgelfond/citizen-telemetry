@@ -16,12 +16,14 @@ The screenshots show illustrative preview data.
 | --- | --- |
 | ![Telemetry dashboard](screenshots/dashboard.png) | ![Sound alerts and saved profiles](screenshots/sound-alerts.png) |
 
-![Sound alert repeat and volume controls](screenshots/sound-alert-rule.png)
+| Layout editing | Alert rule |
+| --- | --- |
+| ![Dashboard layout editing on a 12-column grid](screenshots/dashboard-edit.png) | ![Sound alert repeat and volume controls](screenshots/sound-alert-rule.png) |
 
 ## What you can do
 
 - Monitor ship status, flight data, shields, landing gear, weapons, and other telemetry.
-- Move, resize, show, or hide dashboard cards; your layout is saved locally.
+- Click **EDIT LAYOUT** to place cards anywhere on a 12-column grid, resize them freely, add or remove them; your layout is saved on your computer.
 - Create sound alerts for telemetry values and game events, with repeat intervals and per-alert volume.
 - Save and load named sound profiles.
 - Optionally record telemetry changes to timestamped JSONL log files.
@@ -56,7 +58,7 @@ py -3.15 -m venv .venv
 ## Privacy and safety
 
 - The telemetry server binds to `127.0.0.1` by default. Keep it local; do not expose it to your network.
-- Sound files, alert preferences, and dashboard layout are stored locally in your browser or on your computer.
+- Sound files, alert rules, and dashboard layout are saved on your computer (in `%LOCALAPPDATA%\CitizenTelemetry`) and restored at every launch.
 - Logging is off until you choose **START LOG**. Logs can contain your aUEC balance, ship name, and game-provided identifiers; treat them as private.
 
 ## Troubleshooting
