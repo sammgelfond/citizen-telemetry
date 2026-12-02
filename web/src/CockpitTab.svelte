@@ -1,12 +1,25 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { groupFields } from "./fieldGroups";
+  import ProfileBar from "./ProfileBar.svelte";
+  import GameBindPicker from "./GameBindPicker.svelte";
+  import type { GameBind } from "./cockpit";
+  import { DEFAULT_PROFILE, parseProfileInfo, profileLabel, type ProfileInfo, type ShipProfileState } from "./profiles";
   import {
     allButtonIds,
     buttonState,
     captureKey,
+    clampDelay,
     clampHold,
     keyText,
+    MAX_SEQUENCE_MS,
+    MAX_STEP_DELAY_MS,
+    MAX_STEPS,
+    newStep,
+    pressText,
+    sequenceDurationMs,
+    sequenceProblem,
+    type RunningMacro,
     MAX_HOLD_MS,
     MAX_LABEL_LENGTH,
     MIN_HOLD_MS,
@@ -29,7 +42,9 @@
     fields,
     enumLabels,
     format,
-    remote = false
+    remote = false,
+    shipProfile = { ship: null, controls: DEFAULT_PROFILE, automations: DEFAULT_PROFILE },
+    macro = null
   }: {
     active: boolean;
     clientId: string;
@@ -42,6 +57,10 @@
     format: (value: unknown) => string;
     /** Shown on a paired phone: buttons only, panels are edited on the PC. */
     remote?: boolean;
+    /** Ship flown now and the profiles it uses (from the live state). */
+    shipProfile?: ShipProfileState;
+    /** Sequence running now, from the live state (it may have been started on another screen). */
+    macro?: RunningMacro | null;
   } = $props();
 
   const DEPLOYMENT_FIELDS = new Set([
@@ -62,10 +81,13 @@
   let controls = $state<CockpitControls>({ version: 1, panels: [] });
   let saved = $state<CockpitControls>({ version: 1, panels: [] });
   let loaded = $state(false);
+  let info = $state<ProfileInfo>({ profile: DEFAULT_PROFILE, active: DEFAULT_PROFILE, ship: null, ships: [] });
   let editing = $state(false);
   let saving = $state(false);
   let selected = $state<{ panelId: string; buttonId: string } | null>(null);
   let capturing = $state(false);
+  /** Step whose key is being captured; null captures the button's own key. */
+  let captureStep = $state<number | null>(null);
   let captureHint = $state("");
   let pressing = $state<string | null>(null);
   let flash = $state<{ buttonId: string; ok: boolean } | null>(null);
@@ -77,6 +99,9 @@
   const selectedPanel = $derived(controls.panels.find((panel) => panel.id === selected?.panelId));
   const selectedButton = $derived(selectedPanel?.buttons.find((button) => button.id === selected?.buttonId));
   const fieldGroups = $derived(groupFields(fields));
+  const saveProblem = $derived(
+    controls.panels.flatMap((panel) => panel.buttons).map(sequenceProblem).find(Boolean) ?? ""
+  );
 
   $effect(() => ondirty(editing && dirty));
 
@@ -86,7 +111,8 @@
     const revision = externalRevision;
     if (revision === seenRevision) return;
     seenRevision = revision;
-    if (!dirty) void load();
+    // Outside the editor the panels follow the ship; the editor keeps the profile being edited.
+    if (!dirty) void load(editing ? info.profile : undefined);
   });
 
   // Leaving the tab must never leave the key capture listening.
@@ -108,41 +134,83 @@
     messageTone = tone;
   }
 
-  async function load() {
+
+  function profileUrl(base: string, name?: string): string {
+    return name ? `${base}?profile=${encodeURIComponent(name)}` : base;
+  }
+
+  async function load(name?: string): Promise<void> {
     try {
-      const response = await fetch("/api/controls");
+      const response = await fetch(profileUrl("/api/controls", name));
       const body = await response.json();
+      if (response.status === 404 && name) return load(); // that profile was deleted meanwhile
       if (!response.ok) throw new Error(body.error ?? "Could not load cockpit panels.");
+      info = parseProfileInfo(body);
       saved = body.controls;
       controls = copy(body.controls);
       loaded = true;
-      say(remote ? "Tap a button to press its key in Star Citizen." : "Click a button to press its key in Star Citizen.");
+      if (!editing) say(remote ? "Tap a button to press its key in Star Citizen." : "Click a button to press its key in Star Citizen.");
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
     }
   }
 
-  async function save() {
+  async function saveProfile(name: string, data: CockpitControls | null): Promise<boolean> {
     saving = true;
     try {
       const response = await fetch("/api/controls", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Client-Id": clientId },
-        body: JSON.stringify({ controls })
+        body: JSON.stringify({ profile: name, controls: data })
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Could not save cockpit panels.");
+      info = parseProfileInfo(body);
       saved = body.controls;
       controls = copy(body.controls);
-      editing = false;
-      selected = null;
-      capturing = false;
-      say("Panels saved.", "good");
+      return true;
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
+      return false;
     } finally {
       saving = false;
     }
+  }
+
+  async function createShipProfile(ship: string) {
+    if (await saveProfile(ship, copy(saved))) {
+      selected = null;
+      say(`${profileLabel(ship)} now has its own panels, copied from the ones shown. Edit them, then press DONE.`, "good");
+    }
+  }
+
+  async function deleteProfile(name: string) {
+    if (!window.confirm(`Delete the ${profileLabel(name)} panels? This ship will use the ALL SHIPS panels.`)) return;
+    if (await saveProfile(name, null)) {
+      selected = null;
+      say(`${profileLabel(name)} panels deleted.`, "good");
+    }
+  }
+
+  async function selectProfile(name: string) {
+    selected = null;
+    capturing = false;
+    await load(name);
+  }
+
+  async function save() {
+    if (saveProblem) {
+      say(saveProblem, "error");
+      return;
+    }
+    const name = info.profile;
+    if (!(await saveProfile(name, controls))) return;
+    editing = false;
+    selected = null;
+    capturing = false;
+    // Back to the panels of the ship flown now.
+    if (info.profile !== info.active) await load();
+    say(`${profileLabel(name)} panels saved.`, "good");
   }
 
   function cancelEdit() {
@@ -154,8 +222,42 @@
     void load().then(() => say("Changes discarded."));
   }
 
+  async function pressSequence(button: CockpitButton) {
+    const stopping = macro?.buttonId === button.id;
+    if (remote) navigator.vibrate?.(15);
+    if (!stopping) say(`${button.label} · running ${button.steps.length} steps…`);
+    let ok = false;
+    try {
+      const response = await fetch("/api/controls/press", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ buttonId: button.id, profile: info.profile })
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        if (info.profile !== shipProfile.controls) void load();
+        throw new Error(body.error ?? "The sequence could not be sent.");
+      }
+      ok = true;
+      if (body.ignored) return;
+      if (body.stopping) say(`${button.label} · stopping…`);
+      else if (body.stopped) say(`${button.label} stopped after step ${body.step}.`);
+      else say(`${button.label} · ${body.steps} steps sent to Star Citizen.`, "good");
+    } catch (error) {
+      say(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      if (!stopping) {
+        flash = { buttonId: button.id, ok };
+        window.clearTimeout(flashTimer);
+        flashTimer = window.setTimeout(() => (flash = null), 700);
+      }
+    }
+  }
+
   async function press(button: CockpitButton) {
-    if (editing || pressing || !button.key) return;
+    if (editing) return;
+    if (button.press === "sequence") return pressSequence(button);
+    if (pressing || !button.key) return;
     pressing = button.id;
     let ok = false;
     if (remote) navigator.vibrate?.(15);
@@ -163,10 +265,14 @@
       const response = await fetch("/api/controls/press", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ buttonId: button.id })
+        body: JSON.stringify({ buttonId: button.id, profile: info.profile })
       });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "The key could not be sent.");
+      if (!response.ok) {
+        // The ship changed between loading the panels and the press: show the right ones.
+        if (info.profile !== shipProfile.controls) void load();
+        throw new Error(body.error ?? "The key could not be sent.");
+      }
       ok = true;
       if (remote) navigator.vibrate?.(5);
       say(`${button.label} · ${keyText(button.key)} sent to Star Citizen.`, "good");
@@ -231,7 +337,8 @@
     capturing = false;
   }
 
-  function startCapture() {
+  function startCapture(step: number | null = null) {
+    captureStep = step;
     capturing = true;
     captureHint = "Press the key (with Ctrl / Shift / Alt if needed)…";
   }
@@ -246,7 +353,52 @@
       captureHint = `${event.code || "This key"} cannot be sent. Try another key.`;
       return;
     }
-    selectedButton.key = result.key;
+    const target = captureStep === null ? null : selectedButton.steps[captureStep];
+    if (target) target.key = result.key;
+    else selectedButton.key = result.key;
+    capturing = false;
+  }
+
+  /** A key bound in the game: fill it in, and name a new button after the action. */
+  function applyBind(bind: GameBind) {
+    if (!selectedButton || !bind.key) return;
+    selectedButton.key = { ...bind.key };
+    selectedButton.press = bind.press;
+    if (selectedButton.label === "NEW BUTTON") selectedButton.label = bind.label.toUpperCase().slice(0, MAX_LABEL_LENGTH);
+    capturing = false;
+  }
+
+  function applyStepBind(bind: GameBind) {
+    const step = captureStep === null ? undefined : selectedButton?.steps[captureStep];
+    if (!step || !bind.key) return;
+    step.key = { ...bind.key };
+    step.press = bind.press;
+    capturing = false;
+  }
+
+  function makeSequence(button: CockpitButton) {
+    button.press = "sequence";
+    if (button.steps.length === 0) {
+      // Start from the button's own key, if it had one.
+      button.steps = [{ ...newStep(), key: button.key ? { ...button.key } : null }];
+    }
+  }
+
+  function addStep() {
+    if (!selectedButton || selectedButton.steps.length >= MAX_STEPS) return;
+    selectedButton.steps.push(newStep());
+    startCapture(selectedButton.steps.length - 1);
+  }
+
+  function removeStep(index: number) {
+    if (!selectedButton) return;
+    selectedButton.steps = selectedButton.steps.filter((_, position) => position !== index);
+    capturing = false;
+  }
+
+  function moveStep(index: number, step: -1 | 1) {
+    if (!selectedButton) return;
+    selectedButton.steps = moveItem(selectedButton.steps, index, step);
     capturing = false;
   }
 
@@ -292,8 +444,24 @@
       {/if}
     </div>
     {/if}
+    {#if !editing && info.ships.length > 0}
+      <span class="profile-chip" title="Panels in use for this ship">{profileLabel(info.profile)}</span>
+    {/if}
     <p class={`cockpit-message tone-${messageTone}`} role="status">{message}</p>
   </div>
+
+  {#if editing}
+    <ProfileBar
+      {info}
+      ship={shipProfile.ship}
+      what="panels"
+      locked={dirty}
+      busy={saving}
+      onselect={selectProfile}
+      oncreate={createShipProfile}
+      ondelete={deleteProfile}
+    />
+  {/if}
 
   {#if remote}
   <p class="cockpit-note">
@@ -343,10 +511,17 @@
                 class={`control-button light-${status.light}`}
                 class:selected={editing && selected?.buttonId === button.id}
                 class:pressing={pressing === button.id}
+                class:running={macro?.buttonId === button.id}
                 class:sent={flash?.buttonId === button.id && flash.ok}
                 class:failed={flash?.buttonId === button.id && !flash.ok}
-                disabled={!editing && (!button.key || pressing !== null)}
-                title={editing ? "Edit this button" : button.key ? `Press ${keyText(button.key)} in Star Citizen` : "No key bound"}
+                disabled={!editing && (button.press === "sequence"
+                  ? button.steps.length === 0 || (macro !== null && macro.buttonId !== button.id)
+                  : !button.key || pressing !== null || macro !== null)}
+                title={editing
+                  ? "Edit this button"
+                  : button.press === "sequence"
+                    ? macro?.buttonId === button.id ? "Press again to stop" : `Press ${button.steps.length} keys in a row in Star Citizen`
+                    : button.key ? `Press ${keyText(button.key)} in Star Citizen` : "No key bound"}
                 onclick={() => (editing ? selectButton(panel.id, button.id) : press(button))}
               >
                 <span class="lamp" aria-hidden="true"></span>
@@ -354,7 +529,7 @@
                 {#if status.light !== "none"}
                   <span class="control-state">{status.text}</span>
                 {/if}
-                <span class="keycap">{keyText(button.key)}{button.press === "hold" ? ` · HOLD ${button.holdMs} MS` : ""}</span>
+                <span class="keycap">{pressText(button, macro)}</span>
               </button>
             {/each}
             {#if editing}
@@ -376,6 +551,7 @@
             <input bind:value={selectedButton.label} maxlength={MAX_LABEL_LENGTH} />
           </label>
 
+          {#if selectedButton.press !== "sequence"}
           <div class="editor-field">
             <span>KEY IN STAR CITIZEN</span>
             <div class="key-row">
@@ -385,19 +561,22 @@
               {#if capturing}
                 <button class="button" onclick={() => (capturing = false)}>CANCEL</button>
               {:else}
-                <button class="button accent-button" onclick={startCapture}>
+                <button class="button accent-button" onclick={() => startCapture()}>
                   {selectedButton.key ? "CHANGE KEY" : "SET KEY"}
                 </button>
               {/if}
             </div>
             {#if capturing}<small>{captureHint}</small>{/if}
+            <GameBindPicker onpick={applyBind} />
           </div>
+          {/if}
 
           <div class="editor-field">
             <span>PRESS</span>
             <div class="segmented">
               <button class:active={selectedButton.press === "tap"} onclick={() => selectedButton && (selectedButton.press = "tap")}>TAP</button>
               <button class:active={selectedButton.press === "hold"} onclick={() => selectedButton && (selectedButton.press = "hold")}>HOLD</button>
+              <button class:active={selectedButton.press === "sequence"} onclick={() => selectedButton && makeSequence(selectedButton)}>SEQUENCE</button>
             </div>
             {#if selectedButton.press === "hold"}
               <label class="inline">
@@ -413,6 +592,64 @@
               </label>
             {/if}
           </div>
+
+          {#if selectedButton.press === "sequence"}
+            {@const total = sequenceDurationMs(selectedButton.steps)}
+            <div class="editor-field">
+              <span>STEPS · {(total / 1000).toFixed(1)} S OF {MAX_SEQUENCE_MS / 1000} S MAX</span>
+              <ol class="step-list">
+                {#each selectedButton.steps as step, index (index)}
+                  {@const listening = capturing && captureStep === index}
+                  <li class="step-row">
+                    <b class="step-number">{index + 1}</b>
+                    <button class="keycap step-key" class:listening onclick={() => (listening ? (capturing = false) : startCapture(index))} title="Click, then press the key">
+                      {listening ? "PRESS A KEY…" : keyText(step.key)}
+                    </button>
+                    <select
+                      aria-label={`Step ${index + 1} press`}
+                      value={step.press}
+                      onchange={(event) => (step.press = event.currentTarget.value === "hold" ? "hold" : "tap")}
+                    >
+                      <option value="tap">TAP</option>
+                      <option value="hold">HOLD</option>
+                    </select>
+                    {#if step.press === "hold"}
+                      <label class="step-number-input">
+                        <input type="number" min={MIN_HOLD_MS} max={MAX_HOLD_MS} step="50" value={step.holdMs}
+                          onchange={(event) => (step.holdMs = clampHold(Number(event.currentTarget.value)))} />
+                        <span>MS HELD</span>
+                      </label>
+                    {/if}
+                    {#if index < selectedButton.steps.length - 1}
+                      <label class="step-number-input">
+                        <span>THEN WAIT</span>
+                        <input type="number" min="0" max={MAX_STEP_DELAY_MS} step="100" value={step.delayMs}
+                          onchange={(event) => (step.delayMs = clampDelay(Number(event.currentTarget.value)))} />
+                        <span>MS</span>
+                      </label>
+                    {/if}
+                    <span class="step-tools">
+                      <button class="icon-button" aria-label="Move step up" disabled={index === 0} onclick={() => moveStep(index, -1)}>↑</button>
+                      <button class="icon-button" aria-label="Move step down" disabled={index === selectedButton.steps.length - 1} onclick={() => moveStep(index, 1)}>↓</button>
+                      <button class="icon-button danger" aria-label="Delete step" onclick={() => removeStep(index)}>✕</button>
+                    </span>
+                  </li>
+                {/each}
+              </ol>
+              <button class="button accent-button" disabled={selectedButton.steps.length >= MAX_STEPS} onclick={addStep}>
+                + ADD STEP{selectedButton.steps.length >= MAX_STEPS ? ` · ${MAX_STEPS} MAX` : ""}
+              </button>
+              {#if capturing && captureStep !== null}
+                <small>{captureHint}</small>
+                <GameBindPicker onpick={applyStepBind} />
+              {/if}
+              {#if total > MAX_SEQUENCE_MS}<small class="problem">Too long: shorten the waits or holds.</small>{/if}
+              <small>
+                The first key brings Star Citizen to the front. If you switch to another window during the
+                sequence, it stops. Press the button again to stop it.
+              </small>
+            </div>
+          {/if}
 
           <label>
             <span>STATE LIGHT</span>
@@ -495,6 +732,19 @@
     overflow: hidden;
     margin: 0 0 0 auto;
     font: 600 0.72rem "Cascadia Code", Consolas, monospace;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .profile-chip {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    padding: 3px 8px;
+    border: 1px solid var(--signal);
+    color: var(--signal);
+    font: 700 0.62rem "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.08em;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -881,6 +1131,88 @@
     margin: 0;
     color: var(--warning);
     font-size: 0.8rem;
+  }
+
+  .control-button.running {
+    border-color: var(--warning);
+    animation: macro-pulse 0.9s ease-in-out infinite alternate;
+  }
+
+  .control-button.running .keycap {
+    border-color: var(--warning);
+    color: var(--warning);
+  }
+
+  @keyframes macro-pulse {
+    from { box-shadow: 0 0 0 1px #e0a85a33; }
+    to { box-shadow: 0 0 0 3px #e0a85a88; }
+  }
+
+  .step-list {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .step-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid var(--edge-soft);
+    border-radius: 4px;
+    background: #00000026;
+  }
+
+  .step-number {
+    min-width: 14px;
+    color: var(--accent);
+    font: 700 0.72rem "Cascadia Code", Consolas, monospace;
+  }
+
+  .button-editor .step-key {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    cursor: pointer;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .button-editor .step-row select {
+    width: auto;
+    min-height: 28px;
+    font-size: 0.72rem;
+  }
+
+  .button-editor label.step-number-input {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .button-editor label.step-number-input input {
+    width: 74px;
+    min-height: 28px;
+    font-size: 0.78rem;
+  }
+
+  .button-editor label.step-number-input span {
+    font-size: 0.58rem;
+  }
+
+  .step-tools {
+    display: flex;
+    gap: 2px;
+    margin-left: auto;
+  }
+
+  .button-editor small.problem {
+    color: var(--error);
   }
 
   @keyframes lamp-blink {

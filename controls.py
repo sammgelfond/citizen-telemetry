@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from dashboard import card_layout_path
-from game_input import MAX_HOLD_MS, MIN_HOLD_MS, SCAN_CODES
+from game_input import MAX_HOLD_MS, MIN_HOLD_MS, SCAN_CODES, TAP_HOLD_SECONDS
 from sound_profiles import _write_json_atomically
 
 
@@ -17,6 +17,10 @@ MAX_PANELS = 24
 MAX_BUTTONS_PER_PANEL = 48
 MAX_TEXT_LENGTH = 40
 DEFAULT_HOLD_MS = 500
+# Sequences ("macros"): one button pressing several keys in a row.
+MAX_STEPS = 10
+MAX_STEP_DELAY_MS = 5000
+MAX_SEQUENCE_MS = 10_000
 ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 FIELD_PATTERN = re.compile(r"^[A-Za-z0-9_.]{1,160}$")
 VALUE_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
@@ -29,6 +33,7 @@ def _button(button_id: str, label: str, code: str, key_label: str, field: str) -
         "key": {"code": code, "label": key_label, "ctrl": False, "shift": False, "alt": False},
         "press": "tap",
         "holdMs": DEFAULT_HOLD_MS,
+        "steps": [],
         "state": {"field": field, "activeValue": None},
     }
 
@@ -107,21 +112,60 @@ def _validate_state(state: object) -> dict[str, Any]:
     return {"field": field, "activeValue": active_value if field is not None else None}
 
 
+def _hold(value: object) -> int:
+    if not _is_int(value) or not MIN_HOLD_MS <= value <= MAX_HOLD_MS:
+        raise ValueError(f"Hold time must be between {MIN_HOLD_MS} and {MAX_HOLD_MS} ms.")
+    return value
+
+
+def _validate_step(step: object, number: int) -> dict[str, Any]:
+    if not isinstance(step, dict):
+        raise ValueError(f"Step {number} is invalid.")
+    key = _validate_key(step.get("key"))
+    if key is None:
+        raise ValueError(f"Step {number} has no key.")
+    press = step.get("press", "tap")
+    if press not in ("tap", "hold"):
+        raise ValueError(f"Step {number}: press must be 'tap' or 'hold'.")
+    delay_ms = step.get("delayMs", 0)
+    if not _is_int(delay_ms) or not 0 <= delay_ms <= MAX_STEP_DELAY_MS:
+        raise ValueError(f"Step {number}: the wait must be between 0 and {MAX_STEP_DELAY_MS} ms.")
+    return {"key": key, "press": press, "holdMs": _hold(step.get("holdMs", DEFAULT_HOLD_MS)), "delayMs": delay_ms}
+
+
+def sequence_duration_ms(steps: list[dict[str, Any]]) -> int:
+    """How long a sequence takes, keys held and waits included (nothing waits after the last step)."""
+    tap_ms = round(TAP_HOLD_SECONDS * 1000)
+    return sum(
+        (step["holdMs"] if step["press"] == "hold" else tap_ms) + (step["delayMs"] if index < len(steps) - 1 else 0)
+        for index, step in enumerate(steps)
+    )
+
+
+def _validate_steps(steps: object) -> list[dict[str, Any]]:
+    if not isinstance(steps, list) or not steps:
+        raise ValueError("A sequence needs at least one step.")
+    if len(steps) > MAX_STEPS:
+        raise ValueError(f"A sequence can have at most {MAX_STEPS} steps.")
+    cleaned = [_validate_step(step, number) for number, step in enumerate(steps, start=1)]
+    if sequence_duration_ms(cleaned) > MAX_SEQUENCE_MS:
+        raise ValueError(f"A sequence can last at most {MAX_SEQUENCE_MS // 1000} seconds.")
+    return cleaned
+
+
 def _validate_button(button: object) -> dict[str, Any]:
     if not isinstance(button, dict):
         raise ValueError("Panel contains an invalid button.")
     press = button.get("press", "tap")
-    if press not in ("tap", "hold"):
-        raise ValueError("Button press must be 'tap' or 'hold'.")
-    hold_ms = button.get("holdMs", DEFAULT_HOLD_MS)
-    if not _is_int(hold_ms) or not MIN_HOLD_MS <= hold_ms <= MAX_HOLD_MS:
-        raise ValueError(f"Hold time must be between {MIN_HOLD_MS} and {MAX_HOLD_MS} ms.")
+    if press not in ("tap", "hold", "sequence"):
+        raise ValueError("Button press must be 'tap', 'hold' or 'sequence'.")
     return {
         "id": _identifier(button.get("id"), "Button"),
         "label": _text(button.get("label"), "Button name"),
         "key": _validate_key(button.get("key")),
         "press": press,
-        "holdMs": hold_ms,
+        "holdMs": _hold(button.get("holdMs", DEFAULT_HOLD_MS)),
+        "steps": _validate_steps(button.get("steps")) if press == "sequence" else [],
         "state": _validate_state(button.get("state")),
     }
 

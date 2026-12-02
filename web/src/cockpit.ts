@@ -2,14 +2,20 @@
 
 export type BoundKey = { code: string; label: string; ctrl: boolean; shift: boolean; alt: boolean };
 export type StateSource = { field: string | null; activeValue: string | null };
+/** One key of a sequence, then a wait before the next one. */
+export type MacroStep = { key: BoundKey | null; press: "tap" | "hold"; holdMs: number; delayMs: number };
 export type CockpitButton = {
   id: string;
   label: string;
   key: BoundKey | null;
-  press: "tap" | "hold";
+  press: "tap" | "hold" | "sequence";
   holdMs: number;
+  /** Only used with press "sequence". */
+  steps: MacroStep[];
   state: StateSource;
 };
+/** Sequence running now (from the live state). */
+export type RunningMacro = { buttonId: string; step: number; steps: number };
 export type CockpitPanel = { id: string; title: string; buttons: CockpitButton[] };
 export type CockpitControls = { version: 1; panels: CockpitPanel[] };
 
@@ -20,6 +26,11 @@ export const MIN_HOLD_MS = 50;
 export const MAX_HOLD_MS = 3000;
 export const DEFAULT_HOLD_MS = 500;
 export const MAX_LABEL_LENGTH = 40;
+/** Must match controls.py. */
+export const MAX_STEPS = 10;
+export const MAX_STEP_DELAY_MS = 5000;
+export const MAX_SEQUENCE_MS = 10_000;
+const TAP_MS = 80;
 
 /** Must match SCAN_CODES in game_input.py (checked by the tests). */
 export const SUPPORTED_KEY_CODES: ReadonlySet<string> = new Set([
@@ -144,8 +155,54 @@ export function newButton(taken: Iterable<string>): CockpitButton {
     key: null,
     press: "tap",
     holdMs: DEFAULT_HOLD_MS,
+    steps: [],
     state: { field: null, activeValue: null }
   };
+}
+
+export function newStep(): MacroStep {
+  return { key: null, press: "tap", holdMs: DEFAULT_HOLD_MS, delayMs: 500 };
+}
+
+/** How long a sequence takes, keys held and waits included (the last wait is skipped). */
+export function sequenceDurationMs(steps: MacroStep[]): number {
+  return steps.reduce(
+    (total, step, index) =>
+      total + (step.press === "hold" ? step.holdMs : TAP_MS) + (index < steps.length - 1 ? step.delayMs : 0),
+    0
+  );
+}
+
+export function clampDelay(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(Math.min(MAX_STEP_DELAY_MS, Math.max(0, value)));
+}
+
+/** Why a sequence cannot be saved yet, or "" when it can. */
+export function sequenceProblem(button: CockpitButton): string {
+  if (button.press !== "sequence") return "";
+  if (button.steps.length === 0) return `${button.label}: add at least one step.`;
+  const missing = button.steps.findIndex((step) => step.key === null);
+  if (missing >= 0) return `${button.label}: step ${missing + 1} has no key.`;
+  if (sequenceDurationMs(button.steps) > MAX_SEQUENCE_MS) return `${button.label}: a sequence can last at most ${MAX_SEQUENCE_MS / 1000} s.`;
+  return "";
+}
+
+export function parseRunningMacro(raw: unknown): RunningMacro | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const data = raw as Record<string, unknown>;
+  if (typeof data.buttonId !== "string" || typeof data.step !== "number" || typeof data.steps !== "number") return null;
+  return { buttonId: data.buttonId, step: data.step, steps: data.steps };
+}
+
+/** What a button shows instead of its key. */
+export function pressText(button: CockpitButton, running: RunningMacro | null): string {
+  if (button.press === "sequence") {
+    if (running?.buttonId === button.id) return `STEP ${running.step}/${running.steps} · STOP`;
+    const seconds = sequenceDurationMs(button.steps) / 1000;
+    return `${button.steps.length} STEP${button.steps.length === 1 ? "" : "S"} · ${seconds.toFixed(1)} S`;
+  }
+  return `${keyText(button.key)}${button.press === "hold" ? ` · HOLD ${button.holdMs} MS` : ""}`;
 }
 
 export function allButtonIds(controls: CockpitControls): string[] {
@@ -164,4 +221,67 @@ export function moveItem<T>(items: T[], index: number, step: -1 | 1): T[] {
   const next = [...items];
   [next[index], next[target]] = [next[target], next[index]];
   return next;
+}
+
+// --- Star Citizen keybinds, read by the app from the game's actionmaps.xml (see sc_keybinds.py) ---
+
+export type GameBind = {
+  action: string;
+  label: string;
+  key: BoundKey | null;
+  press: "tap" | "hold";
+  /** "yours": changed in the game; "default": from the app's table of game defaults. */
+  source: "yours" | "default";
+  /** Why the bind cannot be sent (mouse, double tap, unbound…), or null. */
+  problem: string | null;
+};
+
+export type GameBinds = {
+  branches: string[];
+  branch: string | null;
+  file: string | null;
+  defaultsVersion: string;
+  error: string | null;
+  actions: GameBind[];
+};
+
+function parseKey(raw: unknown): BoundKey | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const key = raw as Record<string, unknown>;
+  if (typeof key.code !== "string" || !SUPPORTED_KEY_CODES.has(key.code) || typeof key.label !== "string") return null;
+  return { code: key.code, label: key.label, ctrl: key.ctrl === true, shift: key.shift === true, alt: key.alt === true };
+}
+
+export function parseGameBinds(raw: unknown): GameBinds {
+  const data = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const text = (value: unknown) => (typeof value === "string" ? value : null);
+  const actions = Array.isArray(data.actions) ? data.actions : [];
+  return {
+    branches: Array.isArray(data.branches) ? data.branches.filter((item): item is string => typeof item === "string") : [],
+    branch: text(data.branch),
+    file: text(data.file),
+    defaultsVersion: text(data.defaultsVersion) ?? "",
+    error: text(data.error),
+    actions: actions.flatMap((item): GameBind[] => {
+      if (typeof item !== "object" || item === null) return [];
+      const entry = item as Record<string, unknown>;
+      if (typeof entry.action !== "string" || typeof entry.label !== "string") return [];
+      const key = parseKey(entry.key);
+      return [
+        {
+          action: entry.action,
+          label: entry.label,
+          key,
+          press: entry.press === "hold" ? "hold" : "tap",
+          source: entry.source === "yours" ? "yours" : "default",
+          problem: key ? null : text(entry.problem) ?? "Cannot be sent."
+        }
+      ];
+    })
+  };
+}
+
+/** One line of the picker, e.g. "Landing mode / gear · N" or "Pitch up · Unbound in the game." */
+export function bindOption(bind: GameBind): string {
+  return `${bind.label} · ${bind.key ? keyText(bind.key) : bind.problem}`;
 }

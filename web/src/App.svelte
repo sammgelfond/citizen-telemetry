@@ -31,8 +31,6 @@
     annunciatorFlashing,
     annunciatorLabel,
     annunciatorTone,
-    deploymentPhase,
-    deploymentText,
     shieldFaces,
     shieldPercent,
     shipDisplayName,
@@ -43,6 +41,9 @@
   import CockpitTab from "./CockpitTab.svelte";
   import PhoneAccessPanel from "./PhoneAccessPanel.svelte";
   import PhonePairing from "./PhonePairing.svelte";
+  import { parseShipProfile, type ShipProfileState } from "./profiles";
+  import { parseRunningMacro, type RunningMacro } from "./cockpit";
+  import { FuelTracker, formatJumps, formatMinutes, type FuelEstimate } from "./fuel";
   import { clientModeFrom, isPcHost, parsePhoneAccess, type ClientMode, type PhoneAccessState } from "./phone";
   import {
     changedElsewhere,
@@ -175,9 +176,11 @@
 
   const VISUAL_CARDS = new Set(["flight", "shields", "landing_gear", "vitals"]);
 
+  const HYDROGEN_PATH = "vehicle.state.flight.instruments.hydrogen_fuel";
+  const QUANTUM_PATH = "vehicle.state.flight.instruments.quantum_fuel";
   const FUEL_METERS = [
-    { path: "vehicle.state.flight.instruments.hydrogen_fuel", label: "HYDROGEN" },
-    { path: "vehicle.state.flight.instruments.quantum_fuel", label: "QUANTUM" },
+    { path: HYDROGEN_PATH, label: "HYDROGEN" },
+    { path: QUANTUM_PATH, label: "QUANTUM" },
     { path: "vehicle.state.flight.instruments.boost.reserves", label: "BOOST" }
   ];
 
@@ -420,6 +423,8 @@
   };
 
   let values: TelemetryValues = {};
+  const fuelTracker = new FuelTracker();
+  let fuelEstimate: FuelEstimate = fuelTracker.estimate();
   let grid: GridItem[] = DEFAULT_GRID.map((item) => ({ ...item }));
   let previewGrid: GridItem[] | null = null;
   let gridInteraction: GridInteraction | null = null;
@@ -442,6 +447,8 @@
   let phoneAccessRevision = 0;
   let showPhonePanel = false;
   let shipImagesEnabled = true;
+  let shipProfile: ShipProfileState = parseShipProfile(null);
+  let runningMacro: RunningMacro | null = null;
   let detachedTabs: Tab[] = [];
   let knownRevisions: Partial<Record<RevisionKey, number>> = {};
   let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0, automations: 0 };
@@ -650,6 +657,15 @@
           stopAllRepeatingSounds();
         }
         values = nextValues;
+        if (nextStatusTone === "good") {
+          fuelTracker.update(
+            Date.now(),
+            nextValues["vehicle.state.class_name"],
+            nextValues[HYDROGEN_PATH],
+            nextValues[QUANTUM_PATH]
+          );
+          fuelEstimate = fuelTracker.estimate();
+        }
         statusText = typeof message.statusText === "string" ? message.statusText : statusText;
         statusTone = nextStatusTone;
         logActive = message.logActive === true;
@@ -664,6 +680,8 @@
         windowsAvailable = message.windowsAvailable === true;
         detachedTabs = parseTabs(message.detachedTabs);
         shipImagesEnabled = message.shipImages !== false;
+        shipProfile = parseShipProfile(message.shipProfile);
+        runningMacro = parseRunningMacro(message.macro);
         const nextPhoneAccess = parsePhoneAccess(message.phoneAccess);
         if (JSON.stringify(nextPhoneAccess) !== JSON.stringify(phoneAccess)) {
           phoneAccess = nextPhoneAccess;
@@ -1620,7 +1638,7 @@
       return path.startsWith("vehicle.state.power.") || path.startsWith("vehicle.state.annunciators.");
     }
     if (card === "shields") return path.startsWith("vehicle.state.shields.level") || path.startsWith("vehicle.state.shields.faces.");
-    if (card === "landing_gear") return path.endsWith(".gear") || path.endsWith(".vtol");
+    if (card === "landing_gear") return path.endsWith(".gear") || path.endsWith(".vtol") || path.endsWith(".is_landed");
     if (card === "fuel") return FUEL_METERS.some((meter) => meter.path === path);
     if (card === "vitals") return /^actor\.vitals\.(health|oxygen|hunger|thirst)\.(current|max)$/.test(path);
     if (card === "events") return path.startsWith("events.events.");
@@ -2122,8 +2140,6 @@
                   <ShieldDiagram faces={shieldFaces(values)} level={shieldLevel} shipImage={shipImageUrl(value("vehicle.state.class_name", values), shipImagesEnabled)} />
                 </div>
               {:else if cardId === "landing_gear"}
-                {@const gearPhase = deploymentPhase(value("vehicle.state.flight.state.gear", values))}
-                {@const vtolPhase = deploymentPhase(value("vehicle.state.flight.state.vtol", values))}
                 {@const landed = value("vehicle.state.flight.state.is_landed", values)}
                 <div class="gear-graphic">
                   <GearDiagram
@@ -2131,12 +2147,6 @@
                     vtol={value("vehicle.state.flight.state.vtol", values)}
                     {landed}
                   />
-                  <strong class={`gear-state gear-state-${gearPhase}`}>{deploymentText(gearPhase, gearPhase === "absent" ? "LANDING GEAR" : "GEAR")}</strong>
-                  <span>
-                    {#if vtolPhase !== "absent"}{deploymentText(vtolPhase, "VTOL")}{/if}
-                    {#if vtolPhase !== "absent" && landed === true} · {/if}
-                    {#if landed === true}LANDED{/if}
-                  </span>
                 </div>
               {:else if cardId === "fuel"}
                 <div class="fuel-bank">
@@ -2146,6 +2156,13 @@
                       <div class="fuel-tube"><span style={`height:${ratio ?? 0}%`}></span></div>
                       <strong>{ratio === null ? "N/A" : `${Math.round(ratio)}%`}</strong>
                       <span>{meter.label}</span>
+                      {#if meter.path === HYDROGEN_PATH}
+                        <em class="fuel-estimate" title="Time left at the burn rate of the last 90 seconds">{formatMinutes(fuelEstimate.hydrogenMinutes)}</em>
+                      {:else if meter.path === QUANTUM_PATH}
+                        <em class="fuel-estimate" title={fuelEstimate.lastJumpUse === null ? "Shown after your first quantum jump" : `Jumps left like the last one (${Math.round(fuelEstimate.lastJumpUse * 100)}% of the tank)`}>{formatJumps(fuelEstimate.quantumJumps)}</em>
+                      {:else}
+                        <em class="fuel-estimate" aria-hidden="true">&nbsp;</em>
+                      {/if}
                     </div>
                   {/each}
                 </div>
@@ -2701,6 +2718,8 @@
       enumLabels={ENUM_LABELS}
       format={(value) => formatValue(value as Scalar | undefined)}
       remote={isPhone}
+      {shipProfile}
+      macro={runningMacro}
     />
   </div>
   {#if !isPhone}
@@ -2726,6 +2745,7 @@
       met={automationMet}
       log={automationLog}
       serverError={automationError}
+      {shipProfile}
     />
   </div>
   {/if}

@@ -1,0 +1,206 @@
+"""Star Citizen keybinds, so a COCKPIT button can use the key an action is bound to in the game.
+
+The game only saves the binds the player changed (``actionmaps.xml``); its own defaults live in
+``Data.p4k``, which this app does not read. Defaults for common ship actions therefore come from a
+small table below, then the player's keyboard rebinds replace them. The file is only read, never
+written.
+"""
+
+from __future__ import annotations
+
+import re
+import string
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+from typing import Any
+
+GAME_DEFAULTS_VERSION = "4.10"
+MAX_FILE_BYTES = 2 * 1024 * 1024
+BRANCHES = ("LIVE", "PTU", "EPTU", "TECH-PREVIEW")
+PROFILE_PATH = Path("user") / "client" / "0" / "Profiles" / "default" / "actionmaps.xml"
+ACTION_PATTERN = re.compile(r"^[A-Za-z0-9_]{1,100}$")
+
+# (action, label, key, press). Keys from the community wiki (starcitizen.tools Guide:Controls,
+# July 2026); check them in Options → Keybindings, CIG changes defaults between patches.
+DEFAULT_BINDS: list[tuple[str, str, str, str]] = [
+    ("v_flightready", "Flight ready", "r", "tap"),
+    ("v_toggle_landing_system", "Landing mode / gear", "n", "tap"),
+    ("v_toggle_vtol", "VTOL", "k", "tap"),
+    ("v_lights", "Lights", "l", "tap"),
+    ("v_power_toggle", "Power · all", "u", "tap"),
+    ("v_power_toggle_thrusters", "Power · thrusters", "i", "tap"),
+    ("v_power_toggle_shields", "Power · shields", "o", "tap"),
+    ("v_power_toggle_weapons", "Power · weapons", "p", "tap"),
+    ("v_weapon_countermeasure_decoy_launch", "Launch decoy", "h", "tap"),
+    ("v_weapon_countermeasure_noise_launch", "Launch noise", "j", "tap"),
+    ("v_ifcs_vector_decoupling_toggle", "Decoupled mode", "lalt+c", "tap"),
+    ("v_toggle_quantum_mode", "Quantum travel mode", "b", "tap"),
+    ("v_toggle_mining_mode", "Mining mode", "m", "tap"),
+    ("v_toggle_scan_mode", "Scanning mode", "v", "tap"),
+    ("v_atc_request", "Request landing / takeoff", "lalt+n", "tap"),
+]
+
+_MODIFIERS = {"lalt": "alt", "lctrl": "ctrl", "lshift": "shift"}
+_RIGHT_MODIFIERS = {"ralt": "Right Alt", "rctrl": "Right Ctrl", "rshift": "Right Shift"}
+_NAMED_KEYS = {
+    "space": ("Space", "SPACE"), "enter": ("Enter", "ENTER"), "backspace": ("Backspace", "BKSP"),
+    "tab": ("Tab", "TAB"), "escape": ("Escape", "ESC"), "insert": ("Insert", "INS"),
+    "home": ("Home", "HOME"), "pgup": ("PageUp", "PG UP"), "pgdn": ("PageDown", "PG DN"),
+    "delete": ("Delete", "DEL"), "end": ("End", "END"), "up": ("ArrowUp", "↑"),
+    "down": ("ArrowDown", "↓"), "left": ("ArrowLeft", "←"), "right": ("ArrowRight", "→"),
+    "minus": ("Minus", "-"), "equals": ("Equal", "="), "lbracket": ("BracketLeft", "["),
+    "rbracket": ("BracketRight", "]"), "semicolon": ("Semicolon", ";"), "apostrophe": ("Quote", "'"),
+    "grave": ("Backquote", "`"), "backslash": ("Backslash", "\\"), "comma": ("Comma", ","),
+    "period": ("Period", "."), "slash": ("Slash", "/"), "capslock": ("CapsLock", "CAPS"),
+    "scrolllock": ("ScrollLock", "SCRL"), "np_add": ("NumpadAdd", "NUM +"),
+    "np_subtract": ("NumpadSubtract", "NUM −"), "np_multiply": ("NumpadMultiply", "NUM *"),
+    "np_divide": ("NumpadDivide", "NUM /"), "np_period": ("NumpadDecimal", "NUM ."),
+    "np_enter": ("NumpadEnter", "NUM ENTER"),
+}
+
+
+def _key_code(token: str) -> tuple[str, str] | None:
+    """Game key name -> (KeyboardEvent.code, label). The game names keys by position."""
+    if len(token) == 1 and token in string.ascii_lowercase:
+        return f"Key{token.upper()}", token.upper()
+    if len(token) == 1 and token in string.digits:
+        return f"Digit{token}", token
+    if re.fullmatch(r"f([1-9]|1[0-2])", token):
+        return token.upper(), token.upper()
+    if re.fullmatch(r"np_[0-9]", token):
+        return f"Numpad{token[-1]}", f"NUM {token[-1]}"
+    return _NAMED_KEYS.get(token)
+
+
+def parse_input(text: str) -> tuple[dict[str, Any] | None, str | None]:
+    """``kb1_lalt+n`` -> (key, None); a bind the app cannot send -> (None, reason)."""
+    if not text.startswith("kb1_"):
+        return None, "Not a keyboard bind."
+    body = text[4:].strip().lower()
+    if not body:
+        return None, "Unbound in the game."
+    parts = body.split("+")
+    *modifier_names, main = parts
+    if main.startswith("mouse") or any(name.startswith("mouse") for name in modifier_names):
+        return None, "Mouse button: cannot be sent."
+    modifiers = {"ctrl": False, "shift": False, "alt": False}
+    for name in modifier_names:
+        if name in _RIGHT_MODIFIERS:
+            return None, f"Uses {_RIGHT_MODIFIERS[name]}: only the left one can be sent."
+        if name not in _MODIFIERS:
+            return None, f"Unknown key '{name}'."
+        modifiers[_MODIFIERS[name]] = True
+    if main in _RIGHT_MODIFIERS or main in _MODIFIERS:
+        return None, "A modifier alone cannot be sent."
+    found = _key_code(main)
+    if found is None:
+        return None, f"Unknown key '{main}'."
+    code, label = found
+    return {"code": code, "label": label, **modifiers}, None
+
+
+def readable_action(action: str) -> str:
+    """``v_enter_remote_turret_1`` -> ``Enter remote turret 1``."""
+    text = re.sub(r"^(v|pc|ui|foip|mining|salvage)_", "", action).replace("_", " ").strip()
+    text = re.sub(r"\b(ifcs|esp|atc|vtol|qt|mfd|hud|emp|qed|ui)\b", lambda match: match.group(0).upper(), text)
+    return text[:1].upper() + text[1:] if text else action
+
+
+def read_rebinds(path: Path) -> dict[str, dict[str, Any]]:
+    """{action: {"input", "multiTap", "map"}} for every keyboard rebind in the file."""
+    if path.stat().st_size > MAX_FILE_BYTES:
+        raise ValueError("The keybinds file is too large.")
+    root = ElementTree.fromstring(path.read_bytes())
+    found: dict[str, dict[str, Any]] = {}
+    for actionmap in root.iter("actionmap"):
+        for action in actionmap.iter("action"):
+            name = action.get("name", "")
+            if not ACTION_PATTERN.match(name):
+                continue
+            for rebind in action.iter("rebind"):
+                text = rebind.get("input", "")
+                if text.startswith("kb1_"):
+                    found[name] = {
+                        "input": text,
+                        "multiTap": rebind.get("multiTap"),
+                        "map": actionmap.get("name", ""),
+                    }
+    return found
+
+
+def _entry(action: str, label: str, text: str, press: str, source: str, multi_tap: str | None = None) -> dict[str, Any]:
+    key, problem = parse_input(text)
+    if key is not None and multi_tap not in (None, "", "1"):
+        key, problem = None, "Double tap: cannot be sent as one press."
+    return {"action": action, "label": label, "key": key, "press": press, "source": source, "problem": problem}
+
+
+def keybind_list(rebinds: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """The default table with the player's rebinds applied, then the player's other rebinds."""
+    entries = []
+    known = set()
+    for action, label, default, press in DEFAULT_BINDS:
+        known.add(action)
+        rebind = rebinds.get(action)
+        if rebind is None:
+            entries.append(_entry(action, label, f"kb1_{default}", press, "default"))
+        else:
+            entries.append(_entry(action, label, rebind["input"], press, "yours", rebind["multiTap"]))
+    for action in sorted(set(rebinds) - known):
+        rebind = rebinds[action]
+        entries.append(_entry(action, readable_action(action), rebind["input"], "tap", "yours", rebind["multiTap"]))
+    return entries
+
+
+def game_folders() -> list[Path]:
+    """Star Citizen install folders found in the usual places on every drive."""
+    found = []
+    for letter in string.ascii_uppercase:
+        for base in (
+            Path(f"{letter}:/Program Files/Roberts Space Industries/StarCitizen"),
+            Path(f"{letter}:/Roberts Space Industries/StarCitizen"),
+            Path(f"{letter}:/Games/Roberts Space Industries/StarCitizen"),
+        ):
+            try:
+                if base.is_dir():
+                    found.append(base)
+            except OSError:
+                continue
+    return found
+
+
+def find_profiles(folders: list[Path] | None = None) -> dict[str, Path]:
+    """{branch: actionmaps.xml} for each installed branch (LIVE, PTU…), first found wins."""
+    profiles: dict[str, Path] = {}
+    for folder in game_folders() if folders is None else folders:
+        for branch in BRANCHES:
+            path = folder / branch / PROFILE_PATH
+            if branch not in profiles and (folder / branch).is_dir():
+                profiles[branch] = path
+    return profiles
+
+
+def load_keybinds(branch: str | None, folders: list[Path] | None = None) -> dict[str, Any]:
+    profiles = find_profiles(folders)
+    chosen = branch if branch in profiles else next(iter(profiles), None)
+    result: dict[str, Any] = {
+        "branches": list(profiles),
+        "branch": chosen,
+        "file": None,
+        "defaultsVersion": GAME_DEFAULTS_VERSION,
+        "error": None,
+    }
+    rebinds: dict[str, dict[str, Any]] = {}
+    if chosen is None:
+        result["error"] = "Star Citizen was not found: showing the default keys only."
+    else:
+        path = profiles[chosen]
+        result["file"] = str(path)
+        try:
+            rebinds = read_rebinds(path)
+        except FileNotFoundError:
+            pass  # nothing changed in the game yet: the defaults apply
+        except (OSError, ValueError, ElementTree.ParseError) as error:
+            result["error"] = f"Could not read your keybinds: {error}"
+    result["actions"] = keybind_list(rebinds)
+    return result

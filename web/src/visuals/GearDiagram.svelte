@@ -1,193 +1,336 @@
 <script lang="ts">
-  import { deploymentPhase, isMoving } from "../visuals";
+  import { deploymentPhase, isMoving, type DeploymentPhase } from "../visuals";
 
   let { gear, vtol, landed }: { gear: unknown; vtol: unknown; landed: unknown } = $props();
 
   const gearPhase = $derived(deploymentPhase(gear));
   const vtolPhase = $derived(deploymentPhase(vtol));
-  const legs = [
-    { x: 66, top: 62, length: 40 },
-    { x: 100, top: 74, length: 30 },
-    { x: 134, top: 62, length: 40 }
+  const gearLook = $derived(look(gearPhase));
+  const vtolLook = $derived(look(vtolPhase));
+
+  // Gear indicator lamps, laid out like the wheels seen from above: nose ahead, mains behind.
+  const lamps = [
+    { id: "nose", x: 80, y: 40, label: "NOSE", labelY: 62 },
+    { id: "left", x: 58, y: 76, label: "LEFT", labelY: 98 },
+    { id: "right", x: 102, y: 76, label: "RIGHT", labelY: 98 }
   ];
-  const nacelles = [30, 170];
+  // VTOL gauge: pivot, radius, ticks every 15° from cruise (0°) to hover (90°).
+  const PIVOT = { x: 142, y: 100 };
+  const RADIUS = 78;
+  const ticks = [0, 15, 30, 45, 60, 75, 90].map((degrees) => {
+    const angle = (degrees * Math.PI) / 180;
+    const inner = degrees % 45 === 0 ? RADIUS - 10 : RADIUS - 6;
+    return {
+      degrees,
+      x1: PIVOT.x + Math.cos(angle) * inner,
+      y1: PIVOT.y - Math.sin(angle) * inner,
+      x2: PIVOT.x + Math.cos(angle) * RADIUS,
+      y2: PIVOT.y - Math.sin(angle) * RADIUS
+    };
+  });
+
+  type Look = "deployed" | "moving" | "retracted" | "unknown" | "absent";
+
+  function look(phase: DeploymentPhase): Look {
+    return isMoving(phase) ? "moving" : (phase as Look);
+  }
+
+  const gearText = $derived(
+    {
+      deployed: "DOWN · LOCKED",
+      moving: gearPhase === "deploying" ? "GOING DOWN" : "GOING UP",
+      retracted: "UP",
+      unknown: "STATE UNKNOWN",
+      absent: "NO GEAR DATA"
+    }[gearLook]
+  );
+  const vtolText = $derived(
+    {
+      deployed: "HOVER",
+      moving: vtolPhase === "deploying" ? "TILTING TO HOVER" : "TILTING TO CRUISE",
+      retracted: "CRUISE",
+      unknown: "STATE UNKNOWN",
+      absent: "NO VTOL"
+    }[vtolLook]
+  );
+  const summary = $derived(`Landing gear ${gearText.toLowerCase()}. VTOL ${vtolText.toLowerCase()}.${landed === true ? " Landed." : ""}`);
 </script>
 
 <svg
-  class={`gear-diagram gear-${isMoving(gearPhase) ? "moving" : gearPhase} vtol-${isMoving(vtolPhase) ? "moving" : vtolPhase}`}
-  viewBox="0 0 200 128"
-  aria-hidden="true"
+  class={`gear-panel gear-${gearLook} vtol-${vtolLook}`}
+  viewBox="0 0 240 132"
+  role="img"
+  aria-label={summary}
+  preserveAspectRatio="xMidYMid meet"
 >
+  <!-- GEAR -->
+  <text class="caption" x="8" y="11">GEAR</text>
   {#if landed === true}
-    <path class="ground" d="M6 118H194" />
-    <path class="ground-hatch" d="M14 118l-6 6M34 118l-6 6M54 118l-6 6M74 118l-6 6M94 118l-6 6M114 118l-6 6M134 118l-6 6M154 118l-6 6M174 118l-6 6M194 118l-6 6" />
+    <g class="landed-badge">
+      <rect x="66" y="3" width="50" height="11" rx="2" />
+      <text x="91" y="11.2">LANDED</text>
+    </g>
   {/if}
 
-  {#if gearPhase !== "absent"}
-    {#each legs as leg (leg.x)}
-      <g class="leg">
-        <path class="strut" d={`M${leg.x} ${leg.top}V${leg.top + leg.length}`} />
-        <path class="strut-brace" d={`M${leg.x} ${leg.top + leg.length * 0.35}l${leg.x < 100 ? 7 : leg.x > 100 ? -7 : 6} -9`} />
-        <rect class="wheel" x={leg.x - 4.5} y={leg.top + leg.length - 1} width="9" height="14" rx="3.5" />
-      </g>
-    {/each}
-  {/if}
+  <g class="lever">
+    <rect class="slot" x="15" y="20" width="12" height="84" rx="6" />
+    <text class="detent" x="34" y="25">UP</text>
+    <text class="detent" x="34" y="104">DN</text>
+    <g class="handle">
+      <circle class="knob" cx="21" cy="30" r="9.5" />
+      <circle class="hub" cx="21" cy="30" r="3.2" />
+      <path class="spokes" d="M21 21.5V26.8M21 33.2V38.5M12.5 30H17.8M24.2 30H29.5" />
+    </g>
+  </g>
 
-  <path
-    class="hull"
-    d="M100 32C114 32 122 40 123 48L182 57V64L121 63C117 70 110 74 100 74S83 70 79 63L18 64V57L77 48C78 40 86 32 100 32Z"
-  />
-  <path class="canopy" d="M89 45C93 37 107 37 111 45" />
-  <path class="panel-line" d="M100 52V70M79 56H58M121 56H142" />
+  {#each lamps as lamp (lamp.id)}
+    <g class="lamp">
+      <circle class="lamp-glow" cx={lamp.x} cy={lamp.y} r="13" />
+      <circle class="lamp-bezel" cx={lamp.x} cy={lamp.y} r="10.5" />
+      <circle class="lamp-lens" cx={lamp.x} cy={lamp.y} r="7.5" />
+    </g>
+    <text class="lamp-label" x={lamp.x} y={lamp.labelY}>{lamp.label}</text>
+  {/each}
 
-  {#if gearPhase !== "absent"}
-    {#each legs as leg (leg.x)}
-      <path class="door door-left" d={`M${leg.x - 7} ${leg.top}H${leg.x}`} />
-      <path class="door door-right" d={`M${leg.x} ${leg.top}H${leg.x + 7}`} />
-    {/each}
-  {/if}
+  <text class="state gear-text" x="64" y="124">{gearText}</text>
 
-  {#if vtolPhase !== "absent"}
-    {#each nacelles as x (x)}
-      <path class="thrust" d={`M${x} 67v14`} />
-      <g class="nacelle-group">
-        <rect class="nacelle" x={x - 10} y="51" width="20" height="9" rx="4" />
-      </g>
-    {/each}
+  <path class="divider" d="M124 6V126" />
+
+  <!-- VTOL -->
+  <text class="caption" x="132" y="11">VTOL</text>
+  <path class="arc-track" d={`M${PIVOT.x + RADIUS} ${PIVOT.y}A${RADIUS} ${RADIUS} 0 0 0 ${PIVOT.x} ${PIVOT.y - RADIUS}`} />
+  {#each ticks as tick (tick.degrees)}
+    <path class="tick" class:major={tick.degrees % 45 === 0} d={`M${tick.x1} ${tick.y1}L${tick.x2} ${tick.y2}`} />
+  {/each}
+  <text class="gauge-label" x={PIVOT.x + 8} y={PIVOT.y - RADIUS + 18}>HOVER</text>
+  <text class="gauge-label end" x={PIVOT.x + RADIUS + 3} y={PIVOT.y + 11}>CRUISE</text>
+
+  {#if vtolLook !== "absent"}
+  <g class="needle">
+    <path class="needle-line" d={`M${PIVOT.x} ${PIVOT.y}H${PIVOT.x + RADIUS - 22}`} />
+    <rect class="nacelle" x={PIVOT.x + RADIUS - 30} y={PIVOT.y - 5} width="20" height="10" rx="5" />
+    <path class="exhaust" d={`M${PIVOT.x + RADIUS - 8} ${PIVOT.y}h7`} />
+  </g>
   {/if}
+  <circle class="pivot" cx={PIVOT.x} cy={PIVOT.y} r="4" />
+
+  <text class="state vtol-text" x="186" y="124">{vtolText}</text>
 </svg>
 
 <style>
-  .gear-diagram {
+  .gear-panel {
+    display: block;
     width: 100%;
-    max-width: 320px;
-    height: auto;
+    height: 100%;
     max-height: 100%;
     overflow: visible;
   }
 
-  .hull {
-    fill: #33332c;
-    stroke: var(--accent);
-    stroke-width: 1.8;
-    stroke-linejoin: round;
+  text {
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-weight: 700;
   }
 
-  .canopy,
-  .panel-line {
-    fill: none;
-    stroke: var(--accent-bright);
-    stroke-linecap: round;
-    stroke-width: 1.2;
-    opacity: 0.75;
+  .caption {
+    fill: var(--muted);
+    font-size: 7.5px;
+    letter-spacing: 0.12em;
   }
 
-  .panel-line {
-    stroke: #77705e;
+  .divider {
+    stroke: var(--edge);
     stroke-dasharray: 2 3;
   }
 
-  .ground {
-    stroke: #77705e;
-    stroke-width: 1.5;
+  .state {
+    fill: var(--accent-bright);
+    font-size: 8.5px;
+    letter-spacing: 0.06em;
+    text-anchor: middle;
   }
 
-  .ground-hatch {
-    stroke: #4a473d;
-    stroke-width: 1;
+  .landed-badge rect {
+    fill: #73c9a41f;
+    stroke: var(--signal);
+    stroke-width: 0.8;
   }
 
-  /* Legs fold up into the hull: scale from their top edge. */
-  .leg {
-    transform-box: fill-box;
-    transform-origin: 50% 0;
-    transform: scaleY(0);
-    opacity: 0;
-    transition:
-      transform 0.9s ease,
-      opacity 0.4s ease;
+  .landed-badge text {
+    fill: var(--signal);
+    font-size: 6.5px;
+    letter-spacing: 0.1em;
+    text-anchor: middle;
   }
 
-  .strut,
-  .strut-brace {
-    fill: none;
-    stroke: var(--accent-bright);
-    stroke-linecap: round;
-    stroke-width: 2.6;
+  /* Gear lever: a wheel-shaped knob, up or down in its slot. */
+  .slot {
+    fill: #10110e;
+    stroke: var(--edge);
+    stroke-width: 1.2;
   }
 
-  .strut-brace {
-    stroke-width: 1.6;
+  .detent {
+    fill: var(--muted);
+    font-size: 6.5px;
   }
 
-  .wheel {
-    fill: #1a1b18;
-    stroke: var(--accent-bright);
+  .handle {
+    transition: transform 0.9s ease;
+  }
+
+  .knob {
+    fill: #2a2a24;
+    stroke: var(--accent);
     stroke-width: 2;
   }
 
-  .door {
+  .hub {
+    fill: var(--accent);
+  }
+
+  .spokes {
     stroke: var(--accent);
     stroke-linecap: round;
-    stroke-width: 2.4;
-    transform-box: fill-box;
-    transition: transform 0.6s ease;
+    stroke-width: 1.3;
   }
 
-  .door-left {
-    transform-origin: 0 50%;
+  .gear-deployed .handle {
+    transform: translateY(62px);
   }
 
-  .door-right {
-    transform-origin: 100% 50%;
-  }
-
-  .gear-deployed .leg,
-  .gear-moving .leg {
-    opacity: 1;
-  }
-
-  .gear-deployed .leg {
-    transform: scaleY(1);
-  }
-
-  .gear-deployed .strut,
-  .gear-deployed .strut-brace,
-  .gear-deployed .wheel {
+  .gear-deployed .knob,
+  .gear-deployed .spokes {
     stroke: var(--signal);
   }
 
-  .gear-deployed .door-left,
-  .gear-moving .door-left {
-    transform: rotate(70deg);
+  .gear-deployed .hub {
+    fill: var(--signal);
   }
 
-  .gear-deployed .door-right,
-  .gear-moving .door-right {
-    transform: rotate(-70deg);
+  .gear-moving .handle {
+    animation: lever-travel 1.4s ease-in-out infinite alternate;
   }
 
-  .gear-moving .leg {
-    animation: leg-travel 1.4s ease-in-out infinite alternate;
-  }
-
-  .gear-moving .strut,
-  .gear-moving .strut-brace,
-  .gear-moving .wheel,
-  .gear-moving .door {
+  .gear-moving .knob,
+  .gear-moving .spokes {
     stroke: var(--warning);
   }
 
-  .gear-unknown .door {
+  .gear-moving .hub {
+    fill: var(--warning);
+  }
+
+  /* Indicator lamps: three greens when down, amber while moving, dark when up. */
+  .lamp-bezel {
+    fill: #10110e;
+    stroke: #4a473d;
+    stroke-width: 1.4;
+  }
+
+  .lamp-lens {
+    fill: #23241f;
+    stroke: #3a3b34;
+    stroke-width: 1;
+    transition: fill 0.3s ease;
+  }
+
+  .lamp-glow {
+    fill: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .lamp-label {
+    fill: var(--muted);
+    font-size: 6px;
+    letter-spacing: 0.08em;
+    text-anchor: middle;
+  }
+
+  .gear-deployed .lamp-lens {
+    fill: var(--signal);
+    stroke: #b9f0d6;
+  }
+
+  .gear-deployed .lamp-glow {
+    fill: #73c9a440;
+    opacity: 1;
+  }
+
+  .gear-deployed .gear-text {
+    fill: var(--signal);
+  }
+
+  .gear-moving .lamp-lens {
+    fill: var(--warning);
+    stroke: #f5d39b;
+    animation: lamp-blink 0.8s steps(2, jump-none) infinite;
+  }
+
+  .gear-moving .gear-text,
+  .vtol-moving .vtol-text {
+    fill: var(--warning);
+  }
+
+  .gear-unknown .lamp-lens {
     stroke: var(--muted);
     stroke-dasharray: 2 2;
   }
 
-  /* VTOL nacelles: horizontal for cruise, vertical for hover. */
-  .nacelle-group {
-    transform-box: fill-box;
-    transform-origin: 50% 50%;
+  .gear-absent .lamp,
+  .gear-absent .lever,
+  .vtol-absent .pivot,
+  .vtol-absent .gauge-label,
+  .vtol-absent .arc-track,
+  .vtol-absent .tick {
+    opacity: 0.35;
+  }
+
+  .gear-absent .gear-text,
+  .gear-unknown .gear-text,
+  .vtol-absent .vtol-text,
+  .vtol-unknown .vtol-text {
+    fill: var(--muted);
+  }
+
+  /* VTOL tilt gauge: the needle and nacelle turn from cruise (flat) to hover (up). */
+  .arc-track {
+    fill: none;
+    stroke: #3a3b34;
+    stroke-width: 6;
+    stroke-linecap: round;
+  }
+
+  .tick {
+    stroke: #6d6656;
+    stroke-width: 1;
+  }
+
+  .tick.major {
+    stroke: var(--accent);
+    stroke-width: 1.6;
+  }
+
+  .gauge-label {
+    fill: var(--muted);
+    font-size: 6.5px;
+    letter-spacing: 0.08em;
+  }
+
+  .gauge-label.end {
+    text-anchor: end;
+  }
+
+  .needle {
+    transform-box: view-box;
+    transform-origin: 142px 100px;
     transition: transform 0.9s ease;
+  }
+
+  .needle-line {
+    stroke: var(--accent-bright);
+    stroke-linecap: round;
+    stroke-width: 2;
   }
 
   .nacelle {
@@ -196,68 +339,79 @@
     stroke-width: 1.6;
   }
 
-  .thrust {
+  .exhaust {
     stroke: var(--signal);
-    stroke-dasharray: 2 3;
+    stroke-dasharray: 2 2;
     stroke-linecap: round;
     stroke-width: 2;
     opacity: 0;
     transition: opacity 0.4s ease;
   }
 
-  .vtol-deployed .nacelle-group {
-    transform: rotate(90deg);
+  .pivot {
+    fill: #10110e;
+    stroke: var(--accent-bright);
+    stroke-width: 1.6;
   }
 
-  .vtol-deployed .nacelle {
+  .vtol-deployed .needle {
+    transform: rotate(-90deg);
+  }
+
+  .vtol-deployed .nacelle,
+  .vtol-deployed .needle-line {
     stroke: var(--signal);
   }
 
-  .vtol-deployed .thrust {
-    opacity: 0.9;
+  .vtol-deployed .exhaust {
+    opacity: 1;
   }
 
-  .vtol-moving .nacelle-group {
+  .vtol-deployed .vtol-text {
+    fill: var(--signal);
+  }
+
+  .vtol-moving .needle {
     animation: nacelle-tilt 1.4s ease-in-out infinite alternate;
   }
 
-  .vtol-moving .nacelle {
+  .vtol-moving .nacelle,
+  .vtol-moving .needle-line {
     stroke: var(--warning);
   }
 
-  @keyframes leg-travel {
-    from {
-      transform: scaleY(0.15);
-    }
-    to {
-      transform: scaleY(0.85);
-    }
+  @keyframes lever-travel {
+    from { transform: translateY(8px); }
+    to { transform: translateY(54px); }
   }
 
   @keyframes nacelle-tilt {
-    from {
-      transform: rotate(15deg);
-    }
-    to {
-      transform: rotate(75deg);
-    }
+    from { transform: rotate(-12deg); }
+    to { transform: rotate(-78deg); }
+  }
+
+  @keyframes lamp-blink {
+    to { opacity: 0.3; }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .leg,
-    .door,
-    .nacelle-group {
+    .handle,
+    .needle {
       transition: none;
     }
 
-    .gear-moving .leg {
+    .gear-moving .handle {
       animation: none;
-      transform: scaleY(0.5);
+      transform: translateY(31px);
     }
 
-    .vtol-moving .nacelle-group {
+    .vtol-moving .needle {
       animation: none;
-      transform: rotate(45deg);
+      transform: rotate(-45deg);
+    }
+
+    .gear-moving .lamp-lens {
+      animation: none;
     }
   }
 </style>

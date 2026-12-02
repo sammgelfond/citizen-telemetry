@@ -68,3 +68,21 @@ test("editing helpers", () => {
   assert.match(button.id, /^button-[a-z0-9]+$/);
   assert.equal(button.key, null);
 });
+
+test("sequences: duration, problems and what the button shows", async () => {
+  const { newButton: make, newStep, sequenceDurationMs, sequenceProblem, pressText, parseRunningMacro } = await import("../src/cockpit.ts");
+  const key = { code: "KeyU", label: "U", ctrl: false, shift: false, alt: false };
+  const button = { ...make([]), label: "TAKEOFF", press: "sequence" };
+  assert.equal(sequenceProblem(button), "TAKEOFF: add at least one step.");
+  button.steps = [{ ...newStep(), key, delayMs: 2000 }, newStep()];
+  assert.equal(sequenceProblem(button), "TAKEOFF: step 2 has no key.");
+  button.steps[1] = { ...button.steps[1], key, press: "hold", holdMs: 1000, delayMs: 4000 };
+  assert.equal(sequenceDurationMs(button.steps), 80 + 2000 + 1000); // no wait after the last step
+  assert.equal(sequenceProblem(button), "");
+  assert.equal(pressText(button, null), "2 STEPS · 3.1 S");
+  const running = parseRunningMacro({ buttonId: button.id, step: 1, steps: 2 });
+  assert.equal(pressText(button, running), "STEP 1/2 · STOP");
+  assert.equal(parseRunningMacro({ buttonId: 3 }), null);
+  button.steps = Array.from({ length: 3 }, () => ({ ...newStep(), key, delayMs: 5000 }));
+  assert.match(sequenceProblem(button), /at most 10 s/);
+});

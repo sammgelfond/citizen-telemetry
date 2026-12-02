@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ProfileBar from "./ProfileBar.svelte";
+  import { DEFAULT_PROFILE, parseProfileInfo, profileLabel, type ProfileInfo, type ShipProfileState } from "./profiles";
   import { onMount } from "svelte";
   import { groupFields } from "./fieldGroups";
   import {
@@ -44,7 +46,8 @@
     armed,
     met,
     log,
-    serverError
+    serverError,
+    shipProfile = { ship: null, controls: DEFAULT_PROFILE, automations: DEFAULT_PROFILE }
   }: {
     active: boolean;
     clientId: string;
@@ -60,6 +63,8 @@
     met: Record<string, boolean>;
     log: LogEntry[];
     serverError: string | null;
+    /** Ship flown now and the profiles it uses (from the live state). */
+    shipProfile?: ShipProfileState;
   } = $props();
 
   const ENUM_PREFIXES: [string, string][] = [
@@ -78,6 +83,7 @@
   let draft = $state<Automations>({ version: 1, rules: [] });
   let saved = $state<Automations>({ version: 1, rules: [] });
   let loaded = $state(false);
+  let info = $state<ProfileInfo>({ profile: DEFAULT_PROFILE, active: DEFAULT_PROFILE, ship: null, ships: [] });
   let saving = $state(false);
   let arming = $state(false);
   let selectedId = $state<string | null>(null);
@@ -89,6 +95,8 @@
   const dirty = $derived(JSON.stringify(draft) !== JSON.stringify(saved));
   const selected = $derived(draft.rules.find((rule) => rule.id === selectedId));
   const savedIds = $derived(new Set(saved.rules.map((rule) => rule.id)));
+  /** The rules shown are the ones running now (live lamps only make sense then). */
+  const inUse = $derived(info.profile === shipProfile.automations);
   const blocking = $derived(draft.rules.flatMap((rule) => ruleErrors(rule).map((error) => `${rule.name}: ${error}`)));
   const selectedField = $derived(selected ? fields.find((field) => field.path === selected.condition.field) : undefined);
   const fieldGroups = $derived(groupFields(fields));
@@ -110,7 +118,8 @@
     const revision = externalRevision;
     if (revision === seenRevision) return;
     seenRevision = revision;
-    if (!dirty) void load();
+    // Showing the rules in use: follow the ship. Showing another profile: stay on it.
+    if (!dirty) void load(info.profile === info.active ? undefined : info.profile);
   });
 
   function kindOf(path: string | undefined): FieldKind {
@@ -128,11 +137,18 @@
     messageTone = tone;
   }
 
-  async function load() {
+
+  function profileUrl(base: string, name?: string): string {
+    return name ? `${base}?profile=${encodeURIComponent(name)}` : base;
+  }
+
+  async function load(name?: string): Promise<void> {
     try {
-      const response = await fetch("/api/automations");
+      const response = await fetch(profileUrl("/api/automations", name));
       const body = await response.json();
+      if (response.status === 404 && name) return load(); // that profile was deleted meanwhile
       if (!response.ok) throw new Error(body.error ?? "Could not load automations.");
+      info = parseProfileInfo(body);
       saved = body.automations;
       draft = copy(body.automations);
       if (!draft.rules.some((rule) => rule.id === selectedId)) selectedId = draft.rules[0]?.id ?? null;
@@ -152,14 +168,20 @@
       const response = await fetch("/api/automations", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Client-Id": clientId },
-        body: JSON.stringify({ automations: draft })
+        body: JSON.stringify({ profile: info.profile, automations: draft })
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Could not save automations.");
+      info = parseProfileInfo(body);
       saved = body.automations;
       draft = copy(body.automations);
       capturing = false;
-      say("Automations saved and active.", "good");
+      say(
+        info.profile === info.active
+          ? `${profileLabel(info.profile)} automations saved and active.`
+          : `${profileLabel(info.profile)} automations saved. They run when you fly ${info.profile === DEFAULT_PROFILE ? "a ship without its own profile" : profileLabel(info.profile)}.`,
+        "good"
+      );
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
     } finally {
@@ -172,7 +194,46 @@
     if (!draft.rules.some((rule) => rule.id === selectedId)) selectedId = draft.rules[0]?.id ?? null;
     capturing = false;
     // Re-read the file: another window may have saved meanwhile.
-    void load().then(() => say("Changes discarded."));
+    void load(info.profile).then(() => say("Changes discarded."));
+  }
+
+  async function saveProfile(name: string, data: Automations | null): Promise<boolean> {
+    saving = true;
+    try {
+      const response = await fetch("/api/automations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Client-Id": clientId },
+        body: JSON.stringify({ profile: name, automations: data })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Could not save automations.");
+      info = parseProfileInfo(body);
+      saved = body.automations;
+      draft = copy(body.automations);
+      if (!draft.rules.some((rule) => rule.id === selectedId)) selectedId = draft.rules[0]?.id ?? null;
+      return true;
+    } catch (error) {
+      say(error instanceof Error ? error.message : String(error), "error");
+      return false;
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function createShipProfile(ship: string) {
+    if (await saveProfile(ship, copy(saved))) {
+      say(`${profileLabel(ship)} now has its own automations, copied from the ones shown.`, "good");
+    }
+  }
+
+  async function deleteProfile(name: string) {
+    if (!window.confirm(`Delete the ${profileLabel(name)} automations? This ship will use the ALL SHIPS automations.`)) return;
+    if (await saveProfile(name, null)) say(`${profileLabel(name)} automations deleted.`, "good");
+  }
+
+  async function selectProfile(name: string) {
+    capturing = false;
+    await load(name);
   }
 
   async function setArmed(next: boolean) {
@@ -277,6 +338,17 @@
     </div>
   </div>
 
+  <ProfileBar
+    {info}
+    ship={shipProfile.ship}
+    what="automations"
+    locked={dirty}
+    busy={saving}
+    onselect={selectProfile}
+    oncreate={createShipProfile}
+    ondelete={deleteProfile}
+  />
+
   {#if message || serverError}
     <p class={`auto-message tone-${serverError ? "error" : messageTone}`} role="status">{serverError ?? message}</p>
   {/if}
@@ -285,7 +357,7 @@
     <div class="rule-list">
       {#each draft.rules as rule (rule.id)}
         {@const problems = ruleProblems(rule)}
-        {@const live = savedIds.has(rule.id) && met[rule.id] === true}
+        {@const live = inUse && savedIds.has(rule.id) && met[rule.id] === true}
         {@const last = log.find((entry) => entry.ruleId === rule.id)}
         <button class="rule-card" class:selected={rule.id === selectedId} class:live class:off={!rule.enabled} onclick={() => selectRule(rule.id)}>
           <span class="rule-head">
