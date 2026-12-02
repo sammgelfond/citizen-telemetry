@@ -32,7 +32,9 @@ Each alert has its own volume control. Save and load named profiles from the **S
 
 ## Install and launch
 
-From the project directory, in PowerShell:
+On Windows, double-click `installer.bat` to create the Python 3.15 virtual environment and install the application requirements. When it finishes, start the application with `lancer.bat`.
+
+To install manually from PowerShell:
 
 ```powershell
 py -3.15 -m venv .venv
