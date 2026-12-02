@@ -20,6 +20,10 @@ The screenshots show illustrative preview data.
 | --- | --- |
 | ![Dashboard layout editing on a 12-column grid](screenshots/dashboard-edit.png) | ![Sound alert repeat and volume controls](screenshots/sound-alert-rule.png) |
 
+| Cockpit button panels | Automations |
+| --- | --- |
+| ![Cockpit panels with keybind buttons and state lights](screenshots/cockpit.png) | ![Automation rules, arm switch and activity log](screenshots/automations.png) |
+
 ## What you can do
 
 - Monitor ship status, flight data, shields, landing gear, weapons, and other telemetry.

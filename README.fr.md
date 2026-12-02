@@ -20,6 +20,10 @@ Les captures montrent des données de démonstration.
 | --- | --- |
 | ![Édition de la disposition sur une grille de 12 colonnes](screenshots/dashboard-edit.png) | ![Répétition et volume des alertes sonores](screenshots/sound-alert-rule.png) |
 
+| Panneaux Cockpit | Automatisations |
+| --- | --- |
+| ![Panneaux de boutons avec touches et voyants d’état](screenshots/cockpit.png) | ![Règles d’automatisation, interrupteur ARMED et journal](screenshots/automations.png) |
+
 ## Fonctionnalités
 
 - Consultez l’état du vaisseau, les données de vol, les boucliers, le train d’atterrissage, les armes et d’autres données télémétriques.
