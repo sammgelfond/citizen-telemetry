@@ -126,3 +126,37 @@ test("widgets: a display needs a value and a valid range before saving", async (
   assert.match(buttonProblem(display), /MIN must be below MAX/);
   assert.deepEqual([optionalNumber(""), optionalNumber("12.5"), optionalNumber("abc")], [null, 12.5, null]);
 });
+
+test("phone pages: placed widgets stay, the others fill the page as big as they can", async () => {
+  const { newButton: make, pageLayout, PAGE_COLUMNS, PAGE_ROWS } = await import("../src/cockpit.ts");
+  const widgets = (count) => Array.from({ length: count }, (_, index) => ({ ...make([]), id: `w${index}` }));
+  const sizes = (pages) => pages.map((page) => page.map(({ pos }) => `${pos.w}x${pos.h}`));
+
+  assert.deepEqual(sizes(pageLayout(widgets(2))), [["4x5", "4x5"]]);
+  assert.deepEqual(sizes(pageLayout(widgets(4))), [["2x5", "2x5", "2x5", "2x5"]]);
+  assert.deepEqual(sizes(pageLayout(widgets(6)))[0], Array(6).fill("2x2"));
+  assert.deepEqual(pageLayout([]), [[]]);
+
+  // More than 40 cells' worth goes on a second page; nothing is lost and nothing overlaps.
+  const many = widgets(45);
+  const pages = pageLayout(many);
+  assert.equal(pages.length, 2);
+  assert.equal(pages.flat().length, 45);
+  for (const page of pages) {
+    const cells = new Set();
+    for (const { pos } of page) {
+      assert.ok(pos.x + pos.w <= PAGE_COLUMNS && pos.y + pos.h <= PAGE_ROWS);
+      for (let y = pos.y; y < pos.y + pos.h; y++) for (let x = pos.x; x < pos.x + pos.w; x++) {
+        assert.ok(!cells.has(`${x},${y}`), "overlap");
+        cells.add(`${x},${y}`);
+      }
+    }
+  }
+
+  // A widget with a place keeps it; the others flow around it.
+  const [fixed, ...others] = widgets(3);
+  fixed.pos = { x: 0, y: 0, w: 4, h: 5 };
+  const placed = pageLayout([fixed, ...others])[0];
+  assert.deepEqual(placed[0].pos, fixed.pos);
+  assert.deepEqual(placed.slice(1).map(({ pos }) => pos.x), [4, 6]);
+});

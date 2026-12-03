@@ -368,3 +368,72 @@ export function parseGameBinds(raw: unknown): GameBinds {
 export function bindOption(bind: GameBind): string {
   return `${bind.label} · ${bind.key ? keyText(bind.key) : bind.problem}`;
 }
+
+export type PlacedWidget = { button: CockpitButton; pos: WidgetPos };
+
+/** Sizes tried for widgets without a place, biggest first: the first one where they all fit wins. */
+const AUTO_SIZES: readonly [number, number][] = [[4, 5], [2, 5], [2, 2], [2, 1], [1, 1]];
+
+function fits(taken: boolean[][], x: number, y: number, w: number, h: number): boolean {
+  if (x + w > PAGE_COLUMNS || y + h > PAGE_ROWS) return false;
+  for (let row = y; row < y + h; row++) for (let col = x; col < x + w; col++) if (taken[row][col]) return false;
+  return true;
+}
+
+function take(taken: boolean[][], { x, y, w, h }: WidgetPos) {
+  for (let row = y; row < y + h; row++) for (let col = x; col < x + w; col++) taken[row][col] = true;
+}
+
+/** Puts as many widgets as fit at size w×h into the free cells; returns their places. */
+function flow(taken: boolean[][], count: number, w: number, h: number): WidgetPos[] {
+  const places: WidgetPos[] = [];
+  for (let y = 0; y < PAGE_ROWS && places.length < count; y++) {
+    for (let x = 0; x < PAGE_COLUMNS && places.length < count; x++) {
+      if (!fits(taken, x, y, w, h)) continue;
+      const pos = { x, y, w, h };
+      take(taken, pos);
+      places.push(pos);
+    }
+  }
+  return places;
+}
+
+/**
+ * Phone pages for one panel: widgets with a place keep it; the others fill the free cells,
+ * as big as they can all be. When they do not fit on one page, they go on to the next.
+ */
+export function pageLayout(buttons: CockpitButton[]): PlacedWidget[][] {
+  const empty = () => Array.from({ length: PAGE_ROWS }, () => Array<boolean>(PAGE_COLUMNS).fill(false));
+  const first = empty();
+  const page: PlacedWidget[] = [];
+  for (const button of buttons) {
+    if (button.pos && fits(first, button.pos.x, button.pos.y, button.pos.w, button.pos.h)) {
+      take(first, button.pos);
+      page.push({ button, pos: button.pos });
+    }
+  }
+  let rest = buttons.filter((button) => !page.some((placed) => placed.button === button));
+  const pages: PlacedWidget[][] = [page];
+  let taken = first;
+  while (rest.length > 0) {
+    let placed: WidgetPos[] = [];
+    for (const [w, h] of AUTO_SIZES) {
+      const trial = taken.map((row) => [...row]);
+      placed = flow(trial, rest.length, w, h);
+      if (placed.length === rest.length || (w === 1 && h === 1)) {
+        taken = trial;
+        break;
+      }
+    }
+    if (placed.length === 0) {
+      // Page full: start the next one.
+      taken = empty();
+      pages.push([]);
+      continue;
+    }
+    const current = pages[pages.length - 1];
+    placed.forEach((pos, index) => current.push({ button: rest[index], pos }));
+    rest = rest.slice(placed.length);
+  }
+  return pages.filter((items, index) => items.length > 0 || index === 0);
+}

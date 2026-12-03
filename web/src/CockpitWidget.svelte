@@ -2,7 +2,7 @@
   import { onDestroy } from "svelte";
   import { buttonState, displayReading, type CockpitButton } from "./cockpit";
 
-  /** Toggle switch, guarded switch or display. Plain buttons stay in CockpitTab. */
+  /** One cockpit widget. CockpitTab draws plain buttons itself; the phone pages use this for all four types. */
   let {
     button,
     values,
@@ -14,6 +14,7 @@
     flash = null,
     disabled = false,
     remote = false,
+    visible = true,
     keyLabel,
     onpress,
     onselect
@@ -29,6 +30,8 @@
     /** The key cannot be pressed now (no key, or another press is running). */
     disabled?: boolean;
     remote?: boolean;
+    /** False when the widget is on another phone page: an open guard closes. */
+    visible?: boolean;
     keyLabel: string;
     onpress: () => void;
     onselect: () => void;
@@ -44,7 +47,7 @@
 
   // The guard closes when leaving play mode, or when the widget stops being guarded.
   $effect(() => {
-    if (editing || button.type !== "guarded") closeGuard();
+    if (editing || button.type !== "guarded" || !visible) closeGuard();
   });
   onDestroy(() => window.clearTimeout(guardTimer));
 
@@ -112,6 +115,10 @@
         <span class="bar"><b style={`width:${reading.percent ?? 0}%`}></b></span>
       {/if}
     {/if}
+  {:else if button.type === "button"}
+    {#if status.light !== "none"}<span class="lamp" aria-hidden="true"></span>{/if}
+    {#if status.light !== "none"}<span class="state">{status.text}</span>{/if}
+    <span class="keycap">{keyLabel}</span>
   {:else if button.type === "toggle"}
     <span class="lever" aria-hidden="true"><i></i></span>
     <span class="state">{status.light === "none" ? "" : status.text}</span>
@@ -204,6 +211,57 @@
     color: var(--accent);
     font: 700 0.66rem "Cascadia Code", Consolas, monospace;
     letter-spacing: 0.05em;
+  }
+
+  /* Plain button: a lamp in the corner. */
+  .button .label {
+    padding-right: 22px;
+  }
+
+  .button > .lamp {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 14px;
+    height: 14px;
+    border: 1px solid #00000080;
+    border-radius: 50%;
+    background: #34352f;
+    box-shadow: inset 0 1px 2px #00000080;
+  }
+
+  .button.light-on {
+    border-color: #3f7a60;
+    background: linear-gradient(180deg, #243a30, #1b2a23);
+  }
+
+  .button.light-on > .lamp {
+    background: var(--signal);
+    box-shadow: 0 0 10px var(--signal), 0 0 2px #fff inset;
+  }
+
+  .button.light-on .state {
+    color: var(--signal);
+  }
+
+  .button.light-moving > .lamp {
+    background: var(--warning);
+    box-shadow: 0 0 10px var(--warning);
+  }
+
+  .button.light-unknown > .lamp {
+    border-style: dashed;
+    border-color: var(--muted);
+    background: transparent;
+  }
+
+  .widget.pressing,
+  .widget:active:not(:disabled):not(.display) {
+    box-shadow: inset 0 2px 6px #00000080;
+  }
+
+  .widget.running {
+    border-color: var(--warning);
   }
 
   /* Toggle: a lever that is up when the game says ON. */

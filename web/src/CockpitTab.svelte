@@ -4,6 +4,7 @@
   import ProfileBar from "./ProfileBar.svelte";
   import GameBindPicker from "./GameBindPicker.svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
+  import CockpitPager from "./CockpitPager.svelte";
   import type { GameBind } from "./cockpit";
   import { DEFAULT_PROFILE, parseProfileInfo, profileLabel, type ProfileInfo, type ShipProfileState } from "./profiles";
   import {
@@ -89,6 +90,8 @@
   let loaded = $state(false);
   let info = $state<ProfileInfo>({ profile: DEFAULT_PROFILE, active: DEFAULT_PROFILE, ship: null, ships: [] });
   let editing = $state(false);
+  /** Full-screen pages, made for a phone held sideways. */
+  let fullscreen = $state(false);
   let saving = $state(false);
   let selected = $state<{ panelId: string; buttonId: string } | null>(null);
   let capturing = $state(false);
@@ -461,6 +464,24 @@
 
 <svelte:window onkeydowncapture={onWindowKeydown} />
 
+{#if fullscreen && !editing && active}
+  <CockpitPager
+    panels={controls.panels}
+    {values}
+    {format}
+    {remote}
+    {message}
+    {messageTone}
+    {pressing}
+    runningId={macro?.buttonId ?? null}
+    {flash}
+    {pressDisabled}
+    keyLabel={(button) => pressText(button, macro)}
+    onpress={press}
+    onclose={() => (fullscreen = false)}
+  />
+{/if}
+
 <section class="cockpit" class:editing class:remote aria-label="Cockpit control panels">
   <div class="cockpit-bar">
     {#if !remote}
@@ -473,6 +494,9 @@
         <button class="button accent-button" onclick={startEditing} disabled={!loaded}>EDIT PANELS</button>
       {/if}
     </div>
+    {/if}
+    {#if !editing && loaded && controls.panels.length > 0}
+      <button class="button accent-button" onclick={() => (fullscreen = true)} title="One page per panel; swipe to change page">FULL SCREEN</button>
     {/if}
     {#if !editing && info.ships.length > 0}
       <span class="profile-chip" title="Panels in use for this ship">{profileLabel(info.profile)}</span>
