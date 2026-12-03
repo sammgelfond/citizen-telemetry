@@ -1,6 +1,6 @@
 <script lang="ts">
   import "./themes.css";
-  import { buttonState, type CockpitButton } from "./cockpit";
+  import { buttonState, lookCss, lookStateFor, TEXT_SCALE, type CockpitButton } from "./cockpit";
   import ButtonFace from "./widgets/ButtonFace.svelte";
   import DisplayFace from "./widgets/DisplayFace.svelte";
   import GuardedFace from "./widgets/GuardedFace.svelte";
@@ -49,13 +49,17 @@
     onselect: () => void;
   } = $props();
 
-  const TEXT_SCALE: Record<string, number> = { small: 0.8, normal: 1, large: 1.25, huge: 1.55 };
   const status = $derived(buttonState(button.state, values, format));
+  // The widget's own look for its current state, over its style and the panel theme.
+  const lookState = $derived(lookStateFor(button, status.light));
+  const look = $derived(lookCss(button.look, lookState));
+  const label = $derived(look.text ?? button.label);
   const styleVars = $derived(
     [
       button.style.accent ? `--widget-accent:${button.style.accent}` : "",
       button.style.backlight ? `--widget-light:${button.style.backlight}` : "",
-      `--text-scale:${TEXT_SCALE[button.style.textSize] ?? 1}`
+      `--text-scale:${TEXT_SCALE[button.style.textSize] ?? 1}`,
+      ...look.declarations
     ]
       .filter(Boolean)
       .join(";")
@@ -67,7 +71,7 @@
 </script>
 
 <div
-  class={`widget type-${button.type} light-${status.light} shape-${button.style.shape}`}
+  class={[`widget type-${button.type} light-${status.light} shape-${button.style.shape}`, ...look.classes].join(" ")}
   class:editing
   class:selected
   class:pressing
@@ -76,15 +80,18 @@
   class:failed={flash === "failed"}
   style={styleVars}
 >
+  {#if look.image}
+    <span class="picture" style={`background-image:url("${look.image}")`} aria-hidden="true"></span>
+  {/if}
   <span class="decor" aria-hidden="true"></span>
   {#if button.type === "display"}
-    <DisplayFace {button} {values} {format} />
+    <DisplayFace {button} {label} {values} {format} />
   {:else if button.type === "toggle"}
-    <ToggleFace {button} {status} {keyLabel} {editing} disabled={!editing && disabled} {press} />
+    <ToggleFace {button} {label} {status} {keyLabel} {editing} disabled={!editing && disabled} {press} />
   {:else if button.type === "guarded"}
-    <GuardedFace {button} {status} {keyLabel} {editing} {remote} {visible} disabled={!editing && disabled} {press} />
+    <GuardedFace {button} {label} {status} {keyLabel} {editing} {remote} {visible} disabled={!editing && disabled} {press} />
   {:else}
-    <ButtonFace {button} {status} {keyLabel} {editing} disabled={!editing && disabled} {press} />
+    <ButtonFace {button} {label} {status} {keyLabel} {editing} disabled={!editing && disabled} {press} />
   {/if}
   {#if editing}
     <button class="select" aria-label={`Edit ${button.label}`} title="Edit this widget" onclick={onselect}></button>
@@ -133,6 +140,15 @@
     }
   }
 
+  /* The background picture of a look, under the texture and the content. */
+  .picture {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: center / cover no-repeat;
+    pointer-events: none;
+  }
+
   .shape-square {
     --radius: 2px;
   }
@@ -165,6 +181,43 @@
       color-mix(in srgb, var(--widget-light) 16%, var(--top)),
       color-mix(in srgb, var(--widget-light) 9%, var(--bottom))
     );
+  }
+
+  /* Parts of a widget's own look (see lookCss in cockpit.ts). */
+  .widget.look-own-active.light-on:not(.type-display) {
+    background: linear-gradient(180deg, var(--top), var(--bottom));
+  }
+
+  .widget.look-own-active-border.light-on:not(.type-display) {
+    border-color: var(--w-border);
+  }
+
+  .widget.look-glow {
+    box-shadow: var(--look-glow), var(--w-bevel, inset 0 1px 0 #ffffff0d, 0 2px 0 #0a0a09);
+  }
+
+  .widget.look-glow.pressing {
+    box-shadow: inset 0 2px 6px #00000080;
+  }
+
+  /* A filter, not text-shadow: the name clips its own overflow (for the ellipsis), not a filter. */
+  .widget.look-text-glow :global(.label) {
+    filter: drop-shadow(var(--look-text-glow) currentColor);
+  }
+
+  .widget.look-align-left :global(.face) {
+    justify-items: start;
+    text-align: left;
+  }
+
+  .widget.look-align-center :global(.face) {
+    justify-items: center;
+    text-align: center;
+  }
+
+  .widget.look-align-right :global(.face) {
+    justify-items: end;
+    text-align: right;
   }
 
   .widget.editing {

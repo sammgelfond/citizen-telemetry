@@ -4,6 +4,7 @@
   /** Switch: a lever that is up when the game says ON. Pressing sends the key, the game moves the lever. */
   let {
     button,
+    label,
     status,
     keyLabel,
     editing,
@@ -11,6 +12,8 @@
     press
   }: {
     button: CockpitButton;
+    /** Text shown as the name: the look's text, or the widget name. */
+    label: string;
     status: ButtonState;
     keyLabel: string;
     editing: boolean;
@@ -27,7 +30,7 @@
   title={button.key ? `Press ${keyLabel} in Star Citizen` : "No key bound"}
   onclick={() => press()}
 >
-  <span class="label">{button.label}</span>
+  <span class="label">{label}</span>
   <span class="state">{status.light === "none" ? "" : status.text}</span>
   <span class="keycap">{keyLabel}</span>
   <svg class="lever" viewBox="0 0 40 64" aria-hidden="true">

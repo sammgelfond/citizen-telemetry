@@ -8,6 +8,7 @@
    */
   let {
     button,
+    label,
     status,
     keyLabel,
     editing,
@@ -17,6 +18,8 @@
     press
   }: {
     button: CockpitButton;
+    /** Text shown as the name: the look's text, or the widget name. */
+    label: string;
     status: ButtonState;
     keyLabel: string;
     editing: boolean;
@@ -61,7 +64,7 @@
   title={open ? `Press ${keyLabel} in Star Citizen` : button.key ? "Lift the guard first" : "No key bound"}
   onclick={click}
 >
-  <span class="label">{button.label}</span>
+  <span class="label">{label}</span>
   <span class="state">{open ? "PRESS TO FIRE" : status.light === "none" ? "GUARDED" : status.text}</span>
   <span class="keycap">{keyLabel}</span>
   <span class="switch" aria-hidden="true">

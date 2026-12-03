@@ -4,6 +4,7 @@
   /** Plain button: its name, a lamp for the game state, and the key it presses. */
   let {
     button,
+    label,
     status,
     keyLabel,
     editing,
@@ -11,6 +12,8 @@
     press
   }: {
     button: CockpitButton;
+    /** Text shown as the name: the look's text, or the widget name. */
+    label: string;
     status: ButtonState;
     keyLabel: string;
     editing: boolean;
@@ -26,7 +29,7 @@
   title={button.press === "sequence" ? `Press ${keyLabel}` : button.key ? `Press ${keyLabel} in Star Citizen` : "No key bound"}
   onclick={() => press()}
 >
-  <span class="label">{button.label}</span>
+  <span class="label">{label}</span>
   {#if status.light !== "none"}
     <span class="lamp" aria-hidden="true"></span>
     <span class="state">{status.text}</span>

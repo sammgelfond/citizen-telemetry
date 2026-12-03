@@ -39,6 +39,18 @@ DEFAULT_THEME = "standard"
 TEXT_SIZES = ("small", "normal", "large", "huge")
 SHAPES = ("rounded", "square", "round")
 DEFAULT_STYLE: dict[str, Any] = {"accent": None, "backlight": None, "textSize": "normal", "shape": "rounded"}
+# Full look of one widget, at rest ("idle") and lit ("active"). Every value may be None, which
+# means "inherit": an active value falls back to the idle one, then to `style`, then to the
+# panel theme. A widget without a look (None) looks exactly as before looks existed.
+LOOK_STATES = ("idle", "active")
+PATTERNS = ("none", "brushed", "dots", "scanlines", "carbon", "stripes", "grid")
+FONTS = ("sans", "condensed", "light", "mono", "serif")
+ALIGNS = ("left", "center", "right")
+MAX_BORDER_WIDTH = 8
+MAX_CORNERS = 999  # px; 999 draws a pill or a circle
+MAX_GLOW = 24  # px
+# Pictures the player added, stored by cockpit_images.py: named after their content.
+IMAGE_NAME_PATTERN = re.compile(r"^[0-9a-f]{32}\.(png|jpg|webp)$")
 COLOR_PATTERN = re.compile(r"^#[0-9a-fA-F]{6}$")
 ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 FIELD_PATTERN = re.compile(r"^[A-Za-z0-9_.]{1,160}$")
@@ -58,6 +70,7 @@ def _button(button_id: str, label: str, code: str, key_label: str, field: str) -
         "display": {"style": "number", "min": None, "max": None, "unit": ""},
         "pos": None,
         "style": dict(DEFAULT_STYLE),
+        "look": None,
     }
 
 
@@ -245,7 +258,7 @@ def _check_places(buttons: list[dict[str, Any]], grid: str) -> None:
 def _color(value: object, what: str) -> str | None:
     if value is None:
         return None
-    if not isinstance(value, str) or not COLOR_PATTERN.match(value):
+    if not isinstance(value, str) or not COLOR_PATTERN.fullmatch(value):
         raise ValueError(f"{what} must be a colour like #d3b77f.")
     return value.lower()
 
@@ -268,6 +281,83 @@ def _validate_style(style: object) -> dict[str, Any]:
         "textSize": text_size,
         "shape": shape,
     }
+
+
+def _choice(value: object, choices: tuple[str, ...], what: str) -> str | None:
+    if value is None:
+        return None
+    if value not in choices:
+        raise ValueError(f"{what} is not supported.")
+    assert isinstance(value, str)
+    return value
+
+
+def _amount(value: object, maximum: int, what: str) -> int | None:
+    if value is None:
+        return None
+    if not _is_int(value) or not 0 <= value <= maximum:
+        raise ValueError(f"{what} must be a whole number from 0 to {maximum}.")
+    assert isinstance(value, int)
+    return value
+
+
+def _section(value: object, what: str) -> dict[str, Any]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(f"{what} settings are invalid.")
+    return value
+
+
+def _validate_look_state(state: object) -> dict[str, Any]:
+    state = _section(state, "Widget look")
+    background = _section(state.get("background"), "Background")
+    border = _section(state.get("border"), "Border")
+    text = _section(state.get("text"), "Text")
+    image = background.get("image")
+    if image is not None and (not isinstance(image, str) or not IMAGE_NAME_PATTERN.fullmatch(image)):
+        raise ValueError("Background picture is invalid.")
+    content = text.get("content")
+    # Unknown keys are dropped, as in _validate_style.
+    return {
+        "background": {
+            "color": _color(background.get("color"), "Background colour"),
+            "opacity": _amount(background.get("opacity"), 100, "Background opacity"),
+            "pattern": _choice(background.get("pattern"), PATTERNS, "Background pattern"),
+            "image": image,
+        },
+        "border": {
+            "color": _color(border.get("color"), "Border colour"),
+            "width": _amount(border.get("width"), MAX_BORDER_WIDTH, "Border width"),
+            "corners": _amount(border.get("corners"), MAX_CORNERS, "Corner size"),
+            "glow": _amount(border.get("glow"), MAX_GLOW, "Border glow"),
+        },
+        "text": {
+            # None shows the widget name; "" shows no text.
+            "content": None if content is None else _text(content, "Widget text", allow_empty=True),
+            "font": _choice(text.get("font"), FONTS, "Font"),
+            "size": _choice(text.get("size"), TEXT_SIZES, "Text size"),
+            "align": _choice(text.get("align"), ALIGNS, "Text alignment"),
+            "color": _color(text.get("color"), "Text colour"),
+            "glow": _amount(text.get("glow"), MAX_GLOW, "Text glow"),
+        },
+    }
+
+
+def _all_inherited(value: object) -> bool:
+    if isinstance(value, dict):
+        return all(_all_inherited(item) for item in value.values())
+    return value is None
+
+
+def _validate_look(look: object) -> dict[str, Any] | None:
+    """A widget's own look, or None when it only follows its style and the panel theme."""
+    if look is None:
+        return None
+    if not isinstance(look, dict):
+        raise ValueError("Widget look is invalid.")
+    cleaned = {name: _validate_look_state(look.get(name)) for name in LOOK_STATES}
+    return None if _all_inherited(cleaned) else cleaned
 
 
 def _validate_button(button: object) -> dict[str, Any]:
@@ -299,6 +389,7 @@ def _validate_button(button: object) -> dict[str, Any]:
         "display": _validate_display(button.get("display")),
         "pos": _validate_pos(button.get("pos")),
         "style": _validate_style(button.get("style")),
+        "look": _validate_look(button.get("look")),
     }
 
 

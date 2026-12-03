@@ -227,3 +227,146 @@ test("free places: same size when it fits, smaller when not, null when the page 
   assert.equal(findFreePlace(full, "new", 0, 1, 1), null);
   assert.deepEqual(findFreePlace(full, "a", 0, 2, 2), { page: 0, x: 0, y: 0, w: 2, h: 2 }); // its own cells are free to it
 });
+
+test("looks: same lists and limits as controls.py, and new widgets have none", async () => {
+  const look = await import("../src/cockpit.ts");
+  const python = readFileSync(new URL("../../controls.py", import.meta.url), "utf-8");
+  const tuple = (name) => {
+    const match = python.match(new RegExp(`^${name} = \\(([^)]*)\\)`, "m"));
+    assert.ok(match, name);
+    return [...match[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]);
+  };
+  const number = (name) => Number(python.match(new RegExp(`^${name} = (\\d+)`, "m"))[1]);
+  assert.deepEqual([...look.LOOK_STATES], tuple("LOOK_STATES"));
+  assert.deepEqual([...look.PATTERNS], tuple("PATTERNS"));
+  assert.deepEqual([...look.FONTS], tuple("FONTS"));
+  assert.deepEqual([...look.ALIGNS], tuple("ALIGNS"));
+  assert.deepEqual([...look.TEXT_SIZES], tuple("TEXT_SIZES"));
+  assert.equal(look.MAX_BORDER_WIDTH, number("MAX_BORDER_WIDTH"));
+  assert.equal(look.MAX_CORNERS, number("MAX_CORNERS"));
+  assert.equal(look.MAX_GLOW, number("MAX_GLOW"));
+  const pattern = python.match(/^IMAGE_NAME_PATTERN = re\.compile\(r"([^"]+)"\)/m)[1];
+  assert.equal(look.IMAGE_NAME_PATTERN.source, pattern);
+  // Same default as controls.py: no look of its own.
+  assert.equal(look.newButton([]).look, null);
+});
+
+test("looks: active inherits from idle, and an emptied look goes back to none", async () => {
+  const { emptyLook, lookValue, withLookValue, isInheritedLook } = await import("../src/cockpit.ts");
+  assert.equal(lookValue(null, "active", "border", "color"), null);
+  let look = withLookValue(null, "idle", "border", "color", "#aabbcc");
+  assert.equal(lookValue(look, "idle", "border", "color"), "#aabbcc");
+  assert.equal(lookValue(look, "active", "border", "color"), "#aabbcc");
+  look = withLookValue(look, "active", "border", "color", "#ff0000");
+  assert.equal(lookValue(look, "active", "border", "color"), "#ff0000");
+  assert.equal(lookValue(look, "idle", "border", "color"), "#aabbcc");
+  // An empty text is a choice ("no text"), not "inherit".
+  look = withLookValue(look, "active", "text", "content", "");
+  assert.equal(lookValue(look, "active", "text", "content"), "");
+  assert.equal(lookValue(look, "idle", "text", "content"), null);
+
+  look = withLookValue(look, "idle", "border", "color", null);
+  look = withLookValue(look, "active", "border", "color", null);
+  look = withLookValue(look, "active", "text", "content", null);
+  assert.equal(look, null);
+  assert.ok(isInheritedLook(emptyLook()));
+  const before = emptyLook();
+  withLookValue(before, "idle", "text", "glow", 4);
+  assert.deepEqual(before, emptyLook(), "the old look is not changed");
+});
+
+test("looks: which state a widget shows", async () => {
+  const { lookStateFor, newButton: make } = await import("../src/cockpit.ts");
+  const button = make([]);
+  assert.equal(lookStateFor(button, "on"), "active");
+  for (const light of ["off", "moving", "unknown", "none"]) assert.equal(lookStateFor(button, light), "idle");
+  const display = { ...button, type: "display", display: { style: "number", min: null, max: null, unit: "" } };
+  assert.equal(lookStateFor(display, "on"), "idle", "a number above zero is not 'active'");
+  assert.equal(lookStateFor({ ...display, display: { ...display.display, style: "lamp" } }, "on"), "active");
+});
+
+test("looks: CSS for the widget shell", async () => {
+  const { lookCss, withLookValue, PATTERN_CSS, FONT_CSS } = await import("../src/cockpit.ts");
+  // No look: nothing changes, the style and the theme decide.
+  assert.deepEqual(lookCss(null, "active"), { declarations: [], classes: [], image: null, text: null });
+
+  const set = (look, state, section, key, value) => withLookValue(look, state, section, key, value);
+  let look = set(null, "idle", "background", "color", "#112233");
+  look = set(look, "idle", "background", "pattern", "carbon");
+  look = set(look, "idle", "background", "image", "0123456789abcdef0123456789abcdef.png");
+  look = set(look, "idle", "border", "color", "#AABBCC");
+  look = set(look, "idle", "border", "width", 2);
+  look = set(look, "idle", "border", "corners", 999);
+  look = set(look, "idle", "border", "glow", 6);
+  look = set(look, "idle", "text", "content", "GEAR");
+  look = set(look, "idle", "text", "font", "mono");
+  look = set(look, "idle", "text", "size", "huge");
+  look = set(look, "idle", "text", "align", "center");
+  look = set(look, "idle", "text", "color", "#ffffff");
+  look = set(look, "idle", "text", "glow", 4);
+  look = set(look, "active", "text", "color", "#ff0000");
+
+  const idle = lookCss(look, "idle");
+  assert.deepEqual(idle.declarations, [
+    "--top:#112233",
+    "--bottom:color-mix(in srgb, #112233 72%, #000)",
+    `--w-texture:${PATTERN_CSS.carbon}`,
+    `--w-decor:var(--screws, none), ${PATTERN_CSS.carbon}`,
+    "--w-border:#aabbcc",
+    "border-width:2px",
+    "--radius:999px",
+    "--look-glow:0 0 6px #aabbcc",
+    `--w-label-font:${FONT_CSS.mono}`,
+    "--text-scale:1.55",
+    "--w-text:#ffffff",
+    "--look-text-glow:0 0 4px"
+  ]);
+  assert.deepEqual(idle.classes, ["look-glow", "look-align-center", "look-text-glow"]);
+  assert.equal(idle.image, "/api/cockpit-images/0123456789abcdef0123456789abcdef.png");
+  assert.equal(idle.text, "GEAR");
+
+  // Active keeps the idle values it does not set itself, and the theme's lit tint (no own background).
+  const active = lookCss(look, "active");
+  assert.ok(active.declarations.includes("--w-text:#ff0000"));
+  assert.ok(active.declarations.includes("--top:#112233"));
+  assert.ok(!active.classes.includes("look-own-active"));
+  assert.ok(!active.classes.includes("look-own-active-border"));
+  const redFrame = lookCss(set(look, "active", "border", "color", "#ff0000"), "active");
+  assert.ok(redFrame.declarations.includes("--w-border:#ff0000"));
+  assert.ok(redFrame.classes.includes("look-own-active-border"));
+  assert.ok(!lookCss(set(look, "active", "border", "color", "#ff0000"), "idle").classes.includes("look-own-active-border"));
+  const ownActive = lookCss(set(look, "active", "background", "color", "#004400"), "active");
+  assert.ok(ownActive.declarations.includes("--top:#004400"));
+  assert.ok(ownActive.classes.includes("look-own-active"));
+
+  // Opacity alone fades the theme's own colours; "" hides the name; no glow at 0.
+  let faded = set(null, "idle", "background", "opacity", 40);
+  faded = set(faded, "idle", "text", "content", "");
+  faded = set(faded, "idle", "border", "glow", 0);
+  const fadedCss = lookCss(faded, "idle");
+  assert.deepEqual(fadedCss.declarations, [
+    "--top:color-mix(in srgb, var(--w-top, #2c2c26) 40%, transparent)",
+    "--bottom:color-mix(in srgb, var(--w-bottom, #1f201c) 40%, transparent)"
+  ]);
+  assert.equal(fadedCss.text, "");
+  assert.deepEqual(fadedCss.classes, []);
+});
+
+test("looks: values that are not allowed never reach the CSS", async () => {
+  const { lookCss, emptyLook } = await import("../src/cockpit.ts");
+  const look = emptyLook();
+  look.idle.background.color = "red;background:url(x)";
+  look.idle.background.pattern = "url(evil)";
+  look.idle.background.image = "../controls.json";
+  look.idle.border.color = "#aabbcc;";
+  look.idle.border.width = 500;
+  look.idle.border.corners = -4;
+  look.idle.border.glow = Number.NaN;
+  look.idle.text.font = "Comic Sans";
+  look.idle.text.size = "giant";
+  look.idle.text.align = "justify";
+  const css = lookCss(look, "idle");
+  assert.deepEqual(css.declarations, ["border-width:8px", "--radius:0px"]);
+  assert.deepEqual(css.classes, []);
+  assert.equal(css.image, null);
+});

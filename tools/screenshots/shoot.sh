@@ -4,7 +4,8 @@
 #   tools/screenshots/shoot.sh WORK_DIR [NAME...]
 #
 # NAME: dashboard dashboard-edit cockpit cockpit-sequence sound-alerts (default: all),
-# or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets.
+# or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets,
+# or cockpit-looks for widgets with their own look (THEME=industrial etc. picks the panel theme).
 # Pictures land in WORK_DIR/shots; check them, then copy the good ones into screenshots/.
 # Each picture gets a fresh demo server, so one shot never changes the next.
 #
@@ -52,6 +53,7 @@ for name in "${NAMES[@]}"; do
     cockpit-sequence) shot cockpit-sequence 1000 cockpit "EDIT%20PANELS" "TAKEOFF" ;;
     cockpit-widgets) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-widgets 900 cockpit NOCLICK ;;
     cockpit-widgets-edit) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-widgets-edit 1000 cockpit "EDIT%20PANELS" "SHIELDS" ;;
+    cockpit-looks) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks 900 cockpit NOCLICK ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;
     *) echo "Unknown picture: $name" >&2 ;;
   esac

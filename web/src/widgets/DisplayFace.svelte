@@ -7,10 +7,13 @@
    */
   let {
     button,
+    label,
     values,
     format
   }: {
     button: CockpitButton;
+    /** Text shown as the name: the look's text, or the widget name. */
+    label: string;
     values: Record<string, unknown>;
     format: (value: unknown) => string;
   } = $props();
@@ -38,7 +41,7 @@
 </script>
 
 <div class="face" title="Shows a value from the game">
-  <span class="label">{button.label}</span>
+  <span class="label">{label}</span>
   <div class="screen" class:missing={reading.missing}>
     {#if button.display.style === "gauge"}
       <svg viewBox="0 0 120 84" aria-hidden="true">

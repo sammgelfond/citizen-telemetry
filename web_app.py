@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import json
 import queue
 import re
@@ -13,6 +15,7 @@ from typing import Any
 
 from aiohttp import WSMsgType, web
 
+from cockpit_images import CockpitImages, cockpit_images_directory
 from controls import DEFAULT_CONTROLS, controls_path, find_button, validate_controls
 from sc_keybinds import load_keybinds
 from ship_profiles import DEFAULT_PROFILE, active_profile, get_profile, load_profiles, save_profile, ship_key
@@ -110,6 +113,7 @@ class TelemetryWebApp:
         self.macro_stop_grace = MACRO_STOP_GRACE_SECONDS
         self.remote = RemoteAccess(remote_settings_path())
         self.ship_images = ShipImages(ship_images_directory())
+        self.cockpit_images = CockpitImages(cockpit_images_directory())
         self.remote_port = REMOTE_PORT
         self.remote_bind = "0.0.0.0"  # every interface; the guard still only answers home-network devices
         self.remote_hosts: set[str] | None = None  # LAN addresses the phone may use as Host
@@ -207,6 +211,7 @@ class TelemetryWebApp:
         app.router.add_get("/api/remote", self._get_remote)
         app.router.add_post("/api/remote/enable", self._enable_remote)
         app.router.add_post("/api/ship-images", self._set_ship_images)
+        app.router.add_post("/api/cockpit-images", self._add_cockpit_image)
         app.router.add_post("/api/remote/code", self._new_remote_code)
         app.router.add_post("/api/remote/revoke", self._revoke_remote)
         app.router.add_get("/api/layout", self._get_layout)
@@ -217,6 +222,7 @@ class TelemetryWebApp:
         app.router.add_post("/api/controls", self._save_controls)
         app.router.add_post("/api/controls/press", self._press_control)
         app.router.add_get("/api/ship-image/{name}", self._get_ship_image)
+        app.router.add_get("/api/cockpit-images/{name}", self._get_cockpit_image)
         app.router.add_get("/api/keybinds", self._get_keybinds)
         app.router.add_post("/api/windows/open", self._open_window)
         app.router.add_post("/api/windows/close", self._close_window)
@@ -239,6 +245,7 @@ class TelemetryWebApp:
         app.router.add_get("/api/controls", self._get_controls)
         app.router.add_post("/api/controls/press", self._press_control)
         app.router.add_get("/api/ship-image/{name}", self._get_ship_image)
+        app.router.add_get("/api/cockpit-images/{name}", self._get_cockpit_image)
         app.router.add_get("/{path:.*}", self._serve_file)
         return app
 
@@ -674,6 +681,35 @@ class TelemetryWebApp:
             return web.json_response({"error": "No image for this ship."}, status=404)
         data, content_type = found
         return web.Response(body=data, content_type=content_type, headers={"Cache-Control": "private, max-age=86400"})
+
+    async def _get_cockpit_image(self, request: web.Request) -> web.Response:
+        found = await asyncio.to_thread(self.cockpit_images.read, request.match_info.get("name"))
+        if found is None:
+            return web.json_response({"error": "No such picture."}, status=404)
+        data, content_type = found
+        # Names are content hashes: a name always means the same picture.
+        return web.Response(body=data, content_type=content_type, headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+    async def _add_cockpit_image(self, request: web.Request) -> web.Response:
+        """Store a picture sent as base64 JSON ({"data": ...}); the answer gives its name."""
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        encoded = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(encoded, str):
+            return web.json_response({"error": "'data' must be the picture in base64."}, status=400)
+        try:
+            data = base64.b64decode(encoded, validate=True)
+        except (binascii.Error, ValueError):
+            return web.json_response({"error": "'data' must be the picture in base64."}, status=400)
+        try:
+            name = await asyncio.to_thread(self.cockpit_images.save, data)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the picture: {error}"}, status=500)
+        return web.json_response({"name": name})
 
     async def _set_ship_images(self, request: web.Request) -> web.Response:
         try:

@@ -312,6 +312,35 @@ if os.environ.get("WIDGETS"):
         _w(id="f-g", type="guarded", label="EJECT", key=_k("KeyF", "F"), pos=_at(4, 1, 2, 2)),
     ]})
     save_controls(app.controls_path, _c)
+if os.environ.get("LOOKS"):
+    # Widgets with their own look (idle and active), one of them on a picture made here.
+    import struct as _struct
+    import zlib as _zlib
+    from cockpit_images import CockpitImages
+    from controls import load_controls
+    def _png(width, height, pixel):
+        rows = b"".join(b"\x00" + b"".join(pixel(x, y) for x in range(width)) for y in range(height))
+        chunk = lambda kind, data: _struct.pack(">I", len(data)) + kind + data + _struct.pack(">I", _zlib.crc32(kind + data))
+        return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", _struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", _zlib.compress(rows)) + chunk(b"IEND", b""))
+    app.cockpit_images = CockpitImages(demo / "images")
+    _picture = app.cockpit_images.save(_png(64, 40, lambda x, y: bytes((20 + x * 2, 40 + y * 3, 120 + (x ^ y) % 90))))
+    _c = load_controls(app.controls_path)
+    _state = lambda background=None, border=None, text=None: {"background": background or {}, "border": border or {}, "text": text or {}}
+    _looks = {
+        "w-lights": {"idle": _state({"color": "#1d2b3a", "pattern": "carbon"}, {"color": "#3f7fbf", "width": 2, "corners": 14},
+                                    {"font": "condensed", "color": "#cfe6ff"}),
+                     "active": _state({"color": "#0f4a3a"}, {"color": "#5dffc0", "glow": 10}, {"content": "LIGHTS ON", "glow": 6})},
+        "w-flares": {"idle": _state({"image": _picture, "opacity": 90}, {"width": 0}, {"align": "center", "size": "large", "glow": 4})},
+        "w-horn": {"idle": _state({"color": "#5a1f1f", "pattern": "stripes"}, {"color": "#ff6b4a", "width": 3, "corners": 0},
+                                  {"content": "HORN!", "font": "mono", "align": "right", "color": "#ffd9cc"})},
+        "w-qt": {"active": _state({"color": "#2a1a4a"}, {"color": "#b48cff", "glow": 14}, {"color": "#e8dcff"})},
+    }
+    for _panel in _c["panels"]:
+        for _b in _panel["buttons"]:
+            if _b["id"] in _looks:
+                _b["look"] = _looks[_b["id"]]
+    save_controls(app.controls_path, _c)
 if os.environ.get("THEME"):
     from controls import load_controls
     _c = load_controls(app.controls_path)

@@ -17,6 +17,28 @@ export type TextSize = "small" | "normal" | "large" | "huge";
 export type WidgetShape = "rounded" | "square" | "round";
 /** Look of one widget. Null colours follow the panel's theme. */
 export type WidgetStyle = { accent: string | null; backlight: string | null; textSize: TextSize; shape: WidgetShape };
+export type LookPattern = "none" | "brushed" | "dots" | "scanlines" | "carbon" | "stripes" | "grid";
+export type LookFont = "sans" | "condensed" | "light" | "mono" | "serif";
+export type LookAlign = "left" | "center" | "right";
+/** Null everywhere means "inherit" (see WidgetLook). */
+export type LookBackground = { color: string | null; opacity: number | null; pattern: LookPattern | null; image: string | null };
+export type LookBorder = { color: string | null; width: number | null; corners: number | null; glow: number | null };
+export type LookText = {
+  /** Null shows the widget name; "" shows no text. */
+  content: string | null;
+  font: LookFont | null;
+  size: TextSize | null;
+  align: LookAlign | null;
+  color: string | null;
+  glow: number | null;
+};
+export type LookState = { background: LookBackground; border: LookBorder; text: LookText };
+export type LookStateName = "idle" | "active";
+/**
+ * Full look of one widget, at rest and lit. A null value inherits: active from idle, idle from
+ * the widget's style, then from the panel theme. A widget with no look (null) is drawn as before.
+ */
+export type WidgetLook = { idle: LookState; active: LookState };
 export type GridName = "8x5" | "16x10";
 export type ThemeName = "standard" | "industrial" | "luxury" | "military" | "holo";
 export type Grid = { columns: number; rows: number };
@@ -33,6 +55,7 @@ export type CockpitButton = {
   display: DisplaySettings;
   pos: WidgetPos | null;
   style: WidgetStyle;
+  look: WidgetLook | null;
 };
 /** Sequence running now (from the live state). */
 export type RunningMacro = { buttonId: string; step: number; steps: number };
@@ -66,6 +89,183 @@ export const TEXT_SIZES: readonly TextSize[] = ["small", "normal", "large", "hug
 export const SHAPES: readonly WidgetShape[] = ["rounded", "square", "round"];
 export const DEFAULT_STYLE: WidgetStyle = { accent: null, backlight: null, textSize: "normal", shape: "rounded" };
 export const DEFAULT_DISPLAY: DisplaySettings = { style: "number", min: null, max: null, unit: "" };
+/** Same lists and limits as controls.py (checked by the tests). */
+export const LOOK_STATES: readonly LookStateName[] = ["idle", "active"];
+export const PATTERNS: readonly LookPattern[] = ["none", "brushed", "dots", "scanlines", "carbon", "stripes", "grid"];
+export const FONTS: readonly LookFont[] = ["sans", "condensed", "light", "mono", "serif"];
+export const ALIGNS: readonly LookAlign[] = ["left", "center", "right"];
+export const MAX_BORDER_WIDTH = 8;
+export const MAX_CORNERS = 999;
+export const MAX_GLOW = 24;
+export const IMAGE_NAME_PATTERN = /^[0-9a-f]{32}\.(png|jpg|webp)$/;
+
+/** A look state that inherits everything. */
+export function emptyLookState(): LookState {
+  return {
+    background: { color: null, opacity: null, pattern: null, image: null },
+    border: { color: null, width: null, corners: null, glow: null },
+    text: { content: null, font: null, size: null, align: null, color: null, glow: null }
+  };
+}
+
+export function emptyLook(): WidgetLook {
+  return { idle: emptyLookState(), active: emptyLookState() };
+}
+
+type LookSection = keyof LookState;
+
+/**
+ * A widget's own value for one look setting in one state, after the active state falls back to
+ * the idle one. Null means the style and the panel theme decide.
+ */
+export function lookValue<S extends LookSection, K extends keyof LookState[S]>(
+  look: WidgetLook | null,
+  state: LookStateName,
+  section: S,
+  key: K
+): LookState[S][K] | null {
+  if (!look) return null;
+  const own = look[state][section][key];
+  if (own !== null || state === "idle") return own;
+  return look.idle[section][key];
+}
+
+/** Set one look value, returning a new look; null again when nothing is left to keep. */
+export function withLookValue<S extends LookSection, K extends keyof LookState[S]>(
+  look: WidgetLook | null,
+  state: LookStateName,
+  section: S,
+  key: K,
+  value: LookState[S][K]
+): WidgetLook | null {
+  const base = look ?? emptyLook();
+  const next: WidgetLook = {
+    ...base,
+    [state]: { ...base[state], [section]: { ...base[state][section], [key]: value } }
+  };
+  return isInheritedLook(next) ? null : next;
+}
+
+/**
+ * Which look state a widget shows: "active" while its light is on. Number, bar and gauge
+ * displays stay idle (a value above zero is not "on"); a lamp display follows its lamp.
+ */
+export function lookStateFor(button: Pick<CockpitButton, "type" | "display">, light: Light): LookStateName {
+  if (button.type === "display" && button.display.style !== "lamp") return "idle";
+  return light === "on" ? "active" : "idle";
+}
+
+/** CSS for each pattern: layers drawn under the content, like a theme's --w-texture. */
+export const PATTERN_CSS: Readonly<Record<LookPattern, string>> = {
+  none: "none",
+  brushed: "repeating-linear-gradient(90deg, #ffffff08 0 1px, transparent 1px 3px)",
+  dots: "radial-gradient(#ffffff0d 1px, transparent 1px) 0 0 / 5px 5px",
+  scanlines: "repeating-linear-gradient(0deg, #ffffff0b 0 1px, transparent 1px 3px)",
+  carbon:
+    "repeating-linear-gradient(45deg, #ffffff08 0 2px, transparent 2px 4px), repeating-linear-gradient(-45deg, #0000002e 0 2px, transparent 2px 4px)",
+  stripes: "repeating-linear-gradient(135deg, #ffffff0b 0 8px, transparent 8px 16px)",
+  grid: "linear-gradient(#ffffff0b 1px, transparent 1px) 0 0 / 8px 8px, linear-gradient(90deg, #ffffff0b 1px, transparent 1px) 0 0 / 8px 8px"
+};
+
+/** Font of the widget text, in the same shorthand as a theme's --w-label-font. */
+export const FONT_CSS: Readonly<Record<LookFont, string>> = {
+  sans: '700 1em "Bahnschrift", "Segoe UI", sans-serif',
+  condensed: '700 1em "Bahnschrift SemiCondensed", "Bahnschrift", "Segoe UI", sans-serif',
+  light: '300 1em "Segoe UI Light", "Segoe UI", sans-serif',
+  mono: '700 1em "Cascadia Code", Consolas, monospace',
+  serif: '600 1em Georgia, "Times New Roman", serif'
+};
+
+export const TEXT_SCALE: Readonly<Record<TextSize, number>> = { small: 0.8, normal: 1, large: 1.25, huge: 1.55 };
+
+/** What the widget shell applies for one look state. Empty for a widget without a look. */
+export type LookCss = {
+  /** CSS declarations for the widget's style attribute (custom properties and the border width). */
+  declarations: string[];
+  /** Classes that switch on the parts of the look the theme does not have (glow, alignment…). */
+  classes: string[];
+  /** Address of the background picture, or null. */
+  image: string | null;
+  /** Text shown instead of the widget name, or null to show the name. */
+  text: string | null;
+};
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const color = (value: string | null): string | null => (value !== null && HEX.test(value) ? value.toLowerCase() : null);
+const amount = (value: number | null, max: number): number | null =>
+  value !== null && Number.isFinite(value) ? Math.round(Math.min(max, Math.max(0, value))) : null;
+
+/**
+ * Turns a widget's look into CSS for the widget shell (CockpitWidget). Only the values the look
+ * sets are given: everything else keeps coming from the style and the panel theme. Colours,
+ * numbers and names are checked again here, so nothing else can reach the page's CSS.
+ */
+export function lookCss(look: WidgetLook | null, state: LookStateName): LookCss {
+  const result: LookCss = { declarations: [], classes: [], image: null, text: null };
+  if (!look) return result;
+  const value = <S extends LookSection, K extends keyof LookState[S]>(section: S, key: K) => lookValue(look, state, section, key);
+  const add = (declaration: string) => result.declarations.push(declaration);
+
+  const background = color(value("background", "color"));
+  const opacity = amount(value("background", "opacity"), 100);
+  if (background !== null || opacity !== null) {
+    const top = background ?? "var(--w-top, #2c2c26)";
+    const bottom = background ? `color-mix(in srgb, ${background} 72%, #000)` : "var(--w-bottom, #1f201c)";
+    const see = (css: string) => (opacity === null || opacity === 100 ? css : `color-mix(in srgb, ${css} ${opacity}%, transparent)`);
+    add(`--top:${see(top)}`);
+    add(`--bottom:${see(bottom)}`);
+    // A lit widget with its own active colour shows that colour, not the theme's backlight tint.
+    if (state === "active" && (look.active.background.color !== null || look.active.background.opacity !== null)) {
+      result.classes.push("look-own-active");
+    }
+  }
+  const pattern = value("background", "pattern");
+  if (pattern !== null && pattern in PATTERN_CSS) {
+    add(`--w-texture:${PATTERN_CSS[pattern]}`);
+    add(`--w-decor:var(--screws, none), ${PATTERN_CSS[pattern]}`);
+  }
+  const image = value("background", "image");
+  if (image !== null && IMAGE_NAME_PATTERN.test(image)) result.image = `/api/cockpit-images/${image}`;
+
+  const border = color(value("border", "color"));
+  if (border !== null) add(`--w-border:${border}`);
+  // Same for the frame: an own active border colour is not mixed with the backlight.
+  if (state === "active" && color(look.active.border.color) !== null) result.classes.push("look-own-active-border");
+  const width = amount(value("border", "width"), MAX_BORDER_WIDTH);
+  if (width !== null) add(`border-width:${width}px`);
+  const corners = amount(value("border", "corners"), MAX_CORNERS);
+  if (corners !== null) add(`--radius:${corners}px`);
+  const glow = amount(value("border", "glow"), MAX_GLOW);
+  if (glow) {
+    add(`--look-glow:0 0 ${glow}px ${border ?? "var(--widget-light)"}`);
+    result.classes.push("look-glow");
+  }
+
+  const content = value("text", "content");
+  if (content !== null) result.text = content;
+  const font = value("text", "font");
+  if (font !== null && font in FONT_CSS) add(`--w-label-font:${FONT_CSS[font]}`);
+  const size = value("text", "size");
+  if (size !== null && size in TEXT_SCALE) add(`--text-scale:${TEXT_SCALE[size]}`);
+  const align = value("text", "align");
+  if (align !== null && ALIGNS.includes(align)) result.classes.push(`look-align-${align}`);
+  const text = color(value("text", "color"));
+  if (text !== null) add(`--w-text:${text}`);
+  const textGlow = amount(value("text", "glow"), MAX_GLOW);
+  if (textGlow) {
+    add(`--look-text-glow:0 0 ${textGlow}px`);
+    result.classes.push("look-text-glow");
+  }
+  return result;
+}
+
+/** Whether a look sets nothing of its own (the server stores such a look as null). */
+export function isInheritedLook(look: WidgetLook | null): boolean {
+  if (!look) return true;
+  return LOOK_STATES.every((state) =>
+    Object.values(look[state]).every((section) => Object.values(section).every((value) => value === null))
+  );
+}
 const TAP_MS = 80;
 
 /** Must match SCAN_CODES in game_input.py (checked by the tests). */
@@ -196,7 +396,8 @@ export function newButton(taken: Iterable<string>): CockpitButton {
     type: "button",
     display: { ...DEFAULT_DISPLAY },
     pos: null,
-    style: { ...DEFAULT_STYLE }
+    style: { ...DEFAULT_STYLE },
+    look: null
   };
 }
 
