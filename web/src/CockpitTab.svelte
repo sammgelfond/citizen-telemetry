@@ -8,6 +8,7 @@
   import LookEditor from "./LookEditor.svelte";
   import InsertGallery from "./InsertGallery.svelte";
   import type { WidgetTemplate } from "./templates";
+  import { CARD_ZONE_LIST } from "./cards";
   import CockpitPager from "./CockpitPager.svelte";
   import PanelCanvas from "./PanelCanvas.svelte";
   import type { GameBind } from "./cockpit";
@@ -42,6 +43,9 @@
     type CockpitButton,
     type CockpitControls,
     type CockpitPanel,
+    type ZonePatch,
+    MAX_ACTIONS,
+    setZone,
     findFreePlace,
     MAIN_ACTION,
     pressTarget,
@@ -117,8 +121,11 @@
   let saving = $state(false);
   let selected = $state<{ panelId: string; buttonId: string } | null>(null);
   let capturing = $state(false);
-  /** Step whose key is being captured; null captures the button's own key. */
-  let captureStep = $state<number | null>(null);
+  /** Whose key the capture fills: the widget's own key, one sequence step, or one zone. */
+  type CaptureTarget = { kind: "main" } | { kind: "step"; index: number } | { kind: "zone"; id: string };
+  let captureTarget = $state<CaptureTarget>({ kind: "main" });
+  const capturingStep = (index: number) => capturing && captureTarget.kind === "step" && captureTarget.index === index;
+  const capturingZone = (id: string) => capturing && captureTarget.kind === "zone" && captureTarget.id === id;
   let captureHint = $state("");
   let pressing = $state<string | null>(null);
   let flash = $state<{ buttonId: string; ok: boolean } | null>(null);
@@ -464,8 +471,8 @@
     capturing = false;
   }
 
-  function startCapture(step: number | null = null) {
-    captureStep = step;
+  function startCapture(target: CaptureTarget = { kind: "main" }) {
+    captureTarget = target;
     capturing = true;
     captureHint = "Press the key (with Ctrl / Shift / Alt if needed)…";
   }
@@ -491,9 +498,46 @@
       captureHint = `${event.code || "This key"} cannot be sent. Try another key.`;
       return;
     }
-    const target = captureStep === null ? null : selectedButton.steps[captureStep];
-    if (target) target.key = result.key;
-    else selectedButton.key = result.key;
+    const target = captureTarget;
+    if (target.kind === "step") {
+      const step = selectedButton.steps[target.index];
+      if (step) step.key = result.key;
+    } else if (target.kind === "zone") {
+      setZone(selectedButton, target.id, { key: result.key }, zoneLabel(target.id));
+    } else if (selectedButton.type !== "card" && selectedButton.type !== "display") {
+      selectedButton.key = result.key;
+    }
+    capturing = false;
+  }
+
+  /** Parts of the selected card that can be zones, then any other zone the widget already has. */
+  const zoneRows = $derived.by(() => {
+    if (selectedButton?.type !== "card" || !selectedButton.card) return [];
+    const parts = CARD_ZONE_LIST[selectedButton.card] ?? [];
+    const known = new Set(parts.map((part) => part.id));
+    const others = selectedButton.actions
+      .filter((zone) => !known.has(zone.id))
+      .map((zone) => ({ id: zone.id, label: zone.label || zone.id.toUpperCase() }));
+    return [...parts, ...others];
+  });
+
+  function zoneLabel(id: string): string {
+    return zoneRows.find((row) => row.id === id)?.label ?? id.toUpperCase();
+  }
+
+  function zoneOf(id: string) {
+    return selectedButton?.actions.find((zone) => zone.id === id);
+  }
+
+  /** A zone gets a key: the zone is created if the part had none. */
+  function changeZone(id: string, patch: ZonePatch | null) {
+    if (!selectedButton) return;
+    if (!setZone(selectedButton, id, patch, zoneLabel(id))) say(`A widget can have at most ${MAX_ACTIONS} zones.`, "error");
+  }
+
+  function applyZoneBind(bind: GameBind) {
+    if (!bind.key || captureTarget.kind !== "zone") return;
+    changeZone(captureTarget.id, { key: bind.key, press: bind.press === "hold" ? "hold" : "tap" });
     capturing = false;
   }
 
@@ -507,7 +551,7 @@
   }
 
   function applyStepBind(bind: GameBind) {
-    const step = captureStep === null ? undefined : selectedButton?.steps[captureStep];
+    const step = captureTarget.kind === "step" ? selectedButton?.steps[captureTarget.index] : undefined;
     if (!step || !bind.key) return;
     step.key = { ...bind.key };
     step.press = bind.press;
@@ -525,7 +569,7 @@
   function addStep() {
     if (!selectedButton || selectedButton.steps.length >= MAX_STEPS) return;
     selectedButton.steps.push(newStep());
-    startCapture(selectedButton.steps.length - 1);
+    startCapture({ kind: "step", index: selectedButton.steps.length - 1 });
   }
 
   function removeStep(index: number) {
@@ -764,11 +808,50 @@
           <div class="editor-field">
             <span>ZONES</span>
             <ul class="zone-list">
-              {#each selectedButton.actions as zone (zone.id)}
-                <li><strong>{zone.label || zone.id.toUpperCase()}</strong><span>{keyText(zone.key)}{zone.press === "hold" ? ` · HOLD ${zone.holdMs} MS` : ""}</span></li>
+              {#each zoneRows as row (row.id)}
+                {@const zone = zoneOf(row.id)}
+                {@const listening = capturingZone(row.id)}
+                <li class="step-row zone-row" class:unbound={!zone?.key}>
+                  <strong class="zone-name">{row.label}</strong>
+                  <button
+                    class="keycap step-key"
+                    class:listening
+                    aria-label={`Key of ${row.label}`}
+                    title="Click, then press the key"
+                    onclick={() => (listening ? (capturing = false) : startCapture({ kind: "zone", id: row.id }))}
+                  >
+                    {listening ? "PRESS A KEY…" : zone?.key ? keyText(zone.key) : "SET KEY"}
+                  </button>
+                  {#if zone}
+                    <select
+                      aria-label={`${row.label} press`}
+                      value={zone.press}
+                      onchange={(event) => changeZone(row.id, { press: event.currentTarget.value === "hold" ? "hold" : "tap" })}
+                    >
+                      <option value="tap">TAP</option>
+                      <option value="hold">HOLD</option>
+                    </select>
+                    {#if zone.press === "hold"}
+                      <label class="step-number-input">
+                        <input type="number" min={MIN_HOLD_MS} max={MAX_HOLD_MS} step="50" value={zone.holdMs}
+                          aria-label={`${row.label} hold time`}
+                          onchange={(event) => changeZone(row.id, { holdMs: Number(event.currentTarget.value) })} />
+                        <span>MS HELD</span>
+                      </label>
+                    {/if}
+                    <span class="step-tools">
+                      <button class="icon-button danger" title="No key: this part only shows its state" aria-label={`Remove the key of ${row.label}`}
+                        onclick={() => { capturing = false; changeZone(row.id, null); }}>✕</button>
+                    </span>
+                  {/if}
+                </li>
               {/each}
             </ul>
-            <small class="hint">A dashboard card has no key of its own: each zone presses its own key. The parts without a zone only show their state.</small>
+            {#if capturing && captureTarget.kind === "zone"}
+              <small>{zoneLabel(captureTarget.id)}: {captureHint}</small>
+              <GameBindPicker onpick={applyZoneBind} />
+            {/if}
+            <small class="hint">A dashboard card has no key of its own: each part with a key presses that key, and only that one. Click SET KEY, then press the key or pick it from the game keybinds. Parts without a key only show their state.</small>
           </div>
           {:else}
           <div class="editor-field">
@@ -860,10 +943,10 @@
               <span>STEPS · {(total / 1000).toFixed(1)} S OF {MAX_SEQUENCE_MS / 1000} S MAX</span>
               <ol class="step-list">
                 {#each selectedButton.steps as step, index (index)}
-                  {@const listening = capturing && captureStep === index}
+                  {@const listening = capturingStep(index)}
                   <li class="step-row">
                     <b class="step-number">{index + 1}</b>
-                    <button class="keycap step-key" class:listening onclick={() => (listening ? (capturing = false) : startCapture(index))} title="Click, then press the key">
+                    <button class="keycap step-key" class:listening onclick={() => (listening ? (capturing = false) : startCapture({ kind: "step", index }))} title="Click, then press the key">
                       {listening ? "PRESS A KEY…" : keyText(step.key)}
                     </button>
                     <select
@@ -900,7 +983,7 @@
               <button class="button accent-button" disabled={selectedButton.steps.length >= MAX_STEPS} onclick={addStep}>
                 + ADD STEP{selectedButton.steps.length >= MAX_STEPS ? ` · ${MAX_STEPS} MAX` : ""}
               </button>
-              {#if capturing && captureStep !== null}
+              {#if capturing && captureTarget.kind === "step"}
                 <small>{captureHint}</small>
                 <GameBindPicker onpick={applyStepBind} />
               {/if}
@@ -1342,25 +1425,20 @@
 
   .zone-list {
     display: grid;
-    gap: 3px;
+    gap: 4px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  .zone-list li {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 4px 8px;
-    border: 1px solid var(--edge);
-    border-radius: 4px;
-    background: var(--panel-deep);
+  .zone-name {
+    min-width: 92px;
     font: 600 0.72rem "Cascadia Code", Consolas, monospace;
   }
 
-  .zone-list span {
-    color: var(--accent);
+  /* A part without a key only shows its state: its row is dimmed. */
+  .zone-row.unbound .zone-name {
+    color: var(--muted);
   }
 
   .colour-row {

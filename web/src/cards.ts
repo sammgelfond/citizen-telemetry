@@ -32,8 +32,14 @@ export const GEAR_VTOL_ZONES = [
   { id: "vtol", label: "VTOL" }
 ] as const;
 
+/** The parts of each card that can be zones, in the order the editor lists them. */
+export const CARD_ZONE_LIST: Record<CardName, readonly { id: string; label: string }[]> = {
+  "ship-systems": SYSTEM_INDICATORS.map((indicator) => ({ id: zoneIdOf(indicator.code), label: indicator.label })),
+  "gear-vtol": GEAR_VTOL_ZONES
+};
+
 /** Zone ids each card can have (an action with another id is never drawn). */
 export const CARD_ZONES: Record<CardName, readonly string[]> = {
-  "ship-systems": SYSTEM_INDICATORS.map((indicator) => zoneIdOf(indicator.code)),
-  "gear-vtol": GEAR_VTOL_ZONES.map((zone) => zone.id)
+  "ship-systems": CARD_ZONE_LIST["ship-systems"].map((zone) => zone.id),
+  "gear-vtol": CARD_ZONE_LIST["gear-vtol"].map((zone) => zone.id)
 };

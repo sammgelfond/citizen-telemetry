@@ -493,6 +493,31 @@ export function pressTarget(button: CockpitButton, action: string = MAIN_ACTION)
   return { label: zone.label ? `${button.label} · ${zone.label}` : button.label, key: zone.key, press: zone.press, holdMs: zone.holdMs };
 }
 
+export type ZonePatch = Partial<Pick<ZoneAction, "key" | "press" | "holdMs">>;
+
+/**
+ * Change one zone of a widget: a patch adds the zone (named `label`) or updates it; null removes
+ * it, so that part of the face only shows its state again. The widget's own key never changes.
+ * Returns false when a new zone would pass MAX_ACTIONS or its id is not valid.
+ */
+export function setZone(button: CockpitButton, id: string, patch: ZonePatch | null, label = ""): boolean {
+  const index = button.actions.findIndex((zone) => zone.id === id);
+  if (patch === null) {
+    if (index >= 0) button.actions = button.actions.filter((zone) => zone.id !== id);
+    return true;
+  }
+  const clean: ZonePatch = { ...patch };
+  if (clean.holdMs !== undefined) clean.holdMs = clampHold(clean.holdMs);
+  if (clean.key) clean.key = { ...clean.key };
+  if (index >= 0) {
+    button.actions[index] = { ...button.actions[index], ...clean };
+    return true;
+  }
+  if (button.actions.length >= MAX_ACTIONS || id === MAIN_ACTION || !ACTION_ID_PATTERN.test(id)) return false;
+  button.actions = [...button.actions, { id, label, key: null, press: "tap", holdMs: DEFAULT_HOLD_MS, ...clean }];
+  return true;
+}
+
 export function isPressable(button: CockpitButton): boolean {
   return button.type !== "display";
 }

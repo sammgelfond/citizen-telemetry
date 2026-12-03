@@ -409,3 +409,29 @@ test("cards: same lists as controls.py; a card presses through its zones only", 
   assert.deepEqual(vibrationFor("card"), [15]);
   assert.equal(withType(card, "button").card, null);
 });
+
+test("setZone adds, changes and removes one zone, never the widget's own key", async () => {
+  const { MAX_ACTIONS, newButton: make, setZone, pressTarget } = await import("../src/cockpit.ts");
+  const u = { code: "KeyU", label: "U", ctrl: false, shift: false, alt: false };
+  const c = { code: "KeyC", label: "C", ctrl: false, shift: true, alt: false };
+  const card = { ...make([]), type: "card", card: "ship-systems", key: null, actions: [] };
+
+  assert.equal(setZone(card, "cool", { key: c }, "COOLING"), true);
+  assert.deepEqual(card.actions, [{ id: "cool", label: "COOLING", key: c, press: "tap", holdMs: 500 }]);
+  assert.notEqual(card.actions[0].key, c, "the key is copied");
+  assert.equal(setZone(card, "cool", { press: "hold", holdMs: 99999 }), true);
+  assert.deepEqual(pressTarget(card, "cool"), { label: "NEW BUTTON · COOLING", key: c, press: "hold", holdMs: 3000 });
+  assert.equal(setZone(card, "pwr", { key: u }, "POWER"), true);
+  assert.deepEqual(card.actions.map((zone) => zone.id), ["cool", "pwr"]);
+  assert.equal(card.key, null, "a card never gets a key of its own");
+
+  assert.equal(setZone(card, "cool", null), true);
+  assert.deepEqual(card.actions.map((zone) => zone.id), ["pwr"]);
+  assert.equal(setZone(card, "missing", null), true, "removing a zone that is not there changes nothing");
+  assert.equal(setZone(card, "main", { key: u }), false, "main is the widget's own key");
+  assert.equal(setZone(card, "Bad Id", { key: u }), false);
+
+  for (let index = card.actions.length; index < MAX_ACTIONS; index++) assert.equal(setZone(card, `z${index}`, { key: u }), true);
+  assert.equal(setZone(card, "one-more", { key: u }), false, "at most MAX_ACTIONS zones");
+  assert.equal(setZone(card, "pwr", { press: "hold" }), true, "an existing zone can still change");
+});
