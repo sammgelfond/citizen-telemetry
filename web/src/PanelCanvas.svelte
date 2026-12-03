@@ -8,6 +8,7 @@
     gridOf,
     GRIDS,
     MAX_PAGES,
+    minSize,
     pageLayout,
     regrid,
     type CockpitButton,
@@ -78,6 +79,12 @@
     page = target.pos.page;
   });
 
+  /** Smallest size of one widget here: a card keeps room for its zones. */
+  function minOf(id: string) {
+    const button = panel.buttons.find((item) => item.id === id);
+    return button ? minSize(button, grid) : undefined;
+  }
+
   function area(pos: WidgetPos): string {
     return `grid-area:${pos.y + 1} / ${pos.x + 1} / span ${pos.h} / span ${pos.w}`;
   }
@@ -115,7 +122,7 @@
     const rect = canvas.getBoundingClientRect();
     const dx = Math.round(dxPx / (rect.width / grid.columns));
     const dy = Math.round(dyPx / (rect.height / grid.rows));
-    const pos = draggedPos(drag.origin, dx, dy, drag.mode, grid);
+    const pos = draggedPos(drag.origin, dx, dy, drag.mode, grid, minOf(drag.id));
     drag = { ...drag, moved: true, pos, valid: canPlace(placed, drag.id, pos, grid) };
   }
 
@@ -132,14 +139,14 @@
     const step = steps[event.key];
     if (!step) return;
     event.preventDefault();
-    place(id, draggedPos(origin, step[0], step[1], event.shiftKey ? "resize" : "move", grid));
+    place(id, draggedPos(origin, step[0], step[1], event.shiftKey ? "resize" : "move", grid, minOf(id)));
   }
 
   /** Move the selected widget to another page, keeping its size when there is room. */
   function moveToPage(target: number) {
     if (!selectedPlace) return;
     const { button, pos } = selectedPlace;
-    const free = findFreePlace(placed, button.id, target, pos.w, pos.h, grid);
+    const free = findFreePlace(placed, button.id, target, pos.w, pos.h, grid, minSize(button, grid));
     if (!free) {
       onmessage(`Page ${target + 1} is full: make room there first.`);
       return;

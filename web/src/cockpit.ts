@@ -436,12 +436,16 @@ export function fromTemplate(widget: TemplateWidget, taken: Iterable<string>): C
  * flowing: null. Otherwise the first page with room for the full size, scanning rows from the
  * top; then the first page with room for a smaller size; null when every page is full.
  */
-export function insertPlace(panel: { buttons: CockpitButton[]; grid?: GridName }, size: { w: number; h: number }): WidgetPos | null {
+export function insertPlace(
+  panel: { buttons: CockpitButton[]; grid?: GridName },
+  size: { w: number; h: number },
+  min: Size = ONE_CELL
+): WidgetPos | null {
   if (!panel.buttons.some((button) => button.pos)) return null;
   const grid = gridOf(panel);
   const scale = Math.max(1, Math.round(grid.columns / PAGE_COLUMNS));
-  const w = Math.min(grid.columns, size.w * scale);
-  const h = Math.min(grid.rows, size.h * scale);
+  const w = Math.max(min.w, Math.min(grid.columns, size.w * scale));
+  const h = Math.max(min.h, Math.min(grid.rows, size.h * scale));
   const placed = pageLayout(panel.buttons, grid).flat();
   for (let page = 0; page < MAX_PAGES; page++) {
     for (let y = 0; y + h <= grid.rows; y++) {
@@ -452,7 +456,7 @@ export function insertPlace(panel: { buttons: CockpitButton[]; grid?: GridName }
     }
   }
   for (let page = 0; page < MAX_PAGES; page++) {
-    const pos = findFreePlace(placed, "", page, w, h, grid);
+    const pos = findFreePlace(placed, "", page, w, h, grid, min);
     if (pos) return pos;
   }
   return null;
@@ -720,6 +724,31 @@ function autoSizes(grid: Grid): [number, number][] {
   return sizes;
 }
 
+export type Size = { w: number; h: number };
+
+/**
+ * Smallest size of a card on the phone pages, in 8×5 cells: below it, its zones get too small to
+ * tap. Other widgets can be 1×1.
+ */
+const CARD_MIN_CELLS: Readonly<Record<CardName, Size>> = {
+  "ship-systems": { w: 4, h: 2 },
+  "gear-vtol": { w: 2, h: 2 }
+};
+const ONE_CELL: Size = { w: 1, h: 1 };
+
+/** Smallest size a widget may take on a panel's grid (doubled on a 16×10 grid). */
+export function minSize(button: { type: WidgetType; card?: CardName | null }, grid: Grid = GRIDS[DEFAULT_GRID]): Size {
+  const cells = button.type === "card" && button.card ? CARD_MIN_CELLS[button.card] : undefined;
+  if (!cells) return ONE_CELL;
+  const scale = Math.max(1, Math.round(grid.columns / PAGE_COLUMNS));
+  return { w: Math.min(grid.columns, cells.w * scale), h: Math.min(grid.rows, cells.h * scale) };
+}
+
+const needsRoom = (button: CockpitButton, grid: Grid) => {
+  const min = minSize(button, grid);
+  return min.w > 1 || min.h > 1;
+};
+
 function emptyCells(grid: Grid): Cells {
   return Array.from({ length: grid.rows }, () => Array<boolean>(grid.columns).fill(false));
 }
@@ -782,17 +811,30 @@ export function pageLayout(buttons: CockpitButton[], grid: Grid = GRIDS[DEFAULT_
   const sizes = autoSizes(grid);
   for (let page = 0; rest.length > 0; page++) {
     open(page);
+    // Cards go first, each at its smallest size, so the flow below never shrinks them. One that
+    // does not fit waits for the next page (an empty page always has room for it).
+    for (const button of rest.filter((item) => needsRoom(item, grid))) {
+      const min = minSize(button, grid);
+      const [pos] = flow(cells[page], grid, page, 1, min.w, min.h);
+      if (!pos) continue;
+      pages[page].push({ button, pos });
+      rest.splice(rest.indexOf(button), 1);
+    }
+    const small = rest.filter((item) => !needsRoom(item, grid));
+    if (small.length === 0) continue;
     let placed: WidgetPos[] = [];
     for (const [index, [w, h]] of sizes.entries()) {
       const trial = cells[page].map((row) => [...row]);
-      placed = flow(trial, grid, page, rest.length, w, h);
-      if (placed.length === rest.length || index === sizes.length - 1) {
+      placed = flow(trial, grid, page, small.length, w, h);
+      if (placed.length === small.length || index === sizes.length - 1) {
         cells[page] = trial;
         break;
       }
     }
-    placed.forEach((pos, index) => pages[page].push({ button: rest[index], pos }));
-    rest.splice(0, placed.length);
+    placed.forEach((pos, index) => {
+      pages[page].push({ button: small[index], pos });
+      rest.splice(rest.indexOf(small[index]), 1);
+    });
   }
   while (pages.length > 1 && pages[pages.length - 1].length === 0) pages.pop();
   return pages;
@@ -819,7 +861,8 @@ export function draggedPos(
   dx: number,
   dy: number,
   mode: "move" | "resize",
-  grid: Grid = GRIDS[DEFAULT_GRID]
+  grid: Grid = GRIDS[DEFAULT_GRID],
+  min: Size = ONE_CELL
 ): WidgetPos {
   if (mode === "move") {
     return {
@@ -830,8 +873,9 @@ export function draggedPos(
   }
   return {
     ...start,
-    w: Math.max(1, Math.min(grid.columns - start.x, start.w + dx)),
-    h: Math.max(1, Math.min(grid.rows - start.y, start.h + dy))
+    // Never below the widget's smallest size, even if that leaves the page (canPlace then refuses).
+    w: Math.max(min.w, Math.min(grid.columns - start.x, start.w + dx)),
+    h: Math.max(min.h, Math.min(grid.rows - start.y, start.h + dy))
   };
 }
 
@@ -866,17 +910,18 @@ export function findFreePlace(
   page: number,
   w: number,
   h: number,
-  grid: Grid = GRIDS[DEFAULT_GRID]
+  grid: Grid = GRIDS[DEFAULT_GRID],
+  min: Size = ONE_CELL
 ): WidgetPos | null {
   for (let size = 0; ; size++) {
-    const width = Math.max(1, Math.min(grid.columns, w - size));
-    const height = Math.max(1, Math.min(grid.rows, h - size));
+    const width = Math.max(min.w, Math.min(grid.columns, w - size));
+    const height = Math.max(min.h, Math.min(grid.rows, h - size));
     for (let y = 0; y + height <= grid.rows; y++) {
       for (let x = 0; x + width <= grid.columns; x++) {
         const pos = { page, x, y, w: width, h: height };
         if (canPlace(placed, id, pos, grid)) return pos;
       }
     }
-    if (width === 1 && height === 1) return null;
+    if (width <= min.w && height <= min.h) return null;
   }
 }

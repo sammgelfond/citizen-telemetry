@@ -435,3 +435,46 @@ test("setZone adds, changes and removes one zone, never the widget's own key", a
   assert.equal(setZone(card, "one-more", { key: u }), false, "at most MAX_ACTIONS zones");
   assert.equal(setZone(card, "pwr", { press: "hold" }), true, "an existing zone can still change");
 });
+
+test("phone minimum size: a card keeps room for its zones wherever it is placed", async () => {
+  const { newButton: make, minSize, pageLayout, canPlace, draggedPos, findFreePlace, insertPlace, GRIDS } = await import("../src/cockpit.ts");
+  const fine = GRIDS["16x10"];
+  const widget = (id, pos = null) => ({ ...make([]), id, pos });
+  const card = (id, name = "ship-systems", pos = null) => ({ ...widget(id, pos), type: "card", card: name, key: null });
+
+  assert.deepEqual(minSize(widget("a")), { w: 1, h: 1 });
+  assert.deepEqual(minSize(card("s")), { w: 4, h: 2 });
+  assert.deepEqual(minSize(card("s"), fine), { w: 8, h: 4 }, "doubled on a fine grid");
+  assert.deepEqual(minSize(card("g", "gear-vtol")), { w: 2, h: 2 });
+
+  // Automatic pages: the card is never shrunk to the size the buttons share.
+  const buttons = Array.from({ length: 10 }, (_, index) => widget(`b${index}`));
+  const page = pageLayout([...buttons.slice(0, 5), card("s"), ...buttons.slice(5)])[0];
+  assert.equal(page.length, 11, "everything still fits on one page");
+  assert.deepEqual(page.find(({ button }) => button.id === "s").pos, { page: 0, x: 0, y: 0, w: 4, h: 2 });
+  const others = page.filter(({ button }) => button.id !== "s");
+  for (const item of others) assert.ok(canPlace(page.filter((entry) => entry !== item), item.button.id, item.pos), `${item.button.id} overlaps`);
+  assert.deepEqual(others.map(({ button }) => button.id), buttons.map((button) => button.id), "buttons keep their order");
+  // A full page sends the card to the next one, at its smallest size.
+  const pages = pageLayout([widget("wall", { page: 0, x: 0, y: 0, w: 8, h: 5 }), card("s")]);
+  assert.deepEqual(pages[1][0].pos, { page: 1, x: 0, y: 0, w: 4, h: 2 });
+  assert.deepEqual(pageLayout([card("a"), card("b"), card("c")])[0].map(({ pos }) => `${pos.x},${pos.y}`), ["0,0", "4,0", "0,2"]);
+
+  // Resizing stops at the minimum; an old card smaller than that grows to it when resized.
+  const start = { page: 0, x: 0, y: 0, w: 4, h: 2 };
+  assert.deepEqual(draggedPos(start, -3, -1, "resize", undefined, minSize(card("s"))), start);
+  const small = { page: 0, x: 6, y: 0, w: 2, h: 1 };
+  const grown = draggedPos(small, 0, 0, "resize", undefined, minSize(card("s")));
+  assert.deepEqual(grown, { page: 0, x: 6, y: 0, w: 4, h: 2 });
+  assert.equal(canPlace([], "s", grown), false, "past the edge: refused, not shrunk");
+
+  // DUPLICATE, page moves and the INSERT gallery never place a card below its minimum.
+  const placed = pageLayout([widget("a", { page: 0, x: 0, y: 0, w: 6, h: 5 })]).flat();
+  assert.equal(findFreePlace(placed, "new", 0, 4, 2, undefined, { w: 4, h: 2 }), null);
+  assert.deepEqual(findFreePlace(placed, "new", 0, 4, 2), { page: 0, x: 6, y: 0, w: 2, h: 1 }, "a button may shrink");
+  assert.deepEqual(findFreePlace(placed, "new", 1, 2, 1, undefined, { w: 4, h: 2 }), { page: 1, x: 0, y: 0, w: 4, h: 2 });
+  const panel = { buttons: [widget("a", { page: 0, x: 0, y: 0, w: 6, h: 5 })] };
+  assert.deepEqual(insertPlace(panel, { w: 4, h: 2 }, { w: 4, h: 2 }), { page: 1, x: 0, y: 0, w: 4, h: 2 });
+  assert.deepEqual(insertPlace({ ...panel, buttons: [widget("a", { page: 0, x: 0, y: 0, w: 4, h: 4 })], grid: "16x10" }, { w: 3, h: 2 }, minSize(card("s"), fine)),
+    { page: 0, x: 4, y: 0, w: 8, h: 4 });
+});

@@ -51,6 +51,7 @@
     pressTarget,
     fromTemplate,
     insertPlace,
+    minSize,
     gridOf,
     pageLayout,
     SHAPES,
@@ -370,7 +371,7 @@
     if (selectedButton.pos) {
       const grid = gridOf(selectedPanel);
       const placed = pageLayout(selectedPanel.buttons, grid).flat();
-      twin.pos = findFreePlace(placed, twin.id, selectedButton.pos.page, selectedButton.pos.w, selectedButton.pos.h, grid);
+      twin.pos = findFreePlace(placed, twin.id, selectedButton.pos.page, selectedButton.pos.w, selectedButton.pos.h, grid, minSize(twin, grid));
     }
     const index = selectedPanel.buttons.findIndex((button) => button.id === selectedButton.id);
     selectedPanel.buttons.splice(index + 1, 0, twin);
@@ -431,7 +432,7 @@
     const target = controls.panels.find((item) => item.id === panel.id);
     if (!target) return;
     const button = fromTemplate(template.widget, allButtonIds(controls));
-    button.pos = insertPlace(target, template.size);
+    button.pos = insertPlace(target, template.size, minSize(button, gridOf(target)));
     target.buttons.push(button);
     selected = { panelId: target.id, buttonId: button.id };
     capturing = false;
