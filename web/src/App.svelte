@@ -54,6 +54,7 @@
     type Tab
   } from "./windowing";
   import GearDiagram from "./visuals/GearDiagram.svelte";
+  import WeaponsPanel from "./WeaponsPanel.svelte";
   import ShieldDiagram from "./visuals/ShieldDiagram.svelte";
   import SystemIcon from "./visuals/SystemIcon.svelte";
   import VehicleSilhouette from "./visuals/VehicleSilhouette.svelte";
@@ -1713,13 +1714,7 @@
     return [...records.entries()].sort(([left], [right]) => left - right).map(([, record]) => record);
   }
 
-  function countermeasureTotal(type: string, currentValues: TelemetryValues): string {
-    const amounts = indexedRecords("weapons.countermeasures.", currentValues)
-      .filter((record) => record.type === type)
-      .map((record) => record.amount)
-      .filter((amount): amount is number => typeof amount === "number");
-    return amounts.length ? String(amounts.reduce((sum, amount) => sum + amount, 0)) : "--";
-  }
+
 
   function numberValue(path: string, currentValues: TelemetryValues): number | null {
     const raw = value(path, currentValues);
@@ -1739,13 +1734,7 @@
     return POWER_SYSTEMS.filter((system) => value(system.path, currentValues) === true).length;
   }
 
-  function weaponStatus(record: IndexedRecord): { text: string; tone: string } {
-    if (record.contained_in_preset === false) return { text: "NOT CONFIGURED", tone: "muted" };
-    if (record.ready_to_fire === true) return { text: "READY", tone: "good" };
-    if (record.is_powered === false) return { text: "POWERED OFF", tone: "muted" };
-    if (record.is_powered === true) return { text: "STANDBY", tone: "warn" };
-    return { text: "UNKNOWN", tone: "muted" };
-  }
+
 </script>
 
 <svelte:head>
@@ -2161,52 +2150,7 @@
                   {/each}
                 </div>
               {:else if cardId === "weapons"}
-                {@const weapons = indexedRecords("weapons.weapons.", values)}
-                {@const contained = weapons.filter((weapon) => typeof weapon.contained_in_preset === "boolean")}
-                {@const configuredCount = contained.length === weapons.length ? contained.filter((weapon) => weapon.contained_in_preset).length : null}
-                {@const gimbals = value("weapons.settings.gimbals_locked", values)}
-                {@const extraSettings = cardValues(cardId, values).filter(([path]) => path.startsWith("weapons.settings.") && !path.endsWith(".gimbals_locked"))}
-                {@const presetName = value("weapons.preset_name", values)}
-                <div class="weapons-summary">
-                  <div class="configured-count">
-                    <strong>{weapons.length ? (configuredCount === null ? weapons.length : `${configuredCount}/${weapons.length}`) : "—"}</strong>
-                    <small>{configuredCount === null ? "WEAPONS DETECTED" : "CONFIGURED"}</small>
-                  </div>
-                  <div class="gimbal-chip" class:good={gimbals === true} class:warn={gimbals === false}>
-                    {gimbals === true ? "GIMBALS LOCKED" : gimbals === false ? "GIMBALS FREE" : "GIMBALS —"}
-                  </div>
-                  <div class="countermeasure">
-                    <strong>{countermeasureTotal("COUNTERMEASURE_TYPE_DECOY", values)}</strong>                    <small>DECOYS</small>
-                  </div>
-                  <div class="countermeasure">
-                    <strong>{countermeasureTotal("COUNTERMEASURE_TYPE_NOISE", values)}</strong>                    <small>NOISE</small>
-                  </div>
-                </div>
-                {#if presetName}
-                  <div class="preset-line">PRESET {formatValue(value("weapons.preset_index", values))} · {formatValue(presetName)}</div>
-                {/if}
-                <div class="weapon-list">
-                  {#if weapons.length === 0}
-                    <p class="empty-inline">NO WEAPONS REPORTED</p>
-                  {:else}
-                    {#each weapons as weapon, index}
-                      {@const weaponState = weaponStatus(weapon)}
-                      <div class="weapon-row">
-                        <span class="weapon-light" class:good={weaponState.tone === "good"} class:warn={weaponState.tone === "warn"}></span>
-                        <span class="weapon-name">{typeof weapon.name === "string" && weapon.name ? weapon.name : `WEAPON ${index + 1}`}</span>
-                        <strong class={`weapon-state ${weaponState.tone}`}>{weaponState.text}</strong>
-                      </div>
-                    {/each}
-                  {/if}
-                </div>
-                {#if extraSettings.length}
-                  <div class="settings-grid">
-                    {#each extraSettings as [path, setting]}
-                      <div><span>{fieldLabel(path)}</span><strong>{formatValue(setting)}</strong></div>
-                    {/each}
-                  </div>
-                {/if}
-                <p class="weapon-note">AMMO COUNTS AND FIRING HISTORY NOT PROVIDED BY THE GAME</p>
+                <WeaponsPanel {values} ship={shipProfile.ship} />
               {:else if cardId === "events"}
                 {@const recentEvents = indexedRecords("events.events.", values).slice(-5).reverse()}
                 <div class="activity-feed">

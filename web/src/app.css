@@ -171,8 +171,7 @@ button {
   color: var(--signal);
 }
 
-.status-dot,
-.weapon-light {
+.status-dot {
   width: 7px;
   height: 7px;
   flex: 0 0 auto;
@@ -1691,177 +1690,6 @@ button {
   color: #88877d;
 }
 
-.weapons-summary {
-  display: grid;
-  grid-template-columns: minmax(65px, 0.8fr) minmax(115px, 1.6fr) 48px 52px;
-  align-items: center;
-  gap: 7px;
-  min-height: 54px;
-  padding-bottom: 7px;
-  border-bottom: 1px solid var(--edge);
-}
-
-.configured-count {
-  display: grid;
-  justify-items: start;
-  gap: 1px;
-}
-
-.configured-count strong {
-  color: var(--accent-bright);
-  font: 700 1.3rem "Bahnschrift", "Segoe UI", sans-serif;
-  font-variant-numeric: tabular-nums;
-}
-
-.configured-count small,
-.countermeasure small {
-  color: var(--muted);
-  font: 600 0.57rem "Cascadia Code", Consolas, monospace;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-
-.gimbal-chip {
-  justify-self: center;
-  padding: 5px 8px;
-  border: 1px solid var(--edge);
-  border-radius: 999px;
-  color: var(--muted);
-  font: 700 0.51rem "Cascadia Code", Consolas, monospace;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.gimbal-chip.good {
-  border-color: #3a765e;
-  background: #73c9a412;
-  color: var(--signal);
-}
-
-.gimbal-chip.warn {
-  border-color: #806442;
-  color: var(--warning);
-}
-
-.countermeasure {
-  display: grid;
-  width: 35px;
-  height: 35px;
-  align-content: center;
-  justify-items: center;
-  gap: 1px;
-  border: 1px solid #777263;
-  border-radius: 50%;
-}
-
-.countermeasure strong {
-  color: var(--text);
-  font: 700 0.72rem "Cascadia Code", Consolas, monospace;
-}
-
-.countermeasure small {
-  position: relative;
-  top: 8px;
-  font-size: 0.53rem;
-}
-
-.preset-line {
-  overflow: hidden;
-  padding: 5px 2px 3px;
-  color: var(--muted);
-  font: 0.52rem "Cascadia Code", Consolas, monospace;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.weapon-list {
-  display: grid;
-  max-height: 130px;
-  overflow: auto;
-  scrollbar-color: #555449 transparent;
-  scrollbar-width: thin;
-}
-
-.weapon-row {
-  display: flex;
-  min-height: 21px;
-  align-items: center;
-  gap: 7px;
-  border-bottom: 1px solid #ffffff0b;
-}
-
-.weapon-light {
-  width: 5px;
-  height: 5px;
-  border-radius: 1px;
-  background: var(--muted);
-  box-shadow: none;
-}
-
-.weapon-light.good {
-  background: var(--signal);
-  box-shadow: 0 0 6px #73c9a477;
-}
-
-.weapon-light.warn {
-  background: var(--warning);
-}
-
-.weapon-name {
-  flex: 1;
-  overflow: hidden;
-  color: var(--text);
-  font: 0.65rem "Cascadia Code", Consolas, monospace;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.weapon-state {
-  color: var(--muted);
-  font: 700 0.61rem "Cascadia Code", Consolas, monospace;
-}
-
-.weapon-state.good {
-  color: var(--signal);
-}
-
-.weapon-state.warn {
-  color: var(--warning);
-}
-
-.settings-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px 12px;
-  padding-top: 6px;
-}
-
-.settings-grid div {
-  display: flex;
-  min-width: 0;
-  justify-content: space-between;
-  gap: 6px;
-  color: var(--muted);
-  font: 0.58rem "Cascadia Code", Consolas, monospace;
-}
-
-.settings-grid span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-grid strong {
-  flex: 0 0 auto;
-  color: var(--text);
-}
-
-.weapon-note {
-  margin: 7px 0 0;
-  color: var(--muted);
-  font: 0.59rem "Cascadia Code", Consolas, monospace;
-}
-
 .vital-meters {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2255,24 +2083,6 @@ input:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .weapons-summary {
-    grid-template-columns: minmax(55px, 0.8fr) minmax(95px, 1.5fr) 42px 46px;
-    gap: 4px;
-  }
-
-  .gimbal-chip {
-    padding: 5px 4px;
-    font-size: 0.55rem;
-  }
-
-  .countermeasure {
-    width: 31px;
-    height: 31px;
-  }
-
-  .settings-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* ---------- Alerts page: readable sizes ---------- */
