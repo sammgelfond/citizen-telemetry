@@ -26,7 +26,15 @@
   const current = $derived(GALLERY_TABS.find((item) => item.id === tab) ?? GALLERY_TABS[0]);
   // Previews are made once: templates never change.
   const previews = TEMPLATES.map((template) => ({ template, button: fromTemplate(template.widget, []) }));
+  /** Templates already wired to a key or a game value come first, then the blank ones. */
+  const wired = (template: WidgetTemplate) => Boolean(template.widget.key || template.widget.state?.field);
   const shown = $derived(previews.filter((item) => item.template.tab === tab));
+  const groups = $derived(
+    [
+      { label: "READY", items: shown.filter((item) => wired(item.template)) },
+      { label: "BLANK", items: shown.filter((item) => !wired(item.template)) }
+    ].filter((group) => group.items.length > 0)
+  );
   /** Width over height of a widget on a phone held sideways (a 16:9 screen cut into 8×5 cells). */
   const ratio = (size: { w: number; h: number }) => (size.w * 16) / 8 / ((size.h * 9) / 5);
 </script>
@@ -42,8 +50,13 @@
   {#if shown.length === 0}
     <p class="hint">{current.empty}</p>
   {:else}
+    {#if groups.some((group) => group.label === "READY") && tab !== "screens"}
+      <small class="hint">READY widgets use the game's default keys. If you changed yours, pick it with FROM GAME.</small>
+    {/if}
+    {#each groups as group (group.label)}
+    <h4>{group.label}</h4>
     <div class="cards">
-      {#each shown as { template, button } (template.id)}
+      {#each group.items as { template, button } (template.id)}
         <button class="card" title={`Add a ${template.name.toLowerCase()}`} onclick={() => onpick(template)}>
           <span class={`preview theme-${theme}`} style={`--ratio:${ratio(template.size)}`} inert>
             <CockpitWidget
@@ -60,6 +73,7 @@
         </button>
       {/each}
     </div>
+    {/each}
   {/if}
 </aside>
 
@@ -114,6 +128,13 @@
     color: var(--muted);
     font-size: 0.78rem;
     white-space: normal;
+  }
+
+  h4 {
+    margin: 4px 0 -2px;
+    color: var(--accent);
+    font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.1em;
   }
 
   .cards {

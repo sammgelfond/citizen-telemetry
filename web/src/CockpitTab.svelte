@@ -424,7 +424,11 @@
     target.buttons.push(button);
     selected = { panelId: target.id, buttonId: button.id };
     capturing = false;
-    say(`${template.name} added to ${target.title}${button.pos ? `, page ${button.pos.page + 1}` : ""}. ${button.type === "display" ? "Pick the value it shows" : "Set its key"} on the right.`, "good");
+    say(`${template.name} added to ${target.title}${button.pos ? `, page ${button.pos.page + 1}` : ""}. ${
+      button.type === "display"
+        ? button.state.field ? "Change it on the right." : "Pick the value it shows on the right."
+        : button.key ? `Key: ${keyText(button.key)}, the game's default.` : "Set its key on the right."
+    }`, "good");
   }
 
   function removePanel(panelId: string) {

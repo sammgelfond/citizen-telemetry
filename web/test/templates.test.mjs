@@ -89,3 +89,32 @@ test("templates: where an inserted widget goes", () => {
   const auto = pageLayout(mixed).flat().find((item) => item.button.id !== "a").pos;
   assert.ok(pos.page !== auto.page || pos.x >= auto.x + auto.w || auto.x >= pos.x + pos.w || pos.y >= auto.y + auto.h || auto.y >= pos.y + pos.h);
 });
+
+test("templates: ready widgets use the game's default keys and real fields", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { SUPPORTED_KEY_CODES, keyText } = await import("../src/cockpit.ts");
+  const python = readFileSync(new URL("../../sc_keybinds.py", import.meta.url), "utf-8");
+  const table = python.slice(python.indexOf("DEFAULT_BINDS"), python.indexOf("_MODIFIERS"));
+  // "lalt+c" -> "ALT + C", as keyText writes it.
+  const defaults = new Set(
+    [...table.matchAll(/\("v_[a-z_]+", "[^"]+", "([^"]+)", "tap"\)/g)].map((match) =>
+      match[1].split("+").map((part) => (part === "lalt" ? "ALT" : part === "lctrl" ? "CTRL" : part === "lshift" ? "SHIFT" : part.toUpperCase())).join(" + ")
+    )
+  );
+  assert.ok(defaults.size >= 10);
+  const ready = TEMPLATES.filter((template) => template.widget.key || template.widget.state?.field);
+  assert.ok(ready.length >= 15, "about 25 templates in all, most of them ready");
+  assert.ok(TEMPLATES.length >= 25);
+  for (const template of ready) {
+    const { key, state } = fromTemplate(template.widget, []);
+    if (key) {
+      assert.ok(SUPPORTED_KEY_CODES.has(key.code), template.id);
+      assert.ok(defaults.has(keyText(key)), `${template.id}: ${keyText(key)} is a game default`);
+    }
+    // Same rules as controls.py (FIELD_PATTERN, VALUE_PATTERN).
+    if (state.field) assert.match(state.field, /^[A-Za-z0-9_.]{1,160}$/, template.id);
+    if (state.activeValue) assert.match(state.activeValue, /^[A-Za-z0-9_.-]{1,80}$/, template.id);
+  }
+  const gear = fromTemplate(TEMPLATES.find((template) => template.id === "gear").widget, []);
+  assert.deepEqual([gear.type, keyText(gear.key), gear.state.field], ["toggle", "N", "vehicle.state.flight.state.gear"]);
+});
