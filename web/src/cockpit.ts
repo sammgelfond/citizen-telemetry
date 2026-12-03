@@ -401,6 +401,46 @@ export function newButton(taken: Iterable<string>): CockpitButton {
   };
 }
 
+/** What the INSERT gallery hands over (see templates.ts). */
+export type TemplateWidget = Partial<Omit<CockpitButton, "id" | "pos">> & { label: string };
+
+/**
+ * A new widget made from a gallery template: the template's settings over the defaults of a new
+ * button, copied so that the template itself never changes. A display never has a key.
+ */
+export function fromTemplate(widget: TemplateWidget, taken: Iterable<string>): CockpitButton {
+  const base = newButton(taken);
+  const made: CockpitButton = { ...base, ...structuredClone(widget), id: base.id, pos: null };
+  return made.type === "display" ? withType(made, "display") : made;
+}
+
+/**
+ * Where an inserted widget goes. A panel laid out automatically (no widget has a place) keeps
+ * flowing: null. Otherwise the first page with room for the full size, scanning rows from the
+ * top; then the first page with room for a smaller size; null when every page is full.
+ */
+export function insertPlace(panel: { buttons: CockpitButton[]; grid?: GridName }, size: { w: number; h: number }): WidgetPos | null {
+  if (!panel.buttons.some((button) => button.pos)) return null;
+  const grid = gridOf(panel);
+  const scale = Math.max(1, Math.round(grid.columns / PAGE_COLUMNS));
+  const w = Math.min(grid.columns, size.w * scale);
+  const h = Math.min(grid.rows, size.h * scale);
+  const placed = pageLayout(panel.buttons, grid).flat();
+  for (let page = 0; page < MAX_PAGES; page++) {
+    for (let y = 0; y + h <= grid.rows; y++) {
+      for (let x = 0; x + w <= grid.columns; x++) {
+        const pos = { page, x, y, w, h };
+        if (canPlace(placed, "", pos, grid)) return pos;
+      }
+    }
+  }
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const pos = findFreePlace(placed, "", page, w, h, grid);
+    if (pos) return pos;
+  }
+  return null;
+}
+
 export function newPanel(taken: Iterable<string>): CockpitPanel {
   return { id: newId("panel", taken), title: "NEW PANEL", grid: DEFAULT_GRID, theme: DEFAULT_THEME, buttons: [] };
 }

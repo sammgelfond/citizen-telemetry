@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  DISPLAY_STYLES,
+  fromTemplate,
+  GRIDS,
+  insertPlace,
+  newButton,
+  pageLayout,
+  SHAPES,
+  TEXT_SIZES,
+  WIDGET_TYPES
+} from "../src/cockpit.ts";
+import { GALLERY_TABS, TEMPLATES } from "../src/templates.ts";
+
+const at = (page, x, y, w, h) => ({ page, x, y, w, h });
+const placed = (id, pos) => ({ ...newButton([]), id, pos });
+
+test("templates: every one is valid and fits an 8×5 page", () => {
+  const ids = new Set();
+  const tabs = new Set(GALLERY_TABS.map((tab) => tab.id));
+  for (const template of TEMPLATES) {
+    assert.ok(!ids.has(template.id), `${template.id} is unique`);
+    ids.add(template.id);
+    assert.ok(tabs.has(template.tab), template.id);
+    assert.ok(template.size.w >= 1 && template.size.w <= GRIDS["8x5"].columns, template.id);
+    assert.ok(template.size.h >= 1 && template.size.h <= GRIDS["8x5"].rows, template.id);
+    const widget = fromTemplate(template.widget, []);
+    assert.ok(WIDGET_TYPES.includes(widget.type), template.id);
+    assert.ok(DISPLAY_STYLES.includes(widget.display.style), template.id);
+    assert.ok(TEXT_SIZES.includes(widget.style.textSize) && SHAPES.includes(widget.style.shape), template.id);
+    assert.ok(widget.label.length > 0 && widget.label.length <= 40, template.id);
+    if (widget.type === "display") assert.equal(widget.key, null, `${template.id}: a display never has a key`);
+  }
+  for (const tab of ["buttons", "switches", "screens"]) {
+    assert.ok(TEMPLATES.some((template) => template.tab === tab), `${tab} has templates`);
+  }
+});
+
+test("templates: an inserted widget is a copy with its own id", () => {
+  const template = TEMPLATES.find((item) => item.id === "push-big");
+  const before = JSON.stringify(template);
+  const one = fromTemplate(template.widget, []);
+  const two = fromTemplate(template.widget, [one.id]);
+  assert.notEqual(one.id, two.id);
+  assert.equal(one.pos, null);
+  assert.equal(one.look, null);
+  assert.equal(one.style.textSize, "large");
+  one.style.textSize = "small";
+  one.label = "CHANGED";
+  assert.equal(JSON.stringify(template), before, "the template never changes");
+  // Everything the template leaves out takes a new button's defaults.
+  const { id: _a, ...made } = fromTemplate({ label: "NEW BUTTON" }, []);
+  const { id: _b, ...fresh } = newButton([]);
+  assert.deepEqual(made, fresh);
+  // A display never gets a key, even from a careless template.
+  const display = fromTemplate({ label: "X", type: "display", key: { code: "KeyN", label: "N", ctrl: false, shift: false, alt: false } }, []);
+  assert.equal(display.key, null);
+});
+
+test("templates: where an inserted widget goes", () => {
+  // A panel laid out automatically keeps flowing.
+  assert.equal(insertPlace({ buttons: [newButton([])] }, { w: 2, h: 2 }), null);
+  assert.equal(insertPlace({ buttons: [] }, { w: 2, h: 2 }), null);
+
+  // First place with room for the full size, rows from the top.
+  const buttons = [placed("a", at(0, 0, 0, 2, 2)), placed("b", at(0, 4, 0, 2, 1))];
+  assert.deepEqual(insertPlace({ buttons }, { w: 2, h: 2 }), at(0, 2, 0, 2, 2));
+  assert.deepEqual(insertPlace({ buttons }, { w: 2, h: 1 }), at(0, 2, 0, 2, 1));
+
+  // Doubled on a fine grid.
+  assert.deepEqual(insertPlace({ buttons: [placed("a", at(0, 0, 0, 4, 4))], grid: "16x10" }, { w: 2, h: 1 }), at(0, 4, 0, 4, 2));
+
+  // A full page: the next page, at full size.
+  const full = [placed("a", at(0, 0, 0, 8, 4)), placed("b", at(0, 0, 4, 7, 1))];
+  assert.deepEqual(insertPlace({ buttons: full }, { w: 2, h: 2 }), at(1, 0, 0, 2, 2));
+
+  // Every page full but one cell: a smaller widget in that cell.
+  const almost = Array.from({ length: 6 }, (_, page) => placed(`p${page}`, page === 0 ? at(0, 0, 0, 7, 5) : at(page, 0, 0, 8, 5)));
+  almost.push(placed("q", at(0, 7, 0, 1, 4)));
+  assert.deepEqual(insertPlace({ buttons: almost }, { w: 2, h: 2 }), at(0, 7, 4, 1, 1));
+  almost.push(placed("r", at(0, 7, 4, 1, 1)));
+  assert.equal(insertPlace({ buttons: almost }, { w: 2, h: 2 }), null);
+
+  // The place found never covers a widget the pages show.
+  const mixed = [placed("a", at(0, 0, 0, 2, 2)), newButton(["a"])];
+  const pos = insertPlace({ buttons: mixed }, { w: 2, h: 2 });
+  const auto = pageLayout(mixed).flat().find((item) => item.button.id !== "a").pos;
+  assert.ok(pos.page !== auto.page || pos.x >= auto.x + auto.w || auto.x >= pos.x + pos.w || pos.y >= auto.y + auto.h || auto.y >= pos.y + pos.h);
+});

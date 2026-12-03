@@ -5,6 +5,7 @@
 #
 # NAME: dashboard dashboard-edit cockpit cockpit-sequence sound-alerts (default: all),
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets,
+# cockpit-insert for the INSERT gallery,
 # or cockpit-looks / cockpit-looks-edit / cockpit-looks-active for widgets with their own look (THEME=industrial etc. picks the panel theme).
 # Pictures land in WORK_DIR/shots; check them, then copy the good ones into screenshots/.
 # Each picture gets a fresh demo server, so one shot never changes the next.
@@ -57,6 +58,7 @@ for name in "${NAMES[@]}"; do
     cockpit-looks) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks 900 cockpit NOCLICK ;;
     cockpit-looks-edit) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks-edit 1700 cockpit "EDIT%20PANELS" "LIGHTS" ;;
     cockpit-looks-active) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks-active 1700 cockpit "EDIT%20PANELS" "PHONE LAYOUT,LIGHTS,ACTIVE" ;;
+    cockpit-insert) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-insert 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,SCREENS,Gauge" ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;
     *) echo "Unknown picture: $name" >&2 ;;
   esac

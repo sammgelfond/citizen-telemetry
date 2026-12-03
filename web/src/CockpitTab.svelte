@@ -6,6 +6,8 @@
   import GameBindPicker from "./GameBindPicker.svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
   import LookEditor from "./LookEditor.svelte";
+  import InsertGallery from "./InsertGallery.svelte";
+  import type { WidgetTemplate } from "./templates";
   import CockpitPager from "./CockpitPager.svelte";
   import PanelCanvas from "./PanelCanvas.svelte";
   import type { GameBind } from "./cockpit";
@@ -41,6 +43,8 @@
     type CockpitControls,
     type CockpitPanel,
     findFreePlace,
+    fromTemplate,
+    insertPlace,
     gridOf,
     pageLayout,
     SHAPES,
@@ -403,6 +407,26 @@
     capturing = false;
   }
 
+  /** Panel the INSERT gallery adds to: the one being edited, else the first. */
+  const insertTarget = $derived(selectedPanel ?? controls.panels[0] ?? null);
+
+  function insertTemplate(template: WidgetTemplate) {
+    let panel = insertTarget;
+    if (!panel) {
+      controls.panels.push(newPanel([]));
+      panel = controls.panels[controls.panels.length - 1];
+    }
+    // Read the panel through `controls`, so the change below is tracked.
+    const target = controls.panels.find((item) => item.id === panel.id);
+    if (!target) return;
+    const button = fromTemplate(template.widget, allButtonIds(controls));
+    button.pos = insertPlace(target, template.size);
+    target.buttons.push(button);
+    selected = { panelId: target.id, buttonId: button.id };
+    capturing = false;
+    say(`${template.name} added to ${target.title}${button.pos ? `, page ${button.pos.page + 1}` : ""}. ${button.type === "display" ? "Pick the value it shows" : "Set its key"} on the right.`, "good");
+  }
+
   function removePanel(panelId: string) {
     controls.panels = controls.panels.filter((panel) => panel.id !== panelId);
     if (selected?.panelId === panelId) selected = null;
@@ -637,6 +661,15 @@
   {/if}
 
   <div class="cockpit-layout">
+    {#if editing}
+      <InsertGallery
+        theme={insertTarget?.theme ?? "standard"}
+        target={insertTarget?.title ?? null}
+        {values}
+        {format}
+        onpick={insertTemplate}
+      />
+    {/if}
     <div class="panel-list">
       {#each controls.panels as panel, panelIndex (panel.id)}
         <article class={`control-panel theme-${panel.theme ?? "standard"}`}>
@@ -1044,7 +1077,7 @@
   }
 
   .editing .cockpit-layout {
-    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-columns: 190px minmax(0, 1fr) 320px;
   }
 
   .panel-list {
