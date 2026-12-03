@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
+  import { EditHistory } from "./history";
   import { groupFields } from "./fieldGroups";
   import ProfileBar from "./ProfileBar.svelte";
   import GameBindPicker from "./GameBindPicker.svelte";
@@ -34,9 +35,16 @@
     moveItem,
     newButton,
     newId,
+    newPanel,
     type CockpitButton,
     type CockpitControls,
-    type CockpitPanel
+    type CockpitPanel,
+    findFreePlace,
+    gridOf,
+    pageLayout,
+    SHAPES,
+    TEXT_SIZES,
+    type WidgetStyle
   } from "./cockpit";
 
   type Field = { path: string; label: string; kind: "number" | "boolean" | "string" };
@@ -106,6 +114,12 @@
   let message = $state("");
   let messageTone = $state<"muted" | "good" | "error">("muted");
   let flashTimer: number | undefined;
+  /** Undo and redo while editing; reset whenever the panels are loaded or saved. */
+  const history = new EditHistory();
+  let historyTick = $state(0);
+  const canUndo = $derived(historyTick >= 0 && editing && history.canUndo);
+  const canRedo = $derived(historyTick >= 0 && editing && history.canRedo);
+  let copiedStyle = $state<WidgetStyle | null>(null);
 
   const dirty = $derived(JSON.stringify(controls) !== JSON.stringify(saved));
   const selectedPanel = $derived(controls.panels.find((panel) => panel.id === selected?.panelId));
@@ -114,6 +128,16 @@
   const saveProblem = $derived(
     controls.panels.flatMap((panel) => panel.buttons).map(buttonProblem).find(Boolean) ?? ""
   );
+
+  // Every edit is one undo step; typing in one field counts as a single step.
+  $effect(() => {
+    const snapshot = JSON.stringify(controls);
+    if (!editing) return;
+    const focused = document.activeElement;
+    const key = focused instanceof HTMLInputElement ? `input:${focused.getAttribute("aria-label") ?? focused.type}` : "";
+    history.record(snapshot, Date.now(), key);
+    untrack(() => historyTick++);
+  });
 
   $effect(() => ondirty(editing && dirty));
 
@@ -160,6 +184,7 @@
       info = parseProfileInfo(body);
       saved = body.controls;
       controls = copy(body.controls);
+      resetHistory();
       loaded = true;
       if (!editing) say(remote ? "Tap a button to press its key in Star Citizen." : "Click a button to press its key in Star Citizen.");
     } catch (error) {
@@ -180,6 +205,7 @@
       info = parseProfileInfo(body);
       saved = body.controls;
       controls = copy(body.controls);
+      resetHistory();
       return true;
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
@@ -298,17 +324,49 @@
     }
   }
 
+  function resetHistory() {
+    history.reset(JSON.stringify(controls));
+    historyTick++;
+  }
+
+  function applyHistory(snapshot: string | null) {
+    if (snapshot === null) return;
+    controls = JSON.parse(snapshot);
+    capturing = false;
+    historyTick++;
+  }
+
+  const undo = () => applyHistory(history.undo());
+  const redo = () => applyHistory(history.redo());
+
+  function duplicateSelected() {
+    if (!selectedPanel || !selectedButton) return;
+    const twin: CockpitButton = JSON.parse(JSON.stringify(selectedButton));
+    twin.id = newId("button", allButtonIds(controls));
+    twin.pos = null;
+    if (selectedButton.pos) {
+      const grid = gridOf(selectedPanel);
+      const placed = pageLayout(selectedPanel.buttons, grid).flat();
+      twin.pos = findFreePlace(placed, twin.id, selectedButton.pos.page, selectedButton.pos.w, selectedButton.pos.h, grid);
+    }
+    const index = selectedPanel.buttons.findIndex((button) => button.id === selectedButton.id);
+    selectedPanel.buttons.splice(index + 1, 0, twin);
+    selected = { panelId: selectedPanel.id, buttonId: twin.id };
+    capturing = false;
+  }
+
+  function setStyle(patch: Partial<WidgetStyle>) {
+    if (selectedButton) selectedButton.style = { ...selectedButton.style, ...patch };
+  }
+
   function startEditing() {
+    resetHistory();
     editing = true;
     say("Edit mode: pick a button to change it, then press DONE to save.");
   }
 
   function addPanel() {
-    const panel: CockpitPanel = {
-      id: newId("panel", controls.panels.map((item) => item.id)),
-      title: "NEW PANEL",
-      buttons: []
-    };
+    const panel = newPanel(controls.panels.map((item) => item.id));
     controls.panels.push(panel);
     addButton(panel.id);
   }
@@ -356,6 +414,17 @@
   }
 
   function onWindowKeydown(event: KeyboardEvent) {
+    // Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) in the editor; text fields keep their own undo.
+    if (editing && active && !capturing && (event.ctrlKey || event.metaKey) && !event.altKey) {
+      const letter = event.key.toLowerCase();
+      const inField = event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable]");
+      if (!inField && (letter === "z" || letter === "y")) {
+        event.preventDefault();
+        if (letter === "y" || event.shiftKey) redo();
+        else undo();
+        return;
+      }
+    }
     if (!capturing || !active || !selectedButton) return;
     event.preventDefault();
     event.stopPropagation();
@@ -492,6 +561,8 @@
       {#if editing}
         <button class="button edit-done" onclick={save} disabled={saving}>{saving ? "SAVING…" : "DONE"}</button>
         <button class="button" onclick={cancelEdit} disabled={saving}>CANCEL</button>
+        <button class="button" onclick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">↶ UNDO</button>
+        <button class="button" onclick={redo} disabled={!canRedo} title="Redo (Ctrl+Y)" aria-label="Redo">↷ REDO</button>
         <button class="button accent-button" onclick={addPanel}>+ NEW PANEL</button>
         <div class="segmented view-switch" role="group" aria-label="Editor view">
           <button class:active={!layoutView} onclick={() => (layoutView = false)}>BUTTON LIST</button>
@@ -573,13 +644,13 @@
               selectedId={selected?.panelId === panel.id ? selected.buttonId : null}
               keyLabel={(button) => pressText(button, macro)}
               onselect={(buttonId) => selectButton(panel.id, buttonId)}
+              onmessage={(text) => say(text, "error")}
             />
             <button class="button accent-button add-widget" onclick={() => addButton(panel.id)}>+ ADD BUTTON</button>
           {:else}
           <div class="button-grid">
             {#each panel.buttons as button (button.id)}
-              {@const status = buttonState(button.state, values, format)}
-              {#if button.type !== "button"}
+              <div class="tile">
                 <CockpitWidget
                   {button}
                   {values}
@@ -595,30 +666,7 @@
                   onpress={() => press(button)}
                   onselect={() => selectButton(panel.id, button.id)}
                 />
-              {:else}
-              <button
-                class={`control-button light-${status.light}`}
-                class:selected={editing && selected?.buttonId === button.id}
-                class:pressing={pressing === button.id}
-                class:running={macro?.buttonId === button.id}
-                class:sent={flash?.buttonId === button.id && flash.ok}
-                class:failed={flash?.buttonId === button.id && !flash.ok}
-                disabled={!editing && pressDisabled(button)}
-                title={editing
-                  ? "Edit this button"
-                  : button.press === "sequence"
-                    ? macro?.buttonId === button.id ? "Press again to stop" : `Press ${button.steps.length} keys in a row in Star Citizen`
-                    : button.key ? `Press ${keyText(button.key)} in Star Citizen` : "No key bound"}
-                onclick={() => (editing ? selectButton(panel.id, button.id) : press(button))}
-              >
-                <span class="lamp" aria-hidden="true"></span>
-                <span class="control-label">{button.label}</span>
-                {#if status.light !== "none"}
-                  <span class="control-state">{status.text}</span>
-                {/if}
-                <span class="keycap">{pressText(button, macro)}</span>
-              </button>
-              {/if}
+              </div>
             {/each}
             {#if editing}
               <button class="control-button add-button" onclick={() => addButton(panel.id)}>
@@ -780,6 +828,43 @@
             </div>
           {/if}
 
+          <div class="editor-field">
+            <span>LOOK</span>
+            <div class="colour-row">
+              <label class="colour">
+                <input type="color" aria-label="Accent colour" value={selectedButton.style.accent ?? "#d3b77f"}
+                  oninput={(event) => setStyle({ accent: event.currentTarget.value })} />
+                <span>ACCENT</span>
+                {#if selectedButton.style.accent}
+                  <button class="icon-button" title="Back to the default colour" aria-label="Reset accent colour" onclick={() => setStyle({ accent: null })}>✕</button>
+                {/if}
+              </label>
+              <label class="colour">
+                <input type="color" aria-label="Backlight colour" value={selectedButton.style.backlight ?? "#73c9a4"}
+                  oninput={(event) => setStyle({ backlight: event.currentTarget.value })} />
+                <span>LIGHT</span>
+                {#if selectedButton.style.backlight}
+                  <button class="icon-button" title="Back to the default colour" aria-label="Reset light colour" onclick={() => setStyle({ backlight: null })}>✕</button>
+                {/if}
+              </label>
+            </div>
+            <small class="hint">Accent: key, bar and gauge. Light: lamp, lever and glow when ON.</small>
+            <div class="segmented" role="group" aria-label="Text size">
+              {#each TEXT_SIZES as size (size)}
+                <button class:active={selectedButton.style.textSize === size} onclick={() => setStyle({ textSize: size })}>{size.toUpperCase()}</button>
+              {/each}
+            </div>
+            <div class="segmented" role="group" aria-label="Shape">
+              {#each SHAPES as shape (shape)}
+                <button class:active={selectedButton.style.shape === shape} onclick={() => setStyle({ shape })}>{shape.toUpperCase()}</button>
+              {/each}
+            </div>
+            <div class="editor-actions">
+              <button class="button" onclick={() => selectedButton && (copiedStyle = { ...selectedButton.style })}>COPY LOOK</button>
+              <button class="button" disabled={!copiedStyle} onclick={() => copiedStyle && setStyle(copiedStyle)}>PASTE LOOK</button>
+            </div>
+          </div>
+
           <label>
             <span>{selectedButton.type === "display" ? "VALUE SHOWN" : "STATE LIGHT"}</span>
             <select
@@ -825,6 +910,7 @@
           <div class="editor-actions">
             <button class="button" onclick={() => moveSelectedButton(-1)}>← MOVE</button>
             <button class="button" onclick={() => moveSelectedButton(1)}>MOVE →</button>
+            <button class="button" onclick={duplicateSelected} title="Copy this widget next to it">DUPLICATE</button>
             <button class="button danger-button" onclick={removeSelectedButton}>DELETE</button>
           </div>
         {:else}
@@ -990,37 +1076,23 @@
     gap: 10px;
   }
 
+  /* The widget fills its tile; the tile gives it the definite height its size container needs. */
+  .tile {
+    height: 112px;
+    min-width: 0;
+  }
+
   .control-button {
-    position: relative;
     display: grid;
     min-height: 112px;
-    align-content: start;
-    gap: 6px;
-    padding: 14px 12px 12px;
-    overflow: hidden;
     border: 1px solid #45443b;
     border-radius: 8px;
-    background: linear-gradient(180deg, #2c2c26, #1f201c);
-    box-shadow: inset 0 1px 0 #ffffff0d, 0 2px 0 #0a0a09;
     color: var(--text);
     cursor: pointer;
-    text-align: left;
-    transition: border-color 130ms ease, box-shadow 130ms ease, transform 80ms ease, background 130ms ease;
   }
 
-  .control-button:hover:not(:disabled) {
+  .control-button:hover {
     border-color: #8a7959;
-  }
-
-  .control-button:active:not(:disabled),
-  .control-button.pressing {
-    transform: translateY(2px);
-    box-shadow: inset 0 2px 6px #00000080;
-  }
-
-  .control-button:disabled {
-    cursor: not-allowed;
-    opacity: 0.55;
   }
 
   .control-button:focus-visible {
@@ -1028,64 +1100,10 @@
     outline-offset: 2px;
   }
 
-  .lamp {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    width: 14px;
-    height: 14px;
-    border: 1px solid #00000080;
-    border-radius: 50%;
-    background: #34352f;
-    box-shadow: inset 0 1px 2px #00000080;
-  }
-
-  .light-none .lamp {
-    display: none;
-  }
-
-  .light-on {
-    border-color: #3f7a60;
-    background: linear-gradient(180deg, #243a30, #1b2a23);
-  }
-
-  .light-on .lamp {
-    background: var(--signal);
-    box-shadow: 0 0 10px var(--signal), 0 0 2px #fff inset;
-  }
-
-  .light-on .control-state {
-    color: var(--signal);
-  }
-
-  .light-moving .lamp {
-    background: var(--warning);
-    box-shadow: 0 0 10px var(--warning);
-    animation: lamp-blink 0.7s steps(2, jump-none) infinite;
-  }
-
-  .light-moving .control-state {
-    color: var(--warning);
-  }
-
-  .light-unknown .lamp {
-    border-style: dashed;
-    border-color: var(--muted);
-    background: transparent;
-  }
-
   .control-label {
-    padding-right: 22px;
     color: var(--text);
     font: 700 0.95rem "Bahnschrift", "Segoe UI", sans-serif;
     letter-spacing: 0.04em;
-    overflow-wrap: anywhere;
-  }
-
-  .control-state {
-    color: var(--muted);
-    font: 700 0.7rem "Cascadia Code", Consolas, monospace;
-    letter-spacing: 0.08em;
   }
 
   .keycap {
@@ -1109,25 +1127,6 @@
     border-color: var(--warning);
     color: var(--warning);
     animation: lamp-blink 1s steps(2, jump-none) infinite;
-  }
-
-  .control-button.sent {
-    border-color: var(--signal);
-    box-shadow: 0 0 0 2px #73c9a455;
-  }
-
-  .control-button.failed {
-    border-color: var(--error);
-    box-shadow: 0 0 0 2px #df696c55;
-  }
-
-  .control-button.selected {
-    border-color: var(--accent-bright);
-    box-shadow: 0 0 0 2px #d3b77f66;
-  }
-
-  .editing .control-button:not(.add-button) {
-    border-style: dashed;
   }
 
   .add-button {
@@ -1208,6 +1207,28 @@
 
   .button-editor label.inline input {
     width: 100px;
+  }
+
+  .colour-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .button-editor label.colour {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .button-editor label.colour input {
+    width: 34px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: transparent;
+    cursor: pointer;
   }
 
   .display-range {
@@ -1293,21 +1314,6 @@
     font-size: 0.8rem;
   }
 
-  .control-button.running {
-    border-color: var(--warning);
-    animation: macro-pulse 0.9s ease-in-out infinite alternate;
-  }
-
-  .control-button.running .keycap {
-    border-color: var(--warning);
-    color: var(--warning);
-  }
-
-  @keyframes macro-pulse {
-    from { box-shadow: 0 0 0 1px #e0a85a33; }
-    to { box-shadow: 0 0 0 3px #e0a85a88; }
-  }
-
   .step-list {
     display: grid;
     gap: 6px;
@@ -1388,10 +1394,8 @@
     grid-template-columns: repeat(auto-fill, minmax(min(140px, 42vw), 1fr));
   }
 
-  .remote .control-button {
-    min-height: 96px;
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
+  .remote .tile {
+    height: 96px;
   }
 
   .remote .cockpit-message {
@@ -1409,7 +1413,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .light-moving .lamp,
     .keycap.listening {
       animation: none;
     }

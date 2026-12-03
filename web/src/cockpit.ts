@@ -11,8 +11,14 @@ export type MacroStep = { key: BoundKey | null; press: "tap" | "hold"; holdMs: n
 export type WidgetType = "button" | "toggle" | "guarded" | "display";
 export type DisplayStyle = "number" | "bar" | "gauge" | "lamp";
 export type DisplaySettings = { style: DisplayStyle; min: number | null; max: number | null; unit: string };
-/** Place on the page grid (PAGE_COLUMNS × PAGE_ROWS); null flows in order. */
-export type WidgetPos = { x: number; y: number; w: number; h: number };
+/** Place on one page of the panel's grid; null flows in order into the free cells. */
+export type WidgetPos = { page: number; x: number; y: number; w: number; h: number };
+export type TextSize = "small" | "normal" | "large" | "huge";
+export type WidgetShape = "rounded" | "square" | "round";
+/** Look of one widget. Null colours follow the panel's theme. */
+export type WidgetStyle = { accent: string | null; backlight: string | null; textSize: TextSize; shape: WidgetShape };
+export type GridName = "8x5" | "16x10";
+export type Grid = { columns: number; rows: number };
 export type CockpitButton = {
   id: string;
   type: WidgetType;
@@ -25,10 +31,11 @@ export type CockpitButton = {
   state: StateSource;
   display: DisplaySettings;
   pos: WidgetPos | null;
+  style: WidgetStyle;
 };
 /** Sequence running now (from the live state). */
 export type RunningMacro = { buttonId: string; step: number; steps: number };
-export type CockpitPanel = { id: string; title: string; buttons: CockpitButton[] };
+export type CockpitPanel = { id: string; title: string; grid: GridName; buttons: CockpitButton[] };
 export type CockpitControls = { version: 1; panels: CockpitPanel[] };
 
 export type Light = "on" | "off" | "moving" | "unknown" | "none";
@@ -45,9 +52,15 @@ export const MAX_SEQUENCE_MS = 10_000;
 export const WIDGET_TYPES: readonly WidgetType[] = ["button", "toggle", "guarded", "display"];
 export const DISPLAY_STYLES: readonly DisplayStyle[] = ["number", "bar", "gauge", "lamp"];
 export const MAX_UNIT_LENGTH = 8;
-/** A page is a grid shaped like a phone held sideways (same as controls.py). */
+/** A page is a grid shaped like a phone held sideways; each panel picks how fine (same as controls.py). */
+export const GRIDS: Readonly<Record<GridName, Grid>> = { "8x5": { columns: 8, rows: 5 }, "16x10": { columns: 16, rows: 10 } };
+export const DEFAULT_GRID: GridName = "8x5";
 export const PAGE_COLUMNS = 8;
 export const PAGE_ROWS = 5;
+export const MAX_PAGES = 6;
+export const TEXT_SIZES: readonly TextSize[] = ["small", "normal", "large", "huge"];
+export const SHAPES: readonly WidgetShape[] = ["rounded", "square", "round"];
+export const DEFAULT_STYLE: WidgetStyle = { accent: null, backlight: null, textSize: "normal", shape: "rounded" };
 export const DEFAULT_DISPLAY: DisplaySettings = { style: "number", min: null, max: null, unit: "" };
 const TAP_MS = 80;
 
@@ -178,8 +191,17 @@ export function newButton(taken: Iterable<string>): CockpitButton {
     state: { field: null, activeValue: null },
     type: "button",
     display: { ...DEFAULT_DISPLAY },
-    pos: null
+    pos: null,
+    style: { ...DEFAULT_STYLE }
   };
+}
+
+export function newPanel(taken: Iterable<string>): CockpitPanel {
+  return { id: newId("panel", taken), title: "NEW PANEL", grid: DEFAULT_GRID, buttons: [] };
+}
+
+export function gridOf(panel: { grid?: GridName }): Grid {
+  return GRIDS[panel.grid ?? DEFAULT_GRID] ?? GRIDS[DEFAULT_GRID];
 }
 
 export function isPressable(button: CockpitButton): boolean {
@@ -370,28 +392,44 @@ export function bindOption(bind: GameBind): string {
 }
 
 export type PlacedWidget = { button: CockpitButton; pos: WidgetPos };
+type Cells = boolean[][];
 
-/** Sizes tried for widgets without a place, biggest first: the first one where they all fit wins. */
+/** Sizes tried for widgets without a place, in 8×5 cells, biggest first: the first where they all fit wins. */
 const AUTO_SIZES: readonly [number, number][] = [[4, 5], [2, 5], [2, 2], [2, 1], [1, 1]];
 
-function fits(taken: boolean[][], x: number, y: number, w: number, h: number): boolean {
-  if (x + w > PAGE_COLUMNS || y + h > PAGE_ROWS) return false;
-  for (let row = y; row < y + h; row++) for (let col = x; col < x + w; col++) if (taken[row][col]) return false;
+function autoSizes(grid: Grid): [number, number][] {
+  const scale = Math.max(1, Math.round(grid.columns / PAGE_COLUMNS));
+  const sizes = AUTO_SIZES.map(([w, h]): [number, number] => [w * scale, h * scale]);
+  if (scale > 1) sizes.push([1, 1]);
+  return sizes;
+}
+
+function emptyCells(grid: Grid): Cells {
+  return Array.from({ length: grid.rows }, () => Array<boolean>(grid.columns).fill(false));
+}
+
+function inside(grid: Grid, { x, y, w, h }: Omit<WidgetPos, "page">): boolean {
+  return x >= 0 && y >= 0 && w >= 1 && h >= 1 && x + w <= grid.columns && y + h <= grid.rows;
+}
+
+function fits(cells: Cells, grid: Grid, x: number, y: number, w: number, h: number): boolean {
+  if (!inside(grid, { x, y, w, h })) return false;
+  for (let row = y; row < y + h; row++) for (let col = x; col < x + w; col++) if (cells[row][col]) return false;
   return true;
 }
 
-function take(taken: boolean[][], { x, y, w, h }: WidgetPos) {
-  for (let row = y; row < y + h; row++) for (let col = x; col < x + w; col++) taken[row][col] = true;
+function take(cells: Cells, { x, y, w, h }: WidgetPos) {
+  for (let row = y; row < y + h; row++) for (let col = x; col < x + w; col++) cells[row][col] = true;
 }
 
-/** Puts as many widgets as fit at size w×h into the free cells; returns their places. */
-function flow(taken: boolean[][], count: number, w: number, h: number): WidgetPos[] {
+/** Puts as many widgets as fit at size w×h into the free cells of one page; returns their places. */
+function flow(cells: Cells, grid: Grid, page: number, count: number, w: number, h: number): WidgetPos[] {
   const places: WidgetPos[] = [];
-  for (let y = 0; y < PAGE_ROWS && places.length < count; y++) {
-    for (let x = 0; x < PAGE_COLUMNS && places.length < count; x++) {
-      if (!fits(taken, x, y, w, h)) continue;
-      const pos = { x, y, w, h };
-      take(taken, pos);
+  for (let y = 0; y < grid.rows && places.length < count; y++) {
+    for (let x = 0; x < grid.columns && places.length < count; x++) {
+      if (!fits(cells, grid, x, y, w, h)) continue;
+      const pos = { page, x, y, w, h };
+      take(cells, pos);
       places.push(pos);
     }
   }
@@ -399,76 +437,130 @@ function flow(taken: boolean[][], count: number, w: number, h: number): WidgetPo
 }
 
 /**
- * Phone pages for one panel: widgets with a place keep it; the others fill the free cells,
- * as big as they can all be. When they do not fit on one page, they go on to the next.
+ * Phone pages for one panel: widgets with a place keep it; the others fill the free cells
+ * from the first page on, as big as they can all be on that page.
  */
-export function pageLayout(buttons: CockpitButton[]): PlacedWidget[][] {
-  const empty = () => Array.from({ length: PAGE_ROWS }, () => Array<boolean>(PAGE_COLUMNS).fill(false));
-  const first = empty();
-  const page: PlacedWidget[] = [];
-  for (const button of buttons) {
-    if (button.pos && fits(first, button.pos.x, button.pos.y, button.pos.w, button.pos.h)) {
-      take(first, button.pos);
-      page.push({ button, pos: button.pos });
+export function pageLayout(buttons: CockpitButton[], grid: Grid = GRIDS[DEFAULT_GRID]): PlacedWidget[][] {
+  const pages: PlacedWidget[][] = [];
+  const cells: Cells[] = [];
+  const open = (index: number) => {
+    while (pages.length <= index) {
+      pages.push([]);
+      cells.push(emptyCells(grid));
     }
+  };
+  open(0);
+  const rest: CockpitButton[] = [];
+  for (const button of buttons) {
+    const pos = button.pos;
+    if (pos && Number.isInteger(pos.page) && pos.page >= 0 && pos.page < MAX_PAGES) {
+      open(pos.page);
+      if (fits(cells[pos.page], grid, pos.x, pos.y, pos.w, pos.h)) {
+        take(cells[pos.page], pos);
+        pages[pos.page].push({ button, pos });
+        continue;
+      }
+    }
+    rest.push(button);
   }
-  let rest = buttons.filter((button) => !page.some((placed) => placed.button === button));
-  const pages: PlacedWidget[][] = [page];
-  let taken = first;
-  while (rest.length > 0) {
+  const sizes = autoSizes(grid);
+  for (let page = 0; rest.length > 0; page++) {
+    open(page);
     let placed: WidgetPos[] = [];
-    for (const [w, h] of AUTO_SIZES) {
-      const trial = taken.map((row) => [...row]);
-      placed = flow(trial, rest.length, w, h);
-      if (placed.length === rest.length || (w === 1 && h === 1)) {
-        taken = trial;
+    for (const [index, [w, h]] of sizes.entries()) {
+      const trial = cells[page].map((row) => [...row]);
+      placed = flow(trial, grid, page, rest.length, w, h);
+      if (placed.length === rest.length || index === sizes.length - 1) {
+        cells[page] = trial;
         break;
       }
     }
-    if (placed.length === 0) {
-      // Page full: start the next one.
-      taken = empty();
-      pages.push([]);
-      continue;
-    }
-    const current = pages[pages.length - 1];
-    placed.forEach((pos, index) => current.push({ button: rest[index], pos }));
-    rest = rest.slice(placed.length);
+    placed.forEach((pos, index) => pages[page].push({ button: rest[index], pos }));
+    rest.splice(0, placed.length);
   }
-  return pages.filter((items, index) => items.length > 0 || index === 0);
+  while (pages.length > 1 && pages[pages.length - 1].length === 0) pages.pop();
+  return pages;
 }
 
 function overlap(a: WidgetPos, b: WidgetPos): boolean {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  return a.page === b.page && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-/** Whether a widget can go to `pos` on the first page without leaving it or covering another. */
-export function canPlace(placed: PlacedWidget[], id: string, pos: WidgetPos): boolean {
-  if (pos.w < 1 || pos.h < 1 || pos.x < 0 || pos.y < 0) return false;
-  if (pos.x + pos.w > PAGE_COLUMNS || pos.y + pos.h > PAGE_ROWS) return false;
+/** Whether a widget can go to `pos` without leaving its page or covering another widget. */
+export function canPlace(placed: PlacedWidget[], id: string, pos: WidgetPos, grid: Grid = GRIDS[DEFAULT_GRID]): boolean {
+  if (!Number.isInteger(pos.page) || pos.page < 0 || pos.page >= MAX_PAGES || !inside(grid, pos)) return false;
   return placed.every((item) => item.button.id === id || !overlap(item.pos, pos));
 }
 
-/**
- * Places for every widget the first page shows, so that moving one does not reflow the others.
- * Widgets that only fit on a later page keep no place.
- */
-export function frozenPlaces(buttons: CockpitButton[]): Map<string, WidgetPos> {
-  return new Map(pageLayout(buttons)[0].map(({ button, pos }) => [button.id, { ...pos }]));
+/** Places for every widget the pages show, so that moving one does not reflow the others. */
+export function frozenPlaces(buttons: CockpitButton[], grid: Grid = GRIDS[DEFAULT_GRID]): Map<string, WidgetPos> {
+  return new Map(pageLayout(buttons, grid).flat().map(({ button, pos }) => [button.id, { ...pos }]));
 }
 
 /** A drag of (dx, dy) cells: "move" shifts the widget, "resize" changes its size from the corner. */
-export function draggedPos(start: WidgetPos, dx: number, dy: number, mode: "move" | "resize"): WidgetPos {
+export function draggedPos(
+  start: WidgetPos,
+  dx: number,
+  dy: number,
+  mode: "move" | "resize",
+  grid: Grid = GRIDS[DEFAULT_GRID]
+): WidgetPos {
   if (mode === "move") {
     return {
       ...start,
-      x: Math.max(0, Math.min(PAGE_COLUMNS - start.w, start.x + dx)),
-      y: Math.max(0, Math.min(PAGE_ROWS - start.h, start.y + dy))
+      x: Math.max(0, Math.min(grid.columns - start.w, start.x + dx)),
+      y: Math.max(0, Math.min(grid.rows - start.h, start.y + dy))
     };
   }
   return {
     ...start,
-    w: Math.max(1, Math.min(PAGE_COLUMNS - start.x, start.w + dx)),
-    h: Math.max(1, Math.min(PAGE_ROWS - start.y, start.h + dy))
+    w: Math.max(1, Math.min(grid.columns - start.x, start.w + dx)),
+    h: Math.max(1, Math.min(grid.rows - start.y, start.h + dy))
   };
+}
+
+/**
+ * Positions after switching a panel to another grid, by widget id; null when a fine layout
+ * cannot be made coarse without moving something (a position or size falls between cells).
+ */
+export function regrid(buttons: CockpitButton[], from: GridName, to: GridName): Map<string, WidgetPos | null> | null {
+  const ratio = GRIDS[to].columns / GRIDS[from].columns;
+  const result = new Map<string, WidgetPos | null>();
+  for (const button of buttons) {
+    if (!button.pos) {
+      result.set(button.id, null);
+      continue;
+    }
+    const { page, x, y, w, h } = button.pos;
+    const scaled = [x, y, w, h].map((value) => value * ratio);
+    if (!scaled.every(Number.isInteger)) return null;
+    const [nx, ny, nw, nh] = scaled;
+    result.set(button.id, { page, x: nx, y: ny, w: nw, h: nh });
+  }
+  return result;
+}
+
+/**
+ * First free place of size w×h on a page, scanning rows from the top; if that size does not fit,
+ * smaller sizes are tried down to 1×1. Null when the page is full.
+ */
+export function findFreePlace(
+  placed: PlacedWidget[],
+  id: string,
+  page: number,
+  w: number,
+  h: number,
+  grid: Grid = GRIDS[DEFAULT_GRID]
+): WidgetPos | null {
+  for (let size = 0; ; size++) {
+    const width = Math.max(1, Math.min(grid.columns, w - size));
+    const height = Math.max(1, Math.min(grid.rows, h - size));
+    for (let y = 0; y + height <= grid.rows; y++) {
+      for (let x = 0; x + width <= grid.columns; x++) {
+        const pos = { page, x, y, w: width, h: height };
+        if (canPlace(placed, id, pos, grid)) return pos;
+      }
+    }
+    if (width === 1 && height === 1) return null;
+  }
 }

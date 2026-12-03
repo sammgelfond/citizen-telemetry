@@ -94,6 +94,7 @@ test("widgets: defaults match the server, types and display readings", async () 
   assert.equal(button.type, "button");
   assert.deepEqual(button.display, { style: "number", min: null, max: null, unit: "" });
   assert.equal(button.pos, null);
+  assert.deepEqual(button.style, { accent: null, backlight: null, textSize: "normal", shape: "rounded" });
   assert.deepEqual([PAGE_COLUMNS, PAGE_ROWS], [8, 5]);
 
   const key = { code: "KeyN", label: "N", ctrl: false, shift: false, alt: false };
@@ -155,7 +156,7 @@ test("phone pages: placed widgets stay, the others fill the page as big as they 
 
   // A widget with a place keeps it; the others flow around it.
   const [fixed, ...others] = widgets(3);
-  fixed.pos = { x: 0, y: 0, w: 4, h: 5 };
+  fixed.pos = { page: 0, x: 0, y: 0, w: 4, h: 5 };
   const placed = pageLayout([fixed, ...others])[0];
   assert.deepEqual(placed[0].pos, fixed.pos);
   assert.deepEqual(placed.slice(1).map(({ pos }) => pos.x), [4, 6]);
@@ -163,21 +164,62 @@ test("phone pages: placed widgets stay, the others fill the page as big as they 
 
 test("free layout: placing, freezing and dragging widgets", async () => {
   const { newButton: make, pageLayout, canPlace, frozenPlaces, draggedPos } = await import("../src/cockpit.ts");
-  const a = { ...make([]), id: "a", pos: { x: 0, y: 0, w: 2, h: 2 } };
-  const b = { ...make([]), id: "b", pos: { x: 2, y: 0, w: 2, h: 2 } };
+  const a = { ...make([]), id: "a", pos: { page: 0, x: 0, y: 0, w: 2, h: 2 } };
+  const b = { ...make([]), id: "b", pos: { page: 0, x: 2, y: 0, w: 2, h: 2 } };
   const placed = pageLayout([a, b])[0];
-  assert.equal(canPlace(placed, "a", { x: 1, y: 0, w: 2, h: 2 }), false); // covers b
-  assert.equal(canPlace(placed, "a", { x: 0, y: 2, w: 2, h: 2 }), true);
-  assert.equal(canPlace(placed, "a", { x: 0, y: 0, w: 2, h: 2 }), true); // its own place
-  assert.equal(canPlace(placed, "a", { x: 7, y: 0, w: 2, h: 1 }), false); // past the edge
+  assert.equal(canPlace(placed, "a", { page: 0, x: 1, y: 0, w: 2, h: 2 }), false); // covers b
+  assert.equal(canPlace(placed, "a", { page: 1, x: 1, y: 0, w: 2, h: 2 }), true); // same cells, next page
+  assert.equal(canPlace(placed, "a", { page: 0, x: 0, y: 2, w: 2, h: 2 }), true);
+  assert.equal(canPlace(placed, "a", { page: 0, x: 0, y: 0, w: 2, h: 2 }), true); // its own place
+  assert.equal(canPlace(placed, "a", { page: 0, x: 7, y: 0, w: 2, h: 1 }), false); // past the edge
+  assert.equal(canPlace(placed, "a", { page: 6, x: 0, y: 0, w: 1, h: 1 }), false); // too many pages
 
   const free = [{ ...make([]), id: "c" }, { ...make([]), id: "d" }];
   const places = frozenPlaces(free);
   assert.deepEqual([...places.keys()], ["c", "d"]);
-  assert.deepEqual(places.get("c"), { x: 0, y: 0, w: 4, h: 5 });
+  assert.deepEqual(places.get("c"), { page: 0, x: 0, y: 0, w: 4, h: 5 });
 
-  const start = { x: 6, y: 3, w: 2, h: 2 };
+  const start = { page: 1, x: 6, y: 3, w: 2, h: 2 };
   assert.deepEqual(draggedPos(start, 5, 5, "move"), start); // stays on the page
-  assert.deepEqual(draggedPos(start, -2, -1, "move"), { x: 4, y: 2, w: 2, h: 2 });
-  assert.deepEqual(draggedPos(start, 3, -4, "resize"), { x: 6, y: 3, w: 2, h: 1 });
+  assert.deepEqual(draggedPos(start, -2, -1, "move"), { page: 1, x: 4, y: 2, w: 2, h: 2 });
+  assert.deepEqual(draggedPos(start, 3, -4, "resize"), { page: 1, x: 6, y: 3, w: 2, h: 1 });
+});
+
+test("pages and grids: widgets keep their page, fine grids, switching grids", async () => {
+  const { newButton: make, newPanel, pageLayout, frozenPlaces, regrid, gridOf, GRIDS } = await import("../src/cockpit.ts");
+  const widget = (id, pos = null) => ({ ...make([]), id, pos });
+  assert.equal(newPanel([]).grid, "8x5");
+  assert.deepEqual(gridOf({ grid: "16x10" }), { columns: 16, rows: 10 });
+
+  // A widget placed on page 3 opens the pages before it; free widgets fill page 1 first.
+  const pages = pageLayout([widget("far", { page: 2, x: 0, y: 0, w: 8, h: 5 }), widget("a"), widget("b")]);
+  assert.equal(pages.length, 3);
+  assert.deepEqual(pages.map((page) => page.map(({ button }) => button.id)), [["a", "b"], [], ["far"]]);
+  const frozen = frozenPlaces([widget("far", { page: 2, x: 0, y: 0, w: 8, h: 5 }), widget("a")]);
+  assert.deepEqual([frozen.get("far").page, frozen.get("a").page], [2, 0]); // every page is frozen
+
+  // A fine grid: twice the cells, the same automatic shapes, and 1×1 when space is short.
+  const fine = GRIDS["16x10"];
+  assert.deepEqual(pageLayout([widget("a"), widget("b")], fine)[0].map(({ pos }) => `${pos.w}x${pos.h}`), ["8x10", "8x10"]);
+  assert.deepEqual(pageLayout([widget("x", { page: 0, x: 15, y: 9, w: 1, h: 1 })], fine)[0][0].pos.x, 15);
+  assert.equal(pageLayout([widget("x", { page: 0, x: 15, y: 9, w: 1, h: 1 })])[0][0].pos.w, 4); // too far for 8×5: placed automatically
+
+  // Coarse to fine always works; fine to coarse only when every edge falls on a coarse cell.
+  const coarse = [widget("a", { page: 1, x: 1, y: 2, w: 3, h: 1 }), widget("b")];
+  assert.deepEqual(regrid(coarse, "8x5", "16x10").get("a"), { page: 1, x: 2, y: 4, w: 6, h: 2 });
+  assert.equal(regrid(coarse, "8x5", "16x10").get("b"), null);
+  assert.deepEqual(regrid([widget("a", { page: 0, x: 2, y: 4, w: 6, h: 2 })], "16x10", "8x5").get("a"), { page: 0, x: 1, y: 2, w: 3, h: 1 });
+  assert.equal(regrid([widget("a", { page: 0, x: 1, y: 0, w: 2, h: 2 })], "16x10", "8x5"), null);
+});
+
+test("free places: same size when it fits, smaller when not, null when the page is full", async () => {
+  const { newButton: make, pageLayout, findFreePlace } = await import("../src/cockpit.ts");
+  const widget = (id, pos) => ({ ...make([]), id, pos });
+  const placed = pageLayout([widget("a", { page: 0, x: 0, y: 0, w: 6, h: 5 })]).flat();
+  assert.deepEqual(findFreePlace(placed, "new", 0, 2, 2), { page: 0, x: 6, y: 0, w: 2, h: 2 });
+  assert.deepEqual(findFreePlace(placed, "new", 0, 3, 3), { page: 0, x: 6, y: 0, w: 2, h: 2 });
+  assert.deepEqual(findFreePlace(placed, "new", 1, 3, 3), { page: 1, x: 0, y: 0, w: 3, h: 3 });
+  const full = pageLayout([widget("a", { page: 0, x: 0, y: 0, w: 8, h: 5 })]).flat();
+  assert.equal(findFreePlace(full, "new", 0, 1, 1), null);
+  assert.deepEqual(findFreePlace(full, "a", 0, 2, 2), { page: 0, x: 0, y: 0, w: 2, h: 2 }); // its own cells are free to it
 });

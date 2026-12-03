@@ -26,9 +26,17 @@ MAX_SEQUENCE_MS = 10_000
 WIDGET_TYPES = ("button", "toggle", "guarded", "display")
 DISPLAY_STYLES = ("number", "bar", "gauge", "lamp")
 MAX_UNIT_LENGTH = 8
-# A page is a fixed grid shaped like a phone held sideways. Widgets without a position flow in order.
-PAGE_COLUMNS = 8
-PAGE_ROWS = 5
+# A page is a grid shaped like a phone held sideways. Each panel picks how fine its grid is;
+# widgets without a position flow in order into the free cells.
+GRIDS = {"8x5": (8, 5), "16x10": (16, 10)}
+DEFAULT_GRID = "8x5"
+PAGE_COLUMNS, PAGE_ROWS = GRIDS[DEFAULT_GRID]
+MAX_PAGES = 6
+# Look of one widget. None colours follow the panel's theme.
+TEXT_SIZES = ("small", "normal", "large", "huge")
+SHAPES = ("rounded", "square", "round")
+DEFAULT_STYLE: dict[str, Any] = {"accent": None, "backlight": None, "textSize": "normal", "shape": "rounded"}
+COLOR_PATTERN = re.compile(r"^#[0-9a-fA-F]{6}$")
 ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 FIELD_PATTERN = re.compile(r"^[A-Za-z0-9_.]{1,160}$")
 VALUE_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
@@ -46,6 +54,7 @@ def _button(button_id: str, label: str, code: str, key_label: str, field: str) -
         "type": "button",
         "display": {"style": "number", "min": None, "max": None, "unit": ""},
         "pos": None,
+        "style": dict(DEFAULT_STYLE),
     }
 
 
@@ -56,6 +65,7 @@ DEFAULT_CONTROLS: dict[str, Any] = {
         {
             "id": "landing",
             "title": "LANDING",
+            "grid": DEFAULT_GRID,
             "buttons": [
                 _button("gear", "LANDING GEAR", "KeyN", "N", "vehicle.state.flight.state.gear"),
                 _button("vtol", "VTOL", "KeyK", "K", "vehicle.state.flight.state.vtol"),
@@ -191,21 +201,69 @@ def _validate_display(display: object) -> dict[str, Any]:
 
 
 def _validate_pos(pos: object) -> dict[str, int] | None:
+    """Shape of a position; whether it fits depends on the panel's grid (see _check_places)."""
     if pos is None:
         return None
     if not isinstance(pos, dict):
         raise ValueError("Widget position is invalid.")
-    x, y, w, h = (pos.get(key) for key in ("x", "y", "w", "h"))
-    if not all(_is_int(value) for value in (x, y, w, h)):
+    page, x, y, w, h = (pos.get(key, 0 if key == "page" else None) for key in ("page", "x", "y", "w", "h"))
+    if not all(_is_int(value) for value in (page, x, y, w, h)):
         raise ValueError("Widget position and size must be whole numbers.")
-    assert isinstance(x, int) and isinstance(y, int) and isinstance(w, int) and isinstance(h, int)
-    if not (0 <= x and 1 <= w and x + w <= PAGE_COLUMNS and 0 <= y and 1 <= h and y + h <= PAGE_ROWS):
-        raise ValueError("Widget is outside its page.")
-    return {"x": x, "y": y, "w": w, "h": h}
+    assert isinstance(page, int) and isinstance(x, int) and isinstance(y, int) and isinstance(w, int) and isinstance(h, int)
+    if not 0 <= page < MAX_PAGES:
+        raise ValueError(f"A panel has at most {MAX_PAGES} pages.")
+    return {"page": page, "x": x, "y": y, "w": w, "h": h}
 
 
 def _overlaps(a: dict[str, int], b: dict[str, int]) -> bool:
-    return a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"] and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"]
+    return (
+        a["page"] == b["page"]
+        and a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"]
+        and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"]
+    )
+
+
+def _check_places(buttons: list[dict[str, Any]], grid: str) -> None:
+    columns, rows = GRIDS[grid]
+    placed: list[dict[str, int]] = []
+    for button in buttons:
+        pos = button["pos"]
+        if pos is None:
+            continue
+        if not (0 <= pos["x"] and 1 <= pos["w"] and pos["x"] + pos["w"] <= columns
+                and 0 <= pos["y"] and 1 <= pos["h"] and pos["y"] + pos["h"] <= rows):
+            raise ValueError("Widget is outside its page.")
+        if any(_overlaps(pos, other) for other in placed):
+            raise ValueError("Two widgets overlap on the same page.")
+        placed.append(pos)
+
+
+def _color(value: object, what: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not COLOR_PATTERN.match(value):
+        raise ValueError(f"{what} must be a colour like #d3b77f.")
+    return value.lower()
+
+
+def _validate_style(style: object) -> dict[str, Any]:
+    if style is None:
+        style = {}
+    if not isinstance(style, dict):
+        raise ValueError("Widget style is invalid.")
+    text_size = style.get("textSize", DEFAULT_STYLE["textSize"])
+    if text_size not in TEXT_SIZES:
+        raise ValueError("Text size is not supported.")
+    shape = style.get("shape", DEFAULT_STYLE["shape"])
+    if shape not in SHAPES:
+        raise ValueError("Widget shape is not supported.")
+    # Unknown keys are dropped: a newer version may add some.
+    return {
+        "accent": _color(style.get("accent"), "Accent colour"),
+        "backlight": _color(style.get("backlight"), "Backlight colour"),
+        "textSize": text_size,
+        "shape": shape,
+    }
 
 
 def _validate_button(button: object) -> dict[str, Any]:
@@ -236,6 +294,7 @@ def _validate_button(button: object) -> dict[str, Any]:
         "state": state,
         "display": _validate_display(button.get("display")),
         "pos": _validate_pos(button.get("pos")),
+        "style": _validate_style(button.get("style")),
     }
 
 
@@ -258,18 +317,18 @@ def validate_controls(data: object) -> dict[str, Any]:
         panel_ids.add(panel_id)
         if len(panel["buttons"]) > MAX_BUTTONS_PER_PANEL:
             raise ValueError(f"A panel can hold at most {MAX_BUTTONS_PER_PANEL} buttons.")
+        grid = panel.get("grid", DEFAULT_GRID)
+        if grid not in GRIDS:
+            raise ValueError("Panel grid is not supported.")
         buttons = []
         for raw_button in panel["buttons"]:
             button = _validate_button(raw_button)
             if button["id"] in button_ids:
                 raise ValueError("Two buttons share the same identifier.")
-            if button["pos"] is not None and any(
-                other["pos"] is not None and _overlaps(button["pos"], other["pos"]) for other in buttons
-            ):
-                raise ValueError("Two widgets overlap on the same page.")
             button_ids.add(button["id"])
             buttons.append(button)
-        cleaned.append({"id": panel_id, "title": _text(panel.get("title"), "Panel name"), "buttons": buttons})
+        _check_places(buttons, grid)
+        cleaned.append({"id": panel_id, "title": _text(panel.get("title"), "Panel name"), "grid": grid, "buttons": buttons})
     return {"version": CONTROLS_FORMAT_VERSION, "panels": cleaned}
 
 

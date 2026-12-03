@@ -27,7 +27,8 @@ Run all four after a change. **`web/dist` is committed and is what ships**: rebu
 - In `web/src`, a `.ts` module must not import *values* from another `.ts` module: the Node tests load files with `--experimental-strip-types` and cannot resolve the imports. `import type` is fine. Put shared helpers in the module the tests load.
 - `App.svelte` uses legacy Svelte syntax (`$:`); newer components use runes.
 - Cockpit panels use file format v2 (`ship_profiles.py`): a `default` profile plus one per ship, keyed by the class name without numbers (`drak_marauder`). Version 0.1.4 cannot read v2.
-- Cockpit widgets: each button has optional `type` (button, toggle, guarded, display), `display` and `pos` (8×5 page grid). The fields were added to the format without a version change. `newButton()` in `cockpit.ts` must keep the same defaults as `_button()` in `controls.py`. A display never has a key, and the server refuses to press one.
+- Cockpit widgets: each button has optional `type` (button, toggle, guarded, display), `display`, `style` (accent, backlight, textSize, shape) and `pos` (`{page, x, y, w, h}`); each panel has `grid` ("8x5" or "16x10"). These fields were added to format 1 without a version change, and 0.1.6 drops them when it saves. `newButton()` / `newPanel()` in `cockpit.ts` must keep the same defaults as `controls.py`. A display never has a key, and the server refuses to press one.
+- Widgets are drawn only by `CockpitWidget.svelte` (frame, style, size container) and one face per type in `web/src/widgets/`. Faces size things in `cqmin`, so a widget's parent must give it a definite height. Faces call `press(action)`; "main" is the widget's own key. Undo/redo lives in `history.ts`.
 - Weapon names come from the game as `MAKER_ModelName_S3_<instance>`; `web/src/weapons.ts` makes them readable.
 
 ## Screenshots and releases

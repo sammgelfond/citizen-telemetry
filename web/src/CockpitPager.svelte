@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
-  import { pageLayout, PAGE_COLUMNS, PAGE_ROWS, type CockpitButton, type CockpitPanel } from "./cockpit";
+  import { gridOf, pageLayout, type CockpitButton, type CockpitPanel } from "./cockpit";
 
   /**
    * Full-screen phone view: one page per panel, swiped sideways. A swipe scrolls the pages,
@@ -39,10 +39,12 @@
 
   const pages = $derived(
     panels.flatMap((panel) => {
-      const layouts = pageLayout(panel.buttons);
+      const grid = gridOf(panel);
+      const layouts = pageLayout(panel.buttons, grid);
       return layouts.map((widgets, index) => ({
         key: `${panel.id}-${index}`,
         title: layouts.length > 1 ? `${panel.title} ${index + 1}/${layouts.length}` : panel.title,
+        grid,
         widgets
       }));
     })
@@ -130,9 +132,9 @@
 
   <div class="pages" bind:this={scroller} onscroll={onScroll}>
     {#each pages as page, index (page.key)}
-      <section class="page" style={`--columns:${PAGE_COLUMNS};--rows:${PAGE_ROWS}`} aria-label={page.title}>
+      <section class="page" style={`--columns:${page.grid.columns};--rows:${page.grid.rows}`} aria-label={page.title}>
         {#if page.widgets.length === 0}
-          <p class="empty">No button on this panel. Add some on the PC.</p>
+          <p class="empty">{panels.length && page.key.endsWith("-0") ? "No button on this panel. Add some on the PC." : "Empty page."}</p>
         {/if}
         {#each page.widgets as { button, pos } (button.id)}
           <div class="cell" style={`grid-area:${pos.y + 1} / ${pos.x + 1} / span ${pos.h} / span ${pos.w}`}>
@@ -262,11 +264,9 @@
     min-height: 0;
   }
 
-  .cell > :global(.widget) {
-    min-height: 0;
-    height: 100%;
-    /* Horizontal swipes scroll the pages; taps press. */
-    touch-action: pan-x;
+  /* Horizontal swipes scroll the pages; taps press. */
+  .cell {
+    --face-touch: pan-x;
   }
 
   .empty {

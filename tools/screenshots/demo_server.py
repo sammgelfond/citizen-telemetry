@@ -204,7 +204,7 @@ const f=document.getElementById('f');
 f.onload=()=>setTimeout(()=>{const d=f.contentDocument;
  const st=d.createElement('style'); st.textContent='*,*::before,*::after{transition:none!important}'; d.head.appendChild(st);
  const b=[...d.querySelectorAll('button')].find(x=>x.textContent.includes('CLICK')); b&&b.click();
- setTimeout(()=>{const c=[...d.querySelectorAll('button')].find(x=>'SECOND'&&x.textContent.includes('SECOND')); c&&c.click();},600);},1000);
+ setTimeout(()=>{const all=[...d.querySelectorAll('button')]; const c='SECOND'&&(all.find(x=>x.getAttribute('aria-label')==='Edit SECOND')||all.find(x=>(x.getAttribute('aria-label')||'').startsWith('SECOND:'))||all.find(x=>x.textContent.includes('SECOND'))); c&&c.click();},600);},1000);
 </script></body>"""
 original = app._serve_file
 async def serve(request):
@@ -282,16 +282,34 @@ if os.environ.get("WIDGETS"):
     _no = {"field": None, "activeValue": None}
     _w = lambda **f: {"key": None, "press": "tap", "holdMs": 500, "steps": [], "state": _no, **f}
     _show = lambda field, style, lo, hi, unit: {"style": style, "min": lo, "max": hi, "unit": unit}
+    _at = lambda x, y, w, h, page=0: {"page": page, "x": x, "y": y, "w": w, "h": h}
     _c["panels"].insert(0, {"id": "widgets", "title": "NEW WIDGETS", "buttons": [
-        _w(id="w-lights", type="toggle", label="LIGHTS", key=_k("KeyL", "L"),
+        _w(id="w-lights", type="toggle", label="LIGHTS", key=_k("KeyL", "L"), pos=_at(0, 0, 2, 2),
            state={"field": "vehicle.state.flight.state.gear", "activeValue": None}),
-        _w(id="w-eject", type="guarded", label="EJECT", key=_k("KeyY", "Y"), press="hold", holdMs=800),
+        _w(id="w-eject", type="guarded", label="EJECT", key=_k("KeyY", "Y"), press="hold", holdMs=800, pos=_at(2, 0, 2, 3)),
         _w(id="w-shields", type="display", label="SHIELDS", state={"field": "vehicle.state.shields.level", "activeValue": None},
-           display=_show(0, "bar", 0, 1, "%")),
+           display=_show(0, "bar", 0, 1, "%"), pos=_at(4, 0, 4, 1)),
         _w(id="w-speed", type="display", label="SPEED", state={"field": "vehicle.state.flight.instruments.speed", "activeValue": None},
-           display=_show(0, "gauge", 0, 400, "m/s")),
+           display=_show(0, "gauge", 0, 400, "m/s"), pos=_at(4, 1, 2, 3), style={"accent": "#6fb7ff"}),
         _w(id="w-landed", type="display", label="LANDED", state={"field": "vehicle.state.flight.state.is_landed", "activeValue": None},
-           display=_show(0, "lamp", None, None, "")),
+           display=_show(0, "lamp", None, None, ""), pos=_at(6, 1, 1, 1)),
+        _w(id="w-qt", label="QT", key=_k("KeyB", "B"), pos=_at(7, 1, 1, 1), style={"shape": "round", "backlight": "#6fb7ff"},
+           state={"field": "vehicle.state.flight.state.gear", "activeValue": None}),
+        _w(id="w-horn", label="HORN", key=_k("KeyH", "H"), pos=_at(6, 2, 2, 2), style={"textSize": "huge", "shape": "square"}),
+        _w(id="w-flares", label="FLARES", key=_k("KeyG", "G"), pos=_at(0, 2, 2, 1)),
+        _w(id="w-power", type="toggle", label="POWER", key=_k("KeyU", "U"), pos=_at(0, 0, 4, 5, page=1),
+           state={"field": "vehicle.state.flight.state.gear", "activeValue": None}),
+    ]})
+    _c["panels"].insert(0 if os.environ.get("FINEFIRST") else 1, {"id": "fine", "title": "FINE GRID", "grid": "16x10", "buttons": [
+        _w(id="f-a", label="A", key=_k("KeyA", "A"), pos=_at(0, 0, 1, 1)),
+        _w(id="f-b", label="B", key=_k("KeyB", "B"), pos=_at(1, 0, 1, 1), state={"field": "vehicle.state.flight.state.gear", "activeValue": None}),
+        _w(id="f-long", label="LONG LABEL HERE", key=_k("KeyC", "C"), pos=_at(2, 0, 2, 1)),
+        _w(id="f-big", label="MISSILES", key=_k("KeyD", "D"), pos=_at(0, 1, 2, 2)),
+        _w(id="f-sw", type="toggle", label="DOORS", key=_k("KeyE", "E"), pos=_at(2, 1, 2, 2),
+           state={"field": "vehicle.state.flight.state.gear", "activeValue": None}),
+        _w(id="f-spd", type="display", label="SPD", state={"field": "vehicle.state.flight.instruments.speed", "activeValue": None},
+           display=_show(0, "number", None, None, "m/s"), pos=_at(4, 0, 3, 1)),
+        _w(id="f-g", type="guarded", label="EJECT", key=_k("KeyF", "F"), pos=_at(4, 1, 2, 2)),
     ]})
     save_controls(app.controls_path, _c)
 if os.environ.get("SHIPCLASS"):

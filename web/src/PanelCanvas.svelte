@@ -3,18 +3,22 @@
   import {
     canPlace,
     draggedPos,
+    findFreePlace,
     frozenPlaces,
+    gridOf,
+    GRIDS,
+    MAX_PAGES,
     pageLayout,
-    PAGE_COLUMNS,
-    PAGE_ROWS,
+    regrid,
     type CockpitButton,
     type CockpitPanel,
+    type GridName,
     type WidgetPos
   } from "./cockpit";
 
   /**
-   * The first phone page of a panel, to arrange by hand: drag a widget to move it, drag its
-   * corner to resize it. Arrow keys move the selected widget; Shift + arrows resize it.
+   * A panel's phone pages, to arrange by hand: drag a widget to move it, drag its corner to
+   * resize it. Arrow keys move the focused widget; Shift + arrows resize it.
    */
   let {
     panel,
@@ -22,7 +26,8 @@
     format,
     selectedId,
     keyLabel,
-    onselect
+    onselect,
+    onmessage
   }: {
     panel: CockpitPanel;
     values: Record<string, unknown>;
@@ -30,6 +35,8 @@
     selectedId: string | null;
     keyLabel: (button: CockpitButton) => string;
     onselect: (buttonId: string) => void;
+    /** Explains a change that could not be made. */
+    onmessage: (text: string) => void;
   } = $props();
 
   type Drag = {
@@ -43,21 +50,41 @@
     moved: boolean;
   };
 
-  const pages = $derived(pageLayout(panel.buttons));
-  const first = $derived(pages[0]);
-  const overflow = $derived(pages.slice(1).reduce((count, page) => count + page.length, 0));
+  const grid = $derived(gridOf(panel));
+  const pages = $derived(pageLayout(panel.buttons, grid));
+  const placed = $derived(pages.flat());
+  /** Pages opened with + PAGE that hold nothing yet. */
+  let blankPages = $state(0);
+  const pageCount = $derived(Math.min(MAX_PAGES, pages.length + blankPages));
+  let page = $state(0);
+  const shown = $derived(pages[page] ?? []);
   const anyPlaced = $derived(panel.buttons.some((button) => button.pos !== null));
+  const selectedPlace = $derived(placed.find((item) => item.button.id === selectedId) ?? null);
 
   let canvas: HTMLDivElement | undefined = $state();
   let drag = $state<Drag | null>(null);
+
+  // Stay on a page that exists (after AUTO LAYOUT, an undo, or a widget moved away).
+  $effect(() => {
+    if (page >= pageCount) page = Math.max(0, pageCount - 1);
+  });
+
+  // Show the page of a newly picked widget, once: the page tabs stay free afterwards.
+  let followed: string | null = null;
+  $effect(() => {
+    const target = selectedPlace;
+    if (!target || target.button.id === followed) return;
+    followed = target.button.id;
+    page = target.pos.page;
+  });
 
   function area(pos: WidgetPos): string {
     return `grid-area:${pos.y + 1} / ${pos.x + 1} / span ${pos.h} / span ${pos.w}`;
   }
 
-  /** Give every widget on the page its current place, so moving one leaves the others where they are. */
+  /** Give every widget its current place, so moving one leaves the others where they are. */
   function freeze() {
-    const places = frozenPlaces(panel.buttons);
+    const places = frozenPlaces(panel.buttons, grid);
     for (const button of panel.buttons) {
       const pos = places.get(button.id);
       if (pos) button.pos = pos;
@@ -65,7 +92,7 @@
   }
 
   function place(id: string, pos: WidgetPos): boolean {
-    if (!canPlace(first, id, pos)) return false;
+    if (!canPlace(placed, id, pos, grid)) return false;
     freeze();
     const button = panel.buttons.find((item) => item.id === id);
     if (button) button.pos = { ...pos };
@@ -86,10 +113,10 @@
     const dyPx = event.clientY - drag.startY;
     if (!drag.moved && Math.hypot(dxPx, dyPx) < 5) return;
     const rect = canvas.getBoundingClientRect();
-    const dx = Math.round(dxPx / (rect.width / PAGE_COLUMNS));
-    const dy = Math.round(dyPx / (rect.height / PAGE_ROWS));
-    const pos = draggedPos(drag.origin, dx, dy, drag.mode);
-    drag = { ...drag, moved: true, pos, valid: canPlace(first, drag.id, pos) };
+    const dx = Math.round(dxPx / (rect.width / grid.columns));
+    const dy = Math.round(dyPx / (rect.height / grid.rows));
+    const pos = draggedPos(drag.origin, dx, dy, drag.mode, grid);
+    drag = { ...drag, moved: true, pos, valid: canPlace(placed, drag.id, pos, grid) };
   }
 
   function end() {
@@ -105,28 +132,82 @@
     const step = steps[event.key];
     if (!step) return;
     event.preventDefault();
-    place(id, draggedPos(origin, step[0], step[1], event.shiftKey ? "resize" : "move"));
+    place(id, draggedPos(origin, step[0], step[1], event.shiftKey ? "resize" : "move", grid));
+  }
+
+  /** Move the selected widget to another page, keeping its size when there is room. */
+  function moveToPage(target: number) {
+    if (!selectedPlace) return;
+    const { button, pos } = selectedPlace;
+    const free = findFreePlace(placed, button.id, target, pos.w, pos.h, grid);
+    if (!free) {
+      onmessage(`Page ${target + 1} is full: make room there first.`);
+      return;
+    }
+    // Read before placing: once placed, the page is no longer blank.
+    const wasBlank = target >= pages.length;
+    place(button.id, free);
+    if (wasBlank) blankPages = Math.max(0, blankPages - 1);
+    page = target;
+  }
+
+  function addPage() {
+    if (pageCount >= MAX_PAGES) return;
+    const next = pageCount; // the new page is the next index
+    blankPages += 1;
+    page = next;
+  }
+
+  function setGrid(to: GridName) {
+    if (to === panel.grid) return;
+    const places = regrid(panel.buttons, panel.grid, to);
+    if (!places) {
+      if (!window.confirm("Some buttons sit between the cells of the coarse grid. Place every button automatically and switch?")) return;
+      for (const button of panel.buttons) button.pos = null;
+    } else {
+      for (const button of panel.buttons) button.pos = places.get(button.id) ?? null;
+    }
+    panel.grid = to;
   }
 
   function resetLayout() {
     for (const button of panel.buttons) button.pos = null;
+    blankPages = 0;
   }
 </script>
 
 <div class="layout-editor">
+  <div class="page-bar">
+    <div class="pages" role="tablist" aria-label="Pages">
+      {#each Array(pageCount) as _, index (index)}
+        <button role="tab" aria-selected={index === page} class:active={index === page} onclick={() => (page = index)}>
+          PAGE {index + 1}
+          {#if (pages[index]?.length ?? 0) > 0}<small>{pages[index].length}</small>{/if}
+        </button>
+      {/each}
+      <button class="add-page" disabled={pageCount >= MAX_PAGES} onclick={addPage} title={`Up to ${MAX_PAGES} pages`}>+ PAGE</button>
+    </div>
+    <div class="grid-choice" role="group" aria-label="Grid">
+      <span>GRID</span>
+      {#each Object.keys(GRIDS) as name (name)}
+        <button class:active={panel.grid === name} onclick={() => setGrid(name as GridName)}>{name.replace("x", "×")}</button>
+      {/each}
+    </div>
+  </div>
+
   <div class="phone">
     <div class="screen">
     <div
       class="canvas"
       bind:this={canvas}
-      style={`--columns:${PAGE_COLUMNS};--rows:${PAGE_ROWS}`}
-      aria-label={`${panel.title}: phone page layout`}
+      style={`--columns:${grid.columns};--rows:${grid.rows}`}
+      aria-label={`${panel.title}: page ${page + 1} layout`}
     >
-      {#each Array(PAGE_COLUMNS * PAGE_ROWS) as _, index (index)}
-        <i class="slot" style={`grid-area:${Math.floor(index / PAGE_COLUMNS) + 1} / ${(index % PAGE_COLUMNS) + 1}`}></i>
+      {#each Array(grid.columns * grid.rows) as _, index (index)}
+        <i class="slot" style={`grid-area:${Math.floor(index / grid.columns) + 1} / ${(index % grid.columns) + 1}`}></i>
       {/each}
 
-      {#each first as { button, pos } (button.id)}
+      {#each shown as { button, pos } (button.id)}
         <div class="cell" class:dragging={drag?.id === button.id} class:auto={button.pos === null} style={area(pos)}>
           <CockpitWidget
             {button}
@@ -162,16 +243,30 @@
       {#if drag?.moved}
         <div class="ghost" class:invalid={!drag.valid} style={area(drag.pos)}></div>
       {/if}
+      {#if shown.length === 0}
+        <p class="empty">Empty page. Pick a button, then MOVE TO PAGE {page + 1}.</p>
+      {/if}
     </div>
     </div>
   </div>
 
   <div class="layout-tools">
-    <small>
-      Drag a button to move it, drag its corner to resize it. Dashed outlines are placed automatically.
-      {#if overflow > 0}<b>{overflow} more on the next page{overflow === 1 ? "" : "s"}: make room to bring {overflow === 1 ? "it" : "them"} here.</b>{/if}
-    </small>
-    <button class="button" disabled={!anyPlaced} onclick={resetLayout} title="Let every button be placed automatically again">AUTO LAYOUT</button>
+    <small>Drag a button to move it, drag its corner to resize it. Dashed outlines are placed automatically.</small>
+    <div class="tool-buttons">
+      {#if selectedPlace && pageCount > 1}
+        <label class="move-page">
+          <span>MOVE TO</span>
+          <select
+            value={selectedPlace.pos.page}
+            onchange={(event) => moveToPage(Number(event.currentTarget.value))}
+            aria-label={`Move ${selectedPlace.button.label} to another page`}
+          >
+            {#each Array(pageCount) as _, index (index)}<option value={index}>PAGE {index + 1}</option>{/each}
+          </select>
+        </label>
+      {/if}
+      <button class="button" disabled={!anyPlaced} onclick={resetLayout} title="Let every button be placed automatically again">AUTO LAYOUT</button>
+    </div>
   </div>
 </div>
 
@@ -222,9 +317,6 @@
   }
 
   .cell > :global(.widget) {
-    min-height: 0;
-    height: 100%;
-    padding: 8px;
     pointer-events: none;
   }
 
@@ -297,9 +389,85 @@
     font-size: 0.78rem;
   }
 
-  .layout-tools b {
-    display: block;
-    color: var(--warning);
-    font-weight: 600;
+  .tool-buttons {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .move-page {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .move-page span,
+  .grid-choice span {
+    color: var(--muted);
+    font: 700 0.62rem "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.08em;
+  }
+
+  .page-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .pages,
+  .grid-choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .pages button,
+  .grid-choice button {
+    min-height: 26px;
+    padding: 0 9px;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: #272823;
+    color: var(--muted);
+    cursor: pointer;
+    font: 700 0.64rem "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.06em;
+  }
+
+  .pages button.active,
+  .grid-choice button.active {
+    border-color: var(--accent);
+    background: #3a3324;
+    color: var(--accent-bright);
+  }
+
+  .pages small {
+    margin-left: 4px;
+    color: var(--muted);
+  }
+
+  .pages .add-page {
+    border-style: dashed;
+    color: var(--accent);
+  }
+
+  .pages button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  .empty {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.8rem;
+    pointer-events: none;
   }
 </style>
