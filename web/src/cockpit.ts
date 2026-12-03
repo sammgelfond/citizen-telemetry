@@ -437,3 +437,38 @@ export function pageLayout(buttons: CockpitButton[]): PlacedWidget[][] {
   }
   return pages.filter((items, index) => items.length > 0 || index === 0);
 }
+
+function overlap(a: WidgetPos, b: WidgetPos): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+/** Whether a widget can go to `pos` on the first page without leaving it or covering another. */
+export function canPlace(placed: PlacedWidget[], id: string, pos: WidgetPos): boolean {
+  if (pos.w < 1 || pos.h < 1 || pos.x < 0 || pos.y < 0) return false;
+  if (pos.x + pos.w > PAGE_COLUMNS || pos.y + pos.h > PAGE_ROWS) return false;
+  return placed.every((item) => item.button.id === id || !overlap(item.pos, pos));
+}
+
+/**
+ * Places for every widget the first page shows, so that moving one does not reflow the others.
+ * Widgets that only fit on a later page keep no place.
+ */
+export function frozenPlaces(buttons: CockpitButton[]): Map<string, WidgetPos> {
+  return new Map(pageLayout(buttons)[0].map(({ button, pos }) => [button.id, { ...pos }]));
+}
+
+/** A drag of (dx, dy) cells: "move" shifts the widget, "resize" changes its size from the corner. */
+export function draggedPos(start: WidgetPos, dx: number, dy: number, mode: "move" | "resize"): WidgetPos {
+  if (mode === "move") {
+    return {
+      ...start,
+      x: Math.max(0, Math.min(PAGE_COLUMNS - start.w, start.x + dx)),
+      y: Math.max(0, Math.min(PAGE_ROWS - start.h, start.y + dy))
+    };
+  }
+  return {
+    ...start,
+    w: Math.max(1, Math.min(PAGE_COLUMNS - start.x, start.w + dx)),
+    h: Math.max(1, Math.min(PAGE_ROWS - start.y, start.h + dy))
+  };
+}

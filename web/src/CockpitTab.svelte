@@ -5,6 +5,7 @@
   import GameBindPicker from "./GameBindPicker.svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
   import CockpitPager from "./CockpitPager.svelte";
+  import PanelCanvas from "./PanelCanvas.svelte";
   import type { GameBind } from "./cockpit";
   import { DEFAULT_PROFILE, parseProfileInfo, profileLabel, type ProfileInfo, type ShipProfileState } from "./profiles";
   import {
@@ -92,6 +93,8 @@
   let editing = $state(false);
   /** Full-screen pages, made for a phone held sideways. */
   let fullscreen = $state(false);
+  /** Editor view: the button list, or each panel's phone page to arrange by hand. */
+  let layoutView = $state(false);
   let saving = $state(false);
   let selected = $state<{ panelId: string; buttonId: string } | null>(null);
   let capturing = $state(false);
@@ -482,7 +485,7 @@
   />
 {/if}
 
-<section class="cockpit" class:editing class:remote aria-label="Cockpit control panels">
+<section class="cockpit" class:editing class:remote class:layout-view={editing && layoutView} aria-label="Cockpit control panels">
   <div class="cockpit-bar">
     {#if !remote}
     <div class="cockpit-actions">
@@ -490,6 +493,10 @@
         <button class="button edit-done" onclick={save} disabled={saving}>{saving ? "SAVING…" : "DONE"}</button>
         <button class="button" onclick={cancelEdit} disabled={saving}>CANCEL</button>
         <button class="button accent-button" onclick={addPanel}>+ NEW PANEL</button>
+        <div class="segmented view-switch" role="group" aria-label="Editor view">
+          <button class:active={!layoutView} onclick={() => (layoutView = false)}>BUTTON LIST</button>
+          <button class:active={layoutView} onclick={() => (layoutView = true)}>PHONE LAYOUT</button>
+        </div>
       {:else}
         <button class="button accent-button" onclick={startEditing} disabled={!loaded}>EDIT PANELS</button>
       {/if}
@@ -558,6 +565,17 @@
             {/if}
           </header>
 
+          {#if editing && layoutView}
+            <PanelCanvas
+              {panel}
+              {values}
+              {format}
+              selectedId={selected?.panelId === panel.id ? selected.buttonId : null}
+              keyLabel={(button) => pressText(button, macro)}
+              onselect={(buttonId) => selectButton(panel.id, buttonId)}
+            />
+            <button class="button accent-button add-widget" onclick={() => addButton(panel.id)}>+ ADD BUTTON</button>
+          {:else}
           <div class="button-grid">
             {#each panel.buttons as button (button.id)}
               {@const status = buttonState(button.state, values, format)}
@@ -608,6 +626,7 @@
               </button>
             {/if}
           </div>
+          {/if}
         </article>
       {/each}
     </div>
@@ -900,6 +919,21 @@
     grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
     align-items: start;
     gap: 12px;
+  }
+
+  .layout-view .panel-list {
+    grid-template-columns: minmax(0, 960px);
+  }
+
+  .add-widget {
+    align-self: flex-start;
+    justify-self: start;
+    width: auto;
+    margin-top: 8px;
+  }
+
+  .view-switch {
+    margin-left: 8px;
   }
 
   .control-panel {

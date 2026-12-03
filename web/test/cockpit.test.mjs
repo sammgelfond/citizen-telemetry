@@ -160,3 +160,24 @@ test("phone pages: placed widgets stay, the others fill the page as big as they 
   assert.deepEqual(placed[0].pos, fixed.pos);
   assert.deepEqual(placed.slice(1).map(({ pos }) => pos.x), [4, 6]);
 });
+
+test("free layout: placing, freezing and dragging widgets", async () => {
+  const { newButton: make, pageLayout, canPlace, frozenPlaces, draggedPos } = await import("../src/cockpit.ts");
+  const a = { ...make([]), id: "a", pos: { x: 0, y: 0, w: 2, h: 2 } };
+  const b = { ...make([]), id: "b", pos: { x: 2, y: 0, w: 2, h: 2 } };
+  const placed = pageLayout([a, b])[0];
+  assert.equal(canPlace(placed, "a", { x: 1, y: 0, w: 2, h: 2 }), false); // covers b
+  assert.equal(canPlace(placed, "a", { x: 0, y: 2, w: 2, h: 2 }), true);
+  assert.equal(canPlace(placed, "a", { x: 0, y: 0, w: 2, h: 2 }), true); // its own place
+  assert.equal(canPlace(placed, "a", { x: 7, y: 0, w: 2, h: 1 }), false); // past the edge
+
+  const free = [{ ...make([]), id: "c" }, { ...make([]), id: "d" }];
+  const places = frozenPlaces(free);
+  assert.deepEqual([...places.keys()], ["c", "d"]);
+  assert.deepEqual(places.get("c"), { x: 0, y: 0, w: 4, h: 5 });
+
+  const start = { x: 6, y: 3, w: 2, h: 2 };
+  assert.deepEqual(draggedPos(start, 5, 5, "move"), start); // stays on the page
+  assert.deepEqual(draggedPos(start, -2, -1, "move"), { x: 4, y: 2, w: 2, h: 2 });
+  assert.deepEqual(draggedPos(start, 3, -4, "resize"), { x: 6, y: 3, w: 2, h: 1 });
+});
