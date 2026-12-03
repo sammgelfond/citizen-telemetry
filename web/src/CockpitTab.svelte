@@ -1062,7 +1062,7 @@
 
   .panel-title-input {
     min-width: 0;
-    flex: 1;
+    flex: 1 1 120px;
   }
 
   .panel-tools {
@@ -1215,6 +1215,9 @@
   }
 
   .theme-select {
+    flex: 0 1 auto;
+    width: 92px;
+    min-width: 0;
     min-height: 30px;
     padding: 0 6px;
     border: 1px solid var(--edge);
