@@ -3,16 +3,17 @@
  * widget is the player's own and every setting can change. Data only: cockpit.ts builds the
  * widget (fromTemplate) and finds its place (insertPlace).
  */
-import type { TemplateWidget } from "./cockpit";
+import type { CockpitButton, Grid, TemplateWidget, WidgetPos } from "./cockpit";
 
-export type GalleryTab = "buttons" | "switches" | "screens" | "dashboard" | "decor";
+export type GalleryTab = "buttons" | "switches" | "screens" | "dashboard" | "decor" | "mine";
 
 export const GALLERY_TABS: readonly { id: GalleryTab; label: string; empty: string }[] = [
   { id: "buttons", label: "BUTTONS", empty: "No button yet." },
   { id: "switches", label: "SWITCHES", empty: "No switch yet." },
   { id: "screens", label: "SCREENS", empty: "No screen yet." },
   { id: "dashboard", label: "DASHBOARD", empty: "No dashboard card yet." },
-  { id: "decor", label: "DECOR", empty: "No decoration yet." }
+  { id: "decor", label: "DECOR", empty: "No decoration yet." },
+  { id: "mine", label: "MINE", empty: "No template of yours yet. Pick a widget, then SAVE AS TEMPLATE on the right." }
 ];
 
 export type WidgetTemplate = {
@@ -134,3 +135,57 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
   { id: "decor-image", tab: "decor", name: "Picture", size: { w: 2, h: 2 }, widget: decor("image", "") },
   { id: "landed", tab: "screens", name: "Landed", size: { w: 1, h: 1 }, widget: { label: "LANDED", ...show(`${FLIGHT}.state.is_landed`, "lamp", null, null, "") } }
 ];
+
+// --- The player's own templates (SAVE AS TEMPLATE), stored by the app (user_templates.py) ---
+
+/** Same limits as user_templates.py. */
+export const MAX_TEMPLATE_NAME = 40;
+export const MAX_USER_TEMPLATES = 100;
+/** An 8×5 page (PAGE_COLUMNS × PAGE_ROWS in cockpit.ts): template sizes are given in its cells. */
+const PAGE = { columns: 8, rows: 5 };
+
+export type UserTemplate = { id: string; name: string; size: { w: number; h: number }; widget: TemplateWidget };
+
+/** A saved template as the INSERT gallery shows it, in the MINE tab. */
+export function asGalleryTemplate(template: UserTemplate): WidgetTemplate {
+  return { ...template, tab: "mine" };
+}
+
+const round3 = (value: number) => Math.round(value * 1000) / 1000;
+
+/**
+ * A template made from a widget: all of its settings, but not its id, place, or layer state
+ * (hidden, locked). Its size is the place it takes now, in 8×5 cells, so it keeps its shape on
+ * any grid; a widget without a place gets 2×2.
+ */
+export function templateFrom(button: CockpitButton, place: WidgetPos | null, grid: Grid, name: string, id: string): UserTemplate {
+  const { id: _id, pos: _pos, hidden: _hidden, locked: _locked, ...settings } = structuredClone(button);
+  const size = place
+    ? {
+        w: Math.min(PAGE.columns, Math.max(0.001, round3((place.w * PAGE.columns) / grid.columns))),
+        h: Math.min(PAGE.rows, Math.max(0.001, round3((place.h * PAGE.rows) / grid.rows)))
+      }
+    : { w: 2, h: 2 };
+  return { id, name: name.trim().slice(0, MAX_TEMPLATE_NAME), size, widget: settings };
+}
+
+/** Templates from the app's answer; anything malformed is left out. */
+export function parseUserTemplates(raw: unknown): UserTemplate[] {
+  const list = typeof raw === "object" && raw !== null ? (raw as { templates?: unknown }).templates : null;
+  if (!Array.isArray(list)) return [];
+  return list.filter((item): item is UserTemplate => {
+    if (typeof item !== "object" || item === null) return false;
+    const entry = item as Record<string, unknown>;
+    const size = entry.size as Record<string, unknown> | undefined;
+    const widget = entry.widget as Record<string, unknown> | undefined;
+    return (
+      typeof entry.id === "string" &&
+      typeof entry.name === "string" &&
+      typeof size?.w === "number" &&
+      typeof size?.h === "number" &&
+      typeof widget === "object" &&
+      widget !== null &&
+      typeof widget.label === "string"
+    );
+  });
+}

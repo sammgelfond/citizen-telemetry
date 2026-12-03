@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 
 import {
   DECOR_KINDS,
@@ -97,7 +98,7 @@ test("templates: where an inserted widget goes", () => {
 });
 
 test("templates: ready widgets use the game's default keys and real fields", async () => {
-  const { readFileSync } = await import("node:fs");
+
   const { SUPPORTED_KEY_CODES, keyText } = await import("../src/cockpit.ts");
   const python = readFileSync(new URL("../../sc_keybinds.py", import.meta.url), "utf-8");
   const table = python.slice(python.indexOf("DEFAULT_BINDS"), python.indexOf("_MODIFIERS"));
@@ -142,4 +143,31 @@ test("templates: card zones are tiles of their card", async () => {
       assert.ok(tiles.has(action.id), `${template.id}: ${action.id} is a tile`);
     }
   }
+});
+
+test("your own templates: made from a widget, sized in 8×5 cells, parsed defensively", async () => {
+  const { templateFrom, parseUserTemplates, asGalleryTemplate, GALLERY_TABS: tabs } = await import("../src/templates.ts");
+  const { withType } = await import("../src/cockpit.ts");
+  assert.ok(tabs.some((tab) => tab.id === "mine"));
+  const python = readFileSync(new URL("../../user_templates.py", import.meta.url), "utf-8");
+  const { MAX_TEMPLATE_NAME, MAX_USER_TEMPLATES } = await import("../src/templates.ts");
+  assert.equal(MAX_TEMPLATE_NAME, Number(python.match(/^MAX_NAME_LENGTH = (\d+)/m)[1]));
+  assert.equal(MAX_USER_TEMPLATES, Number(python.match(/^MAX_TEMPLATES = (\d+)/m)[1]));
+
+  const button = { ...newButton([]), label: "QUANTUM", key: { code: "KeyB", label: "B", ctrl: false, shift: false, alt: false }, hidden: true, locked: true };
+  button.pos = at(2, 6, 0, 18, 11);
+  const made = templateFrom(button, button.pos, GRIDS["48x27"], "  My quantum  ", "tpl-1");
+  assert.deepEqual([made.id, made.name], ["tpl-1", "My quantum"]);
+  assert.deepEqual(made.size, { w: 3, h: 2.037 }, "18×11 on 48×27 is 3 × 2.04 cells of 8×5");
+  for (const field of ["id", "pos", "hidden", "locked"]) assert.ok(!(field in made.widget), `${field} is not kept`);
+  assert.deepEqual(made.widget.key, button.key);
+  made.widget.key.code = "KeyX";
+  assert.equal(button.key.code, "KeyB", "a copy: the widget never changes");
+  assert.deepEqual(templateFrom(withType(newButton([]), "decor"), null, GRIDS["8x5"], "Plate", "tpl-2").size, { w: 2, h: 2 });
+  // Inserted like any template: a fresh widget with the defaults for what is missing.
+  const inserted = fromTemplate(asGalleryTemplate(made).widget, []);
+  assert.deepEqual([inserted.label, inserted.key.code, inserted.hidden, inserted.locked, inserted.pos], ["QUANTUM", "KeyX", false, false, null]);
+
+  assert.deepEqual(parseUserTemplates(null), []);
+  assert.deepEqual(parseUserTemplates({ templates: [made, { id: 1 }, null, { ...made, widget: {} }] }).map((item) => item.id), ["tpl-1"]);
 });

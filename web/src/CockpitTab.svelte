@@ -7,7 +7,15 @@
   import CockpitWidget from "./CockpitWidget.svelte";
   import LookEditor from "./LookEditor.svelte";
   import InsertGallery from "./InsertGallery.svelte";
-  import type { WidgetTemplate } from "./templates";
+  import {
+    asGalleryTemplate,
+    MAX_TEMPLATE_NAME,
+    MAX_USER_TEMPLATES,
+    parseUserTemplates,
+    templateFrom,
+    type UserTemplate,
+    type WidgetTemplate
+  } from "./templates";
   import { CARD_ZONE_LIST } from "./cards";
   import CockpitPager from "./CockpitPager.svelte";
   import PanelCanvas from "./PanelCanvas.svelte";
@@ -408,7 +416,70 @@
     selectedButton.look = copy.look;
   }
 
+  // --- The player's own templates (INSERT → MINE) ---
+  // Raw: the list is always replaced as a whole, and the gallery clones its widgets (a deep
+  // $state proxy cannot be cloned).
+  let userTemplates = $state.raw<UserTemplate[]>([]);
+  let templateName = $state("");
+  let savingTemplate = $state(false);
+  const mineGallery = $derived(userTemplates.map(asGalleryTemplate));
+
+  async function loadTemplates() {
+    try {
+      const response = await fetch("/api/templates");
+      if (!response.ok) throw new Error((await response.json()).error ?? "Could not load your templates.");
+      userTemplates = parseUserTemplates(await response.json());
+    } catch (error) {
+      say(error instanceof Error ? error.message : String(error), "error");
+    }
+  }
+
+  async function storeTemplates(list: UserTemplate[]): Promise<boolean> {
+    savingTemplate = true;
+    try {
+      const response = await fetch("/api/templates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ templates: list })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Could not save your templates.");
+      userTemplates = parseUserTemplates(body);
+      return true;
+    } catch (error) {
+      say(error instanceof Error ? error.message : String(error), "error");
+      return false;
+    } finally {
+      savingTemplate = false;
+    }
+  }
+
+  /** SAVE AS TEMPLATE: a copy of the selected widget, as it looks now, in INSERT → MINE. */
+  async function saveAsTemplate() {
+    if (!selectedPanel || !selectedButton) return;
+    const name = (templateName.trim() || selectedButton.label || "My widget").slice(0, MAX_TEMPLATE_NAME);
+    if (userTemplates.length >= MAX_USER_TEMPLATES) {
+      say(`You can keep at most ${MAX_USER_TEMPLATES} templates: delete some in INSERT → MINE.`, "error");
+      return;
+    }
+    const grid = gridOf(selectedPanel);
+    // Its size is the place it takes on the phone page now, even when placed automatically.
+    const place = pageLayout(selectedPanel.buttons, grid).flat().find((item) => item.button.id === selectedButton?.id)?.pos ?? null;
+    const button = $state.snapshot(selectedButton) as CockpitButton;
+    const template = templateFrom(button, place, grid, name, newId("tpl", userTemplates.map((item) => item.id)));
+    if (await storeTemplates([...userTemplates, template])) {
+      templateName = "";
+      say(`${template.name} saved: find it in INSERT → MINE.`, "good");
+    }
+  }
+
+  async function deleteTemplate(template: WidgetTemplate) {
+    if (!window.confirm(`Delete the template ${template.name}? Widgets already made from it stay.`)) return;
+    if (await storeTemplates(userTemplates.filter((item) => item.id !== template.id))) say(`${template.name} deleted.`, "good");
+  }
+
   function startEditing() {
+    void loadTemplates();
     resetHistory();
     editing = true;
     say("Edit mode: pick a button to change it, then press DONE to save.");
@@ -465,7 +536,7 @@
         ? "Its parts with a key are buttons: see ZONES on the right."
         : button.type === "display"
         ? button.state.field ? "Change it on the right." : "Pick the value it shows on the right."
-        : button.key ? `Key: ${keyText(button.key)}, the game's default.` : "Set its key on the right."
+        : button.key ? `Key: ${keyText(button.key)}${template.tab === "mine" ? "" : ", the game's default"}.` : "Set its key on the right."
     }`, "good");
   }
 
@@ -800,6 +871,8 @@
         target={insertTarget?.title ?? null}
         {values}
         {format}
+        mine={mineGallery}
+        ondelete={deleteTemplate}
         onpick={insertTemplate}
       />
     {/if}
@@ -1197,6 +1270,21 @@
               title="A locked widget cannot be moved or resized in PHONE LAYOUT"
               onclick={() => selectedButton && (selectedButton.locked = !selectedButton.locked)}>{selectedButton.locked ? "LOCKED · UNLOCK" : "LOCK"}</button>
           </div>
+          <div class="editor-field">
+            <span>TEMPLATE</span>
+            <div class="template-row">
+              <input
+                bind:value={templateName}
+                maxlength={MAX_TEMPLATE_NAME}
+                placeholder={selectedButton.label || "My widget"}
+                aria-label="Template name"
+              />
+              <button class="button accent-button" disabled={savingTemplate} onclick={saveAsTemplate}>
+                {savingTemplate ? "SAVING…" : "SAVE AS TEMPLATE"}
+              </button>
+            </div>
+            <small class="hint">Keeps a copy of this widget as it is now (type, keys, zones, light, style, look, size) in INSERT → MINE.</small>
+          </div>
           {#if controls.panels.length > 1 && selectedPanel}
             <label class="inline move-panel">
               <span>PANEL</span>
@@ -1296,7 +1384,7 @@
   }
 
   .editing .cockpit-layout {
-    grid-template-columns: 190px minmax(0, 1fr) 320px;
+    grid-template-columns: 210px minmax(0, 1fr) 320px;
   }
 
   .panel-list {
@@ -1306,8 +1394,14 @@
     gap: 12px;
   }
 
+  /* The phone page takes the whole middle column, but never gets taller than the window
+     (the page is 2.2 times wider than tall; about 300px go to the panel's header and tools). */
   .layout-view .panel-list {
-    grid-template-columns: minmax(0, 960px);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .layout-view .panel-list > :global(*) {
+    max-width: max(480px, calc((100vh - 300px) * 2.2));
   }
 
   .add-widget {
@@ -1536,6 +1630,19 @@
   .segmented.decor-kinds {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .template-row {
+    display: flex;
+    gap: 6px;
+  }
+
+  .template-row input {
+    flex: 1;
+  }
+
+  .template-row .button {
+    flex: none;
   }
 
   /* A hidden widget, shown faintly while editing. */

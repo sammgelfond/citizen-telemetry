@@ -5,3 +5,4 @@ __pycache__/
 /config/saves/*.json
 /web/node_modules/
 /web/.vite/
+/config/saves/templates/

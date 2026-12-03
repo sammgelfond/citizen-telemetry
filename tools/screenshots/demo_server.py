@@ -176,6 +176,12 @@ def button(bid, label, k, field, active=None, press="tap"):
     return {"id": bid, "label": label, "key": k, "press": press, "holdMs": 800, "state": {"field": field, "activeValue": active}}
 
 app.controls_path = demo / "controls.json"
+# Never the player's own files: templates, packs and pictures stay in the demo folder.
+from cockpit_images import CockpitImages as _DemoImages
+from user_templates import TemplateStore as _DemoTemplates
+app.cockpit_images = _DemoImages(demo / "images")
+app.templates = _DemoTemplates(demo / "templates.json")
+app.template_export_dir = demo / "saves" / "templates"
 save_controls(app.controls_path, {"panels": [
     {"id": "landing", "title": "LANDING", "buttons": [
         button("gear", "LANDING GEAR", key("KeyN", "N"), "vehicle.state.flight.state.gear"),

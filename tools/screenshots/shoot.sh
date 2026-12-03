@@ -10,6 +10,7 @@
 # cockpit-fine / cockpit-fine-full for the 48×27 grid (the second saves it and opens FULL SCREEN),
 # cockpit-layers / cockpit-layers-full for the layer list (locks and hides the top widget; the second saves),
 # cockpit-insert-page to check that INSERT adds to the page shown,
+# cockpit-template saves a widget as a template and opens INSERT → MINE,
 # or cockpit-looks / cockpit-looks-edit / cockpit-looks-active for widgets with their own look (THEME=industrial etc. picks the panel theme).
 # Pictures land in WORK_DIR/shots; check them, then copy the good ones into screenshots/.
 # Each picture gets a fresh demo server, so one shot never changes the next.
@@ -39,7 +40,7 @@ start() {
 # shot NAME HEIGHT TAB CLICK [CLICK2]: CLICK is a button text to press first, or NOCLICK; CLICK2 is a
 # comma-separated list of widget names or button texts pressed after it, in order.
 shot() {
-  local click2; click2=$(printf %s "${5:-}" | sed 's/ /%20/g')
+  local WIDTH="${SHOT_WIDTH:-1440}" click2; click2=$(printf %s "${5:-}" | sed 's/ /%20/g')
   rm -f "$OUT/$1.png"
   start
   "$EDGE" --headless=old --disable-gpu --hide-scrollbars --mute-audio --user-data-dir="$WORK/profiles/$1-$RANDOM" \
@@ -74,6 +75,8 @@ for name in "${NAMES[@]}"; do
     cockpit-layers) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-layers 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DECOR,Frame with title,LOCK,HIDE" ;;
     cockpit-layers-full) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-layers-full 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DECOR,Frame with title,LOCK,HIDE,DONE,FULL SCREEN" ;;
     cockpit-insert-page) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-insert-page 1000 cockpit "EDIT%20PANELS" "PHONE LAYOUT,PAGE 2,Push button" ;;
+    cockpit-wide) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); SHOT_WIDTH=1920 shot cockpit-wide 1080 cockpit "EDIT%20PANELS" "PHONE LAYOUT" ;;
+    cockpit-template) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-template 1300 cockpit "EDIT%20PANELS" "SHIELDS,SAVE AS TEMPLATE,MINE widgets" ;;
     cockpit-card-gear) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card-gear 1000 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Gear %26 VTOL" ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;
     *) echo "Unknown picture: $name" >&2 ;;

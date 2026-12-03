@@ -35,12 +35,15 @@ from remote_access import (
 from game_input import GameBusyError, GameInputError, GameKeySender
 from grid_layout import grid_layout_path, load_grid_layout, save_grid_layout
 from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore
+from user_templates import TemplateStore, export_pack, import_pack, templates_path
 from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
 
 
 ROOT = Path(__file__).resolve().parent
 WEB_DIST = ROOT / "web" / "dist"
 SOUND_PROFILE_DIR = ROOT / "config" / "saves"
+# Template packs go in a folder of their own: the sound profile list reads every file in saves.
+TEMPLATE_EXPORT_DIR = SOUND_PROFILE_DIR / "templates"
 DEFAULT_ADDRESS = "127.0.0.1:2942"
 NO_FRAMES_HINT_SECONDS = 15
 CLIENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,64}$")
@@ -114,6 +117,8 @@ class TelemetryWebApp:
         self.remote = RemoteAccess(remote_settings_path())
         self.ship_images = ShipImages(ship_images_directory())
         self.cockpit_images = CockpitImages(cockpit_images_directory())
+        self.templates = TemplateStore(templates_path())
+        self.template_export_dir = TEMPLATE_EXPORT_DIR
         self.remote_port = REMOTE_PORT
         self.remote_bind = "0.0.0.0"  # every interface; the guard still only answers home-network devices
         self.remote_hosts: set[str] | None = None  # LAN addresses the phone may use as Host
@@ -231,6 +236,11 @@ class TelemetryWebApp:
         app.router.add_get("/api/sound-profiles", self._get_sound_profiles)
         app.router.add_post("/api/sound-profiles", self._save_sound_profile)
         app.router.add_get("/api/sound-profiles/{profile_id}", self._load_sound_profile)
+        # The player's widget templates: edited on the PC only, never from a phone.
+        app.router.add_get("/api/templates", self._get_templates)
+        app.router.add_post("/api/templates", self._save_templates)
+        app.router.add_post("/api/templates/export", self._export_templates)
+        app.router.add_post("/api/templates/import", self._import_templates)
         app.router.add_get("/{path:.*}", self._serve_file)
         return app
 
@@ -810,6 +820,74 @@ class TelemetryWebApp:
         except OSError as error:
             return web.json_response({"error": f"Could not load sound profile: {error}"}, status=500)
         return web.json_response({"profile": profile})
+
+    # --- the player's widget templates ----------------------------------------------------------
+
+    @staticmethod
+    async def _json_object(request: web.Request) -> dict[str, Any] | None:
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest, UnicodeDecodeError):
+            return None
+        return payload if isinstance(payload, dict) else None
+
+    async def _get_templates(self, _request: web.Request) -> web.Response:
+        try:
+            templates = await asyncio.to_thread(self.templates.load)
+        except (OSError, ValueError) as error:
+            return web.json_response({"error": f"Could not load your templates: {error}"}, status=500)
+        return web.json_response({"templates": templates})
+
+    async def _save_templates(self, request: web.Request) -> web.Response:
+        payload = await self._json_object(request)
+        if payload is None:
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        try:
+            templates = await asyncio.to_thread(self.templates.save, payload.get("templates"))
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save your templates: {error}"}, status=500)
+        return web.json_response({"templates": templates})
+
+    async def _export_templates(self, request: web.Request) -> web.Response:
+        """Write a pack with the templates named in "ids" (all when absent) to config/saves/templates."""
+        payload = await self._json_object(request)
+        if payload is None:
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        ids = payload.get("ids")
+        try:
+            templates = await asyncio.to_thread(self.templates.load)
+            if ids is not None:
+                if not isinstance(ids, list):
+                    raise ValueError("'ids' must be a list of template identifiers.")
+                templates = [template for template in templates if template["id"] in ids]
+            path = await asyncio.to_thread(
+                export_pack, templates, payload.get("name", "My templates"), self.cockpit_images, self.template_export_dir
+            )
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not export your templates: {error}"}, status=500)
+        try:
+            shown = str(path.relative_to(ROOT))
+        except ValueError:
+            shown = str(path)
+        return web.json_response({"file": shown, "count": len(templates)})
+
+    async def _import_templates(self, request: web.Request) -> web.Response:
+        payload = await self._json_object(request)
+        if payload is None:
+            return web.json_response({"error": "This file is not a Citizen Telemetry template pack."}, status=400)
+        try:
+            existing = await asyncio.to_thread(self.templates.load)
+            merged, added = await asyncio.to_thread(import_pack, payload.get("pack"), existing, self.cockpit_images)
+            templates = await asyncio.to_thread(self.templates.save, merged)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not import the templates: {error}"}, status=500)
+        return web.json_response({"templates": templates, "added": added})
 
     async def _websocket(self, request: web.Request) -> web.WebSocketResponse:
         client = web.WebSocketResponse(heartbeat=25, max_msg_size=16 * 1024)

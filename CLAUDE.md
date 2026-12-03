@@ -20,7 +20,7 @@ Run all four after a change. **`web/dist` is committed and is what ships**: rebu
 - **The UI text stays in English.** The user writes in French; reply in French.
 - **No key-press automations.** They were removed on purpose: RSI's Terms of Service ban automated inputs. Cockpit SEQUENCE buttons, each started by a player press, and sound alerts stay. Don't add features that press keys without a player action.
 - **Personal data:** keep the user's name, email and device details out of committed files and out of requests to outside services. FleetYards requests use the generic User-Agent "CitizenTelemetry".
-- **Settings live in `%LOCALAPPDATA%\CitizenTelemetry`** (layout, cockpit panels, sound alerts, windows, phone). `config/saves` only holds exported sound profiles.
+- **Settings live in `%LOCALAPPDATA%\CitizenTelemetry`** (layout, cockpit panels, sound alerts, windows, phone, the player's widget templates in `templates.json`). `config/saves` only holds exported sound profiles; exported template packs go in `config/saves/templates`, never in `config/saves` itself (the sound profile list reads every `*.json` there).
 
 ## Code notes
 

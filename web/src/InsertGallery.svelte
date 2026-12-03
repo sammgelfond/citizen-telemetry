@@ -12,6 +12,8 @@
     target,
     values,
     format,
+    mine = [],
+    ondelete = () => {},
     onpick
   }: {
     theme: ThemeName;
@@ -19,6 +21,9 @@
     target: string | null;
     values: Record<string, unknown>;
     format: (value: unknown) => string;
+    /** The player's own templates, shown in the MINE tab. */
+    mine?: WidgetTemplate[];
+    ondelete?: (template: WidgetTemplate) => void;
     onpick: (template: WidgetTemplate) => void;
   } = $props();
 
@@ -29,7 +34,8 @@
   /** Templates already wired to a key or a game value come first, then the blank ones. */
   const wired = (template: WidgetTemplate) =>
     Boolean(template.widget.key || template.widget.state?.field || template.widget.actions?.some((action) => action.key));
-  const shown = $derived(previews.filter((item) => item.template.tab === tab));
+  const minePreviews = $derived(mine.map((template) => ({ template, button: fromTemplate(template.widget, []) })));
+  const shown = $derived(tab === "mine" ? minePreviews : previews.filter((item) => item.template.tab === tab));
   const groups = $derived(
     [
       { label: "READY", items: shown.filter((item) => wired(item.template)) },
@@ -50,6 +56,28 @@
   <small class="hint">{target ? `Click to add to ${target}.` : "Click to add to a new panel."}</small>
   {#if shown.length === 0}
     <p class="hint">{current.empty}</p>
+  {:else if tab === "mine"}
+    <div class="cards">
+      {#each shown as { template, button } (template.id)}
+        <div class="mine">
+          <button class="card" title={`Add ${template.name}`} onclick={() => onpick(template)}>
+            <span class={`preview theme-${theme}`} style={`--ratio:${ratio(template.size)}`} inert>
+              <CockpitWidget
+                {button}
+                {values}
+                {format}
+                editing={false}
+                keyLabel={pressText(button, null)}
+                onpress={() => {}}
+                onselect={() => {}}
+              />
+            </span>
+            <span class="name">{template.name}</span>
+          </button>
+          <button class="delete" aria-label={`Delete the template ${template.name}`} title="Delete this template" onclick={() => ondelete(template)}>✕</button>
+        </div>
+      {/each}
+    </div>
   {:else}
     {#if groups.some((group) => group.label === "READY") && tab !== "screens"}
       <small class="hint">READY widgets use the game's default keys. If you changed yours, pick it with FROM GAME.</small>
@@ -171,6 +199,26 @@
     width: min(100%, 100px * var(--ratio));
     aspect-ratio: var(--ratio);
     pointer-events: none;
+  }
+
+  /* Your own templates: the card, and a delete button beside it. */
+  .mine {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 4px;
+  }
+
+  .delete {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid #7a4142;
+    border-radius: 3px;
+    background: #1b1c18;
+    color: #ee9b9c;
+    cursor: pointer;
+    font-size: 0.72rem;
   }
 
   .name {
