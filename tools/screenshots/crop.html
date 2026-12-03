@@ -1,0 +1,9 @@
+<!doctype html><html><body style="margin:0;background:#111210;overflow:hidden">
+<div style="position:relative;width:100vw;height:100vh;overflow:hidden">
+<img src="http://127.0.0.1:8765/slow" style="display:none"><iframe id="f" style="position:absolute;border:0;width:100vw;height:2400px"></iframe></div>
+<script>
+const q = new URLSearchParams(location.search);
+const f = document.getElementById("f");
+f.style.left = -Number(q.get("x")) + "px"; f.style.top = -Number(q.get("y")) + "px";
+f.src = q.get("u");
+</script></body></html>

@@ -1,0 +1,46 @@
+# Citizen Telemetry: notes for Claude
+
+A Windows desktop app for Star Citizen: a Python aiohttp server with a pywebview window reads the game's telemetry over gRPC; the Svelte 5 dashboard runs in that window, and a paired phone can open it too.
+
+## Commands
+
+From `web/`:
+- `npm.cmd run check`: types and Svelte checks.
+- `npm.cmd test`: Node tests in `web/test`.
+- `npm.cmd run build`: builds `web/dist`.
+
+From the repo root: `.venv/Scripts/python.exe -m unittest`.
+
+Run all four after a change. **`web/dist` is committed and is what ships**: rebuild and commit it with any change under `web/src`.
+
+## Rules
+
+- **Never send real keys to the game in tests or tools.** Tests use `FakeBackend` / `fake_sender` from `test_controls.py`; the demo server uses a sender that does nothing.
+- **The game's `actionmaps.xml` is read only.** Tests use the made-up fixture in `test_sc_keybinds.py`, never the user's file.
+- **The UI text stays in English.** The user writes in French; reply in French.
+- **No key-press automations.** They were removed on purpose: RSI's Terms of Service ban automated inputs. Cockpit SEQUENCE buttons, each started by a player press, and sound alerts stay. Don't add features that press keys without a player action.
+- **Personal data:** keep the user's name, email and device details out of committed files and out of requests to outside services. FleetYards requests use the generic User-Agent "CitizenTelemetry".
+- **Settings live in `%LOCALAPPDATA%\CitizenTelemetry`** (layout, cockpit panels, sound alerts, windows, phone). `config/saves` only holds exported sound profiles.
+
+## Code notes
+
+- In `web/src`, a `.ts` module must not import *values* from another `.ts` module: the Node tests load files with `--experimental-strip-types` and cannot resolve the imports. `import type` is fine. Put shared helpers in the module the tests load.
+- `App.svelte` uses legacy Svelte syntax (`$:`); newer components use runes.
+- Cockpit panels use file format v2 (`ship_profiles.py`): a `default` profile plus one per ship, keyed by the class name without numbers (`drak_marauder`). Version 0.1.4 cannot read v2.
+- Weapon names come from the game as `MAKER_ModelName_S3_<instance>`; `web/src/weapons.ts` makes them readable.
+
+## Screenshots and releases
+
+- **README screenshots:** `tools/screenshots/shoot.sh WORK_DIR [NAME...]`. Use the session scratchpad as WORK_DIR; check each picture before copying it into `screenshots/`. Refresh them in one go before a release, not after every change. The sound-alerts picture often hangs on "LOADING SAVED ALERTS…" (headless Edge and IndexedDB).
+- **Overlap check:** `tools/screenshots/overlap.js` flags overlapping text. Open `/?check=1#TAB` on the demo server; results go to `WORK_DIR/overlap-result.txt`. Like the sound-alerts picture, it has hung on "CONNECTING…" lately.
+- **Releases are always GitHub pre-releases** (`gh release create … --prerelease`), and only when the user asks.
+  - Bump the version in `web/package.json` with `npm.cmd version X --no-git-tag-version`.
+  - Build the testers' zip with `tools/make_release_zip.sh VERSION OUT_DIR` and attach it.
+  - Notes are in English, for testers: install, what's new, known limits, how to report a bug.
+  - If main moves after a release, the tag can be moved with `git tag -f` and `git push -f origin refs/tags/TAG`, but only with the user's OK.
+- Commit and push only when the user asks; they work on `main`. Keep `.claude/` out of commits.
+
+## Shell pitfalls (Windows, Git Bash)
+
+- In bash heredocs, `\b` in Python regexes can turn into a backspace character. Write such files with the Write tool, or build the string with `chr(92)`.
+- Use `npm.cmd`, not `npm`.

@@ -1,0 +1,299 @@
+"""Demo server for README screenshots: the real app with made-up telemetry, no game needed.
+
+Usage: python demo_server.py REPO WORK_DIR [SECONDS]
+Every file it writes lives in WORK_DIR; it never sends keys to a game. Options are
+environment variables, read below: SHIPCLASS, SHIELD, GEARSTATE ("DEPLOYED,DEPLOYED,1"),
+MACRO (1 or "running"), SHIPPROFILE, DETACH ("cockpit,alerts"), PHONE. See shoot.sh.
+"""
+
+import json
+import sys
+import time
+from pathlib import Path
+
+repo, scratch = Path(sys.argv[1]), Path(sys.argv[2])
+tools = Path(__file__).resolve().parent
+scratch.mkdir(parents=True, exist_ok=True)
+sys.path.insert(0, str(repo))
+
+from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore  # noqa: E402
+from web_app import TelemetryWebApp  # noqa: E402
+from aiohttp import web  # noqa: E402
+from game_input import GameKeySender  # noqa: E402
+from controls import save_controls  # noqa: E402
+
+demo = scratch / "demo-data"
+demo.mkdir(exist_ok=True)
+WAV = "UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="
+
+
+def audio():
+    return {"type": "audio/wav", "base64": WAV}
+
+
+alerts = [
+    {"id": "custom-0b7a5f6e-1c51-4b55-9a0d-6a1f0c1e0001", "custom": True, "label": "Low shields", "enabled": True,
+     "sourceType": "field", "fieldPath": "vehicle.state.shields.level", "valueKind": "number", "operator": "below",
+     "threshold": 30, "repeat": True, "repeatIntervalSeconds": 3, "volume": 70, "fileName": "shield-warning.wav", "audio": audio()},
+    {"id": "custom-0b7a5f6e-1c51-4b55-9a0d-6a1f0c1e0002", "custom": True, "label": "Gear down", "enabled": True,
+     "sourceType": "gear_deployed", "volume": 80, "fileName": "gear-down.wav", "audio": audio()},
+    {"id": "custom-0b7a5f6e-1c51-4b55-9a0d-6a1f0c1e0003", "custom": True, "label": "High G warning", "enabled": False,
+     "sourceType": "field", "fieldPath": "vehicle.state.flight.instruments.g_meter.current", "valueKind": "number",
+     "operator": "above", "threshold": 6, "volume": 55, "fileName": "g-limit.wav", "audio": audio()},
+]
+profile = {"format": "citizen-telemetry-sound-profile", "version": 1, "name": "Current alerts", "alerts": alerts}
+(demo / "sound-alerts.json").write_text(json.dumps(profile), encoding="utf-8")
+profiles_dir = demo / "profiles"
+SoundProfileStore(profiles_dir).save_profile({**profile, "name": "Terrain Safety Demo"}, "terrain-safety-demo")
+
+app = TelemetryWebApp()
+app.current_sounds = CurrentSoundAlertsStore(demo / "sound-alerts.json")
+app.sound_profiles = SoundProfileStore(profiles_dir)
+app.grid_path = demo / "grid.json"
+app.layout_path = demo / "layout.json"
+nominal = "ANNUNCIATOR_STATE_NOMINAL"
+app.latest_values = {
+    "vehicle.state.class_name": "Heavy Fighter",
+    "vehicle.state.name": "Vanguard Sentinel",
+    "vehicle.state.manufacturer": "Aegis Dynamics",
+    "vehicle.state.type": "VEHICLE_TYPE_SPACESHIP",
+    "vehicle.state.health": 0.98,
+    "vehicle.state.lights_enabled": True,
+    "vehicle.state.shields.level": 0.84,
+    "vehicle.state.shields.faces.0": 0.92,
+    "vehicle.state.shields.faces.1": 0.81,
+    "vehicle.state.shields.faces.2": 0.77,
+    "vehicle.state.shields.faces.3": 0.86,
+    "vehicle.state.flight.instruments.speed": 212.4,
+    "vehicle.state.flight.instruments.vertical_speed_indicator": -4.2,
+    "vehicle.state.flight.instruments.altitude": 1840.0,
+    "vehicle.state.flight.instruments.g_meter.current": 1.2,
+    "vehicle.state.flight.instruments.heading": 128.0,
+    "vehicle.state.flight.instruments.hydrogen_fuel": 0.71,
+    "vehicle.state.flight.instruments.quantum_fuel": 0.93,
+    "vehicle.state.flight.instruments.boost.reserves": 0.64,
+    "vehicle.state.flight.state.gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING",
+    "vehicle.state.flight.state.vtol": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
+    "vehicle.state.flight.settings.ifcs_coupled.enabled": True,
+    "vehicle.state.flight.settings.ifcs_g_safe.enabled": True,
+    "vehicle.state.flight.settings.ifcs_cruise_mode.enabled": False,
+    "vehicle.state.flight.settings.ifcs_proximity_assist.enabled": True,
+    "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_SCM",
+    "vehicle.state.power.powerplants": True,
+    "vehicle.state.power.engines": True,
+    "vehicle.state.power.weapons": True,
+    "vehicle.state.power.coolers": True,
+    "vehicle.state.power.life_support": True,
+    "vehicle.state.power.sensors": True,
+    "vehicle.state.power.shield_emitters": True,
+    "vehicle.state.power.shield_generators": True,
+    "vehicle.state.power.gravity_generators": False,
+    **{f"vehicle.state.annunciators.{code}": nominal for code in ("pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr")},
+    "vehicle.state.annunciators.prox": "ANNUNCIATOR_STATE_OFF",
+    "vehicle.state.annunciators.hit": "ANNUNCIATOR_STATE_OFF",
+    "vehicle.state.annunciators.misl": "ANNUNCIATOR_STATE_OFF",
+    "weapons.preset_index": 1,
+    "weapons.preset_name": "Forward guns",
+    "weapons.settings.gimbals_locked": False,
+    "weapons.weapons.0.name": "KLWE_LaserRepeater_S3_200000305710",
+    "weapons.weapons.0.is_powered": True,
+    "weapons.weapons.0.ready_to_fire": True,
+    "weapons.weapons.0.contained_in_preset": True,
+    "weapons.weapons.1.name": "KLWE_LaserRepeater_S3_200000305711",
+    "weapons.weapons.1.is_powered": True,
+    "weapons.weapons.1.ready_to_fire": True,
+    "weapons.weapons.1.contained_in_preset": True,
+    "weapons.weapons.2.name": "KLWE_LaserRepeater_S3_200000305712",
+    "weapons.weapons.2.is_powered": True,
+    "weapons.weapons.2.ready_to_fire": True,
+    "weapons.weapons.2.contained_in_preset": True,
+    "weapons.weapons.3.name": "KLWE_LaserRepeater_S3_200000305713",
+    "weapons.weapons.3.is_powered": True,
+    "weapons.weapons.3.ready_to_fire": True,
+    "weapons.weapons.3.contained_in_preset": True,
+    "weapons.weapons.4.name": "KLWE_LaserRepeater_S3_200000305714",
+    "weapons.weapons.4.is_powered": True,
+    "weapons.weapons.4.ready_to_fire": True,
+    "weapons.weapons.4.contained_in_preset": True,
+    "weapons.weapons.5.name": "KLWE_LaserRepeater_S3_200000305715",
+    "weapons.weapons.5.is_powered": True,
+    "weapons.weapons.5.ready_to_fire": True,
+    "weapons.weapons.5.contained_in_preset": True,
+    "weapons.weapons.6.name": "AMRS_LaserCannon_S5_200000305799",
+    "weapons.weapons.6.is_powered": True,
+    "weapons.weapons.6.ready_to_fire": False,
+    "weapons.weapons.6.contained_in_preset": False,
+    "weapons.settings.precision_lines": True,
+    "weapons.settings.staggered_fire": False,
+    "weapons.settings.use_lag_pips": False,
+    "weapons.settings.use_single_pips": False,
+    "weapons.settings.use_fading_pips": False,
+    "weapons.settings.magnified_ui": False,
+    "weapons.settings.fallback_convergence_distance": False,
+    "weapons.countermeasures.0.type": "COUNTERMEASURE_TYPE_DECOY",
+    "weapons.countermeasures.0.amount": 48,
+    "weapons.countermeasures.1.type": "COUNTERMEASURE_TYPE_NOISE",
+    "weapons.countermeasures.1.amount": 5,
+    "actor.vitals.health.current": 90,
+    "actor.vitals.health.max": 100,
+    "actor.vitals.oxygen.current": 80,
+    "actor.vitals.oxygen.max": 100,
+    "actor.vitals.hunger.current": 64,
+    "actor.vitals.hunger.max": 100,
+    "actor.vitals.thirst.current": 58,
+    "actor.vitals.thirst.max": 100,
+    "actor.vitals.heart_rate": 74,
+    "actor.state.crew_role": "ACTOR_CREW_ROLE_PILOT",
+    "actor.environment.external_temperature": -12.5,
+    "actor.environment.breathable_atmosphere": False,
+    "actor.environment.ambient_radiation_rate": 0.02,
+    "events.events.0.type": "GAME_EVENT_TYPE_ACTOR_SPAWN",
+    "events.events.1.type": "GAME_EVENT_TYPE_ACTOR_ENTER_SEAT",
+}
+
+class NoKeys:
+    def find_game_window(self): return 1
+    def is_foreground(self, hwnd): return True
+    def focus_window(self, hwnd): return "already"
+    def send(self, event): return True
+
+app.key_sender = GameKeySender(NoKeys(), sleep=lambda s: None)
+
+def key(code, label, **mods):
+    return {"code": code, "label": label, "ctrl": mods.get("ctrl", False), "shift": mods.get("shift", False), "alt": mods.get("alt", False)}
+
+def button(bid, label, k, field, active=None, press="tap"):
+    return {"id": bid, "label": label, "key": k, "press": press, "holdMs": 800, "state": {"field": field, "activeValue": active}}
+
+app.controls_path = demo / "controls.json"
+save_controls(app.controls_path, {"panels": [
+    {"id": "landing", "title": "LANDING", "buttons": [
+        button("gear", "LANDING GEAR", key("KeyN", "N"), "vehicle.state.flight.state.gear"),
+        button("vtol", "VTOL", key("KeyK", "K"), "vehicle.state.flight.state.vtol"),
+        button("lights", "LIGHTS", key("KeyL", "L"), "vehicle.state.lights_enabled"),
+        button("doors", "DOORS", key("KeyO", "O", alt=True), "vehicle.state.doors.open_state", "DOOR_OPEN_STATE_OPENED"),
+    ]},
+    {"id": "systems", "title": "SYSTEMS", "buttons": [
+        button("engines", "ENGINES", key("KeyI", "I"), "vehicle.state.power.engines"),
+        button("shields", "SHIELDS", key("KeyO", "O"), "vehicle.state.power.shield_generators"),
+        button("weapons", "WEAPONS", key("KeyP", "P"), "vehicle.state.power.weapons"),
+        button("gravity", "GRAVITY", key("KeyG", "G", ctrl=True), "vehicle.state.power.gravity_generators"),
+        button("mode", "NAV / SCM", key("KeyB", "B"), "vehicle.state.master_mode.mode", "VEHICLE_MASTER_MODE_SCM", press="hold"),
+    ]},
+]})
+
+app.latest_values["vehicle.state.annunciators.misl"] = "ANNUNCIATOR_STATE_MAJOR_FLASHING"
+app.latest_values["vehicle.state.flight.state.is_landed"] = False
+app.latest_values["vehicle.state.doors.open_state"] = "DOOR_OPEN_STATE_CLOSED"
+app.latest_values["vehicle.state.doors.lock_state"] = "DOOR_LOCK_STATE_UNLOCKED"
+
+SHOT = """<!doctype html><body style="margin:0;background:#111210">
+<iframe id=f src="SRC" style="border:0;width:WIDTHpx;height:HEIGHTpx"></iframe>
+<script>
+const f=document.getElementById('f');
+f.onload=()=>setTimeout(()=>{const d=f.contentDocument;
+ const st=d.createElement('style'); st.textContent='*,*::before,*::after{transition:none!important}'; d.head.appendChild(st);
+ const b=[...d.querySelectorAll('button')].find(x=>x.textContent.includes('CLICK')); b&&b.click();
+ setTimeout(()=>{const c=[...d.querySelectorAll('button')].find(x=>'SECOND'&&x.textContent.includes('SECOND')); c&&c.click();},600);},1000);
+</script></body>"""
+original = app._serve_file
+async def serve(request):
+    if request.match_info.get("path") == "__report":
+        with open(scratch / "overlap-result.txt", "a", encoding="utf-8") as fh:
+            fh.write(request.query.get("t", "") + chr(10))
+        return web.Response(text="ok")
+    if request.match_info.get("path") == "__overlap.js":
+        return web.Response(text=(tools / "overlap.js").read_text(encoding="utf-8"), content_type="application/javascript")
+    if request.match_info.get("path") == "" and request.query.get("check"):
+        page = (repo / "web" / "dist" / "index.html").read_text(encoding="utf-8")
+        return web.Response(text=page.replace("</body>", '<script src="/__overlap.js"></script></body>'), content_type="text/html")
+    if request.match_info.get("path") == "__overlap":
+        return web.Response(text=(tools / "overlap.html").read_text(encoding="utf-8"), content_type="text/html")
+    if request.match_info.get("path") == "__shot":
+        page = SHOT.replace("SRC", request.query.get("src") or ("/" + (("#" + request.query["h"]) if request.query.get("h") else ""))).replace("WIDTH", request.query.get("w", "1440")).replace("HEIGHT", request.query.get("ht", "2400")).replace("CLICK", request.query.get("c", "")).replace("SECOND", request.query.get("c2", ""))
+        return web.Response(text=page, content_type="text/html")
+    return await original(request)
+app._serve_file = serve
+class _H:
+    def bring_to_front(self): pass
+    def close(self): pass
+class FakeWindows:
+    def open(self, *args): return _H()
+    def is_on_screen(self, g): return True
+import os
+app.windows.path = demo / "windows.json"
+app.windows.backend = FakeWindows()
+app.windows.base_url = "http://x/"
+if os.environ.get("DETACH"):
+    for tab in os.environ["DETACH"].split(","):
+        app.windows.open(tab)
+app.frame_count = 1
+app.status_text = "LIVE TELEMETRY"
+app.status_tone = "good"
+if os.environ.get("SHIPCLASS"):
+    from ship_images import ShipImages
+    app.ship_images = ShipImages(scratch / "ship-cache")
+    app.latest_values["vehicle.state.class_name"] = os.environ["SHIPCLASS"]
+    if "Marauder" in os.environ["SHIPCLASS"]:
+        app.latest_values["vehicle.state.name"] = "Marauder"
+        app.latest_values["vehicle.state.manufacturer"] = "Drake Interplanetary"
+    if os.environ.get("SHIELD"):
+        lvl = float(os.environ["SHIELD"])
+        app.latest_values["vehicle.state.shields.level"] = lvl
+        for i in range(4):
+            app.latest_values[f"vehicle.state.shields.faces.{i}"] = max(0.0, lvl - 0.03 * i)
+if os.environ.get("GEARSTATE"):
+    _g, _v, _l = os.environ["GEARSTATE"].split(",")
+    _p = "VEHICLE_COMPONENT_DEPLOYMENT_STATE_"
+    for _path, _val in (("vehicle.state.flight.state.gear", _g), ("vehicle.state.flight.state.vtol", _v)):
+        if _val == "none": app.latest_values.pop(_path, None)
+        else: app.latest_values[_path] = _p + _val
+    app.latest_values["vehicle.state.flight.state.is_landed"] = _l == "1"
+if os.environ.get("MACRO"):
+    from controls import load_controls
+    _c = load_controls(app.controls_path)
+    _k = lambda code, label: {"code": code, "label": label, "ctrl": False, "shift": False, "alt": False}
+    _c["panels"][0]["buttons"].append({"id": "takeoff", "label": "TAKEOFF", "key": None, "press": "sequence", "holdMs": 500,
+        "steps": [{"key": _k("KeyU", "U"), "press": "tap", "holdMs": 500, "delayMs": 2000},
+                  {"key": _k("KeyI", "I"), "press": "hold", "holdMs": 800, "delayMs": 1000},
+                  {"key": {**_k("KeyN", "N"), "alt": True}, "press": "tap", "holdMs": 500, "delayMs": 0}],
+        "state": {"field": None, "activeValue": None}})
+    _c["panels"][0]["buttons"].append({"id": "landing-seq", "label": "LANDING PREP", "key": None, "press": "sequence", "holdMs": 500,
+        "steps": [{"key": _k("KeyN", "N"), "press": "tap", "holdMs": 500, "delayMs": 500},
+                  {"key": _k("KeyK", "K"), "press": "tap", "holdMs": 500, "delayMs": 0}],
+        "state": {"field": None, "activeValue": None}})
+    save_controls(app.controls_path, _c)
+    if os.environ.get("MACRO") == "running":
+        app.macro = {"buttonId": "landing-seq", "step": 1, "steps": 2}
+if os.environ.get("SHIPCLASS"):
+    app._on_ship(os.environ["SHIPCLASS"])
+if os.environ.get("SHIPPROFILE"):
+    from ship_profiles import save_profile, ship_key
+    from controls import validate_controls, DEFAULT_CONTROLS
+    import copy as _copy
+    from controls import load_controls as _lc
+    _p = _copy.deepcopy(_lc(app.controls_path)); _p["panels"][0]["title"] = "MARAUDER DECK"
+    save_profile(app.controls_path, validate_controls, DEFAULT_CONTROLS, ship_key(os.environ["SHIPCLASS"]), _p)
+    app.ship = None
+    app._on_ship(os.environ["SHIPCLASS"])
+if os.environ.get("PHONE"):
+    import web_app as _wa
+    from remote_access import RemoteAccess
+    _wa.lan_addresses = lambda: ["192.168.1.31", "10.6.0.2", "127.0.0.1"]
+    app.remote = RemoteAccess(demo / "phone.json")
+    app.remote.set_enabled(True)
+    app.remote_bind = "127.0.0.1"
+    app.remote_port = 2951
+    app.remote_client_allowed = lambda address: True
+    first, _ = app.remote.new_code()
+    app.remote.pair(first, "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36")
+    code, _ = app.remote.new_code()
+    (scratch / "phone-code.txt").write_text(code)
+    _info = app._remote_info
+    def _shown():
+        info = _info()
+        info["addresses"] = [a for a in info["addresses"] if a != "127.0.0.1"]
+        return info
+    app._remote_info = _shown
+print(app.start(), flush=True)
+time.sleep(int(sys.argv[3]) if len(sys.argv) > 3 else 40)

@@ -1,0 +1,55 @@
+#!/bin/bash
+# README screenshots with demo data (Git Bash on Windows, Microsoft Edge headless).
+#
+#   tools/screenshots/shoot.sh WORK_DIR [NAME...]
+#
+# NAME: dashboard dashboard-edit cockpit cockpit-sequence sound-alerts (default: all).
+# Pictures land in WORK_DIR/shots; check them, then copy the good ones into screenshots/.
+# Each picture gets a fresh demo server, so one shot never changes the next.
+#
+# Known issue: sound-alerts sometimes stays on "LOADING SAVED ALERTS…" because headless
+# Edge hangs on IndexedDB. Retrying rarely helps; keep the previous picture, or cover just
+# the changed parts of it.
+set -u
+TOOLS="$(cd "$(dirname "$0")" && pwd)"
+REPO="$(cd "$TOOLS/../.." && pwd)"
+WORK="${1:?usage: shoot.sh WORK_DIR [NAME...]}"; shift
+NAMES=("$@"); [ ${#NAMES[@]} -eq 0 ] && NAMES=(dashboard dashboard-edit cockpit cockpit-sequence sound-alerts)
+EDGE="${EDGE:-/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe}"
+PYTHON="$REPO/.venv/Scripts/python.exe"
+OUT="$WORK/shots"; mkdir -p "$OUT"
+SHIP=DRAK_Marauder_200000304238
+DEMO_ENV=(SHIPCLASS=$SHIP GEARSTATE=DEPLOYED,DEPLOYED,1 MACRO=1 SHIPPROFILE=1)
+
+start() {
+  rm -rf "$WORK/demo-data" "$WORK/demo-url.txt"
+  env "${DEMO_ENV[@]}" "$PYTHON" "$TOOLS/demo_server.py" "$REPO" "$WORK" 120 > "$WORK/demo-url.txt" 2>&1 &
+  SERVER=$!
+  for _ in $(seq 1 40); do grep -q http "$WORK/demo-url.txt" 2>/dev/null && break; sleep 0.25; done
+  URL=$(grep -o 'http[^ ]*' "$WORK/demo-url.txt")
+}
+
+# shot NAME HEIGHT TAB CLICK [CLICK2]: CLICK/CLICK2 are button texts to press first, or NOCLICK.
+shot() {
+  local click2; click2=$(printf %s "${5:-}" | sed 's/ /%20/g')
+  rm -f "$OUT/$1.png"
+  start
+  "$EDGE" --headless=old --disable-gpu --hide-scrollbars --mute-audio --user-data-dir="$WORK/profiles/$1-$RANDOM" \
+    --window-size=1440,"$2" --virtual-time-budget=12000 --screenshot="$OUT/$1.png" \
+    "${URL}__shot?h=$3&c=$4&c2=$click2&w=1440&ht=$2" >/dev/null 2>&1
+  for _ in $(seq 1 30); do [ -f "$OUT/$1.png" ] && break; sleep 1; done
+  sleep 1
+  kill "$SERVER" 2>/dev/null
+  echo "$OUT/$1.png"
+}
+
+for name in "${NAMES[@]}"; do
+  case "$name" in
+    dashboard) shot dashboard 1180 "" NOCLICK ;;
+    dashboard-edit) shot dashboard-edit 900 "" "EDIT%20LAYOUT" ;;
+    cockpit) shot cockpit 760 cockpit NOCLICK ;;
+    cockpit-sequence) shot cockpit-sequence 1000 cockpit "EDIT%20PANELS" "TAKEOFF" ;;
+    sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;
+    *) echo "Unknown picture: $name" >&2 ;;
+  esac
+done
