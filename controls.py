@@ -31,7 +31,7 @@ MAIN_ACTION = "main"
 # "card" draws a dashboard card whose zones (actions) press their own keys, and has no key itself.
 WIDGET_TYPES = ("button", "toggle", "guarded", "display", "card")
 # Dashboard cards a "card" widget can draw (web/src/cards.ts).
-CARDS = ("ship-systems",)
+CARDS = ("ship-systems", "gear-vtol")
 DISPLAY_STYLES = ("number", "bar", "gauge", "lamp")
 MAX_UNIT_LENGTH = 8
 # A page is a grid shaped like a phone held sideways. Each panel picks how fine its grid is;

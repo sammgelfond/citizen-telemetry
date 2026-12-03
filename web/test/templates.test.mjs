@@ -120,14 +120,15 @@ test("templates: ready widgets use the game's default keys and real fields", asy
 });
 
 test("templates: card zones are tiles of their card", async () => {
-  const { SYSTEM_INDICATORS, CARDS, zoneIdOf } = await import("../src/cards.ts");
+  const { CARDS, CARD_ZONES } = await import("../src/cards.ts");
   const { ACTION_ID_PATTERN, MAX_ACTIONS } = await import("../src/cockpit.ts");
-  const tiles = new Set(SYSTEM_INDICATORS.map((indicator) => zoneIdOf(indicator.code)));
   const cards = TEMPLATES.filter((template) => template.widget.type === "card");
-  assert.ok(cards.length >= 1);
+  assert.deepEqual([...new Set(cards.map((template) => template.widget.card))].sort(), [...CARDS].sort(), "a template per card");
+  assert.deepEqual([...CARD_ZONES["ship-systems"]].slice(0, 4), ["pwr", "wpn", "thr", "shld"]);
   for (const template of cards) {
     const widget = fromTemplate(template.widget, []);
     assert.ok(CARDS.includes(widget.card), template.id);
+    const tiles = new Set(CARD_ZONES[widget.card]);
     assert.equal(widget.key, null, `${template.id}: a card has no key of its own`);
     assert.ok(widget.actions.length >= 1 && widget.actions.length <= MAX_ACTIONS, template.id);
     for (const action of widget.actions) {

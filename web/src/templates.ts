@@ -101,5 +101,21 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
       ]
     }
   },
+  {
+    id: "gear-vtol",
+    tab: "dashboard",
+    name: "Gear & VTOL",
+    size: { w: 3, h: 2 },
+    widget: {
+      label: "GEAR & VTOL",
+      type: "card",
+      card: "gear-vtol",
+      key: null,
+      actions: [
+        { id: "gear", label: "LANDING GEAR", key: key("KeyN", "N"), press: "tap", holdMs: 500 },
+        { id: "vtol", label: "VTOL", key: key("KeyK", "K"), press: "tap", holdMs: 500 }
+      ]
+    }
+  },
   { id: "landed", tab: "screens", name: "Landed", size: { w: 1, h: 1 }, widget: { label: "LANDED", ...show(`${FLIGHT}.state.is_landed`, "lamp", null, null, "") } }
 ];

@@ -430,7 +430,7 @@
     capturing = false;
     say(`${template.name} added to ${target.title}${button.pos ? `, page ${button.pos.page + 1}` : ""}. ${
       button.type === "card"
-        ? "Its tiles with a key are buttons: see ZONES on the right."
+        ? "Its parts with a key are buttons: see ZONES on the right."
         : button.type === "display"
         ? button.state.field ? "Change it on the right." : "Pick the value it shows on the right."
         : button.key ? `Key: ${keyText(button.key)}, the game's default.` : "Set its key on the right."
@@ -768,7 +768,7 @@
                 <li><strong>{zone.label || zone.id.toUpperCase()}</strong><span>{keyText(zone.key)}{zone.press === "hold" ? ` · HOLD ${zone.holdMs} MS` : ""}</span></li>
               {/each}
             </ul>
-            <small class="hint">A dashboard card has no key of its own: each zone presses its own key. The other tiles only show their state.</small>
+            <small class="hint">A dashboard card has no key of its own: each zone presses its own key. The parts without a zone only show their state.</small>
           </div>
           {:else}
           <div class="editor-field">

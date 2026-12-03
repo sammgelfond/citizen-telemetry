@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GearVtol from "../cards/GearVtol.svelte";
   import ShipSystems from "../cards/ShipSystems.svelte";
   import { keyText, type CockpitButton } from "../cockpit";
 
@@ -43,6 +44,8 @@
   <span class="label">{label}</span>
   {#if button.card === "ship-systems"}
     <ShipSystems {values} format={format as (value: never) => string} {zones} onzone={(id) => press(id)} />
+  {:else if button.card === "gear-vtol"}
+    <GearVtol {values} {zones} onzone={(id) => press(id)} />
   {/if}
 </div>
 
@@ -60,6 +63,13 @@
     width: 100%;
     min-height: 0;
     grid-auto-rows: minmax(0, 1fr);
+    align-self: stretch;
+  }
+
+  /* The gear drawing takes the whole height left under the name. */
+  .card-face :global(.gear-vtol) {
+    width: 100%;
+    height: 100%;
     align-self: stretch;
   }
 

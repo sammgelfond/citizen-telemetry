@@ -4,8 +4,8 @@
  */
 
 /** Same list as CARDS in controls.py (checked by the tests). */
-export type CardName = "ship-systems";
-export const CARDS: readonly CardName[] = ["ship-systems"];
+export type CardName = "ship-systems" | "gear-vtol";
+export const CARDS: readonly CardName[] = ["ship-systems", "gear-vtol"];
 
 /**
  * The system tiles of the SHIP & SYSTEMS card. In the cockpit, a tile is a zone when the widget
@@ -25,3 +25,15 @@ export const SYSTEM_INDICATORS = [
 ] as const;
 
 export const zoneIdOf = (code: string) => code.toLowerCase();
+
+/** The parts of the GEAR & VTOL card that can be zones: the gear half and the VTOL half. */
+export const GEAR_VTOL_ZONES = [
+  { id: "gear", label: "LANDING GEAR" },
+  { id: "vtol", label: "VTOL" }
+] as const;
+
+/** Zone ids each card can have (an action with another id is never drawn). */
+export const CARD_ZONES: Record<CardName, readonly string[]> = {
+  "ship-systems": SYSTEM_INDICATORS.map((indicator) => zoneIdOf(indicator.code)),
+  "gear-vtol": GEAR_VTOL_ZONES.map((zone) => zone.id)
+};

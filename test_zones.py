@@ -89,6 +89,8 @@ class CardValidationTests(unittest.TestCase):
         stray = copy.deepcopy(DEFAULT_CONTROLS)
         stray["panels"][0]["buttons"][0]["card"] = "ship-systems"
         self.assertIsNone(first(validate_controls(stray))["card"])
+        gear = validate_controls(controls_with_card(card="gear-vtol", actions=[zone("gear", "KeyN"), zone("vtol", "KeyK")]))
+        self.assertEqual(gear["panels"][0]["buttons"][-1]["card"], "gear-vtol")
 
     def test_invalid_cards_are_rejected(self) -> None:
         for fields in ({"card": "radar"}, {"card": None}, {"key": key("KeyN")}, {"press": "hold"}, {"press": "sequence"}):
