@@ -1,0 +1,193 @@
+<script lang="ts">
+  import { bodyTemperatureTone, crewLine, gaugePercent, num, vitalTone, type Tone } from "./instruments";
+
+  let { values }: { values: Record<string, unknown> } = $props();
+
+  const V = "actor.vitals.";
+  const meters = $derived(
+    (["health", "oxygen", "hunger", "thirst"] as const).map((id) => {
+      const percent = gaugePercent(values[`${V}${id}.current`], values[`${V}${id}.max`]);
+      return { id, label: id.toUpperCase(), percent, text: percent === null ? "—" : `${Math.round(percent)}%`, tone: vitalTone(percent) };
+    })
+  );
+  const bodyTemp = $derived(num(values[`${V}body_temperature.current`]));
+  const bodyTempMax = $derived(num(values[`${V}body_temperature.max`]));
+  const bodyTone = $derived(bodyTemperatureTone(bodyTemp));
+  const bodyFill = $derived(
+    bodyTemp === null ? 0 : bodyTempMax && bodyTempMax > 0 ? Math.min(100, (bodyTemp / bodyTempMax) * 100) : bodyTone === "muted" ? 0 : 100
+  );
+  const heartRate = $derived(num(values[`${V}heart_rate`]));
+  const intoxication = $derived(num(values[`${V}intoxication_level`]));
+  const crew = $derived(crewLine(values["actor.state.locomotion"], values["actor.state.crew_role"], values["actor.state.seat_name"]));
+  const beat = $derived(heartRate && heartRate > 20 && heartRate < 250 ? 60 / heartRate : 0);
+  const heartTone: Tone = $derived(heartRate === null ? "muted" : heartRate > 160 || heartRate < 40 ? "warn" : "good");
+</script>
+
+<div class="vitals">
+  {#if crew}<div class="crew">{crew}</div>{/if}
+
+  <div class="rings">
+    {#each meters as meter (meter.id)}
+      <div class="meter {meter.tone}">
+        <div class="ring" style={`--fill:${meter.percent ?? 0}%`}><strong>{meter.text}</strong></div>
+        <small>{meter.label}</small>
+      </div>
+    {/each}
+    <div class="meter {bodyTone}">
+      <div class="ring" style={`--fill:${bodyFill}%`}><strong>{bodyTemp === null ? "—" : `${bodyTemp.toFixed(1)}°`}</strong></div>
+      <small>BODY TEMP</small>
+    </div>
+  </div>
+
+  <div class="lines">
+    <div class="line {heartTone}">
+      <span class="heart" class:beating={beat > 0} style={beat ? `animation-duration:${beat}s` : ""} aria-hidden="true">♥</span>
+      <small>HEART RATE</small>
+      <strong>{heartRate === null ? "—" : `${Math.round(heartRate)} bpm`}</strong>
+    </div>
+    <div class="line" class:warn={intoxication !== null && intoxication > 0}>
+      <span class="glass" aria-hidden="true">◆</span>
+      <small>INTOXICATION</small>
+      <strong>{intoxication === null ? "—" : intoxication === 0 ? "NONE" : intoxication}</strong>
+    </div>
+  </div>
+</div>
+
+<style>
+  .vitals {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    font-family: "Cascadia Code", Consolas, monospace;
+  }
+
+  small {
+    color: var(--muted);
+    font-size: 0.56rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+
+  .crew {
+    justify-self: start;
+    max-width: 100%;
+    overflow: hidden;
+    padding: 2px 8px;
+    border: 1px solid var(--edge);
+    border-radius: 3px;
+    color: var(--accent-bright);
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .rings {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
+    gap: 8px 4px;
+  }
+
+  .meter {
+    display: grid;
+    justify-items: center;
+    gap: 5px;
+    --tone: var(--muted);
+  }
+
+  .meter.good {
+    --tone: var(--signal);
+  }
+
+  .meter.warn {
+    --tone: var(--warning);
+  }
+
+  .meter.bad {
+    --tone: var(--error);
+  }
+
+  .ring {
+    display: grid;
+    width: 52px;
+    height: 52px;
+    place-items: center;
+    border-radius: 50%;
+    background:
+      radial-gradient(closest-side, var(--panel) 78%, transparent 80% 100%),
+      conic-gradient(var(--tone) var(--fill), #33342e 0);
+    transition: background 0.3s ease;
+  }
+
+  .ring strong {
+    color: var(--text);
+    font-size: 0.68rem;
+  }
+
+  .meter.bad .ring {
+    animation: alarm 1s steps(2, jump-none) infinite;
+  }
+
+  .lines {
+    display: grid;
+    gap: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--edge);
+  }
+
+  .line {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .line strong {
+    color: var(--text);
+    font-size: 0.72rem;
+  }
+
+  .line.warn strong {
+    color: var(--warning);
+  }
+
+  .heart,
+  .glass {
+    color: var(--muted);
+    font-size: 0.8rem;
+    text-align: center;
+  }
+
+  .good .heart {
+    color: var(--error);
+  }
+
+  .warn .heart,
+  .warn .glass {
+    color: var(--warning);
+  }
+
+  .heart.beating {
+    animation: beat 1s ease-in-out infinite;
+  }
+
+  @keyframes beat {
+    0%, 60%, 100% { transform: scale(1); }
+    15% { transform: scale(1.3); }
+    30% { transform: scale(1.05); }
+    45% { transform: scale(1.2); }
+  }
+
+  @keyframes alarm {
+    to { opacity: 0.55; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .heart.beating,
+    .meter.bad .ring {
+      animation: none;
+    }
+  }
+</style>

@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  bodyTemperatureTone,
+  centeredBar,
+  crewLine,
+  gaugePercent,
+  headingTicks,
+  inSpace,
+  modeLabel,
+  speedScale,
+  vitalTone,
+  zeroG
+} from "../src/instruments.ts";
+
+test("gauges and vital tones: full is good, low is the danger", () => {
+  assert.equal(gaugePercent(80, 100), 80);
+  assert.equal(gaugePercent(0.64), 64);
+  assert.equal(gaugePercent(150, 100), 100);
+  assert.equal(gaugePercent("x"), null);
+  assert.equal(vitalTone(64), "good");
+  assert.equal(vitalTone(25), "warn");
+  assert.equal(vitalTone(10), "bad");
+  assert.equal(vitalTone(null), "muted");
+  assert.equal(bodyTemperatureTone(37), "good");
+  assert.equal(bodyTemperatureTone(39), "warn");
+  assert.equal(bodyTemperatureTone(31), "bad");
+  assert.equal(bodyTemperatureTone(310), "muted"); // not °C: no guess
+});
+
+test("the speed dial fits the mode and grows past it", () => {
+  assert.equal(speedScale("VEHICLE_MASTER_MODE_SCM", 212), 400);
+  assert.equal(speedScale("VEHICLE_MASTER_MODE_SCM", 420), 500);
+  assert.equal(speedScale("VEHICLE_MASTER_MODE_NAVIGATION", 900), 1500);
+  assert.equal(speedScale(undefined, 60000), 60000);
+  assert.equal(modeLabel("VEHICLE_MASTER_MODE_NAVIGATION"), "NAV");
+  assert.equal(modeLabel(null), "—");
+});
+
+test("vertical speed bar starts from the middle", () => {
+  assert.deepEqual(centeredBar(25, 50), { left: 50, width: 25 });
+  assert.deepEqual(centeredBar(-25, 50), { left: 25, width: 25 });
+  assert.deepEqual(centeredBar(-500, 50), { left: 0, width: 50 });
+  assert.deepEqual(centeredBar(null, 50), { left: 50, width: 0 });
+});
+
+test("heading tape wraps around north", () => {
+  const ticks = headingTicks(350, 30);
+  assert.equal(ticks.find((tick) => tick.label === "N")?.offset, 10);
+  assert.equal(ticks.find((tick) => tick.label === "330")?.offset, -20);
+  assert.ok(ticks.every((tick) => Math.abs(tick.offset) <= 30));
+  assert.deepEqual(headingTicks(null), []);
+});
+
+test("space, zero-g and crew line", () => {
+  assert.equal(inSpace(0), true);
+  assert.equal(inSpace(0.6), false);
+  assert.equal(inSpace(null), false);
+  assert.equal(zeroG(0.01), true);
+  assert.equal(zeroG(1), false);
+  assert.equal(crewLine("ACTOR_LOCOMOTION_STATE_SEATED", "ACTOR_CREW_ROLE_PILOT", " Pilot seat "), "SEATED · PILOT · Pilot seat");
+  assert.equal(crewLine(undefined, undefined, ""), "");
+});

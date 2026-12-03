@@ -55,6 +55,9 @@
   } from "./windowing";
   import GearDiagram from "./visuals/GearDiagram.svelte";
   import WeaponsPanel from "./WeaponsPanel.svelte";
+  import FlightPanel from "./FlightPanel.svelte";
+  import VitalsPanel from "./VitalsPanel.svelte";
+  import EnvironmentPanel from "./EnvironmentPanel.svelte";
   import ShieldDiagram from "./visuals/ShieldDiagram.svelte";
   import SystemIcon from "./visuals/SystemIcon.svelte";
   import VehicleSilhouette from "./visuals/VehicleSilhouette.svelte";
@@ -1714,20 +1717,9 @@
     return [...records.entries()].sort(([left], [right]) => left - right).map(([, record]) => record);
   }
 
-
-
   function numberValue(path: string, currentValues: TelemetryValues): number | null {
     const raw = value(path, currentValues);
     return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
-  }
-
-  function gaugePercent(raw: number | null, maximum: number): number {
-    if (raw === null || maximum <= 0) return 0;
-    return Math.max(0, Math.min(100, (raw / maximum) * 100));
-  }
-
-  function gaugeAngle(raw: number | null, maximum: number): number {
-    return -90 + gaugePercent(raw, maximum) * 1.8;
   }
 
   function onlinePowerSystems(currentValues: TelemetryValues): number {
@@ -2053,52 +2045,7 @@
                   </div>
                 </div>
               {:else if cardId === "flight"}
-                {@const speed = numberValue("vehicle.state.flight.instruments.speed", values)}
-                {@const verticalSpeed = numberValue("vehicle.state.flight.instruments.vertical_speed_indicator", values)}
-                {@const gForce = numberValue("vehicle.state.flight.instruments.g_meter.current", values)}
-                <div class="flight-display">
-                  <div class="speed-gauge">
-                    <div class="instrument-kicker">SPEED · SCM</div>
-                    <svg viewBox="0 0 180 120" role="img" aria-label="Speed gauge">
-                      <path d="M18 98 A72 72 0 0 1 162 98" class="gauge-track" />
-                      <path d="M18 98 A72 72 0 0 1 162 98" pathLength="100" class="gauge-value" style={`stroke-dasharray:${gaugePercent(speed, 900)} 100`} />
-                      <g transform={`rotate(${gaugeAngle(speed, 900)} 90 98)`}>
-                        <line x1="90" y1="98" x2="90" y2="39" class="gauge-needle" />
-                      </g>
-                      <circle cx="90" cy="98" r="4" class="gauge-hub" />
-                      <text x="90" y="77" class="gauge-number">{speed === null ? "—" : formatMetric(speed)}</text>
-                      <text x="90" y="91" class="gauge-unit">M/S</text>
-                    </svg>
-                    <div class="gauge-scale"><span>0</span><span>300</span><span>600</span><span>900</span></div>
-                  </div>
-                  <div class="flight-readouts">
-                    <div class="flight-readout">
-                      <span>VERTICAL SPEED</span>
-                      <strong>{verticalSpeed === null ? "—" : formatMetric(verticalSpeed)} <small>m/s</small></strong>
-                      <div class="readout-track"><span class:negative={verticalSpeed !== null && verticalSpeed < 0} style={`width:${gaugePercent(verticalSpeed === null ? null : Math.abs(verticalSpeed), 300)}%`}></span></div>
-                    </div>
-                    <div class="flight-readout">
-                      <span>G-FORCE</span>
-                      <strong>{gForce === null ? "—" : formatMetric(gForce)} <small>g</small></strong>
-                      <div class="readout-track"><span style={`width:${gaugePercent(gForce, 12)}%`}></span></div>
-                    </div>
-                    <div class="flight-readout">
-                      <span>ALTITUDE</span>
-                      <strong>{visualValue("vehicle.state.flight.instruments.altitude", values)} <small>m</small></strong>
-                      <div class="readout-track"><span style={`width:${gaugePercent(numberValue("vehicle.state.flight.instruments.altitude", values), 20000)}%`}></span></div>
-                    </div>
-                    <div class="flight-readout">
-                      <span>HEADING</span>
-                      <strong>{visualValue("vehicle.state.flight.instruments.heading", values)} <small>°</small></strong>
-                      <div class="heading-ticks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-                    </div>
-                  </div>
-                </div>
-                <div class="flight-status-strip">
-                  <span class:offline={statusTone !== "good"}><i></i> {statusTone === "good" ? "LIVE LINK" : "LINK STANDBY"}</span>
-                  <span>PROPULSION <strong>{value("vehicle.state.power.engines", values) === true ? "ONLINE" : "N/A"}</strong></span>
-                  <span>BOOST <strong>{visualValue("vehicle.state.flight.instruments.boost.reserves", values)}</strong></span>
-                </div>
+                <FlightPanel {values} />
               {:else if cardId === "shields"}
                 {@const shieldLevel = shieldPercent(value("vehicle.state.shields.level", values))}
                 <div class="shield-graphic" role="img" aria-label={`Shields ${shieldLevel === null ? "unknown" : `${Math.round(shieldLevel)} percent`}`}>
@@ -2174,22 +2121,12 @@
                   {/if}
                 </div>
               {:else if cardId === "vitals"}
-                <div class="vital-meters">
-                  {#each ["health", "oxygen", "hunger", "thirst"] as metric}
-                    {@const current = value(`actor.vitals.${metric}.current`, values)}
-                    {@const maximum = value(`actor.vitals.${metric}.max`, values)}
-                    {@const ratio = typeof current === "number" ? (typeof maximum === "number" && maximum > 0 ? Math.max(0, Math.min(100, current / maximum * 100)) : percent(current)) : null}
-                    <div class="vital-meter">
-                      <div class="ring" class:low={ratio !== null && ratio < 25} style={`--progress:${ratio ?? 0}%`}>
-                        <strong>{ratio === null ? "—" : `${Math.round(ratio)}%`}</strong>
-                      </div>
-                      <small>{FIELD_LABELS[metric]?.toUpperCase() ?? metric.toUpperCase()}</small>
-                    </div>
-                  {/each}
-                </div>
+                <VitalsPanel {values} />
+              {:else if cardId === "environment"}
+                <EnvironmentPanel {values} />
               {/if}
 
-              {#if cardId !== "weapons" && cardId !== "ship" && cardId !== "power" && cardId !== "events" && cardId !== "fuel"}
+              {#if !["weapons", "ship", "power", "events", "fuel", "flight", "vitals", "environment"].includes(cardId)}
                 {@const rows = cardValues(cardId, values)}
                 {#if rows.length || !VISUAL_CARDS.has(cardId)}
                   <div class="value-list">
