@@ -3,7 +3,7 @@
 Usage: python demo_server.py REPO WORK_DIR [SECONDS]
 Every file it writes lives in WORK_DIR; it never sends keys to a game. Options are
 environment variables, read below: SHIPCLASS, SHIELD, GEARSTATE ("DEPLOYED,DEPLOYED,1"),
-MACRO (1 or "running"), WIDGETS, SHIPPROFILE, DETACH ("cockpit,alerts"), PHONE. See shoot.sh.
+MACRO (1 or "running"), WIDGETS, THEME, SHIPPROFILE, DETACH ("cockpit,alerts"), PHONE. See shoot.sh.
 """
 
 import json
@@ -311,6 +311,12 @@ if os.environ.get("WIDGETS"):
            display=_show(0, "number", None, None, "m/s"), pos=_at(4, 0, 3, 1)),
         _w(id="f-g", type="guarded", label="EJECT", key=_k("KeyF", "F"), pos=_at(4, 1, 2, 2)),
     ]})
+    save_controls(app.controls_path, _c)
+if os.environ.get("THEME"):
+    from controls import load_controls
+    _c = load_controls(app.controls_path)
+    for _panel in _c["panels"]:
+        _panel["theme"] = os.environ["THEME"]
     save_controls(app.controls_path, _c)
 if os.environ.get("SHIPCLASS"):
     app._on_ship(os.environ["SHIPCLASS"])

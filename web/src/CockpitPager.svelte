@@ -45,12 +45,16 @@
         key: `${panel.id}-${index}`,
         title: layouts.length > 1 ? `${panel.title} ${index + 1}/${layouts.length}` : panel.title,
         grid,
+        theme: panel.theme ?? "standard",
         widgets
       }));
     })
   );
 
   let scroller: HTMLDivElement | undefined = $state();
+  /** Dims the pages for playing in the dark; remembered on this device. */
+  let night = $state(localStorage.getItem("cockpit-night") === "1");
+  $effect(() => localStorage.setItem("cockpit-night", night ? "1" : "0"));
   let current = $state(0);
   let wakeLock: { release: () => Promise<void> } | null = null;
   let wentFullscreen = false;
@@ -128,11 +132,12 @@
       {/each}
     </nav>
     <p class={`message tone-${messageTone}`} role="status">{message}</p>
+    <button class="night-toggle" class:active={night} aria-pressed={night} onclick={() => (night = !night)} title="Dim the screen for playing in the dark">☾</button>
   </header>
 
-  <div class="pages" bind:this={scroller} onscroll={onScroll}>
+  <div class="pages" class:night bind:this={scroller} onscroll={onScroll}>
     {#each pages as page, index (page.key)}
-      <section class="page" style={`--columns:${page.grid.columns};--rows:${page.grid.rows}`} aria-label={page.title}>
+      <section class={`page theme-${page.theme}`} style={`--columns:${page.grid.columns};--rows:${page.grid.rows}`} aria-label={page.title}>
         {#if page.widgets.length === 0}
           <p class="empty">{panels.length && page.key.endsWith("-0") ? "No button on this panel. Add some on the PC." : "Empty page."}</p>
         {/if}
@@ -230,6 +235,26 @@
     white-space: nowrap;
   }
 
+  .night-toggle {
+    width: 30px;
+    height: 26px;
+    flex: 0 0 auto;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: #272823;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+
+  .night-toggle.active {
+    border-color: #6f8fd0;
+    color: #a9c3ff;
+  }
+
+  .pages.night {
+    filter: brightness(0.5) saturate(0.85);
+  }
+
   .tone-muted { color: var(--muted); }
   .tone-good { color: var(--signal); }
   .tone-error { color: var(--error); }
@@ -249,6 +274,7 @@
 
   .page {
     display: grid;
+    background: var(--p-bg, transparent);
     flex: 0 0 100%;
     grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
     grid-template-rows: repeat(var(--rows), minmax(0, 1fr));

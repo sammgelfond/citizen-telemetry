@@ -1,7 +1,10 @@
 <script lang="ts">
   import { displayReading, type CockpitButton } from "../cockpit";
 
-  /** Display: shows one telemetry value as a number, a bar, a gauge or a lamp. It never presses a key. */
+  /**
+   * Display: shows one telemetry value on a small instrument screen, as a number, a segmented
+   * bar, a graduated gauge with a needle, or a lamp. It never presses a key.
+   */
   let {
     button,
     values,
@@ -13,25 +16,56 @@
   } = $props();
 
   const reading = $derived(displayReading(button, values, format));
+  const percent = $derived(reading.percent ?? 0);
+
+  // Gauge geometry: a half circle centred on (60, 58).
+  const CX = 60;
+  const CY = 58;
+  const R = 46;
+  function point(fraction: number, radius: number): [number, number] {
+    const angle = Math.PI * (1 - fraction);
+    return [CX + radius * Math.cos(angle), CY - radius * Math.sin(angle)];
+  }
+  const ticks = Array.from({ length: 21 }, (_, index) => {
+    const fraction = index / 20;
+    const major = index % 2 === 0;
+    const [x1, y1] = point(fraction, major ? R - 9 : R - 5);
+    const [x2, y2] = point(fraction, R);
+    return { x1, y1, x2, y2, major };
+  });
+  const endLabel = (value: number | null, fallback: string) =>
+    value === null ? fallback : new Intl.NumberFormat("en-US", { maximumFractionDigits: 1, notation: "compact" }).format(value);
 </script>
 
 <div class="face" title="Shows a value from the game">
   <span class="label">{button.label}</span>
-  {#if button.display.style === "gauge"}
-    <svg viewBox="0 0 120 70" aria-hidden="true">
-      <path d="M12 62 A48 48 0 0 1 108 62" class="track" />
-      <path d="M12 62 A48 48 0 0 1 108 62" pathLength="100" class="fill" style={`stroke-dasharray:${reading.percent ?? 0} 100`} />
-      <text x="60" y="58" class="value">{reading.text}</text>
-    </svg>
-  {:else if button.display.style === "lamp"}
-    <span class="big-lamp" class:lit={reading.lit} class:missing={reading.missing} aria-hidden="true"></span>
-    <strong class="reading small">{reading.text}</strong>
-  {:else}
-    <strong class="reading" class:missing={reading.missing}>{reading.text}</strong>
-    {#if button.display.style === "bar"}
-      <span class="bar"><b style={`width:${reading.percent ?? 0}%`}></b></span>
+  <div class="screen" class:missing={reading.missing}>
+    {#if button.display.style === "gauge"}
+      <svg viewBox="0 0 120 84" aria-hidden="true">
+        <path class="arc" d={`M${CX - R} ${CY} A${R} ${R} 0 0 1 ${CX + R} ${CY}`} />
+        <path class="arc-fill" pathLength="100" style={`stroke-dasharray:${percent} 100`}
+          d={`M${CX - R + 4} ${CY} A${R - 4} ${R - 4} 0 0 1 ${CX + R - 4} ${CY}`} />
+        {#each ticks as tick, index (index)}
+          <line class="tick" class:major={tick.major} x1={tick.x1} y1={tick.y1} x2={tick.x2} y2={tick.y2} />
+        {/each}
+        <text class="end" x={CX - R} y={CY + 9}>{endLabel(button.display.min, "0")}</text>
+        <text class="end" x={CX + R} y={CY + 9}>{endLabel(button.display.max, "100%")}</text>
+        <g class="needle" style={`transform:rotate(${-90 + percent * 1.8}deg)`}>
+          <path d={`M${CX - 2} ${CY} L${CX} ${CY - R + 6} L${CX + 2} ${CY} Z`} />
+        </g>
+        <circle class="hub" cx={CX} cy={CY} r="4" />
+        <text class="value" x={CX} y="80">{reading.text}</text>
+      </svg>
+    {:else if button.display.style === "lamp"}
+      <span class="big-lamp" class:lit={reading.lit} aria-hidden="true"></span>
+      <strong class="reading small">{reading.text}</strong>
+    {:else}
+      <strong class="reading">{reading.text}</strong>
+      {#if button.display.style === "bar"}
+        <span class="bar"><b style={`width:${percent}%`}></b></span>
+      {/if}
     {/if}
-  {/if}
+  </div>
 </div>
 
 <style>
@@ -39,97 +73,176 @@
     grid-template-rows: auto minmax(0, 1fr);
   }
 
+  /* Short, wide displays: the name on the left, the screen on the right. */
+  @container (max-height: 70px) and (min-width: 120px) {
+    .face {
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+      align-items: center;
+    }
+  }
+
+  /* A recessed instrument screen with faint scan lines. */
+  .screen {
+    position: relative;
+    justify-self: stretch;
+    align-self: stretch;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: clamp(2px, 4cqmin, 8px);
+    min-height: 0;
+    padding: clamp(3px, 5cqmin, 10px);
+    overflow: hidden;
+    border: 1px solid #000c;
+    border-radius: calc(var(--radius) * 0.6);
+    background: var(--w-screen, #0d0e0b);
+    box-shadow: inset 0 2px 6px #000d, 0 1px 0 #ffffff12;
+    --glow: color-mix(in srgb, var(--widget-accent) 75%, #fff);
+  }
+
+  .screen::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, #ffffff07 0 1px, transparent 1px 3px);
+    pointer-events: none;
+  }
+
   .reading {
-    align-self: center;
     max-width: 100%;
     overflow: hidden;
-    color: var(--text);
-    font: 700 calc(clamp(12px, 24cqmin, 72px) * var(--text-scale, 1)) / 1 "Bahnschrift", "Segoe UI", sans-serif;
+    color: var(--glow);
+    font: 700 calc(clamp(12px, 22cqmin, 72px) * var(--text-scale, 1)) / 1 "Cascadia Code", Consolas, monospace;
     font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
     text-overflow: ellipsis;
+    text-shadow: 0 0 8px color-mix(in srgb, var(--widget-accent) 60%, transparent);
     white-space: nowrap;
   }
 
   .reading.small {
-    justify-self: center;
     font-size: calc(clamp(9px, 10cqmin, 26px) * var(--text-scale, 1));
   }
 
-  .reading.missing {
-    color: var(--muted);
+  .missing .reading {
+    color: var(--w-muted, var(--muted));
+    text-shadow: none;
   }
 
+  /* Ten LED segments. */
   .bar {
     position: relative;
-    align-self: end;
     width: 100%;
-    height: clamp(4px, 7cqmin, 16px);
+    height: clamp(5px, 9cqmin, 18px);
     overflow: hidden;
-    border-radius: 999px;
-    background: #33342e;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--widget-accent) 12%, #000);
   }
 
   .bar b {
     position: absolute;
     inset: 0 auto 0 0;
-    border-radius: 999px;
     background: var(--widget-accent);
+    box-shadow: 0 0 8px var(--widget-accent);
     transition: width 0.3s ease;
   }
 
+  .bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), var(--w-screen, #0d0e0b) calc(10% - 2px) 10%);
+  }
+
   svg {
-    justify-self: center;
     width: 100%;
     height: 100%;
     min-height: 0;
   }
 
-  .track,
-  .fill {
+  .arc,
+  .arc-fill {
     fill: none;
-    stroke-linecap: round;
-    stroke-width: 9;
+    stroke-linecap: butt;
   }
 
-  .track {
-    stroke: #33342e;
+  .arc {
+    stroke: #ffffff1f;
+    stroke-width: 1.2;
   }
 
-  .fill {
+  .arc-fill {
     stroke: var(--widget-accent);
-    transition: stroke-dasharray 0.3s ease;
+    stroke-width: 4;
+    opacity: 0.85;
+    transition: stroke-dasharray 0.4s ease;
   }
 
-  .value {
-    fill: var(--text);
-    font: 700 15px "Bahnschrift", "Segoe UI", sans-serif;
+  .tick {
+    stroke: #ffffff55;
+    stroke-width: 0.8;
+  }
+
+  .tick.major {
+    stroke: #ffffffaa;
+    stroke-width: 1.4;
+  }
+
+  .end {
+    fill: var(--w-muted, var(--muted));
+    font: 600 6.5px "Cascadia Code", Consolas, monospace;
     text-anchor: middle;
   }
 
+  /* The needle swings past the value and settles. */
+  .needle {
+    transform-box: view-box;
+    transform-origin: 60px 58px;
+    transition: transform 0.7s cubic-bezier(0.3, 1.45, 0.5, 1);
+  }
+
+  .needle path {
+    fill: #ff6b4a;
+    filter: drop-shadow(0 0 2px #ff6b4a88);
+  }
+
+  .hub {
+    fill: #2a2a24;
+    stroke: #8d8a7c;
+    stroke-width: 1;
+  }
+
+  .value {
+    fill: var(--glow);
+    font: 700 12px "Cascadia Code", Consolas, monospace;
+    text-anchor: middle;
+  }
+
+  /* A lamp in its chrome bezel. */
   .big-lamp {
-    justify-self: center;
-    align-self: center;
-    width: clamp(14px, 30cqmin, 80px);
+    width: clamp(14px, 28cqmin, 80px);
     aspect-ratio: 1;
-    border: 1px solid #00000080;
     border-radius: 50%;
-    background: #34352f;
-    box-shadow: inset 0 1px 3px #00000080;
+    background: radial-gradient(circle at 40% 35%, #4a4b43, #24251f 70%);
+    box-shadow: 0 0 0 3px #3a3a33, 0 0 0 4px #000, inset 0 2px 4px #000a;
   }
 
   .big-lamp.lit {
-    background: var(--widget-light);
-    box-shadow: 0 0 14px var(--widget-light), 0 0 3px #fff inset;
+    background: radial-gradient(circle at 40% 35%, #fff, var(--widget-light) 45%, color-mix(in srgb, var(--widget-light) 60%, #000));
+    box-shadow: 0 0 0 3px #3a3a33, 0 0 0 4px #000, 0 0 16px var(--widget-light);
   }
 
-  .big-lamp.missing {
-    border-style: dashed;
-    border-color: var(--muted);
+  .missing .big-lamp {
     background: transparent;
+    box-shadow: 0 0 0 3px #3a3a33, 0 0 0 4px #000;
   }
 
-  /* Lamp style: the lamp, then the reading below it. */
-  .face:has(.big-lamp) {
-    grid-template-rows: auto minmax(0, 1fr) auto;
+  @media (prefers-reduced-motion: reduce) {
+    .needle,
+    .arc-fill,
+    .bar b {
+      transition: none;
+    }
   }
 </style>

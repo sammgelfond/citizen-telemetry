@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "./themes.css";
   import { buttonState, type CockpitButton } from "./cockpit";
   import ButtonFace from "./widgets/ButtonFace.svelte";
   import DisplayFace from "./widgets/DisplayFace.svelte";
@@ -75,6 +76,7 @@
   class:failed={flash === "failed"}
   style={styleVars}
 >
+  <span class="decor" aria-hidden="true"></span>
   {#if button.type === "display"}
     <DisplayFace {button} {values} {format} />
   {:else if button.type === "toggle"}
@@ -90,10 +92,13 @@
 </div>
 
 <style>
+  /* Theme variables come from the panel (themes.css); these are the standard look. */
   .widget {
-    --widget-accent: var(--accent);
-    --widget-light: var(--signal);
-    --radius: 8px;
+    --widget-accent: var(--w-accent, var(--accent));
+    --widget-light: var(--w-light, var(--signal));
+    --top: var(--w-top, #2c2c26);
+    --bottom: var(--w-bottom, #1f201c);
+    --radius: var(--w-radius, 8px);
     --pad: clamp(5px, 9cqmin, 16px);
     position: relative;
     container-type: size;
@@ -101,12 +106,31 @@
     height: 100%;
     min-width: 0;
     overflow: hidden;
-    border: 1px solid #45443b;
+    border: 1px solid var(--w-border, #45443b);
     border-radius: var(--radius);
-    background: linear-gradient(180deg, #2c2c26, #1f201c);
-    box-shadow: inset 0 1px 0 #ffffff0d, 0 2px 0 #0a0a09;
-    color: var(--text);
+    background: linear-gradient(180deg, var(--top), var(--bottom));
+    box-shadow: var(--w-bevel, inset 0 1px 0 #ffffff0d, 0 2px 0 #0a0a09);
+    color: var(--w-text, var(--text));
     transition: border-color 130ms ease, box-shadow 130ms ease, background 130ms ease, transform 80ms ease;
+  }
+
+  /* Texture and screws, under the content. A child, not ::before, so size queries can reach it. */
+  .decor {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--w-decor, none);
+    pointer-events: none;
+  }
+
+  .shape-round .decor {
+    background: var(--w-texture, none);
+  }
+
+  @container (max-height: 80px) {
+    .decor {
+      background: var(--w-texture, none);
+    }
   }
 
   .shape-square {
@@ -135,16 +159,12 @@
   }
 
   .widget.light-on:not(.type-display) {
-    border-color: color-mix(in srgb, var(--widget-light) 55%, #45443b);
+    border-color: color-mix(in srgb, var(--widget-light) 55%, var(--w-border, #45443b));
     background: linear-gradient(
       180deg,
-      color-mix(in srgb, var(--widget-light) 16%, #20211d),
-      color-mix(in srgb, var(--widget-light) 9%, #181915)
+      color-mix(in srgb, var(--widget-light) 16%, var(--top)),
+      color-mix(in srgb, var(--widget-light) 9%, var(--bottom))
     );
-  }
-
-  .widget.type-display {
-    background: linear-gradient(180deg, #20211d, #181915);
   }
 
   .widget.editing {
@@ -246,14 +266,16 @@
   .widget :global(.label) {
     max-width: 100%;
     overflow: hidden;
-    color: var(--text);
-    font: 700 calc(clamp(10px, 13cqmin, 30px) * var(--text-scale, 1)) / 1.1 "Bahnschrift", "Segoe UI", sans-serif;
-    letter-spacing: 0.04em;
+    color: var(--w-text, var(--text));
+    font: var(--w-label-font, 700 1em "Bahnschrift", "Segoe UI", sans-serif);
+    font-size: calc(clamp(10px, 13cqmin, 30px) * var(--text-scale, 1));
+    line-height: 1.1;
+    letter-spacing: var(--w-label-spacing, 0.04em);
     overflow-wrap: anywhere;
   }
 
   .widget :global(.state) {
-    color: var(--muted);
+    color: var(--w-muted, var(--muted));
     font: 700 calc(clamp(8px, 8.5cqmin, 16px) * var(--text-scale, 1)) "Cascadia Code", Consolas, monospace;
     letter-spacing: 0.08em;
   }

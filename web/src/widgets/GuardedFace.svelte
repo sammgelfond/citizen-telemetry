@@ -65,8 +65,9 @@
   <span class="state">{open ? "PRESS TO FIRE" : status.light === "none" ? "GUARDED" : status.text}</span>
   <span class="keycap">{keyLabel}</span>
   <span class="switch" aria-hidden="true">
-    <span class="lamp"></span>
-    <span class="cover"><em>{open ? "" : "LIFT"}</em></span>
+    <span class="well"><span class="push"></span></span>
+    <span class="hinge"></span>
+    <span class="cover"><em>LIFT</em></span>
   </span>
 </button>
 
@@ -78,39 +79,68 @@
 
   .switch {
     position: absolute;
-    top: var(--pad);
+    top: calc(var(--pad) + var(--switch) * 0.12);
     right: var(--pad);
     width: var(--switch);
     height: var(--switch);
-    border: 1px solid #00000080;
-    border-radius: 6px;
-    background: #151612;
+    perspective: calc(var(--switch) * 3);
   }
 
-  .switch .lamp {
+  /* The red push button, sunk in its well. */
+  .well {
     position: absolute;
-    inset: 26%;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border: 1px solid #000a;
+    border-radius: 6px;
+    background: radial-gradient(circle, #0c0c0a 55%, #26261f 57%, #151612);
+    box-shadow: inset 0 2px 5px #000c;
+  }
+
+  .push {
+    width: 56%;
+    aspect-ratio: 1;
     border-radius: 50%;
-    background: #6b2a2b;
-    box-shadow: inset 0 1px 2px #00000080;
+    background: radial-gradient(circle at 38% 32%, #ff9a9a, #c62a2d 52%, #5b1012);
+    box-shadow: 0 2px 3px #000b, inset 0 -2px 3px #0006;
+    transition: transform 80ms ease, box-shadow 160ms ease;
   }
 
-  :global(.light-on) .switch .lamp {
-    background: var(--error);
-    box-shadow: 0 0 10px var(--error);
+  :global(.light-on) .push {
+    box-shadow: 0 0 12px var(--error), 0 2px 3px #000b;
   }
 
+  .face:active:not(:disabled).open .push {
+    transform: scale(0.92);
+  }
+
+  .hinge {
+    position: absolute;
+    top: -3px;
+    left: 8%;
+    right: 8%;
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, #8d8a7c, #3b3a33);
+    z-index: 2;
+  }
+
+  /* The cover swings up on its hinge, overshoots a little and settles. */
   .cover {
     position: absolute;
-    inset: -3px;
+    inset: -2px;
     display: grid;
     place-items: center;
     border: 1px solid #00000090;
     border-radius: 6px;
-    background: repeating-linear-gradient(135deg, #c9a447 0 6px, #1b1b17 6px 12px);
-    box-shadow: 0 2px 4px #000a;
+    background:
+      linear-gradient(180deg, #ffffff30, transparent 40%),
+      repeating-linear-gradient(135deg, #d6ae4a 0 6px, #1b1b17 6px 12px);
+    box-shadow: 0 3px 5px #000a, inset 0 0 0 2px #00000040;
     transform-origin: top center;
-    transition: transform 180ms ease;
+    transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1), filter 200ms ease;
+    z-index: 1;
   }
 
   .cover em {
@@ -124,7 +154,8 @@
   }
 
   .open .cover {
-    transform: perspective(80px) rotateX(70deg) translateY(-10px);
+    transform: rotateX(118deg);
+    filter: brightness(0.55);
   }
 
   .open .state {

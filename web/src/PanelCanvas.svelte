@@ -198,7 +198,7 @@
   <div class="phone">
     <div class="screen">
     <div
-      class="canvas"
+      class={`canvas theme-${panel.theme ?? "standard"}`}
       bind:this={canvas}
       style={`--columns:${grid.columns};--rows:${grid.rows}`}
       aria-label={`${panel.title}: page ${page + 1} layout`}

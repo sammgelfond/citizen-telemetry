@@ -54,6 +54,7 @@ class WidgetValidationTests(unittest.TestCase):
         self.assertEqual((button["type"], button["pos"], button["display"]["style"]), ("button", None, "number"))
         self.assertEqual(button["style"], {"accent": None, "backlight": None, "textSize": "normal", "shape": "rounded"})
         self.assertEqual(validate_controls(old)["panels"][0]["grid"], "8x5")
+        self.assertEqual(validate_controls(old)["panels"][0]["theme"], "standard")
         self.assertEqual(button["key"], KEY)
         # Validating again changes nothing: the client compares saved and edited copies as JSON.
         once = validate_controls(old)
@@ -100,6 +101,8 @@ class WidgetValidationTests(unittest.TestCase):
                 validate_controls(controls_with(*widgets))
         with self.assertRaises(ValueError):
             validate_controls(controls_with(widget(), grid="4x4"))
+        with self.assertRaises(ValueError):
+            validate_controls({"panels": [{"id": "p", "title": "P", "theme": "neon", "buttons": []}]})
 
     def test_pages_grids_and_styles(self) -> None:
         cleaned = validate_controls(controls_with(
@@ -126,12 +129,13 @@ class WidgetValidationTests(unittest.TestCase):
             shields_display(pos=at(0, 0, 4, 2)),
             grid="16x10",
         )
+        data["panels"][0]["theme"] = "military"
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "controls.json"
             save_profile(path, validate_controls, DEFAULT_CONTROLS, "drak_marauder", data)
             stored = get_profile(load_profiles(path, validate_controls, DEFAULT_CONTROLS), "drak_marauder")
         self.assertEqual(stored, validate_controls(data))
-        self.assertEqual(stored["panels"][0]["grid"], "16x10")
+        self.assertEqual((stored["panels"][0]["grid"], stored["panels"][0]["theme"]), ("16x10", "military"))
 
 
 class DisplayNeverPressesTests(unittest.IsolatedAsyncioTestCase):

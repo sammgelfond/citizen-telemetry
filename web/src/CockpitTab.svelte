@@ -44,6 +44,8 @@
     pageLayout,
     SHAPES,
     TEXT_SIZES,
+    THEMES,
+    vibrationFor,
     type WidgetStyle
   } from "./cockpit";
 
@@ -298,7 +300,7 @@
     if (pressing || !button.key) return;
     pressing = button.id;
     let ok = false;
-    if (remote) navigator.vibrate?.(15);
+    if (remote) navigator.vibrate?.(vibrationFor(button.type));
     try {
       const response = await fetch("/api/controls/press", {
         method: "POST",
@@ -616,7 +618,7 @@
   <div class="cockpit-layout">
     <div class="panel-list">
       {#each controls.panels as panel, panelIndex (panel.id)}
-        <article class="control-panel">
+        <article class={`control-panel theme-${panel.theme ?? "standard"}`}>
           <header>
             {#if editing}
               <input
@@ -625,6 +627,9 @@
                 maxlength={MAX_LABEL_LENGTH}
                 aria-label="Panel name"
               />
+              <select class="theme-select" bind:value={panel.theme} aria-label="Panel theme" title="Look of every button in this panel">
+                {#each THEMES as theme (theme)}<option value={theme}>{theme.toUpperCase()}</option>{/each}
+              </select>
               <div class="panel-tools">
                 <button class="icon-button" title="Move panel up" aria-label="Move panel up" disabled={panelIndex === 0} onclick={() => movePanel(panelIndex, -1)}>↑</button>
                 <button class="icon-button" title="Move panel down" aria-label="Move panel down" disabled={panelIndex === controls.panels.length - 1} onclick={() => movePanel(panelIndex, 1)}>↓</button>
@@ -1207,6 +1212,17 @@
 
   .button-editor label.inline input {
     width: 100px;
+  }
+
+  .theme-select {
+    min-height: 30px;
+    padding: 0 6px;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: #1d1e1a;
+    color: var(--accent-bright);
+    font: 700 0.64rem "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.06em;
   }
 
   .colour-row {

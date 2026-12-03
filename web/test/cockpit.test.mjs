@@ -100,6 +100,9 @@ test("widgets: defaults match the server, types and display readings", async () 
   const key = { code: "KeyN", label: "N", ctrl: false, shift: false, alt: false };
   const display = withType({ ...button, key, press: "hold" }, "display");
   assert.deepEqual([display.key, display.press, isPressable(display)], [null, "tap", false]);
+  const { vibrationFor } = await import("../src/cockpit.ts");
+  assert.deepEqual([vibrationFor("button"), vibrationFor("display")], [[15], []]);
+  assert.notDeepEqual(vibrationFor("toggle"), vibrationFor("guarded"));
   assert.equal(withType({ ...button, key }, "toggle").key, key);
 
   const shields = {
@@ -189,6 +192,7 @@ test("pages and grids: widgets keep their page, fine grids, switching grids", as
   const { newButton: make, newPanel, pageLayout, frozenPlaces, regrid, gridOf, GRIDS } = await import("../src/cockpit.ts");
   const widget = (id, pos = null) => ({ ...make([]), id, pos });
   assert.equal(newPanel([]).grid, "8x5");
+  assert.equal(newPanel([]).theme, "standard");
   assert.deepEqual(gridOf({ grid: "16x10" }), { columns: 16, rows: 10 });
 
   // A widget placed on page 3 opens the pages before it; free widgets fill page 1 first.

@@ -18,6 +18,7 @@ export type WidgetShape = "rounded" | "square" | "round";
 /** Look of one widget. Null colours follow the panel's theme. */
 export type WidgetStyle = { accent: string | null; backlight: string | null; textSize: TextSize; shape: WidgetShape };
 export type GridName = "8x5" | "16x10";
+export type ThemeName = "standard" | "industrial" | "luxury" | "military" | "holo";
 export type Grid = { columns: number; rows: number };
 export type CockpitButton = {
   id: string;
@@ -35,7 +36,7 @@ export type CockpitButton = {
 };
 /** Sequence running now (from the live state). */
 export type RunningMacro = { buttonId: string; step: number; steps: number };
-export type CockpitPanel = { id: string; title: string; grid: GridName; buttons: CockpitButton[] };
+export type CockpitPanel = { id: string; title: string; grid: GridName; theme: ThemeName; buttons: CockpitButton[] };
 export type CockpitControls = { version: 1; panels: CockpitPanel[] };
 
 export type Light = "on" | "off" | "moving" | "unknown" | "none";
@@ -58,6 +59,9 @@ export const DEFAULT_GRID: GridName = "8x5";
 export const PAGE_COLUMNS = 8;
 export const PAGE_ROWS = 5;
 export const MAX_PAGES = 6;
+/** Same list as THEMES in controls.py. */
+export const THEMES: readonly ThemeName[] = ["standard", "industrial", "luxury", "military", "holo"];
+export const DEFAULT_THEME: ThemeName = "standard";
 export const TEXT_SIZES: readonly TextSize[] = ["small", "normal", "large", "huge"];
 export const SHAPES: readonly WidgetShape[] = ["rounded", "square", "round"];
 export const DEFAULT_STYLE: WidgetStyle = { accent: null, backlight: null, textSize: "normal", shape: "rounded" };
@@ -197,11 +201,19 @@ export function newButton(taken: Iterable<string>): CockpitButton {
 }
 
 export function newPanel(taken: Iterable<string>): CockpitPanel {
-  return { id: newId("panel", taken), title: "NEW PANEL", grid: DEFAULT_GRID, buttons: [] };
+  return { id: newId("panel", taken), title: "NEW PANEL", grid: DEFAULT_GRID, theme: DEFAULT_THEME, buttons: [] };
 }
 
 export function gridOf(panel: { grid?: GridName }): Grid {
   return GRIDS[panel.grid ?? DEFAULT_GRID] ?? GRIDS[DEFAULT_GRID];
+}
+
+/** Phone vibration for a press, so each kind of control feels different. */
+export function vibrationFor(type: WidgetType): number[] {
+  if (type === "toggle") return [8, 30, 8];
+  if (type === "guarded") return [25, 40, 60];
+  if (type === "display") return [];
+  return [15];
 }
 
 export function isPressable(button: CockpitButton): boolean {

@@ -32,6 +32,9 @@ GRIDS = {"8x5": (8, 5), "16x10": (16, 10)}
 DEFAULT_GRID = "8x5"
 PAGE_COLUMNS, PAGE_ROWS = GRIDS[DEFAULT_GRID]
 MAX_PAGES = 6
+# Look of a whole panel: materials, fonts and default colours. "standard" is the original look.
+THEMES = ("standard", "industrial", "luxury", "military", "holo")
+DEFAULT_THEME = "standard"
 # Look of one widget. None colours follow the panel's theme.
 TEXT_SIZES = ("small", "normal", "large", "huge")
 SHAPES = ("rounded", "square", "round")
@@ -66,6 +69,7 @@ DEFAULT_CONTROLS: dict[str, Any] = {
             "id": "landing",
             "title": "LANDING",
             "grid": DEFAULT_GRID,
+            "theme": DEFAULT_THEME,
             "buttons": [
                 _button("gear", "LANDING GEAR", "KeyN", "N", "vehicle.state.flight.state.gear"),
                 _button("vtol", "VTOL", "KeyK", "K", "vehicle.state.flight.state.vtol"),
@@ -320,6 +324,9 @@ def validate_controls(data: object) -> dict[str, Any]:
         grid = panel.get("grid", DEFAULT_GRID)
         if grid not in GRIDS:
             raise ValueError("Panel grid is not supported.")
+        theme = panel.get("theme", DEFAULT_THEME)
+        if theme not in THEMES:
+            raise ValueError("Panel theme is not supported.")
         buttons = []
         for raw_button in panel["buttons"]:
             button = _validate_button(raw_button)
@@ -328,7 +335,7 @@ def validate_controls(data: object) -> dict[str, Any]:
             button_ids.add(button["id"])
             buttons.append(button)
         _check_places(buttons, grid)
-        cleaned.append({"id": panel_id, "title": _text(panel.get("title"), "Panel name"), "grid": grid, "buttons": buttons})
+        cleaned.append({"id": panel_id, "title": _text(panel.get("title"), "Panel name"), "grid": grid, "theme": theme, "buttons": buttons})
     return {"version": CONTROLS_FORMAT_VERSION, "panels": cleaned}
 
 

@@ -1,0 +1,109 @@
+/*
+ * Panel themes. A panel's container gets the class `theme-NAME`; widgets inside read these
+ * variables (see CockpitWidget.svelte). A widget's own accent and light colours win over them.
+ *
+ *   --w-top / --w-bottom   face colours, top and bottom of the gradient
+ *   --w-border             frame colour
+ *   --w-bevel              inset shadows that give the face its relief
+ *   --w-texture            background layers drawn under the content (brushing, dots, scan lines)
+ *   --w-decor              the texture plus screws; small widgets only get the texture
+ *   --w-radius             corner radius of a "rounded" widget
+ *   --w-text / --w-muted   text colours
+ *   --w-label-font         font of the widget name
+ *   --w-label-spacing      letter spacing of the name
+ *   --w-accent / --w-light default accent and light colours
+ *   --w-screen             background of display screens
+ *   --p-bg                 page background in the full-screen phone view
+ */
+
+/* Four screw heads, one in each corner. */
+.theme-industrial,
+.theme-military {
+  --screw: radial-gradient(circle, #8d8a7c 0 1.6px, #3b3a33 1.7px 2.6px, transparent 2.8px);
+  --screws:
+    var(--screw) 5px 5px / 8px 8px no-repeat,
+    var(--screw) calc(100% - 5px) 5px / 8px 8px no-repeat,
+    var(--screw) 5px calc(100% - 5px) / 8px 8px no-repeat,
+    var(--screw) calc(100% - 5px) calc(100% - 5px) / 8px 8px no-repeat;
+}
+
+.theme-standard {
+  --w-top: #2c2c26;
+  --w-bottom: #1f201c;
+}
+
+/* Industrial: brushed steel, screws, amber markings. */
+.theme-industrial {
+  --w-top: #44443e;
+  --w-bottom: #2a2a25;
+  --w-border: #5d5b50;
+  --w-bevel: inset 0 1px 0 #ffffff26, inset 0 -2px 0 #00000066, 0 2px 0 #0a0a09;
+  --w-texture: repeating-linear-gradient(90deg, #ffffff06 0 1px, transparent 1px 3px);
+  --w-decor: var(--screws), var(--w-texture);
+  --w-radius: 5px;
+  --w-text: #f1ede0;
+  --w-muted: #a39f8e;
+  --w-label-font: 700 1em "Bahnschrift SemiCondensed", "Bahnschrift", "Segoe UI", sans-serif;
+  --w-label-spacing: 0.08em;
+  --w-accent: #e0a43a;
+  --w-light: #ffb347;
+  --w-screen: #10110e;
+  --p-bg: linear-gradient(180deg, #1c1c19, #121210);
+}
+
+/* Luxury: smoked glass, thin lines, champagne and ice blue. */
+.theme-luxury {
+  --w-top: #22272e;
+  --w-bottom: #12151a;
+  --w-border: #ffffff26;
+  --w-bevel: inset 0 1px 0 #ffffff1f, inset 0 0 18px #ffffff08, 0 6px 16px #0008;
+  --w-texture: linear-gradient(155deg, #ffffff14 0 22%, transparent 23%);
+  --w-decor: var(--w-texture);
+  --w-radius: 14px;
+  --w-text: #f4efe6;
+  --w-muted: #9aa3ad;
+  --w-label-font: 300 1em "Segoe UI Light", "Segoe UI", sans-serif;
+  --w-label-spacing: 0.16em;
+  --w-accent: #e8d5b0;
+  --w-light: #9fd8ff;
+  --w-screen: #0b0e12;
+  --p-bg: radial-gradient(ellipse at 50% 0%, #1d232b, #0b0d10 70%);
+}
+
+/* Military: olive drab, stencilled labels, yellow markings. */
+.theme-military {
+  --w-top: #4a5236;
+  --w-bottom: #2e3322;
+  --w-border: #626b48;
+  --w-bevel: inset 0 1px 0 #ffffff1a, inset 0 -2px 0 #0000004d, 0 2px 0 #0b0c08;
+  --w-texture: radial-gradient(#ffffff05 1px, transparent 1px) 0 0 / 4px 4px;
+  --w-decor: var(--screws), var(--w-texture);
+  --w-radius: 3px;
+  --w-text: #ece8cc;
+  --w-muted: #a7a98a;
+  --w-label-font: 700 1em "Consolas", "Cascadia Code", monospace;
+  --w-label-spacing: 0.12em;
+  --w-accent: #f2c14e;
+  --w-light: #9ee06b;
+  --w-screen: #121509;
+  --p-bg: linear-gradient(180deg, #23271a, #15170f);
+}
+
+/* Holo: translucent blue, glowing edges, scan lines. */
+.theme-holo {
+  --w-top: #0f2c3c;
+  --w-bottom: #061620;
+  --w-border: #3fc6ff66;
+  --w-bevel: inset 0 0 14px #3fc6ff26, 0 0 12px #3fc6ff26;
+  --w-texture: repeating-linear-gradient(0deg, #3fc6ff0d 0 1px, transparent 1px 3px);
+  --w-decor: var(--w-texture);
+  --w-radius: 10px;
+  --w-text: #d4f5ff;
+  --w-muted: #6fa9bf;
+  --w-label-font: 600 1em "Cascadia Code", Consolas, monospace;
+  --w-label-spacing: 0.1em;
+  --w-accent: #3fc6ff;
+  --w-light: #7dffea;
+  --w-screen: #031018;
+  --p-bg: radial-gradient(ellipse at 50% 30%, #0a2433, #02080c 75%);
+}

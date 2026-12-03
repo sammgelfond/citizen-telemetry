@@ -45,10 +45,10 @@
     right: var(--pad);
     width: clamp(8px, 12cqmin, 22px);
     height: clamp(8px, 12cqmin, 22px);
-    border: 1px solid #00000080;
     border-radius: 50%;
-    background: #34352f;
-    box-shadow: inset 0 1px 2px #00000080;
+    background: radial-gradient(circle at 40% 35%, #4a4b43, #24251f 70%);
+    /* Chrome bezel around the lamp. */
+    box-shadow: 0 0 0 2px #3a3a33, 0 0 0 3px #000, inset 0 1px 2px #000a;
   }
 
   /* On a round widget the lamp sits on top, in the middle. */
@@ -64,8 +64,8 @@
   }
 
   :global(.light-on) .lamp {
-    background: var(--widget-light);
-    box-shadow: 0 0 10px var(--widget-light), 0 0 2px #fff inset;
+    background: radial-gradient(circle at 40% 35%, #fff, var(--widget-light) 50%);
+    box-shadow: 0 0 0 2px #3a3a33, 0 0 0 3px #000, 0 0 10px var(--widget-light);
   }
 
   :global(.light-moving) .lamp {
@@ -75,9 +75,8 @@
   }
 
   :global(.light-unknown) .lamp {
-    border-style: dashed;
-    border-color: var(--muted);
     background: transparent;
+    box-shadow: 0 0 0 2px #3a3a33, 0 0 0 3px #000;
   }
 
   @keyframes blink {
