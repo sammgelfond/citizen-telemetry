@@ -1,6 +1,6 @@
 <script lang="ts">
   import "./themes.css";
-  import { buttonState, lookCss, lookStateFor, TEXT_SCALE, type CockpitButton } from "./cockpit";
+  import { buttonState, lookCss, lookStateFor, TEXT_SCALE, type CockpitButton, type Light } from "./cockpit";
   import ButtonFace from "./widgets/ButtonFace.svelte";
   import DisplayFace from "./widgets/DisplayFace.svelte";
   import GuardedFace from "./widgets/GuardedFace.svelte";
@@ -28,6 +28,7 @@
     remote = false,
     visible = true,
     keyLabel,
+    previewLight,
     onpress,
     onselect
   }: {
@@ -45,11 +46,14 @@
     /** False when the widget is on another phone page: an open guard closes. */
     visible?: boolean;
     keyLabel: string;
+    /** The look editor's preview: shows the widget with this light, whatever the game says. */
+    previewLight?: Light;
     onpress: (action: string) => void;
     onselect: () => void;
   } = $props();
 
-  const status = $derived(buttonState(button.state, values, format));
+  const gameStatus = $derived(buttonState(button.state, values, format));
+  const status = $derived(previewLight ? { ...gameStatus, light: previewLight } : gameStatus);
   // The widget's own look for its current state, over its style and the panel theme.
   const lookState = $derived(lookStateFor(button, status.light));
   const look = $derived(lookCss(button.look, lookState));

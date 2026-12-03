@@ -5,7 +5,7 @@
 #
 # NAME: dashboard dashboard-edit cockpit cockpit-sequence sound-alerts (default: all),
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets,
-# or cockpit-looks for widgets with their own look (THEME=industrial etc. picks the panel theme).
+# or cockpit-looks / cockpit-looks-edit / cockpit-looks-active for widgets with their own look (THEME=industrial etc. picks the panel theme).
 # Pictures land in WORK_DIR/shots; check them, then copy the good ones into screenshots/.
 # Each picture gets a fresh demo server, so one shot never changes the next.
 #
@@ -31,7 +31,8 @@ start() {
   URL=$(grep -o 'http[^ ]*' "$WORK/demo-url.txt")
 }
 
-# shot NAME HEIGHT TAB CLICK [CLICK2]: CLICK/CLICK2 are button texts to press first, or NOCLICK.
+# shot NAME HEIGHT TAB CLICK [CLICK2]: CLICK is a button text to press first, or NOCLICK; CLICK2 is a
+# comma-separated list of widget names or button texts pressed after it, in order.
 shot() {
   local click2; click2=$(printf %s "${5:-}" | sed 's/ /%20/g')
   rm -f "$OUT/$1.png"
@@ -54,6 +55,8 @@ for name in "${NAMES[@]}"; do
     cockpit-widgets) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-widgets 900 cockpit NOCLICK ;;
     cockpit-widgets-edit) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-widgets-edit 1000 cockpit "EDIT%20PANELS" "SHIELDS" ;;
     cockpit-looks) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks 900 cockpit NOCLICK ;;
+    cockpit-looks-edit) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks-edit 1700 cockpit "EDIT%20PANELS" "LIGHTS" ;;
+    cockpit-looks-active) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks-active 1700 cockpit "EDIT%20PANELS" "PHONE LAYOUT,LIGHTS,ACTIVE" ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;
     *) echo "Unknown picture: $name" >&2 ;;
   esac

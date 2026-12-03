@@ -5,6 +5,7 @@
   import ProfileBar from "./ProfileBar.svelte";
   import GameBindPicker from "./GameBindPicker.svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
+  import LookEditor from "./LookEditor.svelte";
   import CockpitPager from "./CockpitPager.svelte";
   import PanelCanvas from "./PanelCanvas.svelte";
   import type { GameBind } from "./cockpit";
@@ -46,6 +47,8 @@
     TEXT_SIZES,
     THEMES,
     vibrationFor,
+    type LookStateName,
+    type WidgetLook,
     type WidgetStyle
   } from "./cockpit";
 
@@ -121,7 +124,10 @@
   let historyTick = $state(0);
   const canUndo = $derived(historyTick >= 0 && editing && history.canUndo);
   const canRedo = $derived(historyTick >= 0 && editing && history.canRedo);
-  let copiedStyle = $state<WidgetStyle | null>(null);
+  /** COPY LOOK takes the style and the look together; PASTE LOOK puts both on another widget. */
+  let copiedLook = $state<{ style: WidgetStyle; look: WidgetLook | null } | null>(null);
+  /** Look state being edited; the preview shows the widget in that state. */
+  let lookTab = $state<LookStateName>("idle");
 
   const dirty = $derived(JSON.stringify(controls) !== JSON.stringify(saved));
   const selectedPanel = $derived(controls.panels.find((panel) => panel.id === selected?.panelId));
@@ -359,6 +365,21 @@
 
   function setStyle(patch: Partial<WidgetStyle>) {
     if (selectedButton) selectedButton.style = { ...selectedButton.style, ...patch };
+  }
+
+  function setLook(look: WidgetLook | null) {
+    if (selectedButton) selectedButton.look = look;
+  }
+
+  function copyLook() {
+    if (selectedButton) copiedLook = $state.snapshot({ style: selectedButton.style, look: selectedButton.look });
+  }
+
+  function pasteLook() {
+    if (!selectedButton || !copiedLook) return;
+    const copy = structuredClone($state.snapshot(copiedLook));
+    selectedButton.style = copy.style;
+    selectedButton.look = copy.look;
   }
 
   function startEditing() {
@@ -834,7 +855,7 @@
           {/if}
 
           <div class="editor-field">
-            <span>LOOK</span>
+            <span>STYLE</span>
             <div class="colour-row">
               <label class="colour">
                 <input type="color" aria-label="Accent colour" value={selectedButton.style.accent ?? "#d3b77f"}
@@ -864,9 +885,30 @@
                 <button class:active={selectedButton.style.shape === shape} onclick={() => setStyle({ shape })}>{shape.toUpperCase()}</button>
               {/each}
             </div>
+          </div>
+
+          <div class="editor-field">
+            <span>LOOK</span>
+            <div class={`look-preview theme-${selectedPanel?.theme ?? "standard"}`} aria-label="Preview" inert>
+              <CockpitWidget
+                button={selectedButton}
+                {values}
+                {format}
+                editing={false}
+                keyLabel={pressText(selectedButton, null)}
+                previewLight={lookTab === "active" ? "on" : "off"}
+                onpress={() => {}}
+                onselect={() => {}}
+              />
+            </div>
+            {#if lookTab === "active" && selectedButton.type === "display" && selectedButton.display.style !== "lamp"}
+              <small class="hint">Number, bar and gauge displays always show their IDLE look.</small>
+            {/if}
+            <LookEditor look={selectedButton.look} label={selectedButton.label} bind:tab={lookTab} onchange={setLook} />
             <div class="editor-actions">
-              <button class="button" onclick={() => selectedButton && (copiedStyle = { ...selectedButton.style })}>COPY LOOK</button>
-              <button class="button" disabled={!copiedStyle} onclick={() => copiedStyle && setStyle(copiedStyle)}>PASTE LOOK</button>
+              <button class="button" onclick={copyLook}>COPY LOOK</button>
+              <button class="button" disabled={!copiedLook} onclick={pasteLook}>PASTE LOOK</button>
+              <button class="button" disabled={!selectedButton.look} onclick={() => setLook(null)} title="Remove this widget's own look">RESET LOOK</button>
             </div>
           </div>
 
@@ -1226,6 +1268,16 @@
     color: var(--accent-bright);
     font: 700 0.64rem "Cascadia Code", Consolas, monospace;
     letter-spacing: 0.06em;
+  }
+
+  /* The selected widget, in the look state being edited, at a typical size. */
+  .look-preview {
+    height: 104px;
+    padding: 8px;
+    border: 1px solid var(--edge);
+    border-radius: 5px;
+    background: var(--p-bg, #151612);
+    pointer-events: none;
   }
 
   .colour-row {

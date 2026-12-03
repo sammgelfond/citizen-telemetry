@@ -204,7 +204,8 @@ const f=document.getElementById('f');
 f.onload=()=>setTimeout(()=>{const d=f.contentDocument;
  const st=d.createElement('style'); st.textContent='*,*::before,*::after{transition:none!important}'; d.head.appendChild(st);
  const b=[...d.querySelectorAll('button')].find(x=>x.textContent.includes('CLICK')); b&&b.click();
- setTimeout(()=>{const all=[...d.querySelectorAll('button')]; const c='SECOND'&&(all.find(x=>x.getAttribute('aria-label')==='Edit SECOND')||all.find(x=>(x.getAttribute('aria-label')||'').startsWith('SECOND:'))||all.find(x=>x.textContent.includes('SECOND'))); c&&c.click();},600);},1000);
+ const next=(names)=>{if(!names.length)return; const n=names[0]; setTimeout(()=>{const all=[...d.querySelectorAll('button')]; const c=all.find(x=>(x.getAttribute('aria-label')||'').startsWith('Move '+n+'.'))||all.find(x=>x.getAttribute('aria-label')==='Edit '+n)||all.find(x=>(x.getAttribute('aria-label')||'').startsWith(n+':'))||all.find(x=>x.textContent.includes(n)); c&&(c.click(),c.focus()); next(names.slice(1));},600);};
+ next('SECOND'.split(',').filter(Boolean));},1000);
 </script></body>"""
 original = app._serve_file
 async def serve(request):
