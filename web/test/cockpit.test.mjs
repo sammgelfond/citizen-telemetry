@@ -370,3 +370,42 @@ test("looks: values that are not allowed never reach the CSS", async () => {
   assert.deepEqual(css.classes, []);
   assert.equal(css.image, null);
 });
+
+test("zones: same limits as controls.py, and each press names one key", async () => {
+  const { MAX_ACTIONS, ACTION_ID_PATTERN, MAIN_ACTION, newButton: make, pressTarget, withType } = await import("../src/cockpit.ts");
+  const python = readFileSync(new URL("../../controls.py", import.meta.url), "utf-8");
+  assert.equal(MAX_ACTIONS, Number(python.match(/^MAX_ACTIONS = (\d+)/m)[1]));
+  assert.equal(ACTION_ID_PATTERN.source, python.match(/^ACTION_ID_PATTERN = re\.compile\(r"([^"]+)"\)/m)[1]);
+  assert.equal(MAIN_ACTION, python.match(/^MAIN_ACTION = "([^"]+)"/m)[1]);
+
+  const n = { code: "KeyN", label: "N", ctrl: false, shift: false, alt: false };
+  const k = { code: "KeyK", label: "K", ctrl: false, shift: false, alt: false };
+  const button = { ...make([]), label: "GEAR", key: n, actions: [{ id: "vtol", label: "VTOL", key: k, press: "hold", holdMs: 700 }] };
+  assert.deepEqual(make([]).actions, [], "same default as controls.py");
+  assert.deepEqual(pressTarget(button), { label: "GEAR", key: n, press: "tap", holdMs: 500 });
+  assert.deepEqual(pressTarget(button, "vtol"), { label: "GEAR · VTOL", key: k, press: "hold", holdMs: 700 });
+  assert.equal(pressTarget(button, "missing"), null);
+  // A display never presses anything, and loses its zones when a widget becomes one.
+  const display = withType(button, "display");
+  assert.deepEqual(display.actions, []);
+  assert.equal(pressTarget(display), null);
+  assert.equal(pressTarget({ ...display, actions: button.actions }, "vtol"), null);
+});
+
+test("cards: same lists as controls.py; a card presses through its zones only", async () => {
+  const { WIDGET_TYPES, newButton: make, pressTarget, buttonProblem, withType, vibrationFor } = await import("../src/cockpit.ts");
+  const { CARDS } = await import("../src/cards.ts");
+  const python = readFileSync(new URL("../../controls.py", import.meta.url), "utf-8");
+  const tuple = (name) => [...python.match(new RegExp(`^${name} = \\(([^)]*)\\)`, "m"))[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]);
+  assert.deepEqual([...WIDGET_TYPES], tuple("WIDGET_TYPES"));
+  assert.deepEqual([...CARDS], tuple("CARDS"));
+  assert.equal(make([]).card, null, "same default as controls.py");
+
+  const o = { code: "KeyO", label: "O", ctrl: false, shift: false, alt: false };
+  const card = { ...make([]), type: "card", card: "ship-systems", key: null, actions: [{ id: "shld", label: "SHIELDS", key: o, press: "tap", holdMs: 500 }] };
+  assert.equal(pressTarget(card), null, "no key of its own");
+  assert.deepEqual(pressTarget(card, "shld").key, o);
+  assert.equal(buttonProblem(card), "");
+  assert.deepEqual(vibrationFor("card"), [15]);
+  assert.equal(withType(card, "button").card, null);
+});

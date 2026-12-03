@@ -102,14 +102,14 @@ test("templates: ready widgets use the game's default keys and real fields", asy
     )
   );
   assert.ok(defaults.size >= 10);
-  const ready = TEMPLATES.filter((template) => template.widget.key || template.widget.state?.field);
+  const ready = TEMPLATES.filter((template) => template.widget.key || template.widget.state?.field || template.widget.actions?.length);
   assert.ok(ready.length >= 15, "about 25 templates in all, most of them ready");
   assert.ok(TEMPLATES.length >= 25);
   for (const template of ready) {
-    const { key, state } = fromTemplate(template.widget, []);
-    if (key) {
-      assert.ok(SUPPORTED_KEY_CODES.has(key.code), template.id);
-      assert.ok(defaults.has(keyText(key)), `${template.id}: ${keyText(key)} is a game default`);
+    const { key, state, actions } = fromTemplate(template.widget, []);
+    for (const bound of [key, ...actions.map((action) => action.key)].filter(Boolean)) {
+      assert.ok(SUPPORTED_KEY_CODES.has(bound.code), template.id);
+      assert.ok(defaults.has(keyText(bound)), `${template.id}: ${keyText(bound)} is a game default`);
     }
     // Same rules as controls.py (FIELD_PATTERN, VALUE_PATTERN).
     if (state.field) assert.match(state.field, /^[A-Za-z0-9_.]{1,160}$/, template.id);
@@ -117,4 +117,22 @@ test("templates: ready widgets use the game's default keys and real fields", asy
   }
   const gear = fromTemplate(TEMPLATES.find((template) => template.id === "gear").widget, []);
   assert.deepEqual([gear.type, keyText(gear.key), gear.state.field], ["toggle", "N", "vehicle.state.flight.state.gear"]);
+});
+
+test("templates: card zones are tiles of their card", async () => {
+  const { SYSTEM_INDICATORS, CARDS, zoneIdOf } = await import("../src/cards.ts");
+  const { ACTION_ID_PATTERN, MAX_ACTIONS } = await import("../src/cockpit.ts");
+  const tiles = new Set(SYSTEM_INDICATORS.map((indicator) => zoneIdOf(indicator.code)));
+  const cards = TEMPLATES.filter((template) => template.widget.type === "card");
+  assert.ok(cards.length >= 1);
+  for (const template of cards) {
+    const widget = fromTemplate(template.widget, []);
+    assert.ok(CARDS.includes(widget.card), template.id);
+    assert.equal(widget.key, null, `${template.id}: a card has no key of its own`);
+    assert.ok(widget.actions.length >= 1 && widget.actions.length <= MAX_ACTIONS, template.id);
+    for (const action of widget.actions) {
+      assert.match(action.id, ACTION_ID_PATTERN);
+      assert.ok(tiles.has(action.id), `${template.id}: ${action.id} is a tile`);
+    }
+  }
 });

@@ -21,9 +21,17 @@ DEFAULT_HOLD_MS = 500
 MAX_STEPS = 10
 MAX_STEP_DELAY_MS = 5000
 MAX_SEQUENCE_MS = 10_000
+# Extra keys of one widget, one per zone a face can press ("main" is the widget's own key).
+# A press of a zone sends that zone's key only: one press, one key.
+MAX_ACTIONS = 12
+ACTION_ID_PATTERN = re.compile(r"^[a-z0-9-]{1,24}$")
+MAIN_ACTION = "main"
 # Widget types. "button" presses a key; "toggle" also shows the game state as a switch; "guarded"
-# has a cover to lift first (in the UI only); "display" shows a telemetry value and never presses.
-WIDGET_TYPES = ("button", "toggle", "guarded", "display")
+# has a cover to lift first (in the UI only); "display" shows a telemetry value and never presses;
+# "card" draws a dashboard card whose zones (actions) press their own keys, and has no key itself.
+WIDGET_TYPES = ("button", "toggle", "guarded", "display", "card")
+# Dashboard cards a "card" widget can draw (web/src/cards.ts).
+CARDS = ("ship-systems",)
 DISPLAY_STYLES = ("number", "bar", "gauge", "lamp")
 MAX_UNIT_LENGTH = 8
 # A page is a grid shaped like a phone held sideways. Each panel picks how fine its grid is;
@@ -71,6 +79,8 @@ def _button(button_id: str, label: str, code: str, key_label: str, field: str) -
         "pos": None,
         "style": dict(DEFAULT_STYLE),
         "look": None,
+        "actions": [],
+        "card": None,
     }
 
 
@@ -360,6 +370,42 @@ def _validate_look(look: object) -> dict[str, Any] | None:
     return None if _all_inherited(cleaned) else cleaned
 
 
+def _validate_action(action: object, number: int) -> dict[str, Any]:
+    if not isinstance(action, dict):
+        raise ValueError(f"Zone {number} is invalid.")
+    action_id = action.get("id")
+    if not isinstance(action_id, str) or not ACTION_ID_PATTERN.fullmatch(action_id) or action_id == MAIN_ACTION:
+        raise ValueError(f"Zone {number} has an invalid identifier.")
+    press = action.get("press", "tap")
+    if press not in ("tap", "hold"):
+        raise ValueError(f"Zone {number}: press must be 'tap' or 'hold'.")
+    return {
+        "id": action_id,
+        "label": _text(action.get("label", ""), f"Zone {number} name", allow_empty=True),
+        "key": _validate_key(action.get("key")),
+        "press": press,
+        "holdMs": _hold(action.get("holdMs", DEFAULT_HOLD_MS)),
+    }
+
+
+def _validate_actions(actions: object) -> list[dict[str, Any]]:
+    if actions is None:
+        return []
+    if not isinstance(actions, list):
+        raise ValueError("Widget zones are invalid.")
+    if len(actions) > MAX_ACTIONS:
+        raise ValueError(f"A widget can have at most {MAX_ACTIONS} zones.")
+    cleaned = [_validate_action(action, number) for number, action in enumerate(actions, start=1)]
+    if len({action["id"] for action in cleaned}) != len(cleaned):
+        raise ValueError("Two zones of a widget share the same identifier.")
+    return cleaned
+
+
+def find_action(button: dict[str, Any], action_id: str) -> dict[str, Any] | None:
+    """The zone of a widget a press names, or None. "main" is the widget's own key, not a zone."""
+    return next((action for action in button.get("actions", []) if action["id"] == action_id), None)
+
+
 def _validate_button(button: object) -> dict[str, Any]:
     if not isinstance(button, dict):
         raise ValueError("Panel contains an invalid button.")
@@ -371,12 +417,22 @@ def _validate_button(button: object) -> dict[str, Any]:
         raise ValueError("Button press must be 'tap', 'hold' or 'sequence'.")
     key = _validate_key(button.get("key"))
     state = _validate_state(button.get("state"))
+    actions = _validate_actions(button.get("actions"))
     if kind == "display":
         # A display only shows a value: it can never press anything.
-        if key is not None or press != "tap":
+        if key is not None or press != "tap" or actions:
             raise ValueError("A display cannot press a key.")
         if state["field"] is None:
             raise ValueError("A display needs a telemetry value to show.")
+    card = button.get("card")
+    if kind == "card":
+        # Only its zones press keys: one press of a zone, that zone's key.
+        if card not in CARDS:
+            raise ValueError("Dashboard card is not supported.")
+        if key is not None or press != "tap":
+            raise ValueError("A dashboard card has no key of its own: its zones have keys.")
+    else:
+        card = None
     return {
         "id": _identifier(button.get("id"), "Button"),
         "type": kind,
@@ -390,6 +446,8 @@ def _validate_button(button: object) -> dict[str, Any]:
         "pos": _validate_pos(button.get("pos")),
         "style": _validate_style(button.get("style")),
         "look": _validate_look(button.get("look")),
+        "actions": actions,
+        "card": card,
     }
 
 

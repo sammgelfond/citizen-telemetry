@@ -1,4 +1,5 @@
 /** Cockpit tab: buttons that press the player's Star Citizen keybinds and show the matching state. */
+import type { CardName } from "./cards";
 
 export type BoundKey = { code: string; label: string; ctrl: boolean; shift: boolean; alt: boolean };
 export type StateSource = { field: string | null; activeValue: string | null };
@@ -6,9 +7,10 @@ export type StateSource = { field: string | null; activeValue: string | null };
 export type MacroStep = { key: BoundKey | null; press: "tap" | "hold"; holdMs: number; delayMs: number };
 /**
  * Widget types: "button" presses a key; "toggle" is a switch that follows the game state;
- * "guarded" has a cover to lift before pressing; "display" only shows a value, never presses.
+ * "guarded" has a cover to lift before pressing; "display" only shows a value, never presses;
+ * "card" draws a dashboard card: it has no key, its zones (actions) press their own keys.
  */
-export type WidgetType = "button" | "toggle" | "guarded" | "display";
+export type WidgetType = "button" | "toggle" | "guarded" | "display" | "card";
 export type DisplayStyle = "number" | "bar" | "gauge" | "lamp";
 export type DisplaySettings = { style: DisplayStyle; min: number | null; max: number | null; unit: string };
 /** Place on one page of the panel's grid; null flows in order into the free cells. */
@@ -39,6 +41,11 @@ export type LookStateName = "idle" | "active";
  * the widget's style, then from the panel theme. A widget with no look (null) is drawn as before.
  */
 export type WidgetLook = { idle: LookState; active: LookState };
+/**
+ * An extra key of one widget, pressed by one zone of its face. "main" is the widget's own key and
+ * is never a zone. A press of a zone sends that zone's key only.
+ */
+export type ZoneAction = { id: string; label: string; key: BoundKey | null; press: "tap" | "hold"; holdMs: number };
 export type GridName = "8x5" | "16x10";
 export type ThemeName = "standard" | "industrial" | "luxury" | "military" | "holo";
 export type Grid = { columns: number; rows: number };
@@ -56,6 +63,10 @@ export type CockpitButton = {
   pos: WidgetPos | null;
   style: WidgetStyle;
   look: WidgetLook | null;
+  /** Keys of the face's other zones; empty for most widgets. */
+  actions: ZoneAction[];
+  /** The dashboard card a "card" widget draws; null for every other type. */
+  card: CardName | null;
 };
 /** Sequence running now (from the live state). */
 export type RunningMacro = { buttonId: string; step: number; steps: number };
@@ -73,9 +84,13 @@ export const MAX_LABEL_LENGTH = 40;
 export const MAX_STEPS = 10;
 export const MAX_STEP_DELAY_MS = 5000;
 export const MAX_SEQUENCE_MS = 10_000;
-export const WIDGET_TYPES: readonly WidgetType[] = ["button", "toggle", "guarded", "display"];
+export const WIDGET_TYPES: readonly WidgetType[] = ["button", "toggle", "guarded", "display", "card"];
 export const DISPLAY_STYLES: readonly DisplayStyle[] = ["number", "bar", "gauge", "lamp"];
 export const MAX_UNIT_LENGTH = 8;
+/** Same as controls.py. */
+export const MAX_ACTIONS = 12;
+export const ACTION_ID_PATTERN = /^[a-z0-9-]{1,24}$/;
+export const MAIN_ACTION = "main";
 /** A page is a grid shaped like a phone held sideways; each panel picks how fine (same as controls.py). */
 export const GRIDS: Readonly<Record<GridName, Grid>> = { "8x5": { columns: 8, rows: 5 }, "16x10": { columns: 16, rows: 10 } };
 export const DEFAULT_GRID: GridName = "8x5";
@@ -397,7 +412,9 @@ export function newButton(taken: Iterable<string>): CockpitButton {
     display: { ...DEFAULT_DISPLAY },
     pos: null,
     style: { ...DEFAULT_STYLE },
-    look: null
+    look: null,
+    actions: [],
+    card: null
   };
 }
 
@@ -454,7 +471,26 @@ export function vibrationFor(type: WidgetType): number[] {
   if (type === "toggle") return [8, 30, 8];
   if (type === "guarded") return [25, 40, 60];
   if (type === "display") return [];
+  if (type === "card") return [15];
   return [15];
+}
+
+export type PressTarget = { label: string; key: BoundKey | null; press: "tap" | "hold" | "sequence"; holdMs: number };
+
+/**
+ * What a press of one zone sends: the widget's own key for "main", else that zone's key. Null
+ * when the zone does not exist or the widget is a display (it never presses anything).
+ */
+export function pressTarget(button: CockpitButton, action: string = MAIN_ACTION): PressTarget | null {
+  if (button.type === "display") return null;
+  if (action === MAIN_ACTION) {
+    // A card has no key of its own: only its zones press.
+    if (button.type === "card") return null;
+    return { label: button.label, key: button.key, press: button.press, holdMs: button.holdMs };
+  }
+  const zone = (button.actions ?? []).find((item) => item.id === action);
+  if (!zone) return null;
+  return { label: zone.label ? `${button.label} · ${zone.label}` : button.label, key: zone.key, press: zone.press, holdMs: zone.holdMs };
 }
 
 export function isPressable(button: CockpitButton): boolean {
@@ -463,8 +499,9 @@ export function isPressable(button: CockpitButton): boolean {
 
 /** Change a widget's type, keeping what still applies. A display never keeps a key. */
 export function withType(button: CockpitButton, type: WidgetType): CockpitButton {
-  if (type !== "display") return { ...button, type };
-  return { ...button, type, key: null, press: "tap", steps: [] };
+  const card = type === "card" ? button.card : null;
+  if (type !== "display") return { ...button, type, card };
+  return { ...button, type, key: null, press: "tap", steps: [], actions: [], card };
 }
 
 export type DisplayReading = {
@@ -532,6 +569,7 @@ export function sequenceProblem(button: CockpitButton): string {
 
 /** Why a widget cannot be saved yet, or "" when it can (same rules as controls.py). */
 export function buttonProblem(button: CockpitButton): string {
+  if (button.type === "card") return "";
   if (button.type !== "display") return sequenceProblem(button);
   if (!button.state.field) return `${button.label}: pick the value this display shows.`;
   const { min, max } = button.display;

@@ -28,9 +28,6 @@
     type GridLimits
   } from "./gridLayout";
   import {
-    annunciatorFlashing,
-    annunciatorLabel,
-    annunciatorTone,
     shieldFaces,
     shieldPercent,
     shipDisplayName,
@@ -56,10 +53,11 @@
   import GearDiagram from "./visuals/GearDiagram.svelte";
   import WeaponsPanel from "./WeaponsPanel.svelte";
   import FlightPanel from "./FlightPanel.svelte";
+  import ShipSystems from "./cards/ShipSystems.svelte";
+  import { SYSTEM_INDICATORS } from "./cards";
   import VitalsPanel from "./VitalsPanel.svelte";
   import EnvironmentPanel from "./EnvironmentPanel.svelte";
   import ShieldDiagram from "./visuals/ShieldDiagram.svelte";
-  import SystemIcon from "./visuals/SystemIcon.svelte";
   import VehicleSilhouette from "./visuals/VehicleSilhouette.svelte";
 
   type Scalar = string | number | boolean | null;
@@ -150,19 +148,6 @@
     "force_feedback.gunfire": "Gunfire rumble",
     "force_feedback.stick_shaker": "Stick shaker"
   };
-
-  const SYSTEM_INDICATORS = [
-    { path: "vehicle.state.annunciators.pwr", code: "PWR", label: "POWER" },
-    { path: "vehicle.state.annunciators.wpn", code: "WPN", label: "WEAPONS" },
-    { path: "vehicle.state.annunciators.thr", code: "THR", label: "THRUST" },
-    { path: "vehicle.state.annunciators.shld", code: "SHLD", label: "SHIELDS" },
-    { path: "vehicle.state.annunciators.cool", code: "COOL", label: "COOLING" },
-    { path: "vehicle.state.annunciators.qdrv", code: "QDRV", label: "QUANTUM" },
-    { path: "vehicle.state.annunciators.radr", code: "RADR", label: "RADAR" },
-    { path: "vehicle.state.annunciators.prox", code: "PROX", label: "PROX." },
-    { path: "vehicle.state.annunciators.hit", code: "HIT", label: "IMPACT" },
-    { path: "vehicle.state.annunciators.misl", code: "MISL", label: "MISSILE" }
-  ];
 
   const POWER_SYSTEMS = [
     { path: "vehicle.state.power.powerplants", label: "Power plants" },
@@ -2022,26 +2007,7 @@
                       </span>
                       <span>{visualValue("vehicle.state.flight.state.gear", values)}</span>
                     </div>
-                    <div class="ship-systems" aria-label="System indicators">
-                      {#each SYSTEM_INDICATORS as indicator (indicator.code)}
-                        {@const signal = value(indicator.path, values)}
-                        {@const tone = annunciatorTone(signal)}
-                        <div
-                          class="system-tile"
-                          class:nominal={tone === "nominal"}
-                          class:warning={tone === "warning"}
-                          class:critical={tone === "critical"}
-                          class:off={tone === "off"}
-                          class:flashing={annunciatorFlashing(signal)}
-                          title={`${indicator.label} · ${formatValue(signal)}`}
-                        >
-                          <SystemIcon code={indicator.code} />
-                          <strong>{indicator.code}</strong>
-                          <span>{indicator.label}</span>
-                          <small>{annunciatorLabel(signal)}</small>
-                        </div>
-                      {/each}
-                    </div>
+                    <ShipSystems {values} format={formatValue} />
                   </div>
                 </div>
               {:else if cardId === "flight"}

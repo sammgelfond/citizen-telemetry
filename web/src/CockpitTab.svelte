@@ -43,6 +43,8 @@
     type CockpitControls,
     type CockpitPanel,
     findFreePlace,
+    MAIN_ACTION,
+    pressTarget,
     fromTemplate,
     insertPlace,
     gridOf,
@@ -304,10 +306,12 @@
     }
   }
 
-  async function press(button: CockpitButton) {
-    if (editing || button.type === "display") return;
-    if (button.press === "sequence") return pressSequence(button);
-    if (pressing || !button.key) return;
+  async function press(button: CockpitButton, action: string = MAIN_ACTION) {
+    if (editing) return;
+    const target = pressTarget(button, action);
+    if (!target) return;
+    if (target.press === "sequence") return pressSequence(button);
+    if (pressing || !target.key) return;
     pressing = button.id;
     let ok = false;
     if (remote) navigator.vibrate?.(vibrationFor(button.type));
@@ -315,7 +319,7 @@
       const response = await fetch("/api/controls/press", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ buttonId: button.id, profile: info.profile })
+        body: JSON.stringify({ buttonId: button.id, profile: info.profile, ...(action === MAIN_ACTION ? {} : { action }) })
       });
       const body = await response.json();
       if (!response.ok) {
@@ -325,7 +329,7 @@
       }
       ok = true;
       if (remote) navigator.vibrate?.(5);
-      say(`${button.label} · ${keyText(button.key)} sent to Star Citizen.`, "good");
+      say(`${target.label} · ${keyText(target.key)} sent to Star Citizen.`, "good");
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
     } finally {
@@ -425,7 +429,9 @@
     selected = { panelId: target.id, buttonId: button.id };
     capturing = false;
     say(`${template.name} added to ${target.title}${button.pos ? `, page ${button.pos.page + 1}` : ""}. ${
-      button.type === "display"
+      button.type === "card"
+        ? "Its tiles with a key are buttons: see ZONES on the right."
+        : button.type === "display"
         ? button.state.field ? "Change it on the right." : "Pick the value it shows on the right."
         : button.key ? `Key: ${keyText(button.key)}, the game's default.` : "Set its key on the right."
     }`, "good");
@@ -549,6 +555,9 @@
   }
 
   function pressDisabled(button: CockpitButton): boolean {
+    // A card has no key of its own: it is only "disabled" while another press runs; each zone
+    // checks its own key.
+    if (button.type === "card") return pressing !== null || macro !== null;
     return button.press === "sequence"
       ? button.steps.length === 0 || (macro !== null && macro.buttonId !== button.id)
       : !button.key || pressing !== null || macro !== null;
@@ -726,7 +735,7 @@
                   flash={flash?.buttonId === button.id ? (flash.ok ? "sent" : "failed") : null}
                   disabled={pressDisabled(button)}
                   keyLabel={pressText(button, macro)}
-                  onpress={() => press(button)}
+                  onpress={(action) => press(button, action)}
                   onselect={() => selectButton(panel.id, button.id)}
                 />
               </div>
@@ -751,6 +760,17 @@
             <input bind:value={selectedButton.label} maxlength={MAX_LABEL_LENGTH} />
           </label>
 
+          {#if selectedButton.type === "card"}
+          <div class="editor-field">
+            <span>ZONES</span>
+            <ul class="zone-list">
+              {#each selectedButton.actions as zone (zone.id)}
+                <li><strong>{zone.label || zone.id.toUpperCase()}</strong><span>{keyText(zone.key)}{zone.press === "hold" ? ` · HOLD ${zone.holdMs} MS` : ""}</span></li>
+              {/each}
+            </ul>
+            <small class="hint">A dashboard card has no key of its own: each zone presses its own key. The other tiles only show their state.</small>
+          </div>
+          {:else}
           <div class="editor-field">
             <span>TYPE</span>
             <div class="segmented">
@@ -760,6 +780,7 @@
             </div>
             <small class="hint">{TYPE_CHOICES.find((choice) => choice.type === selectedButton?.type)?.hint}</small>
           </div>
+          {/if}
 
           {#if selectedButton.type === "display"}
             {@const shown = selectedButton.display}
@@ -788,7 +809,7 @@
             </div>
           {/if}
 
-          {#if selectedButton.type !== "display" && selectedButton.press !== "sequence"}
+          {#if selectedButton.type !== "display" && selectedButton.type !== "card" && selectedButton.press !== "sequence"}
           <div class="editor-field">
             <span>KEY IN STAR CITIZEN</span>
             <div class="key-row">
@@ -808,7 +829,7 @@
           </div>
           {/if}
 
-          {#if selectedButton.type !== "display"}
+          {#if selectedButton.type !== "display" && selectedButton.type !== "card"}
           <div class="editor-field">
             <span>PRESS</span>
             <div class="segmented">
@@ -949,6 +970,7 @@
             </div>
           </div>
 
+          {#if selectedButton.type !== "card"}
           <label>
             <span>{selectedButton.type === "display" ? "VALUE SHOWN" : "STATE LIGHT"}</span>
             <select
@@ -990,6 +1012,7 @@
             </label>
           {/if}
           {#if lightCaption(selectedButton)}<small class="hint">{lightCaption(selectedButton)}</small>{/if}
+          {/if}
 
           <div class="editor-actions">
             <button class="button" onclick={() => moveSelectedButton(-1)}>← MOVE</button>
@@ -1315,6 +1338,29 @@
     border-radius: 5px;
     background: var(--p-bg, #151612);
     pointer-events: none;
+  }
+
+  .zone-list {
+    display: grid;
+    gap: 3px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .zone-list li {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 8px;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: var(--panel-deep);
+    font: 600 0.72rem "Cascadia Code", Consolas, monospace;
+  }
+
+  .zone-list span {
+    color: var(--accent);
   }
 
   .colour-row {

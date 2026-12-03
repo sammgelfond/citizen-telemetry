@@ -2,6 +2,7 @@
   import "./themes.css";
   import { buttonState, lookCss, lookStateFor, TEXT_SCALE, type CockpitButton, type Light } from "./cockpit";
   import ButtonFace from "./widgets/ButtonFace.svelte";
+  import CardFace from "./widgets/CardFace.svelte";
   import DisplayFace from "./widgets/DisplayFace.svelte";
   import GuardedFace from "./widgets/GuardedFace.svelte";
   import ToggleFace from "./widgets/ToggleFace.svelte";
@@ -90,6 +91,8 @@
   <span class="decor" aria-hidden="true"></span>
   {#if button.type === "display"}
     <DisplayFace {button} {label} {values} {format} />
+  {:else if button.type === "card"}
+    <CardFace {button} {label} {values} {format} {editing} busy={!editing && disabled} {press} />
   {:else if button.type === "toggle"}
     <ToggleFace {button} {label} {status} {keyLabel} {editing} disabled={!editing && disabled} {press} />
   {:else if button.type === "guarded"}

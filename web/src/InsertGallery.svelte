@@ -27,7 +27,8 @@
   // Previews are made once: templates never change.
   const previews = TEMPLATES.map((template) => ({ template, button: fromTemplate(template.widget, []) }));
   /** Templates already wired to a key or a game value come first, then the blank ones. */
-  const wired = (template: WidgetTemplate) => Boolean(template.widget.key || template.widget.state?.field);
+  const wired = (template: WidgetTemplate) =>
+    Boolean(template.widget.key || template.widget.state?.field || template.widget.actions?.some((action) => action.key));
   const shown = $derived(previews.filter((item) => item.template.tab === tab));
   const groups = $derived(
     [
@@ -43,7 +44,7 @@
   <h3>INSERT</h3>
   <div class="tabs" role="tablist" aria-label="Kind of widget">
     {#each GALLERY_TABS as item (item.id)}
-      <button role="tab" aria-selected={tab === item.id} class:active={tab === item.id} onclick={() => (tab = item.id)}>{item.label}</button>
+      <button role="tab" aria-label={`${item.label} widgets`} aria-selected={tab === item.id} class:active={tab === item.id} onclick={() => (tab = item.id)}>{item.label}</button>
     {/each}
   </div>
   <small class="hint">{target ? `Click to add to ${target}.` : "Click to add to a new panel."}</small>
@@ -82,6 +83,10 @@
     position: sticky;
     top: 8px;
     display: grid;
+    /* Rows keep their full height and the gallery scrolls: without this, a short window squeezes the
+       rows and the tabs (overflow: hidden) collapse to a line. */
+    grid-auto-rows: max-content;
+    align-content: start;
     gap: 10px;
     min-width: 0;
     max-height: calc(100vh - 16px);

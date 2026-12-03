@@ -33,7 +33,8 @@
     flash: { buttonId: string; ok: boolean } | null;
     pressDisabled: (button: CockpitButton) => boolean;
     keyLabel: (button: CockpitButton) => string;
-    onpress: (button: CockpitButton) => void;
+    /** A press of one zone of a widget; "main" is the widget's own key. */
+    onpress: (button: CockpitButton, action: string) => void;
     onclose: () => void;
   } = $props();
 
@@ -155,7 +156,7 @@
               flash={flash?.buttonId === button.id ? (flash.ok ? "sent" : "failed") : null}
               disabled={pressDisabled(button)}
               keyLabel={keyLabel(button)}
-              onpress={() => onpress(button)}
+              onpress={(action) => onpress(button, action)}
               onselect={() => {}}
             />
           </div>

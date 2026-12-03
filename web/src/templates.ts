@@ -5,12 +5,13 @@
  */
 import type { TemplateWidget } from "./cockpit";
 
-export type GalleryTab = "buttons" | "switches" | "screens" | "decor";
+export type GalleryTab = "buttons" | "switches" | "screens" | "dashboard" | "decor";
 
 export const GALLERY_TABS: readonly { id: GalleryTab; label: string; empty: string }[] = [
   { id: "buttons", label: "BUTTONS", empty: "No button yet." },
   { id: "switches", label: "SWITCHES", empty: "No switch yet." },
   { id: "screens", label: "SCREENS", empty: "No screen yet." },
+  { id: "dashboard", label: "DASHBOARD", empty: "No dashboard card yet." },
   { id: "decor", label: "DECOR", empty: "Frames, dividers, plates and pictures come in a later version." }
 ];
 
@@ -80,5 +81,25 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
   { id: "quantum-bar", tab: "screens", name: "Quantum fuel", size: { w: 4, h: 1 }, widget: { label: "QUANTUM FUEL", ...show(`${INSTRUMENTS}.quantum_fuel`, "bar", 0, 1, "%") } },
   { id: "speed", tab: "screens", name: "Speed", size: { w: 2, h: 1 }, widget: { label: "SPEED", ...show(`${INSTRUMENTS}.speed`, "number", null, null, "m/s") } },
   { id: "g-gauge", tab: "screens", name: "G-force", size: { w: 2, h: 2 }, widget: { label: "G-FORCE", ...show(`${INSTRUMENTS}.g_meter.current`, "gauge", 0, 9, "G") } },
+  // Dashboard cards: the tiles with a zone press its key; the others only show their state.
+  {
+    id: "ship-systems",
+    tab: "dashboard",
+    name: "Ship systems",
+    size: { w: 4, h: 2 },
+    widget: {
+      label: "SHIP SYSTEMS",
+      type: "card",
+      card: "ship-systems",
+      key: null,
+      actions: [
+        { id: "pwr", label: "POWER", key: key("KeyU", "U"), press: "tap", holdMs: 500 },
+        { id: "wpn", label: "WEAPONS", key: key("KeyP", "P"), press: "tap", holdMs: 500 },
+        { id: "thr", label: "THRUST", key: key("KeyI", "I"), press: "tap", holdMs: 500 },
+        { id: "shld", label: "SHIELDS", key: key("KeyO", "O"), press: "tap", holdMs: 500 },
+        { id: "qdrv", label: "QUANTUM", key: key("KeyB", "B"), press: "tap", holdMs: 500 }
+      ]
+    }
+  },
   { id: "landed", tab: "screens", name: "Landed", size: { w: 1, h: 1 }, widget: { label: "LANDED", ...show(`${FLIGHT}.state.is_landed`, "lamp", null, null, "") } }
 ];

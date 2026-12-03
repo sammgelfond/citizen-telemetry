@@ -16,7 +16,7 @@ from typing import Any
 from aiohttp import WSMsgType, web
 
 from cockpit_images import CockpitImages, cockpit_images_directory
-from controls import DEFAULT_CONTROLS, controls_path, find_button, validate_controls
+from controls import MAIN_ACTION, DEFAULT_CONTROLS, controls_path, find_action, find_button, validate_controls
 from sc_keybinds import load_keybinds
 from ship_profiles import DEFAULT_PROFILE, active_profile, get_profile, load_profiles, save_profile, ship_key
 from dashboard import DEFAULT_CARD_LAYOUT, card_layout_path, load_card_layout, save_card_layout
@@ -522,7 +522,10 @@ class TelemetryWebApp:
         return await self._save_profile("controls", request)
 
     async def _press_control(self, request: web.Request) -> web.Response:
-        """Press the key saved for a button. Only saved keys can be sent, never arbitrary ones."""
+        """Press the key saved for a button, or for one of its zones ("action").
+
+        Only saved keys can be sent, never arbitrary ones, and a press sends one key: the zone's.
+        """
         try:
             payload = await request.json()
         except (json.JSONDecodeError, web.HTTPBadRequest):
@@ -530,6 +533,9 @@ class TelemetryWebApp:
         button_id = payload.get("buttonId") if isinstance(payload, dict) else None
         if not isinstance(button_id, str):
             return web.json_response({"error": "Button identifier is missing."}, status=400)
+        action_id = payload.get("action", MAIN_ACTION)
+        if not isinstance(action_id, str):
+            return web.json_response({"error": "Zone identifier is invalid."}, status=400)
         try:
             profiles = self._profiles("controls")
         except (OSError, ValueError) as error:
@@ -547,6 +553,8 @@ class TelemetryWebApp:
             return web.json_response({"error": "This is a display: it has no key to press."}, status=400)
         # A phone tap cannot bring the game forward and must never type into another app.
         from_phone = bool(request.app.get(REMOTE_APP))
+        if action_id != MAIN_ACTION:
+            return await self._press_zone(button, action_id, from_phone)
         if button["press"] == "sequence":
             return await self._run_sequence(button, from_phone)
         if self.macro is not None:
@@ -559,6 +567,21 @@ class TelemetryWebApp:
         except GameInputError as error:
             return web.json_response({"error": str(error)}, status=409)
         return web.json_response({"pressed": button_id})
+
+    async def _press_zone(self, button: dict[str, Any], action_id: str, from_phone: bool) -> web.Response:
+        """One zone of a widget: its own key, tapped or held, and nothing else."""
+        action = find_action(button, action_id)
+        if action is None:
+            return web.json_response({"error": "This zone no longer exists. Save the panel first."}, status=404)
+        if self.macro is not None:
+            return web.json_response({"error": "A sequence is running. Press it again to stop it."}, status=409)
+        if action["key"] is None:
+            return web.json_response({"error": "No key is bound to this zone."}, status=400)
+        try:
+            await self._press_key(action["key"], action["holdMs"] if action["press"] == "hold" else None, from_phone)
+        except GameInputError as error:
+            return web.json_response({"error": str(error)}, status=409)
+        return web.json_response({"pressed": button["id"], "action": action_id})
 
     async def _press_key(self, key: dict[str, Any], hold_ms: int | None, require_foreground: bool) -> None:
         await asyncio.to_thread(
