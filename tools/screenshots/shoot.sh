@@ -8,6 +8,8 @@
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards,
 # cockpit-decor / cockpit-decor-gallery for decorations (cockpit-decor-save also presses DONE, to check the save),
 # cockpit-fine / cockpit-fine-full for the 48×27 grid (the second saves it and opens FULL SCREEN),
+# cockpit-layers / cockpit-layers-full for the layer list (locks and hides the top widget; the second saves),
+# cockpit-insert-page to check that INSERT adds to the page shown,
 # or cockpit-looks / cockpit-looks-edit / cockpit-looks-active for widgets with their own look (THEME=industrial etc. picks the panel theme).
 # Pictures land in WORK_DIR/shots; check them, then copy the good ones into screenshots/.
 # Each picture gets a fresh demo server, so one shot never changes the next.
@@ -69,6 +71,9 @@ for name in "${NAMES[@]}"; do
     cockpit-decor-gallery) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-decor-gallery 1300 cockpit "EDIT%20PANELS" "DECOR,Hazard stripe" ;;
     cockpit-fine) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-fine 1000 cockpit "EDIT%20PANELS" "PHONE LAYOUT,48×27" ;;
     cockpit-fine-full) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-fine-full 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,48×27,DONE,FULL SCREEN" ;;
+    cockpit-layers) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-layers 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DECOR,Frame with title,LOCK,HIDE" ;;
+    cockpit-layers-full) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-layers-full 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DECOR,Frame with title,LOCK,HIDE,DONE,FULL SCREEN" ;;
+    cockpit-insert-page) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-insert-page 1000 cockpit "EDIT%20PANELS" "PHONE LAYOUT,PAGE 2,Push button" ;;
     cockpit-card-gear) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card-gear 1000 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Gear %26 VTOL" ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;
     *) echo "Unknown picture: $name" >&2 ;;

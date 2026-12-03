@@ -600,3 +600,47 @@ test("snapping: on the fine grid only, edges line up with the page and with othe
   // Resizing only moves the right and bottom edges.
   assert.deepEqual(snapPos(at(0, 30, 2, 4, 7), "resize", placed, "me", fine).pos, at(0, 30, 2, 4, 8), "bottom edge to a's top (10)");
 });
+
+test("layers: top first, widgets above decorations; moving one swaps it with its neighbour", async () => {
+  const { newButton: make, withType, pageLayout, layerRows, moveLayer } = await import("../src/cockpit.ts");
+  assert.deepEqual([make([]).hidden, make([]).locked], [false, false], "same defaults as controls.py");
+  const at = (x) => ({ page: 0, x, y: 0, w: 1, h: 1 });
+  const widget = (id, pos) => ({ ...make([]), id, pos });
+  const deco = (id, pos) => ({ ...withType(make([]), "decor"), id, pos });
+  const other = widget("other-page", { page: 1, x: 0, y: 0, w: 1, h: 1 });
+  const buttons = [deco("d1", at(0)), widget("a", at(1)), other, deco("d2", at(0)), widget("b", at(2)), deco("d3", at(0))];
+  const page = pageLayout(buttons)[0];
+  const ids = (rows) => ({ widgets: rows.widgets.map((button) => button.id), decorations: rows.decorations.map((button) => button.id) });
+  assert.deepEqual(ids(layerRows(page)), { widgets: ["b", "a"], decorations: ["d3", "d2", "d1"] });
+
+  // d1 up: it swaps with d2 (the next decoration on this page), not with "a" or the other page.
+  const moved = moveLayer(buttons, "d1", true, page);
+  assert.deepEqual(moved.map((button) => button.id), ["d2", "a", "other-page", "d1", "b", "d3"]);
+  assert.deepEqual(ids(layerRows(pageLayout(moved)[0])).decorations, ["d3", "d1", "d2"]);
+  assert.equal(moveLayer(buttons, "d3", true, page), buttons, "already on top");
+  assert.equal(moveLayer(buttons, "a", false, page), buttons, "already at the bottom of the widgets");
+  assert.deepEqual(moveLayer(buttons, "b", false, page).map((button) => button.id), ["d1", "b", "other-page", "d2", "a", "d3"]);
+});
+
+test("insert on the page shown, and move a widget to another panel", async () => {
+  const { newButton: make, withType, insertPlace, decorPlace, placeInPanel } = await import("../src/cockpit.ts");
+  const at = (page, x, y, w, h) => ({ page, x, y, w, h });
+  const widget = (id, pos = null) => ({ ...make([]), id, pos });
+  const panel = { buttons: [widget("a", at(0, 0, 0, 2, 2)), widget("b", at(2, 0, 0, 8, 5))] };
+  assert.deepEqual(insertPlace(panel, { w: 2, h: 2 }, undefined, 1), at(1, 0, 0, 2, 2), "page 2 is shown");
+  assert.deepEqual(insertPlace(panel, { w: 2, h: 2 }, undefined, 2), at(0, 2, 0, 2, 2), "page 3 is full: the first page with room");
+  assert.deepEqual(insertPlace(panel, { w: 2, h: 2 }), at(0, 2, 0, 2, 2), "page 1 by default, as before");
+  assert.deepEqual(decorPlace({}, { w: 4, h: 3 }, 2), at(2, 0, 0, 4, 3));
+  assert.deepEqual(decorPlace({}, { w: 4, h: 3 }, 99), at(5, 0, 0, 4, 3), "never past the last page");
+
+  // Another panel: same place when free (scaled to its grid), else the first free one from that page.
+  const target = { buttons: [widget("x", at(1, 0, 0, 4, 4))], grid: "16x10" };
+  assert.deepEqual(placeInPanel(widget("m", at(1, 4, 1, 2, 2)), "8x5", target), at(1, 8, 2, 4, 4));
+  assert.deepEqual(placeInPanel(widget("m", at(1, 0, 0, 2, 2)), "8x5", target), at(1, 4, 0, 4, 4), "taken: next free place");
+  assert.equal(placeInPanel(widget("m", at(0, 0, 0, 2, 2)), "8x5", { buttons: [widget("auto")] }), null, "automatic panel: it flows in");
+  const deco = { ...withType(make([]), "decor"), id: "d", pos: at(1, 0, 0, 2, 2) };
+  assert.deepEqual(placeInPanel(deco, "8x5", target), at(1, 0, 0, 4, 4), "a decoration keeps its place, even over a widget");
+  assert.deepEqual(placeInPanel(deco, "8x5", { buttons: [widget("auto")] }), at(1, 0, 0, 2, 2));
+  const full = { buttons: Array.from({ length: 6 }, (_, page) => widget(`f${page}`, at(page, 0, 0, 8, 5))) };
+  assert.equal(placeInPanel(widget("m", at(0, 0, 0, 1, 1)), "8x5", full), null, "every page full");
+});

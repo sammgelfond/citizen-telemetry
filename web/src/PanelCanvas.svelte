@@ -9,6 +9,8 @@
     GRIDS,
     MAX_PAGES,
     smallestSize,
+    layerRows,
+    moveLayer,
     snapPos,
     type SnapGuides,
     isDecor,
@@ -31,7 +33,8 @@
     selectedId,
     keyLabel,
     onselect,
-    onmessage
+    onmessage,
+    onpage = () => {}
   }: {
     panel: CockpitPanel;
     values: Record<string, unknown>;
@@ -41,6 +44,8 @@
     onselect: (buttonId: string) => void;
     /** Explains a change that could not be made. */
     onmessage: (text: string) => void;
+    /** The page shown changed: the INSERT gallery adds to it. */
+    onpage?: (page: number) => void;
   } = $props();
 
   type Drag = {
@@ -67,7 +72,17 @@
   const pageCount = $derived(Math.min(MAX_PAGES, pages.length + blankPages));
   let page = $state(0);
   const shown = $derived(pages[page] ?? []);
-  const anyPlaced = $derived(panel.buttons.some((button) => button.pos !== null && !isDecor(button)));
+  const anyPlaced = $derived(panel.buttons.some((button) => button.pos !== null && !isDecor(button) && !button.locked));
+  /** The layers of the page shown, top first. */
+  const layers = $derived(layerRows(shown));
+
+  function shiftLayer(id: string, up: boolean) {
+    panel.buttons = moveLayer(panel.buttons, id, up, shown);
+  }
+
+  function layerName(button: CockpitButton): string {
+    return button.label || (button.decor ? button.decor.toUpperCase() : button.type.toUpperCase());
+  }
   const selectedPlace = $derived(placed.find((item) => item.button.id === selectedId) ?? null);
 
   let canvas: HTMLDivElement | undefined = $state();
@@ -77,6 +92,8 @@
   $effect(() => {
     if (page >= pageCount) page = Math.max(0, pageCount - 1);
   });
+
+  $effect(() => onpage(page));
 
   // Show the page of a newly picked widget, once: the page tabs stay free afterwards.
   let followed: string | null = null;
@@ -116,6 +133,11 @@
 
   function start(event: PointerEvent, id: string, origin: WidgetPos, mode: "move" | "resize") {
     if (event.button !== 0) return;
+    // A locked widget can be picked, never moved or resized.
+    if (panel.buttons.find((item) => item.id === id)?.locked) {
+      onselect(id);
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     (event.currentTarget as Element).setPointerCapture(event.pointerId);
@@ -157,6 +179,10 @@
     const step = steps[event.key];
     if (!step) return;
     event.preventDefault();
+    if (panel.buttons.find((item) => item.id === id)?.locked) {
+      onmessage("This widget is locked: unlock it in LAYERS to move it.");
+      return;
+    }
     place(id, draggedPos(origin, step[0], step[1], event.shiftKey ? "resize" : "move", grid, minOf(id)));
   }
 
@@ -164,6 +190,10 @@
   function moveToPage(target: number) {
     if (!selectedPlace) return;
     const { button, pos } = selectedPlace;
+    if (button.locked) {
+      onmessage(`${button.label || "This widget"} is locked: unlock it in LAYERS to move it.`);
+      return;
+    }
     const free = findFreePlace(placed, button.id, target, pos.w, pos.h, grid, smallestSize(button, grid), isDecor(button));
     if (!free) {
       onmessage(`Page ${target + 1} is full: make room there first.`);
@@ -197,7 +227,8 @@
 
   function resetLayout() {
     // Decorations keep their place: placed automatically, a frame would take a widget's room.
-    for (const button of panel.buttons) if (!isDecor(button)) button.pos = null;
+    // Locked widgets keep their place too.
+    for (const button of panel.buttons) if (!isDecor(button) && !button.locked) button.pos = null;
     blankPages = 0;
   }
 </script>
@@ -238,7 +269,14 @@
       {/if}
 
       {#each shown as { button, pos } (button.id)}
-        <div class="cell" class:dragging={drag?.id === button.id} class:auto={button.pos === null} style={area(pos)}>
+        <div
+          class="cell"
+          class:dragging={drag?.id === button.id}
+          class:auto={button.pos === null}
+          class:hidden-layer={button.hidden}
+          class:locked={button.locked}
+          style={area(pos)}
+        >
           <CockpitWidget
             {button}
             {values}
@@ -259,14 +297,18 @@
             onkeydown={(event) => onKey(event, button.id, pos)}
             onfocus={() => onselect(button.id)}
           ></button>
-          <span
-            class="corner"
-            aria-hidden="true"
-            onpointerdown={(event) => start(event, button.id, pos, "resize")}
-            onpointermove={move}
-            onpointerup={end}
-            onpointercancel={() => (drag = null)}
-          ></span>
+          {#if button.locked}
+            <svg class="lock-badge" viewBox="0 0 12 14" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5" /><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2" /></svg>
+          {:else}
+            <span
+              class="corner"
+              aria-hidden="true"
+              onpointerdown={(event) => start(event, button.id, pos, "resize")}
+              onpointermove={move}
+              onpointerup={end}
+              onpointercancel={() => (drag = null)}
+            ></span>
+          {/if}
         </div>
       {/each}
 
@@ -304,9 +346,40 @@
           </select>
         </label>
       {/if}
-      <button class="button" disabled={!anyPlaced} onclick={resetLayout} title="Let every button be placed automatically again">AUTO LAYOUT</button>
+      <button class="button" disabled={!anyPlaced} onclick={resetLayout} title="Let every button be placed automatically again (locked ones stay)">AUTO LAYOUT</button>
     </div>
   </div>
+
+  {#if shown.length > 0}
+    <section class="layers" aria-label={`Layers of page ${page + 1}`}>
+      <h4>LAYERS · PAGE {page + 1}</h4>
+      {#each [{ title: "WIDGETS", rows: layers.widgets }, { title: "DECORATIONS · UNDER THE WIDGETS", rows: layers.decorations }] as group (group.title)}
+        {#if group.rows.length > 0}
+          <span class="layer-group">{group.title}</span>
+          <ol>
+            {#each group.rows as button, index (button.id)}
+              <li class:selected={selectedId === button.id} class:hidden-layer={button.hidden}>
+                <button class="layer-name" onclick={() => onselect(button.id)} title="Pick this widget">
+                  <small>{button.decor ?? button.type}</small>{layerName(button)}
+                </button>
+                <button class="layer-tool" aria-label={`Bring ${layerName(button)} forward`} title="Up a layer" disabled={index === 0}
+                  onclick={() => shiftLayer(button.id, true)}>↑</button>
+                <button class="layer-tool" aria-label={`Send ${layerName(button)} back`} title="Down a layer" disabled={index === group.rows.length - 1}
+                  onclick={() => shiftLayer(button.id, false)}>↓</button>
+                <button class="layer-tool toggle" class:on={button.hidden} aria-pressed={button.hidden}
+                  title={button.hidden ? "Hidden: drawn only while editing. Click to show it." : "Hide it outside the editor"}
+                  onclick={() => (button.hidden = !button.hidden)}>{button.hidden ? "HIDDEN" : "HIDE"}</button>
+                <button class="layer-tool toggle" class:on={button.locked} aria-pressed={button.locked}
+                  title={button.locked ? "Locked: it cannot be moved or resized. Click to unlock it." : "Lock its place and size"}
+                  onclick={() => (button.locked = !button.locked)}>{button.locked ? "LOCKED" : "LOCK"}</button>
+              </li>
+            {/each}
+          </ol>
+        {/if}
+      {/each}
+      <small>Widgets never overlap; order matters for decorations, where the upper one is drawn over the lower one.</small>
+    </section>
+  {/if}
 </div>
 
 <style>
@@ -353,6 +426,129 @@
   .canvas.fine .cell,
   .canvas.fine .ghost {
     margin: 1px;
+  }
+
+  /* Hidden layers show faintly while editing; locked ones keep a lock and lose their resize corner. */
+  .cell.hidden-layer > :global(.widget) {
+    opacity: 0.3;
+  }
+
+  .lock-badge {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    z-index: 2;
+    width: 11px;
+    fill: var(--accent);
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    pointer-events: none;
+  }
+
+  .lock-badge path {
+    fill: none;
+  }
+
+  .cell.locked .grip {
+    cursor: pointer;
+  }
+
+  .layers {
+    display: grid;
+    gap: 5px;
+    padding: 8px 10px;
+    border: 1px solid var(--edge);
+    border-radius: 6px;
+    background: #00000026;
+  }
+
+  .layers h4 {
+    margin: 0;
+    color: var(--accent);
+    font: 700 0.7rem "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.1em;
+  }
+
+  .layer-group {
+    color: var(--muted);
+    font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.08em;
+  }
+
+  .layers ol {
+    display: grid;
+    gap: 3px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .layers li {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px;
+    border: 1px solid var(--edge-soft);
+    border-radius: 4px;
+  }
+
+  .layers li.selected {
+    border-color: var(--accent-bright);
+  }
+
+  .layers li.hidden-layer .layer-name {
+    opacity: 0.5;
+  }
+
+  .layer-name {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    overflow: hidden;
+    padding: 3px 4px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    font: 600 0.74rem "Bahnschrift", "Segoe UI", sans-serif;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .layer-name small {
+    min-width: 54px;
+    color: var(--muted);
+    font: 700 0.58rem "Cascadia Code", Consolas, monospace;
+    text-transform: uppercase;
+  }
+
+  .layer-tool {
+    min-width: 26px;
+    min-height: 24px;
+    padding: 0 6px;
+    border: 1px solid var(--edge);
+    border-radius: 3px;
+    background: var(--panel-deep);
+    color: var(--text);
+    cursor: pointer;
+    font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+  }
+
+  .layer-tool:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  .layer-tool.toggle {
+    min-width: 58px;
+  }
+
+  .layer-tool.on {
+    border-color: var(--accent);
+    color: var(--accent-bright);
   }
 
   /* Snap lines while dragging on the fine grid. */

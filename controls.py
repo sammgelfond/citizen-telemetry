@@ -86,6 +86,8 @@ def _button(button_id: str, label: str, code: str, key_label: str, field: str) -
         "actions": [],
         "card": None,
         "decor": None,
+        "hidden": False,
+        "locked": False,
     }
 
 
@@ -467,7 +469,16 @@ def _validate_button(button: object) -> dict[str, Any]:
         "actions": actions,
         "card": card,
         "decor": decor,
+        # Editor layers: a hidden widget is drawn only while editing; a locked one cannot be moved.
+        "hidden": _flag(button.get("hidden", False), "Hidden"),
+        "locked": _flag(button.get("locked", False), "Locked"),
     }
+
+
+def _flag(value: object, what: str) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError(f"{what} must be true or false.")
+    return value
 
 
 def validate_controls(data: object) -> dict[str, Any]:

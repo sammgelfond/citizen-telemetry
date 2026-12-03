@@ -53,6 +53,8 @@
     insertPlace,
     smallestSize,
     decorPlace,
+    placeInPanel,
+    MAX_PAGES,
     DECOR_KINDS,
     type DecorKind,
     frozenPlaces,
@@ -372,6 +374,7 @@
     if (!selectedPanel || !selectedButton) return;
     const twin: CockpitButton = JSON.parse(JSON.stringify(selectedButton));
     twin.id = newId("button", allButtonIds(controls));
+    twin.locked = false;
     twin.pos = null;
     if (selectedButton.pos) {
       const grid = gridOf(selectedPanel);
@@ -428,6 +431,9 @@
 
   /** Panel the INSERT gallery adds to: the one being edited, else the first. */
   const insertTarget = $derived(selectedPanel ?? controls.panels[0] ?? null);
+  /** Page shown in PHONE LAYOUT for each panel: new widgets go there first. */
+  let shownPage = $state<Record<string, number>>({});
+  const insertPage = (panelId: string) => (layoutView ? shownPage[panelId] ?? 0 : 0);
 
   function insertTemplate(template: WidgetTemplate) {
     let panel = insertTarget;
@@ -445,9 +451,9 @@
         const places = frozenPlaces(target.buttons, gridOf(target));
         for (const item of target.buttons) item.pos = places.get(item.id) ?? null;
       }
-      button.pos = decorPlace(target, template.size);
+      button.pos = decorPlace(target, template.size, insertPage(target.id));
     } else {
-      button.pos = insertPlace(target, template.size, smallestSize(button, gridOf(target)));
+      button.pos = insertPlace(target, template.size, smallestSize(button, gridOf(target)), insertPage(target.id));
     }
     target.buttons.push(button);
     selected = { panelId: target.id, buttonId: button.id };
@@ -477,6 +483,35 @@
     selectedPanel.buttons = selectedPanel.buttons.filter((button) => button.id !== selectedButton.id);
     selected = null;
     capturing = false;
+  }
+
+  /** Move the selected widget to another panel, keeping its place when it is free there. */
+  function moveToPanel(panelId: string) {
+    const from = selectedPanel;
+    const button = selectedButton;
+    const target = controls.panels.find((panel) => panel.id === panelId);
+    if (!from || !button || !target || target === from) return;
+    // A decoration needs a place of its own: pin the other panel's automatic layout first.
+    if (isDecor(button) && !target.buttons.some((item) => item.pos)) {
+      const places = frozenPlaces(target.buttons, gridOf(target));
+      for (const item of target.buttons) item.pos = places.get(item.id) ?? null;
+    }
+    const pos = placeInPanel(button, from.grid, target);
+    if (pos === null && target.buttons.some((item) => item.pos) && !isDecor(button)) {
+      // Placed panel with no room left: it would flow into a free cell, or nowhere.
+      const room = pageLayout([...target.buttons, { ...button, pos: null }], gridOf(target))
+        .flat()
+        .some((item) => item.button.id === button.id && item.pos.page < MAX_PAGES);
+      if (!room) {
+        say(`${target.title} is full: make room there first.`, "error");
+        return;
+      }
+    }
+    from.buttons = from.buttons.filter((item) => item.id !== button.id);
+    target.buttons.push({ ...$state.snapshot(button), pos });
+    selected = { panelId: target.id, buttonId: button.id };
+    capturing = false;
+    say(`${button.label || "Widget"} moved to ${target.title}${pos ? `, page ${pos.page + 1}` : ""}.`, "good");
   }
 
   function moveSelectedButton(step: -1 | 1) {
@@ -789,7 +824,7 @@
               </div>
             {:else}
               <h2>{panel.title}</h2>
-              {@const count = panel.buttons.filter((button) => !isDecor(button)).length}
+              {@const count = panel.buttons.filter((button) => !isDecor(button) && !button.hidden).length}
               <span>{count} BUTTON{count === 1 ? "" : "S"}</span>
             {/if}
           </header>
@@ -803,13 +838,14 @@
               keyLabel={(button) => pressText(button, macro)}
               onselect={(buttonId) => selectButton(panel.id, buttonId)}
               onmessage={(text) => say(text, "error")}
+              onpage={(page) => (shownPage[panel.id] = page)}
             />
             <button class="button accent-button add-widget" onclick={() => addButton(panel.id)}>+ ADD BUTTON</button>
           {:else}
           <div class="button-grid">
-            <!-- Decorations belong to the phone pages: the list shows them only to edit them. -->
-            {#each panel.buttons.filter((button) => editing || !isDecor(button)) as button (button.id)}
-              <div class="tile">
+            <!-- Decorations belong to the phone pages, and hidden layers are drawn only while editing. -->
+            {#each panel.buttons.filter((button) => editing || (!isDecor(button) && !button.hidden)) as button (button.id)}
+              <div class="tile" class:hidden-layer={button.hidden}>
                 <CockpitWidget
                   {button}
                   {values}
@@ -1154,6 +1190,23 @@
           {/if}
 
           <div class="editor-actions">
+            <button class="button" class:accent-button={selectedButton.hidden} aria-pressed={selectedButton.hidden}
+              title="A hidden widget is drawn only while editing"
+              onclick={() => selectedButton && (selectedButton.hidden = !selectedButton.hidden)}>{selectedButton.hidden ? "HIDDEN · SHOW" : "HIDE"}</button>
+            <button class="button" class:accent-button={selectedButton.locked} aria-pressed={selectedButton.locked}
+              title="A locked widget cannot be moved or resized in PHONE LAYOUT"
+              onclick={() => selectedButton && (selectedButton.locked = !selectedButton.locked)}>{selectedButton.locked ? "LOCKED · UNLOCK" : "LOCK"}</button>
+          </div>
+          {#if controls.panels.length > 1 && selectedPanel}
+            <label class="inline move-panel">
+              <span>PANEL</span>
+              <select value={selectedPanel.id} onchange={(event) => moveToPanel(event.currentTarget.value)} aria-label="Move to another panel"
+                title="Move this widget to another panel">
+                {#each controls.panels as panel (panel.id)}<option value={panel.id}>{panel.title}</option>{/each}
+              </select>
+            </label>
+          {/if}
+          <div class="editor-actions">
             <button class="button" onclick={() => moveSelectedButton(-1)}>← MOVE</button>
             <button class="button" onclick={() => moveSelectedButton(1)}>MOVE →</button>
             <button class="button" onclick={duplicateSelected} title="Copy this widget next to it">DUPLICATE</button>
@@ -1483,6 +1536,11 @@
   .segmented.decor-kinds {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* A hidden widget, shown faintly while editing. */
+  .tile.hidden-layer {
+    opacity: 0.35;
   }
 
   .zone-list {

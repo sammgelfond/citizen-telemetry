@@ -79,6 +79,20 @@ class DecorValidationTests(unittest.TestCase):
                 validate_controls(controls_with_decor(**fields))
 
 
+class LayerTests(unittest.TestCase):
+    def test_hidden_and_locked_default_to_false_and_are_kept(self) -> None:
+        self.assertEqual(
+            {(item["hidden"], item["locked"]) for item in validate_controls(DEFAULT_CONTROLS)["panels"][0]["buttons"]},
+            {(False, False)},
+        )
+        data = controls_with_decor(hidden=True, locked=True)
+        cleaned = last(validate_controls(data))
+        self.assertEqual((cleaned["hidden"], cleaned["locked"]), (True, True))
+        for fields in ({"hidden": "yes"}, {"locked": 1}, {"hidden": None}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                validate_controls(controls_with_decor(**fields))
+
+
 class DecorPressTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()

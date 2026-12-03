@@ -72,6 +72,9 @@ export type CockpitButton = {
   card: CardName | null;
   /** What a "decor" widget draws; null for every other type. */
   decor: DecorKind | null;
+  /** Layers: a hidden widget is drawn only while editing; a locked one cannot be moved or resized. */
+  hidden: boolean;
+  locked: boolean;
 };
 /** Sequence running now (from the live state). */
 export type RunningMacro = { buttonId: string; step: number; steps: number };
@@ -430,7 +433,9 @@ export function newButton(taken: Iterable<string>): CockpitButton {
     look: null,
     actions: [],
     card: null,
-    decor: null
+    decor: null,
+    hidden: false,
+    locked: false
   };
 }
 
@@ -447,15 +452,23 @@ export function fromTemplate(widget: TemplateWidget, taken: Iterable<string>): C
   return made.type === "display" || made.type === "decor" ? withType(made, made.type) : made;
 }
 
+/** Pages to search, the one shown first, then the others in order. */
+function pagesFrom(first: number): number[] {
+  const start = Math.min(MAX_PAGES - 1, Math.max(0, Math.trunc(first)));
+  return [start, ...Array.from({ length: MAX_PAGES }, (_, page) => page).filter((page) => page !== start)];
+}
+
 /**
  * Where an inserted widget goes. A panel laid out automatically (no widget has a place) keeps
  * flowing: null. Otherwise the first page with room for the full size, scanning rows from the
- * top; then the first page with room for a smaller size; null when every page is full.
+ * top and starting with `page` (the one shown in the editor); then the first page with room for
+ * a smaller size; null when every page is full.
  */
 export function insertPlace(
   panel: { buttons: CockpitButton[]; grid?: GridName },
   size: { w: number; h: number },
-  min: Size = ONE_CELL
+  min: Size = ONE_CELL,
+  page = 0
 ): WidgetPos | null {
   if (!panel.buttons.some((button) => button.pos)) return null;
   const grid = gridOf(panel);
@@ -463,27 +476,65 @@ export function insertPlace(
   const w = Math.max(min.w, scaled.w);
   const h = Math.max(min.h, scaled.h);
   const placed = pageLayout(panel.buttons, grid).flat();
-  for (let page = 0; page < MAX_PAGES; page++) {
+  const order = pagesFrom(page);
+  for (const at of order) {
     for (let y = 0; y + h <= grid.rows; y++) {
       for (let x = 0; x + w <= grid.columns; x++) {
-        const pos = { page, x, y, w, h };
+        const pos = { page: at, x, y, w, h };
         if (canPlace(placed, "", pos, grid)) return pos;
       }
     }
   }
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const pos = findFreePlace(placed, "", page, w, h, grid, min);
+  for (const at of order) {
+    const pos = findFreePlace(placed, "", at, w, h, grid, min);
     if (pos) return pos;
   }
   return null;
 }
 
 /**
- * Where a new decoration goes: the top left of the first page, at its template size. It sits
+ * Where a widget goes when it moves to another panel: the same place, scaled to that panel's
+ * grid, when it is free there; else the first free place, from the same page on, at the same
+ * size if possible. Null when the other panel is laid out automatically (the widget flows in
+ * with the others) or full. A decoration always keeps its place: it covers nothing.
+ */
+export function placeInPanel(
+  button: CockpitButton,
+  from: GridName,
+  target: { buttons: CockpitButton[]; grid?: GridName }
+): WidgetPos | null {
+  const decor = isDecor(button);
+  if (!decor && !target.buttons.some((item) => item.pos)) return null;
+  const grid = gridOf(target);
+  const source = GRIDS[from] ?? GRIDS[DEFAULT_GRID];
+  const min = smallestSize(button, grid);
+  const scale = (value: number, cells: number, toCells: number) => Math.round((value * toCells) / cells);
+  const pos = button.pos;
+  const size = pos
+    ? {
+        w: Math.min(grid.columns, Math.max(min.w, scale(pos.w, source.columns, grid.columns))),
+        h: Math.min(grid.rows, Math.max(min.h, scale(pos.h, source.rows, grid.rows)))
+      }
+    : { w: Math.max(min.w, cellsOn({ w: 2, h: 2 }, grid).w), h: Math.max(min.h, cellsOn({ w: 2, h: 2 }, grid).h) };
+  const others = target.buttons.filter((item) => item.id !== button.id);
+  const placed = pageLayout(others, grid).flat();
+  if (pos) {
+    const same = { page: pos.page, x: scale(pos.x, source.columns, grid.columns), y: scale(pos.y, source.rows, grid.rows), ...size };
+    if (canPlace(placed, button.id, same, grid, decor)) return same;
+  }
+  for (const page of pagesFrom(pos?.page ?? 0)) {
+    const free = findFreePlace(placed, button.id, page, size.w, size.h, grid, min, decor);
+    if (free) return free;
+  }
+  return null;
+}
+
+/**
+ * Where a new decoration goes: the top left of `page` (the one shown), at its template size. It sits
  * under the widgets there, so nothing has to move; the player then drags it into place.
  */
-export function decorPlace(panel: { grid?: GridName }, size: Size): WidgetPos {
-  return { page: 0, x: 0, y: 0, ...cellsOn(size, gridOf(panel)) };
+export function decorPlace(panel: { grid?: GridName }, size: Size, page = 0): WidgetPos {
+  return { page: pagesFrom(page)[0], x: 0, y: 0, ...cellsOn(size, gridOf(panel)) };
 }
 
 export function newPanel(taken: Iterable<string>): CockpitPanel {
@@ -950,6 +1001,33 @@ export function draggedPos(
     w: Math.max(min.w, Math.min(grid.columns - start.x, start.w + dx)),
     h: Math.max(min.h, Math.min(grid.rows - start.y, start.h + dy))
   };
+}
+
+/**
+ * The layers of one page, top first: widgets above, decorations below. Within each group a
+ * widget later in the panel is drawn later, so it is on top.
+ */
+export function layerRows(page: PlacedWidget[]): { widgets: CockpitButton[]; decorations: CockpitButton[] } {
+  const top = [...page].reverse().map((item) => item.button);
+  return { widgets: top.filter((button) => !isDecor(button)), decorations: top.filter(isDecor) };
+}
+
+/**
+ * Move one layer up (drawn later) or down among the widgets of its group on the same page:
+ * it swaps places in the panel's list with its neighbour. Returns the new list.
+ */
+export function moveLayer(buttons: CockpitButton[], id: string, up: boolean, page: PlacedWidget[]): CockpitButton[] {
+  const target = buttons.find((button) => button.id === id);
+  if (!target) return buttons;
+  const group = new Set(page.filter((item) => isDecor(item.button) === isDecor(target)).map((item) => item.button.id));
+  const order = buttons.filter((button) => group.has(button.id));
+  const neighbour = order[order.indexOf(target) + (up ? 1 : -1)];
+  if (!neighbour) return buttons;
+  const result = [...buttons];
+  const from = result.indexOf(target);
+  const to = result.indexOf(neighbour);
+  [result[from], result[to]] = [result[to], result[from]];
+  return result;
 }
 
 /** Lines a drag snapped to, in cells from the page's left (x) and top (y) edges. */

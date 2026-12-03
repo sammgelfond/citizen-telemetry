@@ -41,7 +41,8 @@
   const pages = $derived(
     panels.flatMap((panel) => {
       const grid = gridOf(panel);
-      const layouts = pageLayout(panel.buttons, grid);
+      // Hidden layers keep their place but are not drawn.
+      const layouts = pageLayout(panel.buttons, grid).map((page) => page.filter(({ button }) => !button.hidden));
       return layouts.map((widgets, index) => ({
         key: `${panel.id}-${index}`,
         title: layouts.length > 1 ? `${panel.title} ${index + 1}/${layouts.length}` : panel.title,
