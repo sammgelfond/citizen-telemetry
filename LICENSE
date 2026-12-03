@@ -1,0 +1,55 @@
+Citizen Telemetry
+Copyright (c) 2026 sammgelfond. All rights reserved.
+
+This software is not open source. The source code is public so that people can
+read it and test the app, but no license to it is granted except as written
+below.
+
+1. Permission to use
+
+   You may download, install and run this software on your own computers, free
+   of charge, for your own personal, non-commercial use, including testing it
+   and reporting problems.
+
+2. What is not allowed
+
+   Without written permission from the copyright holder, you may not:
+   - copy, publish, share or distribute this software or any part of it, in
+     its original or a changed form, except by linking to the official
+     repository or its release pages;
+   - change it, or make other software from it or from parts of it;
+   - sell it, rent it, put it behind a paywall, or use it in any paid product
+     or service;
+   - remove or change this license or any copyright notice.
+
+   Forking the repository on GitHub is allowed only as far as the GitHub Terms
+   of Service require. It does not give any of the rights above.
+
+3. Feedback
+
+   If you send ideas, bug reports or code changes, the copyright holder may use
+   them in this software freely, without owing you anything.
+
+4. Third-party software and content
+
+   This software uses third-party libraries, which keep their own licenses.
+   See THIRD_PARTY_NOTICES.md. Ship images downloaded from FleetYards.net and
+   all Star Citizen content belong to their owners and are not covered by this
+   license.
+
+   Star Citizen is a trademark of Cloud Imperium Rights LLC. This is an
+   independent community project, not affiliated with or endorsed by Cloud
+   Imperium Games.
+
+5. No warranty
+
+   This software is provided "as is", without warranty of any kind, express or
+   implied, including the warranties of merchantability, fitness for a
+   particular purpose and non-infringement. In no event shall the copyright
+   holder be liable for any claim, damages or other liability arising from the
+   software or its use, including any effect on your game account.
+
+6. Ending
+
+   These permissions end automatically if you break this license. The copyright
+   holder may offer future versions under different terms.

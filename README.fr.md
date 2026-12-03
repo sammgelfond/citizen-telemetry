@@ -93,4 +93,8 @@ Lancez les tests Python avec :
 .\.venv\Scripts\python.exe -m unittest
 ```
 
+## Licence
+
+Citizen Telemetry est gratuit à télécharger et à utiliser pour un usage personnel et non commercial, mais ce n’est pas un logiciel open source : il est interdit de le redistribuer, de le modifier ou de le vendre. Voir [LICENSE](LICENSE). Les bibliothèques tierces gardent leurs propres licences : voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 Ce projet communautaire indépendant n’est pas affilié à Cloud Imperium Games.
