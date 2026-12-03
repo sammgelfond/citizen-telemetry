@@ -9,6 +9,7 @@
     GRIDS,
     MAX_PAGES,
     minSize,
+    isDecor,
     pageLayout,
     regrid,
     type CockpitButton,
@@ -59,7 +60,7 @@
   const pageCount = $derived(Math.min(MAX_PAGES, pages.length + blankPages));
   let page = $state(0);
   const shown = $derived(pages[page] ?? []);
-  const anyPlaced = $derived(panel.buttons.some((button) => button.pos !== null));
+  const anyPlaced = $derived(panel.buttons.some((button) => button.pos !== null && !isDecor(button)));
   const selectedPlace = $derived(placed.find((item) => item.button.id === selectedId) ?? null);
 
   let canvas: HTMLDivElement | undefined = $state();
@@ -146,7 +147,7 @@
   function moveToPage(target: number) {
     if (!selectedPlace) return;
     const { button, pos } = selectedPlace;
-    const free = findFreePlace(placed, button.id, target, pos.w, pos.h, grid, minSize(button, grid));
+    const free = findFreePlace(placed, button.id, target, pos.w, pos.h, grid, minSize(button, grid), isDecor(button));
     if (!free) {
       onmessage(`Page ${target + 1} is full: make room there first.`);
       return;
@@ -178,7 +179,8 @@
   }
 
   function resetLayout() {
-    for (const button of panel.buttons) button.pos = null;
+    // Decorations keep their place: placed automatically, a frame would take a widget's room.
+    for (const button of panel.buttons) if (!isDecor(button)) button.pos = null;
     blankPages = 0;
   }
 </script>

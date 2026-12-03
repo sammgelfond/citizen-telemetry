@@ -3,6 +3,7 @@
   import { buttonState, lookCss, lookStateFor, TEXT_SCALE, type CockpitButton, type Light } from "./cockpit";
   import ButtonFace from "./widgets/ButtonFace.svelte";
   import CardFace from "./widgets/CardFace.svelte";
+  import DecorFace from "./widgets/DecorFace.svelte";
   import DisplayFace from "./widgets/DisplayFace.svelte";
   import GuardedFace from "./widgets/GuardedFace.svelte";
   import ToggleFace from "./widgets/ToggleFace.svelte";
@@ -76,7 +77,11 @@
 </script>
 
 <div
-  class={[`widget type-${button.type} light-${status.light} shape-${button.style.shape}`, ...look.classes].join(" ")}
+  class={[
+    `widget type-${button.type} light-${status.light} shape-${button.style.shape}`,
+    button.type === "decor" ? `kind-${button.decor ?? "plate"}` : "",
+    ...look.classes
+  ].join(" ")}
   class:editing
   class:selected
   class:pressing
@@ -89,7 +94,9 @@
     <span class="picture" style={`background-image:url("${look.image}")`} aria-hidden="true"></span>
   {/if}
   <span class="decor" aria-hidden="true"></span>
-  {#if button.type === "display"}
+  {#if button.type === "decor"}
+    <DecorFace {button} {label} {editing} picture={look.image !== null} />
+  {:else if button.type === "display"}
     <DisplayFace {button} {label} {values} {format} />
   {:else if button.type === "card"}
     <CardFace {button} {label} {values} {format} {editing} busy={!editing && disabled} {press} />
@@ -229,6 +236,37 @@
 
   .widget.editing {
     border-style: dashed;
+  }
+
+  /*
+   * Decorations: no bevel, and only a plate has a body. The frame draws its border; the others
+   * have none until their look gives one (a look's values are inline, so they win over these).
+   */
+  .widget.type-decor {
+    box-shadow: none;
+  }
+
+  .widget.type-decor:not(.kind-plate) {
+    --top: transparent;
+    --bottom: transparent;
+  }
+
+  .widget.kind-frame {
+    --w-border: color-mix(in srgb, var(--widget-accent) 60%, transparent);
+    border-width: 2px;
+  }
+
+  .widget.kind-divider,
+  .widget.kind-text,
+  .widget.kind-stripe,
+  .widget.kind-image {
+    --w-border: transparent;
+  }
+
+  /* While editing, an outline shows where a borderless decoration is. */
+  .widget.type-decor.editing {
+    outline: 1px dashed #ffffff33;
+    outline-offset: -1px;
   }
 
   .widget.selected {

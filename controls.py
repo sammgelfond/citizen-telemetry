@@ -29,9 +29,12 @@ MAIN_ACTION = "main"
 # Widget types. "button" presses a key; "toggle" also shows the game state as a switch; "guarded"
 # has a cover to lift first (in the UI only); "display" shows a telemetry value and never presses;
 # "card" draws a dashboard card whose zones (actions) press their own keys, and has no key itself.
-WIDGET_TYPES = ("button", "toggle", "guarded", "display", "card")
+# "decor" is a decoration: it never presses anything, never lights, and sits under the widgets.
+WIDGET_TYPES = ("button", "toggle", "guarded", "display", "card", "decor")
 # Dashboard cards a "card" widget can draw (web/src/cards.ts).
 CARDS = ("ship-systems", "gear-vtol")
+# What a "decor" widget draws (web/src/widgets/DecorFace.svelte).
+DECOR_KINDS = ("frame", "divider", "text", "stripe", "plate", "image")
 DISPLAY_STYLES = ("number", "bar", "gauge", "lamp")
 MAX_UNIT_LENGTH = 8
 # A page is a grid shaped like a phone held sideways. Each panel picks how fine its grid is;
@@ -81,6 +84,7 @@ def _button(button_id: str, label: str, code: str, key_label: str, field: str) -
         "look": None,
         "actions": [],
         "card": None,
+        "decor": None,
     }
 
 
@@ -433,10 +437,20 @@ def _validate_button(button: object) -> dict[str, Any]:
             raise ValueError("A dashboard card has no key of its own: its zones have keys.")
     else:
         card = None
+    decor = button.get("decor")
+    if kind == "decor":
+        # A decoration only shows: no key, no zone, no light.
+        if decor not in DECOR_KINDS:
+            raise ValueError("Decoration is not supported.")
+        if key is not None or press != "tap" or actions or state["field"] is not None:
+            raise ValueError("A decoration cannot press a key or show a value.")
+    else:
+        decor = None
     return {
         "id": _identifier(button.get("id"), "Button"),
         "type": kind,
-        "label": _text(button.get("label"), "Button name"),
+        # A divider, a stripe or a plate may have no text.
+        "label": _text(button.get("label"), "Button name", allow_empty=kind == "decor"),
         "key": key,
         "press": press,
         "holdMs": _hold(button.get("holdMs", DEFAULT_HOLD_MS)),
@@ -448,6 +462,7 @@ def _validate_button(button: object) -> dict[str, Any]:
         "look": _validate_look(button.get("look")),
         "actions": actions,
         "card": card,
+        "decor": decor,
     }
 
 

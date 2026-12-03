@@ -551,6 +551,8 @@ class TelemetryWebApp:
             return web.json_response({"error": "This button no longer exists. Save the panel first."}, status=404)
         if button["type"] == "display":
             return web.json_response({"error": "This is a display: it has no key to press."}, status=400)
+        if button["type"] == "decor":
+            return web.json_response({"error": "This is a decoration: it has no key to press."}, status=400)
         # A phone tap cannot bring the game forward and must never type into another app.
         from_phone = bool(request.app.get(REMOTE_APP))
         if action_id != MAIN_ACTION:

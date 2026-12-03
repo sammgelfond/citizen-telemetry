@@ -52,6 +52,11 @@
     fromTemplate,
     insertPlace,
     minSize,
+    decorPlace,
+    DECOR_KINDS,
+    type DecorKind,
+    frozenPlaces,
+    isDecor,
     gridOf,
     pageLayout,
     SHAPES,
@@ -371,7 +376,9 @@
     if (selectedButton.pos) {
       const grid = gridOf(selectedPanel);
       const placed = pageLayout(selectedPanel.buttons, grid).flat();
-      twin.pos = findFreePlace(placed, twin.id, selectedButton.pos.page, selectedButton.pos.w, selectedButton.pos.h, grid, minSize(twin, grid));
+      twin.pos = isDecor(twin)
+        ? findFreePlace(placed, twin.id, selectedButton.pos.page, selectedButton.pos.w, selectedButton.pos.h, grid, undefined, true)
+        : findFreePlace(placed, twin.id, selectedButton.pos.page, selectedButton.pos.w, selectedButton.pos.h, grid, minSize(twin, grid));
     }
     const index = selectedPanel.buttons.findIndex((button) => button.id === selectedButton.id);
     selectedPanel.buttons.splice(index + 1, 0, twin);
@@ -432,12 +439,23 @@
     const target = controls.panels.find((item) => item.id === panel.id);
     if (!target) return;
     const button = fromTemplate(template.widget, allButtonIds(controls));
-    button.pos = insertPlace(target, template.size, minSize(button, gridOf(target)));
+    if (isDecor(button)) {
+      // A decoration needs a place of its own: pin the automatic layout first, as it looks now.
+      if (!target.buttons.some((item) => item.pos)) {
+        const places = frozenPlaces(target.buttons, gridOf(target));
+        for (const item of target.buttons) item.pos = places.get(item.id) ?? null;
+      }
+      button.pos = decorPlace(target, template.size);
+    } else {
+      button.pos = insertPlace(target, template.size, minSize(button, gridOf(target)));
+    }
     target.buttons.push(button);
     selected = { panelId: target.id, buttonId: button.id };
     capturing = false;
     say(`${template.name} added to ${target.title}${button.pos ? `, page ${button.pos.page + 1}` : ""}. ${
-      button.type === "card"
+      button.type === "decor"
+        ? "It sits under the widgets and never presses anything."
+        : button.type === "card"
         ? "Its parts with a key are buttons: see ZONES on the right."
         : button.type === "display"
         ? button.state.field ? "Change it on the right." : "Pick the value it shows on the right."
@@ -599,10 +617,32 @@
     capturing = false;
   }
 
+  const DECOR_NAMES: Record<DecorKind, string> = {
+    frame: "FRAME",
+    divider: "DIVIDER",
+    text: "TEXT",
+    stripe: "STRIPE",
+    plate: "PLATE",
+    image: "PICTURE"
+  };
+  const DECOR_HINTS: Record<DecorKind, string> = {
+    frame: "A border with its title, to group widgets.",
+    divider: "A line, with its text in the middle if it has one.",
+    text: "Text only: size, font and colour are in LOOK.",
+    stripe: "Hazard stripes in the ACCENT colour.",
+    plate: "A screwed plate, with engraved text if it has one.",
+    image: "Add the picture in LOOK → BACKGROUND."
+  };
+
+  function setDecor(kind: DecorKind) {
+    if (selectedButton) selectedButton.decor = kind;
+  }
+
   function pressDisabled(button: CockpitButton): boolean {
     // A card has no key of its own: it is only "disabled" while another press runs; each zone
     // checks its own key.
     if (button.type === "card") return pressing !== null || macro !== null;
+    if (button.type === "decor") return true;
     return button.press === "sequence"
       ? button.steps.length === 0 || (macro !== null && macro.buttonId !== button.id)
       : !button.key || pressing !== null || macro !== null;
@@ -749,7 +789,8 @@
               </div>
             {:else}
               <h2>{panel.title}</h2>
-              <span>{panel.buttons.length} BUTTON{panel.buttons.length === 1 ? "" : "S"}</span>
+              {@const count = panel.buttons.filter((button) => !isDecor(button)).length}
+              <span>{count} BUTTON{count === 1 ? "" : "S"}</span>
             {/if}
           </header>
 
@@ -766,7 +807,8 @@
             <button class="button accent-button add-widget" onclick={() => addButton(panel.id)}>+ ADD BUTTON</button>
           {:else}
           <div class="button-grid">
-            {#each panel.buttons as button (button.id)}
+            <!-- Decorations belong to the phone pages: the list shows them only to edit them. -->
+            {#each panel.buttons.filter((button) => editing || !isDecor(button)) as button (button.id)}
               <div class="tile">
                 <CockpitWidget
                   {button}
@@ -801,11 +843,21 @@
         {#if selectedButton}
           <h3>WIDGET SETTINGS</h3>
           <label>
-            <span>NAME</span>
-            <input bind:value={selectedButton.label} maxlength={MAX_LABEL_LENGTH} />
+            <span>{selectedButton.type === "decor" ? "TEXT" : "NAME"}</span>
+            <input bind:value={selectedButton.label} maxlength={MAX_LABEL_LENGTH} placeholder={selectedButton.type === "decor" ? "No text" : ""} />
           </label>
 
-          {#if selectedButton.type === "card"}
+          {#if selectedButton.type === "decor"}
+          <div class="editor-field">
+            <span>DECORATION</span>
+            <div class="segmented decor-kinds">
+              {#each DECOR_KINDS as kind (kind)}
+                <button class:active={selectedButton.decor === kind} onclick={() => setDecor(kind)}>{DECOR_NAMES[kind]}</button>
+              {/each}
+            </div>
+            <small class="hint">{DECOR_HINTS[selectedButton.decor ?? "plate"]} A decoration sits under the widgets on the phone pages and never presses anything.</small>
+          </div>
+          {:else if selectedButton.type === "card"}
           <div class="editor-field">
             <span>ZONES</span>
             <ul class="zone-list">
@@ -893,7 +945,7 @@
             </div>
           {/if}
 
-          {#if selectedButton.type !== "display" && selectedButton.type !== "card" && selectedButton.press !== "sequence"}
+          {#if selectedButton.type !== "display" && selectedButton.type !== "card" && selectedButton.type !== "decor" && selectedButton.press !== "sequence"}
           <div class="editor-field">
             <span>KEY IN STAR CITIZEN</span>
             <div class="key-row">
@@ -913,7 +965,7 @@
           </div>
           {/if}
 
-          {#if selectedButton.type !== "display" && selectedButton.type !== "card"}
+          {#if selectedButton.type !== "display" && selectedButton.type !== "card" && selectedButton.type !== "decor"}
           <div class="editor-field">
             <span>PRESS</span>
             <div class="segmented">
@@ -1046,6 +1098,9 @@
             {#if lookTab === "active" && selectedButton.type === "display" && selectedButton.display.style !== "lamp"}
               <small class="hint">Number, bar and gauge displays always show their IDLE look.</small>
             {/if}
+            {#if lookTab === "active" && selectedButton.type === "decor"}
+              <small class="hint">A decoration never lights: it always shows its IDLE look.</small>
+            {/if}
             <LookEditor look={selectedButton.look} label={selectedButton.label} bind:tab={lookTab} onchange={setLook} />
             <div class="editor-actions">
               <button class="button" onclick={copyLook}>COPY LOOK</button>
@@ -1054,7 +1109,7 @@
             </div>
           </div>
 
-          {#if selectedButton.type !== "card"}
+          {#if selectedButton.type !== "card" && selectedButton.type !== "decor"}
           <label>
             <span>{selectedButton.type === "display" ? "VALUE SHOWN" : "STATE LIGHT"}</span>
             <select
@@ -1422,6 +1477,12 @@
     border-radius: 5px;
     background: var(--p-bg, #151612);
     pointer-events: none;
+  }
+
+  /* Six kinds: two rows of three, so none is cut off in the narrow panel. */
+  .segmented.decor-kinds {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .zone-list {

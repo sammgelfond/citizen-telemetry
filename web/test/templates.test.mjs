@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  DECOR_KINDS,
   DISPLAY_STYLES,
   fromTemplate,
   GRIDS,
@@ -30,10 +31,15 @@ test("templates: every one is valid and fits an 8×5 page", () => {
     assert.ok(WIDGET_TYPES.includes(widget.type), template.id);
     assert.ok(DISPLAY_STYLES.includes(widget.display.style), template.id);
     assert.ok(TEXT_SIZES.includes(widget.style.textSize) && SHAPES.includes(widget.style.shape), template.id);
-    assert.ok(widget.label.length > 0 && widget.label.length <= 40, template.id);
+    // A divider, a stripe or a plate may have no text; every other widget needs a name.
+    assert.ok((widget.type === "decor" || widget.label.length > 0) && widget.label.length <= 40, template.id);
     if (widget.type === "display") assert.equal(widget.key, null, `${template.id}: a display never has a key`);
+    if (widget.type === "decor") {
+      assert.ok(DECOR_KINDS.includes(widget.decor), template.id);
+      assert.deepEqual([widget.key, widget.actions, widget.state.field], [null, [], null], `${template.id}: a decoration never presses`);
+    }
   }
-  for (const tab of ["buttons", "switches", "screens"]) {
+  for (const tab of ["buttons", "switches", "screens", "decor"]) {
     assert.ok(TEMPLATES.some((template) => template.tab === tab), `${tab} has templates`);
   }
 });

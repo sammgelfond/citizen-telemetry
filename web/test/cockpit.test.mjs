@@ -478,3 +478,39 @@ test("phone minimum size: a card keeps room for its zones wherever it is placed"
   assert.deepEqual(insertPlace({ ...panel, buttons: [widget("a", { page: 0, x: 0, y: 0, w: 4, h: 4 })], grid: "16x10" }, { w: 3, h: 2 }, minSize(card("s"), fine)),
     { page: 0, x: 4, y: 0, w: 8, h: 4 });
 });
+
+test("decorations: same kinds as controls.py, never pressed, on their own layer", async () => {
+  const { DECOR_KINDS, newButton: make, pressTarget, isPressable, withType, lookStateFor, buttonProblem, vibrationFor, pageLayout, canPlace, findFreePlace, decorPlace } =
+    await import("../src/cockpit.ts");
+  const python = readFileSync(new URL("../../controls.py", import.meta.url), "utf-8");
+  const kinds = [...python.match(/^DECOR_KINDS = \(([^)]*)\)/m)[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]);
+  assert.deepEqual([...DECOR_KINDS], kinds);
+  assert.equal(make([]).decor, null, "same default as controls.py");
+
+  const n = { code: "KeyN", label: "N", ctrl: false, shift: false, alt: false };
+  const lit = { ...make([]), key: n, state: { field: "vehicle.state.lights_enabled", activeValue: null }, actions: [{ id: "up", label: "", key: n, press: "tap", holdMs: 500 }] };
+  const frame = withType(lit, "decor");
+  assert.deepEqual([frame.decor, frame.key, frame.actions, frame.state.field], ["plate", null, [], null]);
+  assert.equal(pressTarget(frame), null);
+  assert.equal(pressTarget(frame, "up"), null);
+  assert.equal(isPressable(frame), false);
+  assert.equal(lookStateFor(frame, "on"), "idle");
+  assert.equal(buttonProblem({ ...frame, label: "" }), "");
+  assert.deepEqual(vibrationFor("decor"), []);
+  assert.equal(withType(frame, "button").decor, null);
+
+  // A decoration under two buttons: nobody moves, and it is drawn first.
+  const widget = (id, pos) => ({ ...make([]), id, pos });
+  const deco = (id, pos) => ({ ...withType(make([]), "decor"), id, pos });
+  const page = pageLayout([widget("a", { page: 0, x: 0, y: 0, w: 2, h: 2 }), deco("f", { page: 0, x: 0, y: 0, w: 4, h: 3 }), widget("b", { page: 0, x: 2, y: 0, w: 2, h: 2 })])[0];
+  assert.deepEqual(page.map(({ button }) => button.id), ["f", "a", "b"]);
+  assert.deepEqual(page.find(({ button }) => button.id === "a").pos, { page: 0, x: 0, y: 0, w: 2, h: 2 });
+  // Free widgets flow over a placed decoration as if it were not there.
+  assert.deepEqual(pageLayout([deco("f", { page: 0, x: 0, y: 0, w: 8, h: 5 }), widget("c", null)])[0][1].pos, { page: 0, x: 0, y: 0, w: 4, h: 5 });
+  assert.equal(canPlace(page, "a", { page: 0, x: 2, y: 2, w: 2, h: 1 }), true, "a widget may sit on a decoration");
+  assert.equal(canPlace(page, "f", { page: 0, x: 1, y: 1, w: 3, h: 3 }), true, "a decoration may go under widgets");
+  assert.equal(canPlace(page, "f", { page: 0, x: 6, y: 0, w: 4, h: 3 }), false, "but stays on the page");
+  assert.equal(canPlace(page, "a", { page: 0, x: 1, y: 0, w: 2, h: 2 }), false, "widgets still cannot overlap");
+  assert.deepEqual(findFreePlace(page, "copy", 0, 4, 3, undefined, undefined, true), { page: 0, x: 0, y: 0, w: 4, h: 3 });
+  assert.deepEqual(decorPlace({ grid: "16x10" }, { w: 4, h: 3 }), { page: 0, x: 0, y: 0, w: 8, h: 6 });
+});

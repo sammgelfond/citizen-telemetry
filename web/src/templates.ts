@@ -12,7 +12,7 @@ export const GALLERY_TABS: readonly { id: GalleryTab; label: string; empty: stri
   { id: "switches", label: "SWITCHES", empty: "No switch yet." },
   { id: "screens", label: "SCREENS", empty: "No screen yet." },
   { id: "dashboard", label: "DASHBOARD", empty: "No dashboard card yet." },
-  { id: "decor", label: "DECOR", empty: "Frames, dividers, plates and pictures come in a later version." }
+  { id: "decor", label: "DECOR", empty: "No decoration yet." }
 ];
 
 export type WidgetTemplate = {
@@ -44,6 +44,14 @@ const show = (field: string, style: "number" | "bar" | "gauge" | "lamp", min: nu
   key: null,
   state: watch(field),
   display: { style, min, max, unit }
+});
+
+/** A decoration: it never presses anything and sits under the widgets. */
+const decor = (kind: "frame" | "divider" | "text" | "stripe" | "plate" | "image", label: string) => ({
+  label,
+  type: "decor" as const,
+  decor: kind,
+  key: null
 });
 
 const FLIGHT = "vehicle.state.flight";
@@ -117,5 +125,12 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
       ]
     }
   },
+  { id: "decor-frame", tab: "decor", name: "Frame with title", size: { w: 4, h: 3 }, widget: decor("frame", "FLIGHT") },
+  { id: "decor-divider", tab: "decor", name: "Divider", size: { w: 4, h: 1 }, widget: decor("divider", "") },
+  { id: "decor-divider-title", tab: "decor", name: "Titled divider", size: { w: 4, h: 1 }, widget: decor("divider", "SYSTEMS") },
+  { id: "decor-text", tab: "decor", name: "Text", size: { w: 2, h: 1 }, widget: decor("text", "TEXT") },
+  { id: "decor-stripe", tab: "decor", name: "Hazard stripe", size: { w: 4, h: 1 }, widget: decor("stripe", "") },
+  { id: "decor-plate", tab: "decor", name: "Plate", size: { w: 2, h: 2 }, widget: decor("plate", "") },
+  { id: "decor-image", tab: "decor", name: "Picture", size: { w: 2, h: 2 }, widget: decor("image", "") },
   { id: "landed", tab: "screens", name: "Landed", size: { w: 1, h: 1 }, widget: { label: "LANDED", ...show(`${FLIGHT}.state.is_landed`, "lamp", null, null, "") } }
 ];

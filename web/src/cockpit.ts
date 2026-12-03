@@ -8,9 +8,12 @@ export type MacroStep = { key: BoundKey | null; press: "tap" | "hold"; holdMs: n
 /**
  * Widget types: "button" presses a key; "toggle" is a switch that follows the game state;
  * "guarded" has a cover to lift before pressing; "display" only shows a value, never presses;
- * "card" draws a dashboard card: it has no key, its zones (actions) press their own keys.
+ * "card" draws a dashboard card: it has no key, its zones (actions) press their own keys;
+ * "decor" is a decoration: it never presses anything, never lights, and sits under the widgets.
  */
-export type WidgetType = "button" | "toggle" | "guarded" | "display" | "card";
+export type WidgetType = "button" | "toggle" | "guarded" | "display" | "card" | "decor";
+/** What a "decor" widget draws (same list as DECOR_KINDS in controls.py). */
+export type DecorKind = "frame" | "divider" | "text" | "stripe" | "plate" | "image";
 export type DisplayStyle = "number" | "bar" | "gauge" | "lamp";
 export type DisplaySettings = { style: DisplayStyle; min: number | null; max: number | null; unit: string };
 /** Place on one page of the panel's grid; null flows in order into the free cells. */
@@ -67,6 +70,8 @@ export type CockpitButton = {
   actions: ZoneAction[];
   /** The dashboard card a "card" widget draws; null for every other type. */
   card: CardName | null;
+  /** What a "decor" widget draws; null for every other type. */
+  decor: DecorKind | null;
 };
 /** Sequence running now (from the live state). */
 export type RunningMacro = { buttonId: string; step: number; steps: number };
@@ -84,7 +89,11 @@ export const MAX_LABEL_LENGTH = 40;
 export const MAX_STEPS = 10;
 export const MAX_STEP_DELAY_MS = 5000;
 export const MAX_SEQUENCE_MS = 10_000;
-export const WIDGET_TYPES: readonly WidgetType[] = ["button", "toggle", "guarded", "display", "card"];
+export const WIDGET_TYPES: readonly WidgetType[] = ["button", "toggle", "guarded", "display", "card", "decor"];
+export const DECOR_KINDS: readonly DecorKind[] = ["frame", "divider", "text", "stripe", "plate", "image"];
+
+/** A decoration sits on its own layer: it never blocks a widget's place, and widgets never block it. */
+export const isDecor = (button: { type: WidgetType }) => button.type === "decor";
 export const DISPLAY_STYLES: readonly DisplayStyle[] = ["number", "bar", "gauge", "lamp"];
 export const MAX_UNIT_LENGTH = 8;
 /** Same as controls.py. */
@@ -166,6 +175,7 @@ export function withLookValue<S extends LookSection, K extends keyof LookState[S
  * displays stay idle (a value above zero is not "on"); a lamp display follows its lamp.
  */
 export function lookStateFor(button: Pick<CockpitButton, "type" | "display">, light: Light): LookStateName {
+  if (button.type === "decor") return "idle";
   if (button.type === "display" && button.display.style !== "lamp") return "idle";
   return light === "on" ? "active" : "idle";
 }
@@ -414,7 +424,8 @@ export function newButton(taken: Iterable<string>): CockpitButton {
     style: { ...DEFAULT_STYLE },
     look: null,
     actions: [],
-    card: null
+    card: null,
+    decor: null
   };
 }
 
@@ -428,7 +439,7 @@ export type TemplateWidget = Partial<Omit<CockpitButton, "id" | "pos">> & { labe
 export function fromTemplate(widget: TemplateWidget, taken: Iterable<string>): CockpitButton {
   const base = newButton(taken);
   const made: CockpitButton = { ...base, ...structuredClone(widget), id: base.id, pos: null };
-  return made.type === "display" ? withType(made, "display") : made;
+  return made.type === "display" || made.type === "decor" ? withType(made, made.type) : made;
 }
 
 /**
@@ -462,6 +473,16 @@ export function insertPlace(
   return null;
 }
 
+/**
+ * Where a new decoration goes: the top left of the first page, at its template size. It sits
+ * under the widgets there, so nothing has to move; the player then drags it into place.
+ */
+export function decorPlace(panel: { grid?: GridName }, size: Size): WidgetPos {
+  const grid = gridOf(panel);
+  const scale = Math.max(1, Math.round(grid.columns / PAGE_COLUMNS));
+  return { page: 0, x: 0, y: 0, w: Math.min(grid.columns, size.w * scale), h: Math.min(grid.rows, size.h * scale) };
+}
+
 export function newPanel(taken: Iterable<string>): CockpitPanel {
   return { id: newId("panel", taken), title: "NEW PANEL", grid: DEFAULT_GRID, theme: DEFAULT_THEME, buttons: [] };
 }
@@ -474,7 +495,7 @@ export function gridOf(panel: { grid?: GridName }): Grid {
 export function vibrationFor(type: WidgetType): number[] {
   if (type === "toggle") return [8, 30, 8];
   if (type === "guarded") return [25, 40, 60];
-  if (type === "display") return [];
+  if (type === "display" || type === "decor") return [];
   if (type === "card") return [15];
   return [15];
 }
@@ -486,7 +507,7 @@ export type PressTarget = { label: string; key: BoundKey | null; press: "tap" | 
  * when the zone does not exist or the widget is a display (it never presses anything).
  */
 export function pressTarget(button: CockpitButton, action: string = MAIN_ACTION): PressTarget | null {
-  if (button.type === "display") return null;
+  if (button.type === "display" || button.type === "decor") return null;
   if (action === MAIN_ACTION) {
     // A card has no key of its own: only its zones press.
     if (button.type === "card") return null;
@@ -523,14 +544,19 @@ export function setZone(button: CockpitButton, id: string, patch: ZonePatch | nu
 }
 
 export function isPressable(button: CockpitButton): boolean {
-  return button.type !== "display";
+  return button.type !== "display" && button.type !== "decor";
 }
 
 /** Change a widget's type, keeping what still applies. A display never keeps a key. */
 export function withType(button: CockpitButton, type: WidgetType): CockpitButton {
   const card = type === "card" ? button.card : null;
-  if (type !== "display") return { ...button, type, card };
-  return { ...button, type, key: null, press: "tap", steps: [], actions: [], card };
+  const decor = type === "decor" ? button.decor ?? "plate" : null;
+  if (type === "decor") {
+    const state = { field: null, activeValue: null };
+    return { ...button, type, key: null, press: "tap", steps: [], actions: [], card, decor, state };
+  }
+  if (type !== "display") return { ...button, type, card, decor };
+  return { ...button, type, key: null, press: "tap", steps: [], actions: [], card, decor };
 }
 
 export type DisplayReading = {
@@ -598,7 +624,7 @@ export function sequenceProblem(button: CockpitButton): string {
 
 /** Why a widget cannot be saved yet, or "" when it can (same rules as controls.py). */
 export function buttonProblem(button: CockpitButton): string {
-  if (button.type === "card") return "";
+  if (button.type === "card" || button.type === "decor") return "";
   if (button.type !== "display") return sequenceProblem(button);
   if (!button.state.field) return `${button.label}: pick the value this display shows.`;
   const { min, max } = button.display;
@@ -800,8 +826,9 @@ export function pageLayout(buttons: CockpitButton[], grid: Grid = GRIDS[DEFAULT_
     const pos = button.pos;
     if (pos && Number.isInteger(pos.page) && pos.page >= 0 && pos.page < MAX_PAGES) {
       open(pos.page);
-      if (fits(cells[pos.page], grid, pos.x, pos.y, pos.w, pos.h)) {
-        take(cells[pos.page], pos);
+      // A placed decoration only has to stay on the page: it takes no cell.
+      if (isDecor(button) ? inside(grid, pos) : fits(cells[pos.page], grid, pos.x, pos.y, pos.w, pos.h)) {
+        if (!isDecor(button)) take(cells[pos.page], pos);
         pages[pos.page].push({ button, pos });
         continue;
       }
@@ -837,6 +864,8 @@ export function pageLayout(buttons: CockpitButton[], grid: Grid = GRIDS[DEFAULT_
     });
   }
   while (pages.length > 1 && pages[pages.length - 1].length === 0) pages.pop();
+  // Decorations first: drawn first, they stay under the widgets.
+  for (const page of pages) page.sort((a, b) => Number(isDecor(b.button)) - Number(isDecor(a.button)));
   return pages;
 }
 
@@ -845,9 +874,17 @@ function overlap(a: WidgetPos, b: WidgetPos): boolean {
 }
 
 /** Whether a widget can go to `pos` without leaving its page or covering another widget. */
-export function canPlace(placed: PlacedWidget[], id: string, pos: WidgetPos, grid: Grid = GRIDS[DEFAULT_GRID]): boolean {
+export function canPlace(
+  placed: PlacedWidget[],
+  id: string,
+  pos: WidgetPos,
+  grid: Grid = GRIDS[DEFAULT_GRID],
+  decor: boolean = placed.some((item) => item.button.id === id && isDecor(item.button))
+): boolean {
   if (!Number.isInteger(pos.page) || pos.page < 0 || pos.page >= MAX_PAGES || !inside(grid, pos)) return false;
-  return placed.every((item) => item.button.id === id || !overlap(item.pos, pos));
+  // Decorations and widgets are on two layers: neither blocks the other, and decorations may overlap.
+  if (decor) return true;
+  return placed.every((item) => item.button.id === id || isDecor(item.button) || !overlap(item.pos, pos));
 }
 
 /** Places for every widget the pages show, so that moving one does not reflow the others. */
@@ -911,7 +948,8 @@ export function findFreePlace(
   w: number,
   h: number,
   grid: Grid = GRIDS[DEFAULT_GRID],
-  min: Size = ONE_CELL
+  min: Size = ONE_CELL,
+  decor = false
 ): WidgetPos | null {
   for (let size = 0; ; size++) {
     const width = Math.max(min.w, Math.min(grid.columns, w - size));
@@ -919,7 +957,7 @@ export function findFreePlace(
     for (let y = 0; y + height <= grid.rows; y++) {
       for (let x = 0; x + width <= grid.columns; x++) {
         const pos = { page, x, y, w: width, h: height };
-        if (canPlace(placed, id, pos, grid)) return pos;
+        if (canPlace(placed, id, pos, grid, decor)) return pos;
       }
     }
     if (width <= min.w && height <= min.h) return null;
