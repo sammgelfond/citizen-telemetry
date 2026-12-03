@@ -264,6 +264,9 @@ def _check_places(buttons: list[dict[str, Any]], grid: str) -> None:
         if not (0 <= pos["x"] and 1 <= pos["w"] and pos["x"] + pos["w"] <= columns
                 and 0 <= pos["y"] and 1 <= pos["h"] and pos["y"] + pos["h"] <= rows):
             raise ValueError("Widget is outside its page.")
+        # Decorations sit on their own layer, under the widgets: only widgets may not overlap.
+        if button["type"] == "decor":
+            continue
         if any(_overlaps(pos, other) for other in placed):
             raise ValueError("Two widgets overlap on the same page.")
         placed.append(pos)

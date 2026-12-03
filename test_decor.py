@@ -48,6 +48,21 @@ class DecorValidationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_controls(nameless)
 
+    def test_a_decoration_may_sit_under_widgets_but_stays_on_its_page(self) -> None:
+        data = controls_with_decor()
+        buttons = data["panels"][0]["buttons"]
+        buttons[0]["pos"] = {"page": 0, "x": 0, "y": 0, "w": 2, "h": 2}
+        buttons[1]["pos"] = {"page": 0, "x": 2, "y": 0, "w": 2, "h": 2}
+        buttons.append(decor(id="plate", decor="plate", pos={"page": 0, "x": 1, "y": 1, "w": 2, "h": 2}))
+        self.assertEqual(len(validate_controls(data)["panels"][0]["buttons"]), 5)
+        buttons[1]["pos"] = {"page": 0, "x": 1, "y": 0, "w": 2, "h": 2}
+        with self.assertRaises(ValueError):
+            validate_controls(data)  # two widgets still cannot overlap
+        buttons[1]["pos"] = {"page": 0, "x": 2, "y": 0, "w": 2, "h": 2}
+        buttons[-1]["pos"] = {"page": 0, "x": 7, "y": 0, "w": 2, "h": 2}
+        with self.assertRaises(ValueError):
+            validate_controls(data)  # past the page edge
+
     def test_a_decoration_never_presses_or_lights(self) -> None:
         zone = {"id": "up", "label": "UP", "key": None, "press": "tap", "holdMs": 500}
         key = {"code": "KeyN", "label": "N", "ctrl": False, "shift": False, "alt": False}

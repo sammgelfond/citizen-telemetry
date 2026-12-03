@@ -6,7 +6,7 @@
 # NAME: dashboard dashboard-edit cockpit cockpit-sequence sound-alerts (default: all),
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets,
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards,
-# cockpit-decor / cockpit-decor-gallery for decorations,
+# cockpit-decor / cockpit-decor-gallery for decorations (cockpit-decor-save also presses DONE, to check the save),
 # or cockpit-looks / cockpit-looks-edit / cockpit-looks-active for widgets with their own look (THEME=industrial etc. picks the panel theme).
 # Pictures land in WORK_DIR/shots; check them, then copy the good ones into screenshots/.
 # Each picture gets a fresh demo server, so one shot never changes the next.
@@ -64,6 +64,7 @@ for name in "${NAMES[@]}"; do
     cockpit-card-list) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card-list 1300 cockpit "EDIT%20PANELS" "DASHBOARD widgets,Ship systems" ;;
     cockpit-card-zones) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card-zones 1300 cockpit "EDIT%20PANELS" "DASHBOARD widgets,Ship systems,SET KEY" ;;
     cockpit-decor) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-decor 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DECOR,Frame with title" ;;
+    cockpit-decor-save) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-decor-save 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DECOR,Frame with title,DONE" ;;
     cockpit-decor-gallery) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-decor-gallery 1300 cockpit "EDIT%20PANELS" "DECOR,Hazard stripe" ;;
     cockpit-card-gear) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card-gear 1000 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Gear %26 VTOL" ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;
