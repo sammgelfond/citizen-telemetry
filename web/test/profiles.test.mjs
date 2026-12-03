@@ -10,11 +10,10 @@ test("profile labels drop the maker and read like the ship", () => {
 });
 
 test("live state and API answers are checked", () => {
-  assert.deepEqual(parseShipProfile(null), { ship: null, controls: "default", automations: "default" });
-  assert.deepEqual(parseShipProfile({ ship: "drak_marauder", controls: "drak_marauder", automations: "<x>" }), {
+  assert.deepEqual(parseShipProfile(null), { ship: null, controls: "default" });
+  assert.deepEqual(parseShipProfile({ ship: "drak_marauder", controls: "<x>" }), {
     ship: "drak_marauder",
-    controls: "drak_marauder",
-    automations: "default"
+    controls: "default"
   });
   assert.deepEqual(parseProfileInfo({ profile: "drak_marauder", active: "default", ship: null, ships: ["drak_marauder", 4, "A B"] }), {
     profile: "drak_marauder",

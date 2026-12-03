@@ -20,14 +20,12 @@ TAB_TITLES = {
     "dashboard": "Dashboard",
     "alerts": "Alerts & Sounds",
     "cockpit": "Cockpit",
-    "automations": "Automations",
 }
 WINDOW_TITLE_PREFIX = "Star Citizen | "
 DEFAULT_SIZES = {
     "dashboard": (1280, 860),
     "alerts": (1100, 860),
     "cockpit": (900, 640),
-    "automations": (1200, 820),
 }
 MIN_SIZE = (360, 240)
 MAX_COORDINATE = 100_000

@@ -1,4 +1,4 @@
-"""Per-ship profiles for the cockpit panels and the automations.
+"""Per-ship profiles for the cockpit panels.
 
 A file holds one profile used by every ship (``default``) and, optionally, one per ship, keyed by
 the ship class without its numbers (``DRAK_Marauder_200000304238`` -> ``drak_marauder``). A ship

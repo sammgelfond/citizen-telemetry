@@ -1,6 +1,6 @@
 # Citizen Telemetry
 
-**A real-time Star Citizen telemetry dashboard, button panel and automation tool for Windows.**
+**A real-time Star Citizen telemetry dashboard and button panel for Windows.**
 
 [English](README.md) · [Français](README.fr.md)
 
@@ -20,13 +20,9 @@ The screenshots show illustrative preview data.
 | --- | --- |
 | ![Cockpit panels for the ship flown, with keybind buttons and state lights](screenshots/cockpit.png) | ![Sequence button editor with steps, and the per-ship profile picker](screenshots/cockpit-sequence.png) |
 
-| Automations | Sound alerts |
+| Sound alerts | Alert rule |
 | --- | --- |
-| ![Automation rules, arm switch, ship profile and activity log](screenshots/automations.png) | ![Sound alerts and saved profiles](screenshots/sound-alerts.png) |
-
-| Alert rule |
-| --- |
-| ![Sound alert repeat and volume controls](screenshots/sound-alert-rule.png) |
+| ![Sound alerts and saved profiles](screenshots/sound-alerts.png) | ![Sound alert repeat and volume controls](screenshots/sound-alert-rule.png) |
 
 ## What you can do
 
@@ -36,10 +32,9 @@ The screenshots show illustrative preview data.
 - Save and load named sound profiles.
 - Click **⧉ OPEN … IN NEW WINDOW** to move any tab to its own window, for example the COCKPIT on a second screen. Only the main window opens at launch; a detached window reopens where you last left it.
 - Build your own button panels in the **COCKPIT** tab: each button presses one of your Star Citizen keybinds (tap or hold, with Ctrl/Shift/Alt) and lights up from the real game state, for example LANDING GEAR glows when the gear is down and blinks while it moves.
-- Create rules in the **AUTOMATIONS** tab that press a keybind when the game reports a state, for example the missile warning indicator → countermeasures. Nothing is pressed until you switch **ARMED** on (off at every launch), keys are only sent while Star Citizen is the active window, and each press is listed in an activity log. Automating inputs from game state may fall under CIG's rules on automation; use it at your own discretion.
 - Pick a button's key **FROM GAME KEYBINDS** instead of pressing it: the app reads the binds you changed in Star Citizen (`actionmaps.xml`, LIVE or PTU, read only) and adds the game's default keys for common ship actions. Defaults may change with patches, so check them in **Options → Keybindings**. Binds the app cannot send (mouse buttons, double taps, Right Alt/Ctrl/Shift) are listed but greyed out.
 - Make a COCKPIT button press several keys in a row: choose **SEQUENCE** in its settings and add up to 10 steps, each with a key, tap or hold, and a wait before the next one (10 seconds at most in total). The first key brings Star Citizen to the front (from the phone, the game must already be in front); if you switch to another window during the sequence, it stops instead of typing there. Press the button again to stop it. Sending several keys from one press may fall under CIG's rules on automation; use it at your own discretion.
-- Give a ship its own COCKPIT panels and AUTOMATIONS: in the editor, pick **+ MARAUDER ONLY** (with your ship's name) while flying it. The app switches to that ship's set whenever you fly it and uses the **ALL SHIPS** set for every other ship. A rule whose condition is already true when you change ship does not fire.
+- Give a ship its own COCKPIT panels: in the editor, pick **+ MARAUDER ONLY** (with your ship's name) while flying it. The app switches to that ship's panels whenever you fly it and uses the **ALL SHIPS** panels for every other ship.
 - Read in the FUEL card how long your hydrogen lasts at the current burn rate, and how many quantum jumps like your last one the tank still allows.
 - See your actual ship from above in the SHIELDS and SHIP & SYSTEMS cards, tinted to match the app; in SHIELDS it turns green, amber or red with your shield level. Images come from [FleetYards.net](https://fleetyards.net).
 - Optionally record telemetry changes to timestamped JSONL log files.
@@ -80,13 +75,13 @@ py -3.15 -m venv .venv
 
 The first time, Windows asks whether Python may use the network: allow it on **private networks** only. The phone and the PC must be on the same Wi-Fi, and that network's profile must be **Private** in Windows settings. If the PC has several addresses (for example with a VPN), pick the one of your home Wi-Fi (usually `192.168…`).
 
-From the phone you can view telemetry and press COCKPIT buttons. Panels, alerts, automations and the telemetry connection are only changed on the PC. A phone button only presses its key while Star Citizen is the active window on the PC; it never brings the game to the front.
+From the phone you can view telemetry and press COCKPIT buttons. Panels, alerts and the telemetry connection are only changed on the PC. A phone button only presses its key while Star Citizen is the active window on the PC; it never brings the game to the front.
 
 ## Privacy and safety
 
 - The telemetry server binds to `127.0.0.1` by default. Keep it local; do not expose it to your network.
 - Sound files, alert rules, and dashboard layout are saved on your computer (in `%LOCALAPPDATA%\CitizenTelemetry`) and restored at every launch.
-- The COCKPIT and AUTOMATIONS tabs only send the keys saved on its buttons, and only to the Star Citizen window.
+- The COCKPIT tab only sends the keys saved on its buttons, and only to the Star Citizen window.
 - Phone access is off until you turn it on. It then listens on port 2950 of your home network, answers only devices with a private (home-network) address, and only phones paired with a one-time code that expires after 5 minutes; only a hash of each phone's key is saved. The connection is plain HTTP on your Wi-Fi: use it on a network you trust, and turn it off when you do not need it.
 - Ship images: the app downloads the public FleetYards.net ship list about once a week and the top view of a ship the first time you fly it, then keeps them in `%LOCALAPPDATA%\CitizenTelemetry\ship-images`. These requests contain nothing about you. To stay fully offline, click **EDIT LAYOUT** and untick **SHIP IMAGES · FLEETYARDS.NET**.
 - Logging is off until you choose **START LOG**. Logs can contain your aUEC balance, ship name, and game-provided identifiers; treat them as private.

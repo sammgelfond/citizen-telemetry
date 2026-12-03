@@ -1,4 +1,4 @@
-/** Sort telemetry fields into readable categories for the Cockpit and Automations pickers. */
+/** Sort telemetry fields into readable categories for the Cockpit and alert pickers. */
 
 type Category = { label: string; match: (path: string) => boolean; first?: string[] };
 

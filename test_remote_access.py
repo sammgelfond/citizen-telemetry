@@ -87,7 +87,6 @@ class PhoneServerTests(unittest.IsolatedAsyncioTestCase):
         self.app.remote = RemoteAccess(base / "phone.json")
         self.app.remote.set_enabled(True)
         self.app.controls_path = base / "controls.json"
-        self.app.automations_path = base / "automations.json"
         self.app.grid_path = base / "grid.json"
         # The test client connects from 127.0.0.1; treat it as a phone on the home network.
         self.app.remote_client_allowed = lambda address: address == "127.0.0.1"
@@ -135,7 +134,7 @@ class PhoneServerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_phone_cannot_change_settings_or_run_commands(self) -> None:
         await self.pair()
-        for path in ("/api/controls", "/api/automations", "/api/automations/arm", "/api/grid",
+        for path in ("/api/controls", "/api/grid",
                      "/api/windows/open", "/api/remote/enable", "/api/remote/code", "/api/sound-alerts"):
             response = await self.phone.post(path, json={})
             self.assertIn(response.status, (404, 405), path)

@@ -1,15 +1,14 @@
 /** Detached windows: which tab a window shows, and which saves came from another window. */
 
-export const TABS = ["dashboard", "alerts", "cockpit", "automations"] as const;
+export const TABS = ["dashboard", "alerts", "cockpit"] as const;
 export type Tab = (typeof TABS)[number];
-export type RevisionKey = "grid" | "sounds" | "controls" | "automations";
+export type RevisionKey = "grid" | "sounds" | "controls";
 export type Revisions = Record<RevisionKey, { n: number; by: string | null }>;
 
 export const TAB_NAMES: Record<Tab, string> = {
   dashboard: "DASHBOARD",
   alerts: "ALERTS & SOUNDS",
-  cockpit: "COCKPIT",
-  automations: "AUTOMATIONS"
+  cockpit: "COCKPIT"
 };
 
 export function isTab(value: unknown): value is Tab {
@@ -30,7 +29,7 @@ export function newClientId(): string {
 export function parseRevisions(raw: unknown): Partial<Revisions> {
   if (typeof raw !== "object" || raw === null) return {};
   const result: Partial<Revisions> = {};
-  for (const key of ["grid", "sounds", "controls", "automations"] as const) {
+  for (const key of ["grid", "sounds", "controls"] as const) {
     const entry = (raw as Record<string, unknown>)[key];
     if (typeof entry !== "object" || entry === null) continue;
     const { n, by } = entry as { n?: unknown; by?: unknown };

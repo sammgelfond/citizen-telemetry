@@ -93,12 +93,12 @@ class DetachedWindowsTests(unittest.TestCase):
             backend = FakeBackend()
             windows = manager(directory, backend)
             windows.open("cockpit")
-            windows.open("automations")
-            backend.handles["automations"].on_geometry(RECT)
+            windows.open("alerts")
+            backend.handles["alerts"].on_geometry(RECT)
             windows.close_all()
             self.assertTrue(all(handle.closed for handle in backend.handles.values()))
             self.assertEqual(windows.open_tabs(), [])
-            self.assertEqual(load_geometries(windows.path), {"automations": RECT})
+            self.assertEqual(load_geometries(windows.path), {"alerts": RECT})
 
     def test_unknown_tab_and_no_backend(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

@@ -142,8 +142,9 @@ class GameKeySender:
     ) -> None:
         """Press a key in the game.
 
-        With require_foreground (used by automations) the key is only sent when the game is
-        already the active window; focus is never taken from whatever the player is using.
+        With require_foreground (used by the phone, and by sequence steps after the first) the key
+        is only sent when the game is already the active window; focus is never taken from
+        whatever the player is using.
         """
         modifiers, key_down, key_up = key_sequence(code, ctrl, shift, alt)
         hold = TAP_HOLD_SECONDS if hold_ms is None else max(MIN_HOLD_MS, min(MAX_HOLD_MS, hold_ms)) / 1000

@@ -14,7 +14,7 @@
     info: ProfileInfo;
     /** Ship flown now (live), e.g. "drak_marauder". */
     ship: string | null;
-    /** "panels" or "automations", for the texts. */
+    /** What the profiles hold, e.g. "panels", for the texts. */
     what: string;
     /** Unsaved changes: switching profile is blocked. */
     locked?: boolean;

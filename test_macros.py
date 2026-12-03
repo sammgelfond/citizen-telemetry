@@ -56,7 +56,6 @@ class SequenceRunTests(unittest.IsolatedAsyncioTestCase):
         base = Path(self.directory.name)
         self.app = TelemetryWebApp()
         self.app.controls_path = base / "controls.json"
-        self.app.automations_path = base / "automations.json"
         self.backend = FakeBackend()
         self.app.key_sender = fake_sender(self.backend)
         self.client = TestClient(TestServer(self.app._create_http_app()))
@@ -121,7 +120,7 @@ class SequenceRunTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.downs(), [SCAN["KeyU"]])
         self.assertIsNone(self.app.macro)
 
-    async def test_an_automation_pressing_meanwhile_delays_a_step(self) -> None:
+    async def test_another_press_meanwhile_delays_a_step(self) -> None:
         self.use([step("KeyU")])
         lock = self.app.key_sender._lock
         lock.acquire()

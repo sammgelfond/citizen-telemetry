@@ -43,7 +43,7 @@
     enumLabels,
     format,
     remote = false,
-    shipProfile = { ship: null, controls: DEFAULT_PROFILE, automations: DEFAULT_PROFILE },
+    shipProfile = { ship: null, controls: DEFAULT_PROFILE },
     macro = null
   }: {
     active: boolean;

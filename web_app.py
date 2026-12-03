@@ -8,20 +8,11 @@ import queue
 import re
 import threading
 import time
-from collections import deque
 from pathlib import Path
 from typing import Any
 
 from aiohttp import WSMsgType, web
 
-from automations import (
-    DEFAULT_AUTOMATIONS,
-    PERCENT_FIELDS,
-    AutomationEngine,
-    automations_path,
-    numeric_value,
-    validate_automations,
-)
 from controls import DEFAULT_CONTROLS, controls_path, find_button, validate_controls
 from sc_keybinds import load_keybinds
 from ship_profiles import DEFAULT_PROFILE, active_profile, get_profile, load_profiles, save_profile, ship_key
@@ -54,7 +45,7 @@ MACRO_BUSY_RETRIES = 10
 # A second press this soon after the start is a double-click, not a request to stop.
 MACRO_STOP_GRACE_SECONDS = 0.4
 MACRO_BUSY_WAIT_SECONDS = 0.1
-REVISION_KEYS = ("grid", "sounds", "controls", "automations")
+REVISION_KEYS = ("grid", "sounds", "controls")
 NO_FRAMES_STATUS = "SERVER REACHABLE · NO FRAMES YET, SPAWN IN GAME"
 
 
@@ -109,15 +100,9 @@ class TelemetryWebApp:
         self.grid_path = grid_layout_path()
         self.controls_path = controls_path()
         self.key_sender: GameKeySender | None = None
-        self.automations_path = automations_path()
-        self.automation = AutomationEngine()
         # Ship flown last (profile key); kept while the game reports no class name.
         self.ship: str | None = None
-        self.active_profiles = {"controls": DEFAULT_PROFILE, "automations": DEFAULT_PROFILE}
-        self.automation_error: str | None = None
-        self.automation_log: deque[dict[str, Any]] = deque(maxlen=20)
-        self._automation_tasks: set[asyncio.Task[None]] = set()
-        self._automation_lock: asyncio.Lock | None = None
+        self.active_profiles = {"controls": DEFAULT_PROFILE}
         # Sequence (macro) running now: {"buttonId", "step", "steps"}; pressing it again stops it.
         self.macro: dict[str, Any] | None = None
         self._macro_cancel: asyncio.Event | None = None
@@ -215,7 +200,7 @@ class TelemetryWebApp:
                 await self._runner.cleanup()
 
     def _create_http_app(self) -> web.Application:
-        self._load_automation_rules()
+        self._apply_profiles()
         app = web.Application(client_max_size=64 * 1024 * 1024, middlewares=[local_host_only, same_origin_only])
         app.router.add_get("/ws", self._websocket)
         app.router.add_get("/api/remote/whoami", self._whoami)
@@ -231,10 +216,7 @@ class TelemetryWebApp:
         app.router.add_get("/api/controls", self._get_controls)
         app.router.add_post("/api/controls", self._save_controls)
         app.router.add_post("/api/controls/press", self._press_control)
-        app.router.add_get("/api/automations", self._get_automations)
         app.router.add_get("/api/ship-image/{name}", self._get_ship_image)
-        app.router.add_post("/api/automations", self._save_automations)
-        app.router.add_post("/api/automations/arm", self._arm_automations)
         app.router.add_get("/api/keybinds", self._get_keybinds)
         app.router.add_post("/api/windows/open", self._open_window)
         app.router.add_post("/api/windows/close", self._close_window)
@@ -256,7 +238,6 @@ class TelemetryWebApp:
         app.router.add_get("/api/grid", self._get_grid)
         app.router.add_get("/api/controls", self._get_controls)
         app.router.add_post("/api/controls/press", self._press_control)
-        app.router.add_get("/api/automations", self._get_automations)
         app.router.add_get("/api/ship-image/{name}", self._get_ship_image)
         app.router.add_get("/{path:.*}", self._serve_file)
         return app
@@ -458,9 +439,7 @@ class TelemetryWebApp:
     # --- per-ship profiles -------------------------------------------------------------------
 
     def _profiles(self, kind: str) -> dict[str, Any]:
-        if kind == "controls":
-            return load_profiles(self.controls_path, validate_controls, DEFAULT_CONTROLS)
-        return load_profiles(self.automations_path, validate_automations, DEFAULT_AUTOMATIONS)
+        return load_profiles(self.controls_path, validate_controls, DEFAULT_CONTROLS)
 
     def _profile_view(self, kind: str, profiles: dict[str, Any], name: str) -> dict[str, Any]:
         return {
@@ -493,18 +472,13 @@ class TelemetryWebApp:
         if not isinstance(payload, dict) or kind not in payload:
             return web.json_response({"error": f"{kind.capitalize()} payload is invalid."}, status=400)
         name = payload.get("profile", DEFAULT_PROFILE)
-        validate = validate_controls if kind == "controls" else validate_automations
-        fallback = DEFAULT_CONTROLS if kind == "controls" else DEFAULT_AUTOMATIONS
-        path = self.controls_path if kind == "controls" else self.automations_path
         try:
-            profiles = save_profile(path, validate, fallback, name, payload[kind])
+            profiles = save_profile(self.controls_path, validate_controls, DEFAULT_CONTROLS, name, payload[kind])
         except ValueError as error:
             return web.json_response({"error": str(error)}, status=400)
         except OSError as error:
             return web.json_response({"error": f"Could not save {kind}: {error}"}, status=500)
         self._apply_profiles()
-        if kind == "automations":
-            self.automation_error = None
         await self._bump_revision(kind, request)
         shown = name if get_profile(profiles, name) is not None else active_profile(profiles, self.ship)
         return web.json_response(self._profile_view(kind, profiles, shown))
@@ -519,20 +493,6 @@ class TelemetryWebApp:
         if controls != self.active_profiles["controls"]:
             self.active_profiles["controls"] = controls
             changed.add("controls")
-        try:
-            profiles = self._profiles("automations")
-            name = active_profile(profiles, self.ship)
-            rules = get_profile(profiles, name)["rules"]
-            self.automation_error = None
-        except (OSError, ValueError) as error:
-            name, rules = DEFAULT_PROFILE, []
-            self.automation_error = str(error)
-        self.automation.set_rules(rules)
-        if name != self.active_profiles["automations"]:
-            self.active_profiles["automations"] = name
-            # Another ship's rules: whatever is already true when switching is not a new event.
-            self.automation.reset()
-            changed.add("automations")
         return changed
 
     def _on_ship(self, class_name: object) -> None:
@@ -644,7 +604,7 @@ class TelemetryWebApp:
             await self._broadcast_state()
 
     async def _press_step(self, step: dict[str, Any], require_foreground: bool) -> None:
-        """An automation pressing at the same moment gets a short while to finish first."""
+        """Another press at the same moment (e.g. from the phone) gets a short while to finish first."""
         for attempt in range(MACRO_BUSY_RETRIES):
             try:
                 await self._press_key(step["key"], step["holdMs"] if step["press"] == "hold" else None, require_foreground)
@@ -706,9 +666,6 @@ class TelemetryWebApp:
             self.key_sender = GameKeySender()
         return self.key_sender
 
-    def _load_automation_rules(self) -> None:
-        self._apply_profiles()
-
     async def _get_ship_image(self, request: web.Request) -> web.Response:
         found = await self.ship_images.image_for(request.match_info.get("name"))
         if found is None:
@@ -730,63 +687,6 @@ class TelemetryWebApp:
             return web.json_response({"error": f"Could not save the setting: {error}"}, status=500)
         await self._broadcast_state()
         return web.json_response({"enabled": enabled})
-
-    async def _get_automations(self, request: web.Request) -> web.Response:
-        return await self._get_profile("automations", request)
-
-    async def _save_automations(self, request: web.Request) -> web.Response:
-        return await self._save_profile("automations", request)
-
-    async def _arm_automations(self, request: web.Request) -> web.Response:
-        try:
-            payload = await request.json()
-        except (json.JSONDecodeError, web.HTTPBadRequest):
-            return web.json_response({"error": "Invalid JSON body."}, status=400)
-        armed = payload.get("armed") if isinstance(payload, dict) else None
-        if not isinstance(armed, bool):
-            return web.json_response({"error": "'armed' must be true or false."}, status=400)
-        self.automation.armed = armed
-        await self._broadcast_state()
-        return web.json_response({"armed": armed})
-
-    def _fire_automations(self, values: dict[str, object]) -> None:
-        for rule in self.automation.on_frame(values, time.monotonic()):
-            path = rule["condition"]["field"]
-            value = numeric_value(path, values) if path in PERCENT_FIELDS else values.get(path)
-            task = asyncio.create_task(self._run_automation(rule, value))
-            self._automation_tasks.add(task)
-            task.add_done_callback(self._automation_tasks.discard)
-
-    async def _run_automation(self, rule: dict[str, Any], value: object) -> None:
-        key = rule["key"]
-        result, message = "sent", ""
-        if self._automation_lock is None:
-            self._automation_lock = asyncio.Lock()
-        try:
-            # Rules firing on the same frame (e.g. decoy and noise) go one after the other.
-            async with self._automation_lock:
-                await asyncio.to_thread(
-                    self._sender().press,
-                    key["code"],
-                    ctrl=key["ctrl"],
-                    shift=key["shift"],
-                    alt=key["alt"],
-                    hold_ms=rule["holdMs"] if rule["press"] == "hold" else None,
-                    require_foreground=True,
-                )
-        except GameInputError as error:
-            result, message = error.reason, str(error)
-        self.automation_log.appendleft(
-            {
-                "time": time.time() * 1000,
-                "ruleId": rule["id"],
-                "rule": rule["name"],
-                "value": value if isinstance(value, (str, int, float, bool)) else None,
-                "result": result,
-                "message": message,
-            }
-        )
-        await self._broadcast_state()
 
     async def _get_current_sounds(self, _request: web.Request) -> web.Response:
         try:
@@ -951,8 +851,6 @@ class TelemetryWebApp:
                 except queue.Empty:
                     break
                 changed = True
-                if kind in {"connected", "error", "ended", "finished"}:
-                    self.automation.reset()
                 if kind == "connected":
                     self.connected_at = time.monotonic()
                     self.status_text = "SERVER CONNECTED · WAITING FOR FRAMES"
@@ -962,7 +860,6 @@ class TelemetryWebApp:
                     changes = changed_values(payload, self.latest_values)
                     self.latest_values = payload
                     self._on_ship(payload.get("vehicle.state.class_name"))
-                    self._fire_automations(payload)
                     self.status_text = "LIVE TELEMETRY"
                     self.status_tone = "good"
                     self._record_frame(changes)
@@ -1026,10 +923,6 @@ class TelemetryWebApp:
             "connectionActive": self.connection is not None,
             "logActive": self.log_writer.is_active,
             "logStatus": self.log_status,
-            "automationsArmed": self.automation.armed,
-            "automationMet": self.automation.met(),
-            "automationLog": list(self.automation_log),
-            "automationError": self.automation_error,
             "windowsAvailable": self.windows.available,
             "detachedTabs": self.windows.open_tabs(),
             "revisions": self.revisions,

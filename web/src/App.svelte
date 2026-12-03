@@ -36,8 +36,6 @@
     shipDisplayName,
     shipImageUrl
   } from "./visuals";
-  import AutomationsTab from "./AutomationsTab.svelte";
-  import { parseLog, type LogEntry } from "./automations";
   import CockpitTab from "./CockpitTab.svelte";
   import PhoneAccessPanel from "./PhoneAccessPanel.svelte";
   import PhonePairing from "./PhonePairing.svelte";
@@ -451,14 +449,9 @@
   let runningMacro: RunningMacro | null = null;
   let detachedTabs: Tab[] = [];
   let knownRevisions: Partial<Record<RevisionKey, number>> = {};
-  let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0, automations: 0 };
+  let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0 };
   let cockpitDirty = false;
-  let automationsDirty = false;
   let windowError = "";
-  let automationsArmed = false;
-  let automationMet: Record<string, boolean> = {};
-  let automationLog: LogEntry[] = [];
-  let automationError: string | null = null;
   let savedSounds: Record<SoundAlertId, StoredSoundAlert> = {};
   let soundsReady = false;
   let soundSyncTimer: number | undefined;
@@ -541,7 +534,6 @@
     if (!detachedView) {
       if (location.hash === "#alerts") activeTab = "alerts";
       if (location.hash === "#cockpit") activeTab = "cockpit";
-      if (location.hash === "#automations") activeTab = "automations";
     }
     // A detached window only loads what its tab needs, so it never saves anything else.
     if (!detachedView || detachedView === "dashboard") void loadGrid();
@@ -567,7 +559,6 @@
   $: shownTabDetached = !detachedView && !isPhone && detachedTabs.includes(activeTab);
   $: activeTabDirty =
     (activeTab === "cockpit" && cockpitDirty) ||
-    (activeTab === "automations" && automationsDirty) ||
     (activeTab === "dashboard" && editLayout);
 
   function applyRevisions(raw: unknown): void {
@@ -576,7 +567,7 @@
     for (const key of result.changed) {
       if (key === "grid" && !editLayout && (!detachedView || detachedView === "dashboard")) void loadGrid();
       if (key === "sounds" && usesSounds) void loadSavedSounds();
-      if (key === "controls" || key === "automations") {
+      if (key === "controls") {
         externalRevisions = { ...externalRevisions, [key]: externalRevisions[key] + 1 };
       }
     }
@@ -670,13 +661,6 @@
         statusTone = nextStatusTone;
         logActive = message.logActive === true;
         connectionActive = message.connectionActive === true;
-        automationsArmed = message.automationsArmed === true;
-        automationMet =
-          typeof message.automationMet === "object" && message.automationMet !== null
-            ? (message.automationMet as Record<string, boolean>)
-            : {};
-        automationLog = parseLog(message.automationLog);
-        automationError = typeof message.automationError === "string" ? message.automationError : null;
         windowsAvailable = message.windowsAvailable === true;
         detachedTabs = parseTabs(message.detachedTabs);
         shipImagesEnabled = message.shipImages !== false;
@@ -1801,7 +1785,7 @@
         {:else}
           <h1>FLIGHT SYSTEMS <span>/</span> TELEMETRY</h1>
         {/if}
-        <p>STAR CITIZEN <i>·</i> {isPhone ? "PHONE LINK" : "LOCAL LINK"} <i>·</i> COCKPIT KEYBINDS{#if phoneAccess.listening && clientMode === "pc" && !detachedView} <button class="phone-badge" onclick={() => (showPhonePanel = true)}>PHONE ACCESS ON{phoneAccess.phones ? ` · ${phoneAccess.phones} CONNECTED` : ""}</button>{/if}{#if automationsArmed} <button class="armed-badge" onclick={() => { if (!detachedView) activeTab = "automations"; }}>AUTOMATIONS ARMED</button>{/if}</p>
+        <p>STAR CITIZEN <i>·</i> {isPhone ? "PHONE LINK" : "LOCAL LINK"} <i>·</i> COCKPIT KEYBINDS{#if phoneAccess.listening && clientMode === "pc" && !detachedView} <button class="phone-badge" onclick={() => (showPhonePanel = true)}>PHONE ACCESS ON{phoneAccess.phones ? ` · ${phoneAccess.phones} CONNECTED` : ""}</button>{/if}</p>
       </div>
     </div>
     <div class="masthead-readouts">
@@ -1891,14 +1875,6 @@
       aria-controls="cockpit-panel"
       onclick={() => (activeTab = "cockpit")}
     >COCKPIT{#if detachedTabs.includes("cockpit")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
-    <button
-      id="automations-tab"
-      class:active={activeTab === "automations"}
-      role="tab"
-      aria-selected={activeTab === "automations"}
-      aria-controls="automations-panel"
-      onclick={() => (activeTab = "automations")}
-    >AUTOMATIONS{#if automationsArmed} <span class="armed-dot">ARMED</span>{/if}{#if detachedTabs.includes("automations")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
     {#if windowsAvailable}
       <div class="window-actions">
         {#if windowError}<small class="window-error">{windowError}</small>{/if}
@@ -2722,33 +2698,6 @@
       macro={runningMacro}
     />
   </div>
-  {#if !isPhone}
-  <div
-    id="automations-panel"
-    class="dashboard-tab-panel"
-    style:display={activeTab === "automations" && !shownTabDetached ? null : "none"}
-    role="tabpanel"
-    aria-labelledby="automations-tab"
-    tabindex="0"
-  >
-    <AutomationsTab
-      active={activeTab === "automations" && !shownTabDetached}
-      {clientId}
-      externalRevision={externalRevisions.automations}
-      ondirty={(dirty) => (automationsDirty = dirty)}
-      {values}
-      fields={telemetryFields}
-      enumLabels={ENUM_LABELS}
-      format={(value) => formatValue(value as Scalar | undefined)}
-      {fieldLabel}
-      armed={automationsArmed}
-      met={automationMet}
-      log={automationLog}
-      serverError={automationError}
-      {shipProfile}
-    />
-  </div>
-  {/if}
   {/if}
 
   <footer class="telemetry-footer">

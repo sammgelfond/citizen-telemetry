@@ -1,13 +1,12 @@
-/** Per-ship profiles of the cockpit panels and automations (see ship_profiles.py). */
+/** Per-ship profiles of the cockpit panels (see ship_profiles.py). */
 
 export const DEFAULT_PROFILE = "default";
 
 export type ShipProfileState = {
   /** Profile key of the ship flown last, e.g. "drak_marauder", or null before any ship. */
   ship: string | null;
-  /** Profile in use for each kind: the ship's own one, or "default". */
+  /** Panels in use: the ship's own profile, or "default". */
   controls: string;
-  automations: string;
 };
 
 export type ProfileInfo = {
@@ -30,8 +29,7 @@ export function parseShipProfile(raw: unknown): ShipProfileState {
   const data = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   return {
     ship: key(data.ship),
-    controls: key(data.controls) ?? DEFAULT_PROFILE,
-    automations: key(data.automations) ?? DEFAULT_PROFILE
+    controls: key(data.controls) ?? DEFAULT_PROFILE
   };
 }
 
