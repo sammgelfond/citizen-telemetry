@@ -8,7 +8,9 @@
     gridOf,
     GRIDS,
     MAX_PAGES,
-    minSize,
+    smallestSize,
+    snapPos,
+    type SnapGuides,
     isDecor,
     pageLayout,
     regrid,
@@ -50,9 +52,14 @@
     pos: WidgetPos;
     valid: boolean;
     moved: boolean;
+    /** Lines the drag snapped to (fine grid only). */
+    guides: SnapGuides;
   };
+  const NO_GUIDES: SnapGuides = { x: [], y: [] };
 
   const grid = $derived(gridOf(panel));
+  /** 48×27: no gap between cells (it would eat the page), each widget keeps a thin margin instead. */
+  const fine = $derived(grid.columns > 16);
   const pages = $derived(pageLayout(panel.buttons, grid));
   const placed = $derived(pages.flat());
   /** Pages opened with + PAGE that hold nothing yet. */
@@ -83,7 +90,7 @@
   /** Smallest size of one widget here: a card keeps room for its zones. */
   function minOf(id: string) {
     const button = panel.buttons.find((item) => item.id === id);
-    return button ? minSize(button, grid) : undefined;
+    return button ? smallestSize(button, grid) : undefined;
   }
 
   function area(pos: WidgetPos): string {
@@ -112,7 +119,7 @@
     event.preventDefault();
     event.stopPropagation();
     (event.currentTarget as Element).setPointerCapture(event.pointerId);
-    drag = { id, mode, startX: event.clientX, startY: event.clientY, origin, pos: origin, valid: true, moved: false };
+    drag = { id, mode, startX: event.clientX, startY: event.clientY, origin, pos: origin, valid: true, moved: false, guides: NO_GUIDES };
   }
 
   function move(event: PointerEvent) {
@@ -123,8 +130,18 @@
     const rect = canvas.getBoundingClientRect();
     const dx = Math.round(dxPx / (rect.width / grid.columns));
     const dy = Math.round(dyPx / (rect.height / grid.rows));
-    const pos = draggedPos(drag.origin, dx, dy, drag.mode, grid, minOf(drag.id));
-    drag = { ...drag, moved: true, pos, valid: canPlace(placed, drag.id, pos, grid) };
+    const min = minOf(drag.id);
+    const pos = draggedPos(drag.origin, dx, dy, drag.mode, grid, min);
+    // On the fine grid, edges snap to the page and to other widgets; Alt turns snapping off.
+    // A snap that would cover a widget or go below the smallest size is dropped.
+    const snapped = event.altKey ? null : snapPos(pos, drag.mode, placed, drag.id, grid);
+    const fits = (place: WidgetPos) =>
+      canPlace(placed, drag!.id, place, grid) && place.w >= (min?.w ?? 1) && place.h >= (min?.h ?? 1);
+    if (snapped && snapped.guides.x.length + snapped.guides.y.length > 0 && fits(snapped.pos)) {
+      drag = { ...drag, moved: true, pos: snapped.pos, valid: true, guides: snapped.guides };
+    } else {
+      drag = { ...drag, moved: true, pos, valid: canPlace(placed, drag.id, pos, grid), guides: NO_GUIDES };
+    }
   }
 
   function end() {
@@ -147,7 +164,7 @@
   function moveToPage(target: number) {
     if (!selectedPlace) return;
     const { button, pos } = selectedPlace;
-    const free = findFreePlace(placed, button.id, target, pos.w, pos.h, grid, minSize(button, grid), isDecor(button));
+    const free = findFreePlace(placed, button.id, target, pos.w, pos.h, grid, smallestSize(button, grid), isDecor(button));
     if (!free) {
       onmessage(`Page ${target + 1} is full: make room there first.`);
       return;
@@ -208,13 +225,17 @@
     <div class="screen">
     <div
       class={`canvas theme-${panel.theme ?? "standard"}`}
+      class:fine
       bind:this={canvas}
       style={`--columns:${grid.columns};--rows:${grid.rows}`}
       aria-label={`${panel.title}: page ${page + 1} layout`}
     >
-      {#each Array(grid.columns * grid.rows) as _, index (index)}
-        <i class="slot" style={`grid-area:${Math.floor(index / grid.columns) + 1} / ${(index % grid.columns) + 1}`}></i>
-      {/each}
+      <!-- One slot per cell; the fine grid draws its lines as a background instead (1296 cells). -->
+      {#if !fine}
+        {#each Array(grid.columns * grid.rows) as _, index (index)}
+          <i class="slot" style={`grid-area:${Math.floor(index / grid.columns) + 1} / ${(index % grid.columns) + 1}`}></i>
+        {/each}
+      {/if}
 
       {#each shown as { button, pos } (button.id)}
         <div class="cell" class:dragging={drag?.id === button.id} class:auto={button.pos === null} style={area(pos)}>
@@ -251,6 +272,12 @@
 
       {#if drag?.moved}
         <div class="ghost" class:invalid={!drag.valid} style={area(drag.pos)}></div>
+        {#each drag.guides.x as line (`x${line}`)}
+          <span class="guide across" style={`left:${(line / grid.columns) * 100}%`}></span>
+        {/each}
+        {#each drag.guides.y as line (`y${line}`)}
+          <span class="guide down" style={`top:${(line / grid.rows) * 100}%`}></span>
+        {/each}
       {/if}
       {#if shown.length === 0}
         <p class="empty">Empty page. Pick a button, then MOVE TO PAGE {page + 1}.</p>
@@ -260,7 +287,10 @@
   </div>
 
   <div class="layout-tools">
-    <small>Drag a button to move it, drag its corner to resize it. Dashed outlines are placed automatically.</small>
+    <small>
+      Drag a button to move it, drag its corner to resize it. Dashed outlines are placed automatically.
+      {#if fine}On this fine grid, edges snap to the page and to other widgets: hold Alt to place freely.{/if}
+    </small>
     <div class="tool-buttons">
       {#if selectedPlace && pageCount > 1}
         <label class="move-page">
@@ -310,6 +340,40 @@
     /* Without this the content can stretch the rows past the phone shape. */
     overflow: hidden;
     touch-action: none;
+  }
+
+  .canvas.fine {
+    gap: 0;
+    background-image:
+      linear-gradient(90deg, #ffffff0d 1px, transparent 1px),
+      linear-gradient(180deg, #ffffff0d 1px, transparent 1px);
+    background-size: calc(100% / var(--columns)) calc(100% / var(--rows));
+  }
+
+  .canvas.fine .cell,
+  .canvas.fine .ghost {
+    margin: 1px;
+  }
+
+  /* Snap lines while dragging on the fine grid. */
+  .guide {
+    position: absolute;
+    z-index: 3;
+    background: var(--signal);
+    box-shadow: 0 0 4px var(--signal);
+    pointer-events: none;
+  }
+
+  .guide.across {
+    top: 0;
+    bottom: 0;
+    width: 1px;
+  }
+
+  .guide.down {
+    left: 0;
+    right: 0;
+    height: 1px;
   }
 
   .slot {

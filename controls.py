@@ -39,7 +39,8 @@ DISPLAY_STYLES = ("number", "bar", "gauge", "lamp")
 MAX_UNIT_LENGTH = 8
 # A page is a grid shaped like a phone held sideways. Each panel picks how fine its grid is;
 # widgets without a position flow in order into the free cells.
-GRIDS = {"8x5": (8, 5), "16x10": (16, 10)}
+# 48x27 has square cells on a 16:9 phone.
+GRIDS = {"8x5": (8, 5), "16x10": (16, 10), "48x27": (48, 27)}
 DEFAULT_GRID = "8x5"
 PAGE_COLUMNS, PAGE_ROWS = GRIDS[DEFAULT_GRID]
 MAX_PAGES = 6

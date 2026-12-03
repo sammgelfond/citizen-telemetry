@@ -138,7 +138,7 @@
 
   <div class="pages" class:night bind:this={scroller} onscroll={onScroll}>
     {#each pages as page, index (page.key)}
-      <section class={`page theme-${page.theme}`} style={`--columns:${page.grid.columns};--rows:${page.grid.rows}`} aria-label={page.title}>
+      <section class={`page theme-${page.theme}`} class:fine={page.grid.columns > 16} style={`--columns:${page.grid.columns};--rows:${page.grid.rows}`} aria-label={page.title}>
         {#if page.widgets.length === 0}
           <p class="empty">{panels.length && page.key.endsWith("-0") ? "No button on this panel. Add some on the PC." : "Empty page."}</p>
         {/if}
@@ -289,6 +289,15 @@
     display: grid;
     min-width: 0;
     min-height: 0;
+  }
+
+  /* 48×27: no gap between cells (it would eat the page), each widget keeps a thin margin instead. */
+  .page.fine {
+    gap: 0;
+  }
+
+  .page.fine .cell {
+    margin: 2px;
   }
 
   /* Horizontal swipes scroll the pages; taps press. */

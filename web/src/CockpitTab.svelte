@@ -51,7 +51,7 @@
     pressTarget,
     fromTemplate,
     insertPlace,
-    minSize,
+    smallestSize,
     decorPlace,
     DECOR_KINDS,
     type DecorKind,
@@ -378,7 +378,7 @@
       const placed = pageLayout(selectedPanel.buttons, grid).flat();
       twin.pos = isDecor(twin)
         ? findFreePlace(placed, twin.id, selectedButton.pos.page, selectedButton.pos.w, selectedButton.pos.h, grid, undefined, true)
-        : findFreePlace(placed, twin.id, selectedButton.pos.page, selectedButton.pos.w, selectedButton.pos.h, grid, minSize(twin, grid));
+        : findFreePlace(placed, twin.id, selectedButton.pos.page, selectedButton.pos.w, selectedButton.pos.h, grid, smallestSize(twin, grid));
     }
     const index = selectedPanel.buttons.findIndex((button) => button.id === selectedButton.id);
     selectedPanel.buttons.splice(index + 1, 0, twin);
@@ -447,7 +447,7 @@
       }
       button.pos = decorPlace(target, template.size);
     } else {
-      button.pos = insertPlace(target, template.size, minSize(button, gridOf(target)));
+      button.pos = insertPlace(target, template.size, smallestSize(button, gridOf(target)));
     }
     target.buttons.push(button);
     selected = { panelId: target.id, buttonId: button.id };

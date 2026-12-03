@@ -49,7 +49,7 @@ export type WidgetLook = { idle: LookState; active: LookState };
  * is never a zone. A press of a zone sends that zone's key only.
  */
 export type ZoneAction = { id: string; label: string; key: BoundKey | null; press: "tap" | "hold"; holdMs: number };
-export type GridName = "8x5" | "16x10";
+export type GridName = "8x5" | "16x10" | "48x27";
 export type ThemeName = "standard" | "industrial" | "luxury" | "military" | "holo";
 export type Grid = { columns: number; rows: number };
 export type CockpitButton = {
@@ -101,7 +101,12 @@ export const MAX_ACTIONS = 12;
 export const ACTION_ID_PATTERN = /^[a-z0-9-]{1,24}$/;
 export const MAIN_ACTION = "main";
 /** A page is a grid shaped like a phone held sideways; each panel picks how fine (same as controls.py). */
-export const GRIDS: Readonly<Record<GridName, Grid>> = { "8x5": { columns: 8, rows: 5 }, "16x10": { columns: 16, rows: 10 } };
+export const GRIDS: Readonly<Record<GridName, Grid>> = {
+  "8x5": { columns: 8, rows: 5 },
+  "16x10": { columns: 16, rows: 10 },
+  // Square cells on a 16:9 phone, fine enough to line widgets up by eye (with snapping).
+  "48x27": { columns: 48, rows: 27 }
+};
 export const DEFAULT_GRID: GridName = "8x5";
 export const PAGE_COLUMNS = 8;
 export const PAGE_ROWS = 5;
@@ -454,9 +459,9 @@ export function insertPlace(
 ): WidgetPos | null {
   if (!panel.buttons.some((button) => button.pos)) return null;
   const grid = gridOf(panel);
-  const scale = Math.max(1, Math.round(grid.columns / PAGE_COLUMNS));
-  const w = Math.max(min.w, Math.min(grid.columns, size.w * scale));
-  const h = Math.max(min.h, Math.min(grid.rows, size.h * scale));
+  const scaled = cellsOn(size, grid);
+  const w = Math.max(min.w, scaled.w);
+  const h = Math.max(min.h, scaled.h);
   const placed = pageLayout(panel.buttons, grid).flat();
   for (let page = 0; page < MAX_PAGES; page++) {
     for (let y = 0; y + h <= grid.rows; y++) {
@@ -478,9 +483,7 @@ export function insertPlace(
  * under the widgets there, so nothing has to move; the player then drags it into place.
  */
 export function decorPlace(panel: { grid?: GridName }, size: Size): WidgetPos {
-  const grid = gridOf(panel);
-  const scale = Math.max(1, Math.round(grid.columns / PAGE_COLUMNS));
-  return { page: 0, x: 0, y: 0, w: Math.min(grid.columns, size.w * scale), h: Math.min(grid.rows, size.h * scale) };
+  return { page: 0, x: 0, y: 0, ...cellsOn(size, gridOf(panel)) };
 }
 
 export function newPanel(taken: Iterable<string>): CockpitPanel {
@@ -744,13 +747,35 @@ type Cells = boolean[][];
 const AUTO_SIZES: readonly [number, number][] = [[4, 5], [2, 5], [2, 2], [2, 1], [1, 1]];
 
 function autoSizes(grid: Grid): [number, number][] {
-  const scale = Math.max(1, Math.round(grid.columns / PAGE_COLUMNS));
-  const sizes = AUTO_SIZES.map(([w, h]): [number, number] => [w * scale, h * scale]);
-  if (scale > 1) sizes.push([1, 1]);
+  const sizes = AUTO_SIZES.map(([w, h]): [number, number] => {
+    const size = cellsOn({ w, h }, grid);
+    return [size.w, size.h];
+  });
+  // Finer grids can go down to half an 8×5 cell when space is short (1×1 on 16×10, 3×3 on 48×27).
+  if (grid.columns > PAGE_COLUMNS) {
+    const half = touchSize(grid);
+    sizes.push([half.w, half.h]);
+  }
   return sizes;
 }
 
 export type Size = { w: number; h: number };
+
+/**
+ * A size given in 8×5 cells, on another grid. Each axis scales on its own: 48×27 is ×6 across
+ * but ×5.4 down. Sizes round to the nearest cell (minimums pass Math.floor), at least one cell.
+ */
+export function cellsOn(size: Size, grid: Grid, round: (value: number) => number = Math.round): Size {
+  return {
+    w: Math.min(grid.columns, Math.max(1, round((size.w * grid.columns) / PAGE_COLUMNS))),
+    h: Math.min(grid.rows, Math.max(1, round((size.h * grid.rows) / PAGE_ROWS)))
+  };
+}
+
+/** Half an 8×5 cell: below it, a widget is too small to tap on a phone (1×1 on 8×5 and 16×10, 3×3 on 48×27). */
+export function touchSize(grid: Grid): Size {
+  return cellsOn({ w: 0.5, h: 0.5 }, grid);
+}
 
 /**
  * Smallest size of a card on the phone pages, in 8×5 cells: below it, its zones get too small to
@@ -766,8 +791,19 @@ const ONE_CELL: Size = { w: 1, h: 1 };
 export function minSize(button: { type: WidgetType; card?: CardName | null }, grid: Grid = GRIDS[DEFAULT_GRID]): Size {
   const cells = button.type === "card" && button.card ? CARD_MIN_CELLS[button.card] : undefined;
   if (!cells) return ONE_CELL;
-  const scale = Math.max(1, Math.round(grid.columns / PAGE_COLUMNS));
-  return { w: Math.min(grid.columns, cells.w * scale), h: Math.min(grid.rows, cells.h * scale) };
+  // Rounded down: a card converted from a coarser grid (edges rounded, see regrid) always keeps it.
+  return cellsOn(cells, grid, Math.floor);
+}
+
+/**
+ * Smallest size the editor lets a widget take by hand: a card's minimum, and for anything that
+ * can be tapped, half an 8×5 cell. Decorations are never tapped, so they can be one cell thin.
+ */
+export function smallestSize(button: { type: WidgetType; card?: CardName | null }, grid: Grid = GRIDS[DEFAULT_GRID]): Size {
+  const card = minSize(button, grid);
+  if (button.type === "decor") return card;
+  const touch = touchSize(grid);
+  return { w: Math.max(card.w, touch.w), h: Math.max(card.h, touch.h) };
 }
 
 const needsRoom = (button: CockpitButton, grid: Grid) => {
@@ -916,12 +952,78 @@ export function draggedPos(
   };
 }
 
+/** Lines a drag snapped to, in cells from the page's left (x) and top (y) edges. */
+export type SnapGuides = { x: number[]; y: number[] };
+
+/** How close, in cells, an edge must come to snap: only the fine grid snaps (2 cells on 48×27). */
+export function snapDistance(grid: Grid): number {
+  return grid.columns > 16 ? 2 : 0;
+}
+
 /**
- * Positions after switching a panel to another grid, by widget id; null when a fine layout
- * cannot be made coarse without moving something (a position or size falls between cells).
+ * Snapping for a pointer drag on a fine grid: an edge that comes within snapDistance cells of
+ * the page's edge or of another widget's or decoration's edge on the same page lines up with it.
+ * "move" shifts the widget (either edge may snap); "resize" moves its right and bottom edges.
+ * The caller still checks the result (canPlace, smallest size) and keeps `pos` if it fails.
+ */
+export function snapPos(
+  pos: WidgetPos,
+  mode: "move" | "resize",
+  placed: PlacedWidget[],
+  id: string,
+  grid: Grid = GRIDS[DEFAULT_GRID]
+): { pos: WidgetPos; guides: SnapGuides } {
+  const reach = snapDistance(grid);
+  const guides: SnapGuides = { x: [], y: [] };
+  if (reach === 0) return { pos, guides };
+  const others = placed.filter((item) => item.button.id !== id && item.pos.page === pos.page).map((item) => item.pos);
+  const lines = (start: "x" | "y", size: "w" | "h", end: number) => [
+    0,
+    end,
+    ...others.flatMap((other) => [other[start], other[start] + other[size]])
+  ];
+  /** The smallest shift (within reach) that puts one of `edges` on one of `targets`. */
+  const nearest = (edges: number[], targets: number[]): { shift: number; line: number } | null => {
+    let best: { shift: number; line: number } | null = null;
+    for (const line of targets) {
+      for (const edge of edges) {
+        const shift = line - edge;
+        if (Math.abs(shift) <= reach && (best === null || Math.abs(shift) < Math.abs(best.shift))) best = { shift, line };
+      }
+    }
+    return best;
+  };
+  const result = { ...pos };
+  const across = nearest(mode === "move" ? [pos.x, pos.x + pos.w] : [pos.x + pos.w], lines("x", "w", grid.columns));
+  if (across) {
+    if (mode === "move") result.x += across.shift;
+    else result.w += across.shift;
+    guides.x.push(across.line);
+  }
+  const down = nearest(mode === "move" ? [pos.y, pos.y + pos.h] : [pos.y + pos.h], lines("y", "h", grid.rows));
+  if (down) {
+    if (mode === "move") result.y += down.shift;
+    else result.h += down.shift;
+    guides.y.push(down.line);
+  }
+  return { pos: result, guides };
+}
+
+/**
+ * Positions after switching a panel to another grid, by widget id. Each edge moves on its own
+ * axis (48×27 is not a multiple of 8×5). Toward a finer grid, edges that fall between cells are
+ * rounded to the nearest one: widgets that did not overlap still do not, and none shrinks. Toward
+ * a coarser grid every edge must fall on a cell, or null: something would have to move.
  */
 export function regrid(buttons: CockpitButton[], from: GridName, to: GridName): Map<string, WidgetPos | null> | null {
-  const ratio = GRIDS[to].columns / GRIDS[from].columns;
+  const source = GRIDS[from];
+  const target = GRIDS[to];
+  const finer = target.columns >= source.columns && target.rows >= source.rows;
+  const edge = (value: number, cells: number, toCells: number): number | null => {
+    const exact = (value * toCells) / cells;
+    if (Number.isInteger(exact)) return exact;
+    return finer ? Math.round(exact) : null;
+  };
   const result = new Map<string, WidgetPos | null>();
   for (const button of buttons) {
     if (!button.pos) {
@@ -929,10 +1031,12 @@ export function regrid(buttons: CockpitButton[], from: GridName, to: GridName): 
       continue;
     }
     const { page, x, y, w, h } = button.pos;
-    const scaled = [x, y, w, h].map((value) => value * ratio);
-    if (!scaled.every(Number.isInteger)) return null;
-    const [nx, ny, nw, nh] = scaled;
-    result.set(button.id, { page, x: nx, y: ny, w: nw, h: nh });
+    const left = edge(x, source.columns, target.columns);
+    const right = edge(x + w, source.columns, target.columns);
+    const top = edge(y, source.rows, target.rows);
+    const bottom = edge(y + h, source.rows, target.rows);
+    if (left === null || right === null || top === null || bottom === null) return null;
+    result.set(button.id, { page, x: left, y: top, w: right - left, h: bottom - top });
   }
   return result;
 }

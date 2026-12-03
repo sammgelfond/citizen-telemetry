@@ -514,3 +514,89 @@ test("decorations: same kinds as controls.py, never pressed, on their own layer"
   assert.deepEqual(findFreePlace(page, "copy", 0, 4, 3, undefined, undefined, true), { page: 0, x: 0, y: 0, w: 4, h: 3 });
   assert.deepEqual(decorPlace({ grid: "16x10" }, { w: 4, h: 3 }), { page: 0, x: 0, y: 0, w: 8, h: 6 });
 });
+
+test("48×27 grid: same list as controls.py, each axis scaled on its own", async () => {
+  const { GRIDS, cellsOn, touchSize, minSize, smallestSize, insertPlace, decorPlace, pageLayout, newButton: make } = await import("../src/cockpit.ts");
+  const python = readFileSync(new URL("../../controls.py", import.meta.url), "utf-8");
+  const grids = Object.fromEntries(
+    [...python.match(/^GRIDS = \{([^}]*)\}/m)[1].matchAll(/"([^"]+)": \((\d+), (\d+)\)/g)].map((item) => [item[1], { columns: Number(item[2]), rows: Number(item[3]) }])
+  );
+  assert.deepEqual(GRIDS, grids);
+
+  const fine = GRIDS["48x27"];
+  assert.deepEqual(cellsOn({ w: 4, h: 2 }, fine), { w: 24, h: 11 }, "×6 across, ×5.4 down");
+  assert.deepEqual(cellsOn({ w: 4, h: 2 }, GRIDS["16x10"]), { w: 8, h: 4 });
+  assert.deepEqual(cellsOn({ w: 8, h: 5 }, fine), { w: 48, h: 27 });
+  assert.deepEqual(touchSize(fine), { w: 3, h: 3 });
+  assert.deepEqual(touchSize(GRIDS["8x5"]), { w: 1, h: 1 });
+  const card = { ...make([]), type: "card", card: "ship-systems", key: null };
+  assert.deepEqual(minSize(card, fine), { w: 24, h: 10 }, "minimums round down (10.8 rows)");
+  assert.deepEqual(smallestSize(make([]), fine), { w: 3, h: 3 }, "a button stays big enough to tap");
+  assert.deepEqual(smallestSize({ type: "decor" }, fine), { w: 1, h: 1 }, "a decoration may be one cell thin");
+  assert.deepEqual(smallestSize(make([]), GRIDS["8x5"]), { w: 1, h: 1 });
+  assert.deepEqual(decorPlace({ grid: "48x27" }, { w: 4, h: 3 }), { page: 0, x: 0, y: 0, w: 24, h: 16 });
+  const placed = { ...make([]), id: "a", pos: { page: 0, x: 0, y: 0, w: 24, h: 27 } };
+  assert.deepEqual(insertPlace({ buttons: [placed], grid: "48x27" }, { w: 2, h: 2 }), { page: 0, x: 24, y: 0, w: 12, h: 11 });
+
+  // Automatic pages: the 8×5 shapes, scaled per axis; never below the touch size.
+  const widgets = Array.from({ length: 40 }, (_, index) => ({ ...make([]), id: `w${index}` }));
+  assert.deepEqual(pageLayout(widgets.slice(0, 2), fine)[0].map(({ pos }) => `${pos.w}x${pos.h}`), ["24x27", "24x27"]);
+  const crowded = pageLayout(widgets, fine);
+  assert.equal(crowded.length, 1);
+  assert.ok(crowded[0].every(({ pos }) => pos.w >= 3 && pos.h >= 3));
+});
+
+test("regrid: toward a finer grid edges round without overlaps; toward a coarser one they must fit", async () => {
+  const { newButton: make, regrid, canPlace, minSize, GRIDS } = await import("../src/cockpit.ts");
+  const widget = (id, pos) => ({ ...make([]), id, pos });
+  const card = (id, pos) => ({ ...widget(id, pos), type: "card", card: "ship-systems", key: null });
+  // Every 8×5 layout of 1-row strips and 2-row cards stays apart and big enough on 48×27.
+  for (const from of ["8x5", "16x10"]) {
+    const grid = GRIDS[from];
+    const scale = grid.columns / 8;
+    const strips = Array.from({ length: grid.rows }, (_, y) => widget(`s${y}`, { page: 0, x: 0, y, w: grid.columns / 2, h: 1 }));
+    const cards = Array.from({ length: grid.rows - 2 * scale + 1 }, (_, y) => card(`c${y}`, { page: 1 + Math.floor(y / 2), x: (y % 2) * 4 * scale, y, w: 4 * scale, h: 2 * scale }));
+    const places = regrid([...strips, ...cards], from, "48x27");
+    const moved = [...strips, ...cards].map((button) => ({ button, pos: places.get(button.id) }));
+    for (const item of moved) {
+      assert.ok(item.pos.w >= 1 && item.pos.h >= 1, item.button.id);
+      assert.ok(canPlace(moved, item.button.id, item.pos, GRIDS["48x27"]), `${from}: ${item.button.id} stays apart`);
+      if (item.button.type === "card") {
+        const min = minSize(item.button, GRIDS["48x27"]);
+        assert.ok(item.pos.w >= min.w && item.pos.h >= min.h, `${from}: ${item.button.id} keeps its minimum`);
+      }
+    }
+  }
+  assert.deepEqual(regrid([widget("a", { page: 2, x: 1, y: 1, w: 3, h: 2 })], "8x5", "48x27").get("a"), { page: 2, x: 6, y: 5, w: 18, h: 11 });
+  // Coarser: only exact edges, as before (one widget in between makes the whole switch fail).
+  assert.deepEqual(regrid([widget("a", { page: 0, x: 6, y: 0, w: 12, h: 27 })], "48x27", "8x5").get("a"), { page: 0, x: 1, y: 0, w: 2, h: 5 });
+  assert.equal(regrid([widget("a", { page: 0, x: 6, y: 1, w: 12, h: 26 })], "48x27", "8x5"), null);
+  assert.equal(regrid([widget("a", { page: 0, x: 1, y: 0, w: 2, h: 2 })], "16x10", "8x5"), null);
+});
+
+test("snapping: on the fine grid only, edges line up with the page and with other widgets", async () => {
+  const { GRIDS, snapPos, snapDistance, newButton: make } = await import("../src/cockpit.ts");
+  const fine = GRIDS["48x27"];
+  assert.equal(snapDistance(GRIDS["8x5"]), 0);
+  assert.equal(snapDistance(GRIDS["16x10"]), 0);
+  assert.equal(snapDistance(fine), 2);
+  const at = (page, x, y, w, h) => ({ page, x, y, w, h });
+  const placed = [
+    { button: { ...make([]), id: "a" }, pos: at(0, 10, 10, 6, 6) },
+    { button: { ...make([]), id: "far" }, pos: at(1, 21, 4, 6, 6) },
+    { button: { ...make([]), id: "me" }, pos: at(0, 30, 20, 6, 6) }
+  ];
+
+  // Coarse grids never snap.
+  const coarse = at(0, 1, 1, 2, 2);
+  assert.deepEqual(snapPos(coarse, "move", placed, "me", GRIDS["8x5"]), { pos: coarse, guides: { x: [], y: [] } });
+  // Moved next to "a": the left edge sticks to a's right edge (16), the top to a's top (10).
+  assert.deepEqual(snapPos(at(0, 17, 11, 6, 6), "move", placed, "me", fine), { pos: at(0, 16, 10, 6, 6), guides: { x: [16], y: [10] } });
+  // The page edge counts; the right edge may snap too (47 + 1 → 48).
+  assert.deepEqual(snapPos(at(0, 41, 1, 6, 6), "move", placed, "me", fine).pos, at(0, 42, 0, 6, 6));
+  // Too far (3 cells): no snap. Widgets on another page are ignored, and so is the widget itself.
+  assert.deepEqual(snapPos(at(0, 19, 13, 6, 6), "move", placed, "me", fine), { pos: at(0, 19, 13, 6, 6), guides: { x: [], y: [] } });
+  assert.deepEqual(snapPos(at(0, 28, 20, 6, 6), "move", placed, "me", fine).guides.x, [], "its own old edges do not count");
+  // Resizing only moves the right and bottom edges.
+  assert.deepEqual(snapPos(at(0, 30, 2, 4, 7), "resize", placed, "me", fine).pos, at(0, 30, 2, 4, 8), "bottom edge to a's top (10)");
+});
