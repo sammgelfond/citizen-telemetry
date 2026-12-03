@@ -86,3 +86,43 @@ test("sequences: duration, problems and what the button shows", async () => {
   button.steps = Array.from({ length: 3 }, () => ({ ...newStep(), key, delayMs: 5000 }));
   assert.match(sequenceProblem(button), /at most 10 s/);
 });
+
+test("widgets: defaults match the server, types and display readings", async () => {
+  const { newButton: make, withType, isPressable, displayReading, PAGE_COLUMNS, PAGE_ROWS } = await import("../src/cockpit.ts");
+  const button = make([]);
+  // Same defaults as controls.py, or a freshly loaded panel would look edited.
+  assert.equal(button.type, "button");
+  assert.deepEqual(button.display, { style: "number", min: null, max: null, unit: "" });
+  assert.equal(button.pos, null);
+  assert.deepEqual([PAGE_COLUMNS, PAGE_ROWS], [8, 5]);
+
+  const key = { code: "KeyN", label: "N", ctrl: false, shift: false, alt: false };
+  const display = withType({ ...button, key, press: "hold" }, "display");
+  assert.deepEqual([display.key, display.press, isPressable(display)], [null, "tap", false]);
+  assert.equal(withType({ ...button, key }, "toggle").key, key);
+
+  const shields = {
+    ...display,
+    state: { field: "shields", activeValue: null },
+    display: { style: "bar", min: 0, max: 1, unit: "%" }
+  };
+  assert.deepEqual(displayReading(shields, { shields: 0.5 }), { text: "50%", percent: 50, lit: true, missing: false });
+  assert.equal(displayReading(shields, { shields: 3 }).percent, 100);
+  assert.equal(displayReading(shields, {}).missing, true);
+  const speed = { ...shields, state: { field: "speed", activeValue: null }, display: { style: "number", min: null, max: null, unit: "m/s" } };
+  assert.deepEqual(displayReading(speed, { speed: 212.34 }), { text: "212.3 m/s", percent: null, lit: true, missing: false });
+  const gear = { ...shields, state: { field: "gear", activeValue: null }, display: { style: "lamp", min: null, max: null, unit: "" } };
+  const reading = displayReading(gear, { gear: "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED" });
+  assert.deepEqual([reading.text, reading.lit], ["DEPLOYED", true]);
+});
+
+test("widgets: a display needs a value and a valid range before saving", async () => {
+  const { newButton: make, withType, buttonProblem, optionalNumber } = await import("../src/cockpit.ts");
+  const display = { ...withType(make([]), "display"), label: "SHIELDS" };
+  assert.match(buttonProblem(display), /pick the value/);
+  display.state = { field: "shields", activeValue: null };
+  assert.equal(buttonProblem(display), "");
+  display.display = { style: "bar", min: 5, max: 1, unit: "" };
+  assert.match(buttonProblem(display), /MIN must be below MAX/);
+  assert.deepEqual([optionalNumber(""), optionalNumber("12.5"), optionalNumber("abc")], [null, 12.5, null]);
+});

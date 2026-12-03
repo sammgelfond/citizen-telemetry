@@ -3,7 +3,7 @@
 Usage: python demo_server.py REPO WORK_DIR [SECONDS]
 Every file it writes lives in WORK_DIR; it never sends keys to a game. Options are
 environment variables, read below: SHIPCLASS, SHIELD, GEARSTATE ("DEPLOYED,DEPLOYED,1"),
-MACRO (1 or "running"), SHIPPROFILE, DETACH ("cockpit,alerts"), PHONE. See shoot.sh.
+MACRO (1 or "running"), WIDGETS, SHIPPROFILE, DETACH ("cockpit,alerts"), PHONE. See shoot.sh.
 """
 
 import json
@@ -275,6 +275,25 @@ if os.environ.get("MACRO"):
     save_controls(app.controls_path, _c)
     if os.environ.get("MACRO") == "running":
         app.macro = {"buttonId": "landing-seq", "step": 1, "steps": 2}
+if os.environ.get("WIDGETS"):
+    from controls import load_controls
+    _c = load_controls(app.controls_path)
+    _k = lambda code, label: {"code": code, "label": label, "ctrl": False, "shift": False, "alt": False}
+    _no = {"field": None, "activeValue": None}
+    _w = lambda **f: {"key": None, "press": "tap", "holdMs": 500, "steps": [], "state": _no, **f}
+    _show = lambda field, style, lo, hi, unit: {"style": style, "min": lo, "max": hi, "unit": unit}
+    _c["panels"].insert(0, {"id": "widgets", "title": "NEW WIDGETS", "buttons": [
+        _w(id="w-lights", type="toggle", label="LIGHTS", key=_k("KeyL", "L"),
+           state={"field": "vehicle.state.flight.state.gear", "activeValue": None}),
+        _w(id="w-eject", type="guarded", label="EJECT", key=_k("KeyY", "Y"), press="hold", holdMs=800),
+        _w(id="w-shields", type="display", label="SHIELDS", state={"field": "vehicle.state.shields.level", "activeValue": None},
+           display=_show(0, "bar", 0, 1, "%")),
+        _w(id="w-speed", type="display", label="SPEED", state={"field": "vehicle.state.flight.instruments.speed", "activeValue": None},
+           display=_show(0, "gauge", 0, 400, "m/s")),
+        _w(id="w-landed", type="display", label="LANDED", state={"field": "vehicle.state.flight.state.is_landed", "activeValue": None},
+           display=_show(0, "lamp", None, None, "")),
+    ]})
+    save_controls(app.controls_path, _c)
 if os.environ.get("SHIPCLASS"):
     app._on_ship(os.environ["SHIPCLASS"])
 if os.environ.get("SHIPPROFILE"):

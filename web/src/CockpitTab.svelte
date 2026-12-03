@@ -3,11 +3,18 @@
   import { groupFields } from "./fieldGroups";
   import ProfileBar from "./ProfileBar.svelte";
   import GameBindPicker from "./GameBindPicker.svelte";
+  import CockpitWidget from "./CockpitWidget.svelte";
   import type { GameBind } from "./cockpit";
   import { DEFAULT_PROFILE, parseProfileInfo, profileLabel, type ProfileInfo, type ShipProfileState } from "./profiles";
   import {
     allButtonIds,
+    buttonProblem,
     buttonState,
+    DISPLAY_STYLES,
+    MAX_UNIT_LENGTH,
+    optionalNumber,
+    withType,
+    type WidgetType,
     captureKey,
     clampDelay,
     clampHold,
@@ -18,7 +25,6 @@
     newStep,
     pressText,
     sequenceDurationMs,
-    sequenceProblem,
     type RunningMacro,
     MAX_HOLD_MS,
     MAX_LABEL_LENGTH,
@@ -100,7 +106,7 @@
   const selectedButton = $derived(selectedPanel?.buttons.find((button) => button.id === selected?.buttonId));
   const fieldGroups = $derived(groupFields(fields));
   const saveProblem = $derived(
-    controls.panels.flatMap((panel) => panel.buttons).map(sequenceProblem).find(Boolean) ?? ""
+    controls.panels.flatMap((panel) => panel.buttons).map(buttonProblem).find(Boolean) ?? ""
   );
 
   $effect(() => ondirty(editing && dirty));
@@ -255,7 +261,7 @@
   }
 
   async function press(button: CockpitButton) {
-    if (editing) return;
+    if (editing || button.type === "display") return;
     if (button.press === "sequence") return pressSequence(button);
     if (pressing || !button.key) return;
     pressing = button.id;
@@ -402,6 +408,26 @@
     capturing = false;
   }
 
+  const TYPE_CHOICES: { type: WidgetType; label: string; hint: string }[] = [
+    { type: "button", label: "BUTTON", hint: "Presses its key." },
+    { type: "toggle", label: "SWITCH", hint: "A lever: up when the state light is on. Pick a state light so it follows the game." },
+    { type: "guarded", label: "GUARDED", hint: "Tap once to lift the guard, then again to press. The guard closes by itself after 4 s." },
+    { type: "display", label: "DISPLAY", hint: "Shows a value from the game. It never presses a key." }
+  ];
+
+  function setType(type: WidgetType) {
+    if (!selectedPanel || !selectedButton) return;
+    const index = selectedPanel.buttons.findIndex((button) => button.id === selectedButton.id);
+    selectedPanel.buttons[index] = withType(selectedButton, type);
+    capturing = false;
+  }
+
+  function pressDisabled(button: CockpitButton): boolean {
+    return button.press === "sequence"
+      ? button.steps.length === 0 || (macro !== null && macro.buttonId !== button.id)
+      : !button.key || pressing !== null || macro !== null;
+  }
+
   function setStateField(button: CockpitButton, field: string) {
     button.state = { field: field || null, activeValue: null };
   }
@@ -422,6 +448,10 @@
   }
 
   function lightCaption(button: CockpitButton): string {
+    if (button.type === "display") {
+      if (!button.state.field) return "Pick the value to show.";
+      return button.display.style === "lamp" ? `Lamp: ${lightCaption({ ...button, type: "button" }).toLowerCase()}` : "";
+    }
     if (!button.state.field) return "No state light.";
     if (DEPLOYMENT_FIELDS.has(button.state.field)) return "Lit when deployed, blinking while it moves.";
     if (button.state.activeValue) return `Lit when the value is ${format(button.state.activeValue)}.`;
@@ -507,6 +537,23 @@
           <div class="button-grid">
             {#each panel.buttons as button (button.id)}
               {@const status = buttonState(button.state, values, format)}
+              {#if button.type !== "button"}
+                <CockpitWidget
+                  {button}
+                  {values}
+                  {format}
+                  {editing}
+                  {remote}
+                  selected={editing && selected?.buttonId === button.id}
+                  pressing={pressing === button.id}
+                  running={macro?.buttonId === button.id}
+                  flash={flash?.buttonId === button.id ? (flash.ok ? "sent" : "failed") : null}
+                  disabled={pressDisabled(button)}
+                  keyLabel={pressText(button, macro)}
+                  onpress={() => press(button)}
+                  onselect={() => selectButton(panel.id, button.id)}
+                />
+              {:else}
               <button
                 class={`control-button light-${status.light}`}
                 class:selected={editing && selected?.buttonId === button.id}
@@ -514,9 +561,7 @@
                 class:running={macro?.buttonId === button.id}
                 class:sent={flash?.buttonId === button.id && flash.ok}
                 class:failed={flash?.buttonId === button.id && !flash.ok}
-                disabled={!editing && (button.press === "sequence"
-                  ? button.steps.length === 0 || (macro !== null && macro.buttonId !== button.id)
-                  : !button.key || pressing !== null || macro !== null)}
+                disabled={!editing && pressDisabled(button)}
                 title={editing
                   ? "Edit this button"
                   : button.press === "sequence"
@@ -531,6 +576,7 @@
                 {/if}
                 <span class="keycap">{pressText(button, macro)}</span>
               </button>
+              {/if}
             {/each}
             {#if editing}
               <button class="control-button add-button" onclick={() => addButton(panel.id)}>
@@ -545,13 +591,50 @@
     {#if editing}
       <aside class="button-editor" aria-label="Button settings">
         {#if selectedButton}
-          <h3>BUTTON SETTINGS</h3>
+          <h3>WIDGET SETTINGS</h3>
           <label>
             <span>NAME</span>
             <input bind:value={selectedButton.label} maxlength={MAX_LABEL_LENGTH} />
           </label>
 
-          {#if selectedButton.press !== "sequence"}
+          <div class="editor-field">
+            <span>TYPE</span>
+            <div class="segmented">
+              {#each TYPE_CHOICES as choice (choice.type)}
+                <button class:active={selectedButton.type === choice.type} onclick={() => setType(choice.type)}>{choice.label}</button>
+              {/each}
+            </div>
+            <small class="hint">{TYPE_CHOICES.find((choice) => choice.type === selectedButton?.type)?.hint}</small>
+          </div>
+
+          {#if selectedButton.type === "display"}
+            {@const shown = selectedButton.display}
+            <div class="editor-field">
+              <span>SHOW AS</span>
+              <div class="segmented">
+                {#each DISPLAY_STYLES as style (style)}
+                  <button class:active={shown.style === style} onclick={() => (shown.style = style)}>{style.toUpperCase()}</button>
+                {/each}
+              </div>
+              <div class="display-range">
+                <label class="inline">
+                  <span>MIN</span>
+                  <input type="number" placeholder="auto" value={shown.min ?? ""} onchange={(event) => (shown.min = optionalNumber(event.currentTarget.value))} />
+                </label>
+                <label class="inline">
+                  <span>MAX</span>
+                  <input type="number" placeholder="auto" value={shown.max ?? ""} onchange={(event) => (shown.max = optionalNumber(event.currentTarget.value))} />
+                </label>
+                <label class="inline">
+                  <span>UNIT</span>
+                  <input bind:value={shown.unit} maxlength={MAX_UNIT_LENGTH} placeholder="m/s" />
+                </label>
+              </div>
+              <small class="hint">MIN and MAX set where a bar or gauge is empty and full. Values from 0 to 1 fill it on their own.</small>
+            </div>
+          {/if}
+
+          {#if selectedButton.type !== "display" && selectedButton.press !== "sequence"}
           <div class="editor-field">
             <span>KEY IN STAR CITIZEN</span>
             <div class="key-row">
@@ -571,6 +654,7 @@
           </div>
           {/if}
 
+          {#if selectedButton.type !== "display"}
           <div class="editor-field">
             <span>PRESS</span>
             <div class="segmented">
@@ -593,7 +677,9 @@
             {/if}
           </div>
 
-          {#if selectedButton.press === "sequence"}
+          {/if}
+
+          {#if selectedButton.type !== "display" && selectedButton.press === "sequence"}
             {@const total = sequenceDurationMs(selectedButton.steps)}
             <div class="editor-field">
               <span>STEPS · {(total / 1000).toFixed(1)} S OF {MAX_SEQUENCE_MS / 1000} S MAX</span>
@@ -652,12 +738,12 @@
           {/if}
 
           <label>
-            <span>STATE LIGHT</span>
+            <span>{selectedButton.type === "display" ? "VALUE SHOWN" : "STATE LIGHT"}</span>
             <select
               value={selectedButton.state.field ?? ""}
               onchange={(event) => selectedButton && setStateField(selectedButton, event.currentTarget.value)}
             >
-              <option value="">None</option>
+              <option value="">{selectedButton.type === "display" ? "Pick a value" : "None"}</option>
               {#if selectedButton.state.field && !fields.some((field) => field.path === selectedButton?.state.field)}
                 <option value={selectedButton.state.field}>{selectedButton.state.field}</option>
               {/if}
@@ -670,7 +756,7 @@
           </label>
           {#if selectedButton.state.field}<small class="field-path">{selectedButton.state.field}</small>{/if}
 
-          {#if needsValue(selectedButton.state.field)}
+          {#if needsValue(selectedButton.state.field) && (selectedButton.type !== "display" || selectedButton.display.style === "lamp")}
             {@const choices = enumChoices(selectedButton.state.field)}
             <label>
               <span>LIT WHEN VALUE IS</span>
@@ -691,7 +777,7 @@
               {/if}
             </label>
           {/if}
-          <small class="hint">{lightCaption(selectedButton)}</small>
+          {#if lightCaption(selectedButton)}<small class="hint">{lightCaption(selectedButton)}</small>{/if}
 
           <div class="editor-actions">
             <button class="button" onclick={() => moveSelectedButton(-1)}>← MOVE</button>
@@ -1066,6 +1152,21 @@
     width: 100px;
   }
 
+  .display-range {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .button-editor .display-range label.inline {
+    display: grid;
+    gap: 3px;
+  }
+
+  .button-editor .display-range label.inline input {
+    width: 100%;
+  }
+
   .key-row {
     display: flex;
     align-items: center;
@@ -1082,7 +1183,8 @@
   }
 
   .segmented button {
-    min-width: 70px;
+    min-width: 62px;
+    padding: 0 6px;
     min-height: 30px;
     border: 0;
     background: #272823;

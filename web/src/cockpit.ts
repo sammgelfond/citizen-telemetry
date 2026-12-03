@@ -4,8 +4,18 @@ export type BoundKey = { code: string; label: string; ctrl: boolean; shift: bool
 export type StateSource = { field: string | null; activeValue: string | null };
 /** One key of a sequence, then a wait before the next one. */
 export type MacroStep = { key: BoundKey | null; press: "tap" | "hold"; holdMs: number; delayMs: number };
+/**
+ * Widget types: "button" presses a key; "toggle" is a switch that follows the game state;
+ * "guarded" has a cover to lift before pressing; "display" only shows a value, never presses.
+ */
+export type WidgetType = "button" | "toggle" | "guarded" | "display";
+export type DisplayStyle = "number" | "bar" | "gauge" | "lamp";
+export type DisplaySettings = { style: DisplayStyle; min: number | null; max: number | null; unit: string };
+/** Place on the page grid (PAGE_COLUMNS × PAGE_ROWS); null flows in order. */
+export type WidgetPos = { x: number; y: number; w: number; h: number };
 export type CockpitButton = {
   id: string;
+  type: WidgetType;
   label: string;
   key: BoundKey | null;
   press: "tap" | "hold" | "sequence";
@@ -13,6 +23,8 @@ export type CockpitButton = {
   /** Only used with press "sequence". */
   steps: MacroStep[];
   state: StateSource;
+  display: DisplaySettings;
+  pos: WidgetPos | null;
 };
 /** Sequence running now (from the live state). */
 export type RunningMacro = { buttonId: string; step: number; steps: number };
@@ -30,6 +42,13 @@ export const MAX_LABEL_LENGTH = 40;
 export const MAX_STEPS = 10;
 export const MAX_STEP_DELAY_MS = 5000;
 export const MAX_SEQUENCE_MS = 10_000;
+export const WIDGET_TYPES: readonly WidgetType[] = ["button", "toggle", "guarded", "display"];
+export const DISPLAY_STYLES: readonly DisplayStyle[] = ["number", "bar", "gauge", "lamp"];
+export const MAX_UNIT_LENGTH = 8;
+/** A page is a grid shaped like a phone held sideways (same as controls.py). */
+export const PAGE_COLUMNS = 8;
+export const PAGE_ROWS = 5;
+export const DEFAULT_DISPLAY: DisplaySettings = { style: "number", min: null, max: null, unit: "" };
 const TAP_MS = 80;
 
 /** Must match SCAN_CODES in game_input.py (checked by the tests). */
@@ -156,8 +175,56 @@ export function newButton(taken: Iterable<string>): CockpitButton {
     press: "tap",
     holdMs: DEFAULT_HOLD_MS,
     steps: [],
-    state: { field: null, activeValue: null }
+    state: { field: null, activeValue: null },
+    type: "button",
+    display: { ...DEFAULT_DISPLAY },
+    pos: null
   };
+}
+
+export function isPressable(button: CockpitButton): boolean {
+  return button.type !== "display";
+}
+
+/** Change a widget's type, keeping what still applies. A display never keeps a key. */
+export function withType(button: CockpitButton, type: WidgetType): CockpitButton {
+  if (type !== "display") return { ...button, type };
+  return { ...button, type, key: null, press: "tap", steps: [] };
+}
+
+export type DisplayReading = {
+  /** Text to show, unit included. */
+  text: string;
+  /** 0–100 for bars and gauges, or null when it cannot be placed on a scale. */
+  percent: number | null;
+  /** Lamp style: whether the value counts as "on". */
+  lit: boolean;
+  missing: boolean;
+};
+
+/** What a display widget shows for the current telemetry value. */
+export function displayReading(
+  button: CockpitButton,
+  values: Record<string, unknown>,
+  format: (value: unknown) => string = String
+): DisplayReading {
+  const raw = button.state.field ? values[button.state.field] : undefined;
+  if (raw === undefined || raw === null) return { text: "—", percent: null, lit: false, missing: true };
+  const unit = !button.display.unit ? "" : button.display.unit === "%" ? "%" : ` ${button.display.unit}`;
+  const lamp = buttonState(button.state, values, format);
+  if (typeof raw !== "number" || !Number.isFinite(raw)) {
+    return { text: lamp.text, percent: null, lit: lamp.light === "on", missing: false };
+  }
+  const { min, max } = button.display;
+  let percent: number | null = null;
+  if (min !== null && max !== null && max > min) percent = ((raw - min) / (max - min)) * 100;
+  else if (min === null && max !== null && max > 0) percent = (raw / max) * 100;
+  else if (min === null && max === null && raw >= 0 && raw <= 1) percent = raw * 100;
+  if (percent !== null) percent = Math.max(0, Math.min(100, percent));
+  // Values given as 0–1 read better as a percentage when the unit says so.
+  const shown = unit.trim() === "%" && max === 1 ? raw * 100 : raw;
+  const text = `${new Intl.NumberFormat("en-US", { maximumFractionDigits: Math.abs(shown) < 10 ? 2 : 1 }).format(shown)}${unit}`;
+  return { text, percent, lit: lamp.light === "on", missing: false };
 }
 
 export function newStep(): MacroStep {
@@ -186,6 +253,22 @@ export function sequenceProblem(button: CockpitButton): string {
   if (missing >= 0) return `${button.label}: step ${missing + 1} has no key.`;
   if (sequenceDurationMs(button.steps) > MAX_SEQUENCE_MS) return `${button.label}: a sequence can last at most ${MAX_SEQUENCE_MS / 1000} s.`;
   return "";
+}
+
+/** Why a widget cannot be saved yet, or "" when it can (same rules as controls.py). */
+export function buttonProblem(button: CockpitButton): string {
+  if (button.type !== "display") return sequenceProblem(button);
+  if (!button.state.field) return `${button.label}: pick the value this display shows.`;
+  const { min, max } = button.display;
+  if (min !== null && max !== null && min >= max) return `${button.label}: MIN must be below MAX.`;
+  return "";
+}
+
+/** A number typed in the editor: empty means "not set". */
+export function optionalNumber(text: string): number | null {
+  if (text.trim() === "") return null;
+  const value = Number(text);
+  return Number.isFinite(value) && Math.abs(value) <= 1e9 ? value : null;
 }
 
 export function parseRunningMacro(raw: unknown): RunningMacro | null {

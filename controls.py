@@ -21,6 +21,14 @@ DEFAULT_HOLD_MS = 500
 MAX_STEPS = 10
 MAX_STEP_DELAY_MS = 5000
 MAX_SEQUENCE_MS = 10_000
+# Widget types. "button" presses a key; "toggle" also shows the game state as a switch; "guarded"
+# has a cover to lift first (in the UI only); "display" shows a telemetry value and never presses.
+WIDGET_TYPES = ("button", "toggle", "guarded", "display")
+DISPLAY_STYLES = ("number", "bar", "gauge", "lamp")
+MAX_UNIT_LENGTH = 8
+# A page is a fixed grid shaped like a phone held sideways. Widgets without a position flow in order.
+PAGE_COLUMNS = 8
+PAGE_ROWS = 5
 ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 FIELD_PATTERN = re.compile(r"^[A-Za-z0-9_.]{1,160}$")
 VALUE_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
@@ -35,6 +43,9 @@ def _button(button_id: str, label: str, code: str, key_label: str, field: str) -
         "holdMs": DEFAULT_HOLD_MS,
         "steps": [],
         "state": {"field": field, "activeValue": None},
+        "type": "button",
+        "display": {"style": "number", "min": None, "max": None, "unit": ""},
+        "pos": None,
     }
 
 
@@ -153,20 +164,78 @@ def _validate_steps(steps: object) -> list[dict[str, Any]]:
     return cleaned
 
 
+def _number(value: object, what: str) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or abs(value) > 1e9:
+        raise ValueError(f"{what} must be a number.")
+    return value
+
+
+def _validate_display(display: object) -> dict[str, Any]:
+    if display is None:
+        display = {}
+    if not isinstance(display, dict):
+        raise ValueError("Display settings are invalid.")
+    style = display.get("style", "number")
+    if style not in DISPLAY_STYLES:
+        raise ValueError("Display style is not supported.")
+    minimum = _number(display.get("min"), "Display minimum")
+    maximum = _number(display.get("max"), "Display maximum")
+    if minimum is not None and maximum is not None and minimum >= maximum:
+        raise ValueError("Display maximum must be above its minimum.")
+    unit = display.get("unit", "")
+    if not isinstance(unit, str) or len(unit.strip()) > MAX_UNIT_LENGTH:
+        raise ValueError(f"Display unit must be text of at most {MAX_UNIT_LENGTH} characters.")
+    return {"style": style, "min": minimum, "max": maximum, "unit": unit.strip()}
+
+
+def _validate_pos(pos: object) -> dict[str, int] | None:
+    if pos is None:
+        return None
+    if not isinstance(pos, dict):
+        raise ValueError("Widget position is invalid.")
+    x, y, w, h = (pos.get(key) for key in ("x", "y", "w", "h"))
+    if not all(_is_int(value) for value in (x, y, w, h)):
+        raise ValueError("Widget position and size must be whole numbers.")
+    assert isinstance(x, int) and isinstance(y, int) and isinstance(w, int) and isinstance(h, int)
+    if not (0 <= x and 1 <= w and x + w <= PAGE_COLUMNS and 0 <= y and 1 <= h and y + h <= PAGE_ROWS):
+        raise ValueError("Widget is outside its page.")
+    return {"x": x, "y": y, "w": w, "h": h}
+
+
+def _overlaps(a: dict[str, int], b: dict[str, int]) -> bool:
+    return a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"] and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"]
+
+
 def _validate_button(button: object) -> dict[str, Any]:
     if not isinstance(button, dict):
         raise ValueError("Panel contains an invalid button.")
+    kind = button.get("type", "button")
+    if kind not in WIDGET_TYPES:
+        raise ValueError("Widget type is not supported.")
     press = button.get("press", "tap")
     if press not in ("tap", "hold", "sequence"):
         raise ValueError("Button press must be 'tap', 'hold' or 'sequence'.")
+    key = _validate_key(button.get("key"))
+    state = _validate_state(button.get("state"))
+    if kind == "display":
+        # A display only shows a value: it can never press anything.
+        if key is not None or press != "tap":
+            raise ValueError("A display cannot press a key.")
+        if state["field"] is None:
+            raise ValueError("A display needs a telemetry value to show.")
     return {
         "id": _identifier(button.get("id"), "Button"),
+        "type": kind,
         "label": _text(button.get("label"), "Button name"),
-        "key": _validate_key(button.get("key")),
+        "key": key,
         "press": press,
         "holdMs": _hold(button.get("holdMs", DEFAULT_HOLD_MS)),
         "steps": _validate_steps(button.get("steps")) if press == "sequence" else [],
-        "state": _validate_state(button.get("state")),
+        "state": state,
+        "display": _validate_display(button.get("display")),
+        "pos": _validate_pos(button.get("pos")),
     }
 
 
@@ -194,6 +263,10 @@ def validate_controls(data: object) -> dict[str, Any]:
             button = _validate_button(raw_button)
             if button["id"] in button_ids:
                 raise ValueError("Two buttons share the same identifier.")
+            if button["pos"] is not None and any(
+                other["pos"] is not None and _overlaps(button["pos"], other["pos"]) for other in buttons
+            ):
+                raise ValueError("Two widgets overlap on the same page.")
             button_ids.add(button["id"])
             buttons.append(button)
         cleaned.append({"id": panel_id, "title": _text(panel.get("title"), "Panel name"), "buttons": buttons})

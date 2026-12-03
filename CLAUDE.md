@@ -27,6 +27,7 @@ Run all four after a change. **`web/dist` is committed and is what ships**: rebu
 - In `web/src`, a `.ts` module must not import *values* from another `.ts` module: the Node tests load files with `--experimental-strip-types` and cannot resolve the imports. `import type` is fine. Put shared helpers in the module the tests load.
 - `App.svelte` uses legacy Svelte syntax (`$:`); newer components use runes.
 - Cockpit panels use file format v2 (`ship_profiles.py`): a `default` profile plus one per ship, keyed by the class name without numbers (`drak_marauder`). Version 0.1.4 cannot read v2.
+- Cockpit widgets: each button has optional `type` (button, toggle, guarded, display), `display` and `pos` (8×5 page grid). The fields were added to the format without a version change. `newButton()` in `cockpit.ts` must keep the same defaults as `_button()` in `controls.py`. A display never has a key, and the server refuses to press one.
 - Weapon names come from the game as `MAKER_ModelName_S3_<instance>`; `web/src/weapons.ts` makes them readable.
 
 ## Screenshots and releases
