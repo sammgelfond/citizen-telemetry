@@ -171,3 +171,16 @@ test("your own templates: made from a widget, sized in 8×5 cells, parsed defens
   assert.deepEqual(parseUserTemplates(null), []);
   assert.deepEqual(parseUserTemplates({ templates: [made, { id: 1 }, null, { ...made, widget: {} }] }).map((item) => item.id), ["tpl-1"]);
 });
+
+test("IMPORT reads a pack file before sending it, with the server's format name", async () => {
+  const { readPack, PACK_FORMAT } = await import("../src/templates.ts");
+  const server = readFileSync(new URL("../../user_templates.py", import.meta.url), "utf8");
+  assert.ok(server.includes(`PACK_FORMAT = "${PACK_FORMAT}"`), "same format name as user_templates.py");
+  const pack = { format: PACK_FORMAT, version: 1, name: "Mine", templates: [{ id: "x" }], pictures: {} };
+  assert.deepEqual(readPack(JSON.stringify(pack)), { pack });
+  assert.match(readPack("not json").error, /not JSON/);
+  assert.match(readPack(JSON.stringify({ format: "sound-profile", templates: [{}] })).error, /not a Citizen Telemetry template pack/);
+  assert.match(readPack("[]").error, /not a Citizen Telemetry template pack/);
+  assert.match(readPack("null").error, /not a Citizen Telemetry template pack/);
+  assert.match(readPack(JSON.stringify({ ...pack, templates: [] })).error, /empty/);
+});

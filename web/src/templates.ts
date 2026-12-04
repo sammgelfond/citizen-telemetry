@@ -189,3 +189,27 @@ export function parseUserTemplates(raw: unknown): UserTemplate[] {
     );
   });
 }
+
+/** The "format" of a template pack file (user_templates.py writes and checks the same). */
+export const PACK_FORMAT = "citizen-telemetry-cockpit-templates";
+/** Largest pack file IMPORT reads (the PC server takes 64 MiB at most). */
+export const MAX_PACK_BYTES = 48 * 1024 * 1024;
+
+/**
+ * The pack in a file's text, or the reason it is not one. Only a first look, so a wrong file gets
+ * a clear message before it is sent: the server checks every template and picture again.
+ */
+export function readPack(text: string): { pack: Record<string, unknown> } | { error: string } {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { error: "This file is not a Citizen Telemetry template pack (it is not JSON)." };
+  }
+  if (typeof data !== "object" || data === null || (data as { format?: unknown }).format !== PACK_FORMAT) {
+    return { error: "This file is not a Citizen Telemetry template pack." };
+  }
+  const templates = (data as { templates?: unknown }).templates;
+  if (!Array.isArray(templates) || templates.length === 0) return { error: "This template pack is empty." };
+  return { pack: data as Record<string, unknown> };
+}

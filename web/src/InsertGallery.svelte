@@ -14,6 +14,9 @@
     format,
     mine = [],
     ondelete = () => {},
+    onexport = () => {},
+    onimport = () => {},
+    busy = false,
     onpick
   }: {
     theme: ThemeName;
@@ -24,6 +27,12 @@
     /** The player's own templates, shown in the MINE tab. */
     mine?: WidgetTemplate[];
     ondelete?: (template: WidgetTemplate) => void;
+    /** EXPORT: write all of them in a pack file, to share or keep. */
+    onexport?: () => void;
+    /** IMPORT: add the templates of a pack file the player picked. */
+    onimport?: (file: File) => void;
+    /** A save, export or import is under way. */
+    busy?: boolean;
     onpick: (template: WidgetTemplate) => void;
   } = $props();
 
@@ -53,6 +62,26 @@
       <button role="tab" aria-label={`${item.label} widgets`} aria-selected={tab === item.id} class:active={tab === item.id} onclick={() => (tab = item.id)}>{item.label}</button>
     {/each}
   </div>
+  {#if tab === "mine"}
+    <div class="pack-tools">
+      <button class="tool" disabled={busy || mine.length === 0} title="Write all your templates in a pack file, to share them or keep a copy" onclick={onexport}>EXPORT</button>
+      <label class="tool" class:disabled={busy} title="Add the templates of a pack file to yours">
+        IMPORT
+        <input
+          type="file"
+          accept=".json,application/json"
+          aria-label="Import a template pack"
+          disabled={busy}
+          onchange={(event) => {
+            const input = event.currentTarget;
+            const file = input.files?.[0];
+            input.value = "";
+            if (file) onimport(file);
+          }}
+        />
+      </label>
+    </div>
+  {/if}
   <small class="hint">{target ? `Click to add to ${target}.` : "Click to add to a new panel."}</small>
   {#if shown.length === 0}
     <p class="hint">{current.empty}</p>
@@ -207,6 +236,51 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
     gap: 4px;
+  }
+
+  /* EXPORT / IMPORT, above your own templates. */
+  .pack-tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .tool {
+    display: grid;
+    place-items: center;
+    min-height: 28px;
+    padding: 0 4px;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: #272823;
+    color: var(--accent-bright);
+    cursor: pointer;
+    font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.05em;
+  }
+
+  .tool:hover:not(:disabled):not(.disabled) {
+    border-color: var(--accent);
+  }
+
+  .tool:disabled,
+  .tool.disabled {
+    color: var(--muted);
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  /* The file picker is the whole label; the input itself stays out of sight. */
+  .tool input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .tool.disabled {
+    pointer-events: none;
   }
 
   .delete {

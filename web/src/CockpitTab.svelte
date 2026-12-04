@@ -10,8 +10,10 @@
   import {
     asGalleryTemplate,
     MAX_TEMPLATE_NAME,
+    MAX_PACK_BYTES,
     MAX_USER_TEMPLATES,
     parseUserTemplates,
+    readPack,
     templateFrom,
     type UserTemplate,
     type WidgetTemplate
@@ -478,6 +480,58 @@
     if (await storeTemplates(userTemplates.filter((item) => item.id !== template.id))) say(`${template.name} deleted.`, "good");
   }
 
+  /** EXPORT: every template, with the pictures their looks use, in one pack file on this PC. */
+  async function exportTemplates() {
+    const name = window.prompt("Name of the template pack:", "My templates");
+    if (name === null) return;
+    savingTemplate = true;
+    try {
+      const response = await fetch("/api/templates/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim() || "My templates" })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Could not export your templates.");
+      const count = body.count === 1 ? "1 template" : `${body.count} templates`;
+      say(`${count} exported to ${body.file}. Send that file to share them; IMPORT adds them on another PC.`, "good");
+    } catch (error) {
+      say(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      savingTemplate = false;
+    }
+  }
+
+  /** IMPORT: the templates of a pack file are added to yours, with new names for their pictures. */
+  async function importTemplates(file: File) {
+    if (file.size > MAX_PACK_BYTES) {
+      say("This file is too big for a template pack.", "error");
+      return;
+    }
+    const read = readPack(await file.text());
+    if ("error" in read) {
+      say(read.error, "error");
+      return;
+    }
+    savingTemplate = true;
+    try {
+      const response = await fetch("/api/templates/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pack: read.pack })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Could not import the templates.");
+      userTemplates = parseUserTemplates(body);
+      const count = body.added === 1 ? "1 template" : `${body.added} templates`;
+      say(`${count} added to INSERT → MINE.`, "good");
+    } catch (error) {
+      say(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      savingTemplate = false;
+    }
+  }
+
   function startEditing() {
     void loadTemplates();
     resetHistory();
@@ -873,6 +927,9 @@
         {format}
         mine={mineGallery}
         ondelete={deleteTemplate}
+        onexport={exportTemplates}
+        onimport={importTemplates}
+        busy={savingTemplate}
         onpick={insertTemplate}
       />
     {/if}
