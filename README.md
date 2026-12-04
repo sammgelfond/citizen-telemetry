@@ -28,7 +28,9 @@ The screenshots show illustrative preview data.
 
 - Monitor ship status, flight data, shields, landing gear, weapons, and other telemetry.
 - Click **EDIT LAYOUT** to place cards anywhere on a 12-column grid, resize them freely, add or remove them; your layout is saved on your computer.
-- Create sound alerts for telemetry values and game events, with repeat intervals and per-alert volume.
+- Switch the DASHBOARD between **SHIP** and **ON FOOT**. ON FOOT shows only what matters out of a seat (your vitals, the environment and recent activity) with its own layout. With **AUTO** on, it switches by itself when you stand up or sit down. You can also swipe sideways on a touch screen.
+- Click **⛶ FULL SCREEN** to show the dashboard alone on the whole window or phone screen, like the COCKPIT pages.
+- Create sound alerts for telemetry values and game events, with repeat intervals and per-alert volume. Type in the list's search box to find a value fast.
 - Save and load named sound profiles.
 - Click **⧉ OPEN … IN NEW WINDOW** to move any tab to its own window, for example the COCKPIT on a second screen. Only the main window opens at launch; a detached window reopens where you last left it.
 - Build your own button panels in the **COCKPIT** tab: each button presses one of your Star Citizen keybinds (tap or hold, with Ctrl/Shift/Alt) and lights up from the real game state, for example LANDING GEAR glows when the gear is down and blinks while it moves.
@@ -42,7 +44,7 @@ The screenshots show illustrative preview data.
   - up to 6 pages per panel, with themes and your own colours.
   Start from the **INSERT** gallery, or save your own widgets as templates.
 - Read in the FUEL card how long your hydrogen lasts at the current burn rate, and how many quantum jumps like your last one the tank still allows.
-- See your actual ship from above in the SHIELDS and SHIP & SYSTEMS cards, tinted to match the app; in SHIELDS it turns green, amber or red with your shield level. Images come from [FleetYards.net](https://fleetyards.net).
+- See your actual ship from above in the SHIELDS and SHIP & SYSTEMS cards, tinted to match the app; in SHIELDS it turns green, amber or red with your shield level. Images come from [FleetYards.net](https://fleetyards.net). If a ship shows the wrong picture or none, click **⚙ SETTINGS → CLEAR CACHE**.
 - Optionally record telemetry changes to timestamped JSONL log files.
 - Use an Android phone on the same Wi-Fi as a second screen: click **PHONE**, turn access on, and scan the QR code. The phone shows the dashboard and your COCKPIT buttons. See [Phone access](#phone-access).
 
