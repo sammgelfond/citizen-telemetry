@@ -253,7 +253,8 @@
     display: grid;
     align-content: start;
     gap: 4px;
-    flex: 1 1 auto;
+    /* Shrinks and scrolls when the card is short, but never grows: the HUD row stays under the weapons. */
+    flex: 0 1 auto;
     min-height: 0;
     overflow: auto;
     scrollbar-color: #555449 transparent;

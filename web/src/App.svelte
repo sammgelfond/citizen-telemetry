@@ -118,10 +118,10 @@
     { id: "weapons", x: 0, y: 19, w: 6, h: 11 },
     { id: "vitals", x: 6, y: 19, w: 3, h: 11 },
     { id: "environment", x: 9, y: 19, w: 3, h: 11 },
-    { id: "flight_settings", x: 0, y: 30, w: 6, h: 10 },
+    { id: "flight_settings", x: 0, y: 30, w: 6, h: 8 },
     { id: "events", x: 6, y: 30, w: 3, h: 10 },
     { id: "force_feedback", x: 9, y: 30, w: 3, h: 10 },
-    { id: "turret", x: 0, y: 40, w: 3, h: 8 },
+    { id: "turret", x: 0, y: 38, w: 3, h: 8 },
     { id: "other", x: 3, y: 40, w: 9, h: 8 }
   ];
 
@@ -151,15 +151,16 @@
   };
 
   const POWER_SYSTEMS = [
-    { path: "vehicle.state.power.powerplants", label: "Power plants" },
-    { path: "vehicle.state.power.engines", label: "Engines" },
-    { path: "vehicle.state.power.weapons", label: "Weapons" },
-    { path: "vehicle.state.power.coolers", label: "Coolers" },
-    { path: "vehicle.state.power.life_support", label: "Life support" },
-    { path: "vehicle.state.power.sensors", label: "Sensors" },
-    { path: "vehicle.state.power.shield_emitters", label: "Shield emitters" },
-    { path: "vehicle.state.power.shield_generators", label: "Shield generators" },
-    { path: "vehicle.state.power.gravity_generators", label: "Gravity generators" }
+    // `short` fits the POWER card's narrow tiles; `label` is the full name (tooltips, alerts, lists).
+    { path: "vehicle.state.power.powerplants", label: "Power plants", short: "PWR PLANTS" },
+    { path: "vehicle.state.power.engines", label: "Engines", short: "ENGINES" },
+    { path: "vehicle.state.power.weapons", label: "Weapons", short: "WEAPONS" },
+    { path: "vehicle.state.power.coolers", label: "Coolers", short: "COOLERS" },
+    { path: "vehicle.state.power.life_support", label: "Life support", short: "LIFE SUP" },
+    { path: "vehicle.state.power.sensors", label: "Sensors", short: "SENSORS" },
+    { path: "vehicle.state.power.shield_emitters", label: "Shield emitters", short: "SHLD EMIT" },
+    { path: "vehicle.state.power.shield_generators", label: "Shield generators", short: "SHLD GEN" },
+    { path: "vehicle.state.power.gravity_generators", label: "Gravity generators", short: "GRAVITY" }
   ];
 
   const VISUAL_CARDS = new Set(["flight", "shields", "landing_gear", "vitals"]);
@@ -1976,7 +1977,7 @@
                   <div class="ship-identity">
                     <VehicleSilhouette type={value("vehicle.state.type", values)} live={statusTone === "good"} shipImage={shipImageUrl(shipClass, shipImagesEnabled)} />
                     <span>{shipDisplayName(shipClass) ?? "UNKNOWN SHIP"}</span>
-                    <small>IDENTIFICATION · {statusTone === "good" ? "LIVE STREAM" : "STANDBY"}</small>
+                    <small title="Identification">{statusTone === "good" ? "LIVE STREAM" : "STANDBY"}</small>
                   </div>
                   <div class="ship-detail">
                     <div class="ship-name">
@@ -2006,7 +2007,7 @@
                       <span class:good={value("vehicle.state.lights_enabled", values) === true}>
                         <i></i> LIGHTS {value("vehicle.state.lights_enabled", values) === true ? "ON" : "OFF"}
                       </span>
-                      <span>{visualValue("vehicle.state.flight.state.gear", values)}</span>
+                      <span title="Landing gear">GEAR {visualValue("vehicle.state.flight.state.gear", values).toUpperCase()}</span>
                     </div>
                     <ShipSystems {values} format={formatValue} />
                   </div>
@@ -2036,9 +2037,10 @@
                       <strong>{ratio === null ? "N/A" : `${Math.round(ratio)}%`}</strong>
                       <span>{meter.label}</span>
                       {#if meter.path === HYDROGEN_PATH}
-                        <em class="fuel-estimate" title="Time left at the burn rate of the last 90 seconds">{formatMinutes(fuelEstimate.hydrogenMinutes)}</em>
+                        <!-- Nothing until there is an estimate: a lone dash read like a fault. -->
+                        <em class="fuel-estimate" title="Time left at the burn rate of the last 90 seconds">{fuelEstimate.hydrogenMinutes === null ? "\u00a0" : formatMinutes(fuelEstimate.hydrogenMinutes)}</em>
                       {:else if meter.path === QUANTUM_PATH}
-                        <em class="fuel-estimate" title={fuelEstimate.lastJumpUse === null ? "Shown after your first quantum jump" : `Jumps left like the last one (${Math.round(fuelEstimate.lastJumpUse * 100)}% of the tank)`}>{formatJumps(fuelEstimate.quantumJumps)}</em>
+                        <em class="fuel-estimate" title={fuelEstimate.lastJumpUse === null ? "Shown after your first quantum jump" : `Jumps left like the last one (${Math.round(fuelEstimate.lastJumpUse * 100)}% of the tank)`}>{fuelEstimate.quantumJumps === null ? "\u00a0" : formatJumps(fuelEstimate.quantumJumps)}</em>
                       {:else}
                         <em class="fuel-estimate" aria-hidden="true">&nbsp;</em>
                       {/if}
@@ -2056,9 +2058,9 @@
                 <div class="power-grid">
                   {#each POWER_SYSTEMS as system (system.path)}
                     {@const enabled = value(system.path, values)}
-                    <div class="power-node" class:enabled={enabled === true} class:disabled={enabled === false}>
+                    <div class="power-node" class:enabled={enabled === true} class:disabled={enabled === false} title={system.label}>
                       <i></i>
-                      <span>{system.label}</span>
+                      <span>{system.short}</span>
                       <strong>{enabled === true ? "ON" : enabled === false ? "OFF" : "N/A"}</strong>
                     </div>
                   {/each}
