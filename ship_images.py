@@ -23,6 +23,12 @@ IMAGE_URL_PREFIXES = ("https://api.fleetyards.net/", "https://fleetyards.net/")
 INDEX_MAX_AGE_SECONDS = 7 * 24 * 3600
 # A ship missing from a list older than this triggers a refresh (a newly released ship).
 INDEX_REFRESH_FOR_UNKNOWN_SECONDS = 24 * 3600
+# An image link that fails on a list older than this triggers a refresh: FleetYards replaced the
+# picture and the old link now answers 404.
+INDEX_REFRESH_FOR_BROKEN_LINK_SECONDS = 3600
+# FleetYards names some player ships after the game's "_PU" entity (``aegs_idris_m_pu``) while
+# the game reports the plain one (``AEGS_Idris_M``).
+PU_SUFFIX = "_pu"
 RETRY_AFTER_FAILURE_SECONDS = 10 * 60
 MAX_INDEX_BYTES = 40 * 1024 * 1024
 MAX_IMAGE_BYTES = 3 * 1024 * 1024
@@ -46,12 +52,15 @@ def normalize_class_name(class_name: object) -> str | None:
 
 
 def match_identifier(class_name: object, identifiers: set[str]) -> str | None:
-    """Exact identifier, else the longest one the class name starts with (variants, editions)."""
+    """Exact identifier, else its "_pu" twin, else the longest one the class name starts with
+    (variants, editions)."""
     key = normalize_class_name(class_name)
     if key is None:
         return None
     if key in identifiers:
         return key
+    if key + PU_SUFFIX in identifiers:
+        return key + PU_SUFFIX
     best = None
     for identifier in identifiers:
         if key.startswith(identifier + "_") and (best is None or len(identifier) > len(best)):
@@ -219,9 +228,21 @@ class ShipImages:
                 return cached
             if self._recently_failed(identifier):
                 return None
+            url = self._index[identifier]
             try:
-                data = await self.fetch(self._index[identifier], MAX_IMAGE_BYTES)
+                data = await self.fetch(url, MAX_IMAGE_BYTES)
             except Exception:
+                data = None
+            if data is None and self.clock() - self._index_time > INDEX_REFRESH_FOR_BROKEN_LINK_SECONDS:
+                # The link may be stale: get the current list and try its link once.
+                await self._refresh_index()
+                new_url = self._index.get(identifier)
+                if new_url and new_url != url:
+                    try:
+                        data = await self.fetch(new_url, MAX_IMAGE_BYTES)
+                    except Exception:
+                        data = None
+            if data is None:
                 self._failed[identifier] = self.clock()
                 return None
             kind = image_type(data)

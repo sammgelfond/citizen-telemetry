@@ -6,6 +6,7 @@ from pathlib import Path
 from aiohttp.test_utils import TestClient, TestServer
 
 from ship_images import (
+    INDEX_REFRESH_FOR_BROKEN_LINK_SECONDS,
     MODELS_URL,
     RETRY_AFTER_FAILURE_SECONDS,
     ShipImages,
@@ -18,11 +19,13 @@ from web_app import TelemetryWebApp
 WEBP = b"RIFF\x10\x00\x00\x00WEBPVP8X" + b"\x00" * 10
 MARAUDER_URL = "https://api.fleetyards.net/files/marauder_top.webp"
 VANGUARD_URL = "https://api.fleetyards.net/files/vanguard_top.webp"
+IDRIS_URL = "https://api.fleetyards.net/files/idris_top.webp"
 
 
-def models_payload() -> bytes:
+def models_payload(marauder_url: str = MARAUDER_URL) -> bytes:
     return json.dumps({"items": [
-        {"scIdentifier": "drak_marauder", "media": {"topView": {"smallUrl": MARAUDER_URL}}},
+        {"scIdentifier": "drak_marauder", "media": {"topView": {"smallUrl": marauder_url}}},
+        {"scIdentifier": "aegs_idris_m_pu", "media": {"topView": {"smallUrl": IDRIS_URL}}},
         {"scIdentifier": "aegs_vanguard", "media": {"topView": {"smallUrl": VANGUARD_URL}}},
         {"scIdentifier": "aegs_vanguard_sentinel", "media": {"topView": {"smallUrl": VANGUARD_URL + "?s"}}},
         {"scIdentifier": "rsi_galaxy", "media": {"topView": {"smallUrl": "https://fleetyards.net/files/galaxy.webp"}}},
@@ -44,12 +47,16 @@ class FakeFetch:
         self.calls: list[str] = []
         self.fail = False
         self.image = WEBP
+        self.marauder_url = MARAUDER_URL
+        self.broken: set[str] = set()
 
     async def __call__(self, url: str, max_bytes: int) -> bytes:
         self.calls.append(url)
         if self.fail:
             raise OSError("offline")
-        return models_payload() if url == MODELS_URL else self.image
+        if url in self.broken:
+            raise OSError("404")
+        return models_payload(self.marauder_url) if url == MODELS_URL else self.image
 
 
 class MatchingTests(unittest.TestCase):
@@ -58,11 +65,16 @@ class MatchingTests(unittest.TestCase):
         self.assertIsNone(normalize_class_name("../../etc"))
         self.assertIsNone(normalize_class_name(None))
         known = set(parse_models(json.loads(models_payload())))
-        self.assertEqual(known, {"drak_marauder", "aegs_vanguard", "aegs_vanguard_sentinel", "rsi_galaxy"})
+        self.assertEqual(
+            known, {"drak_marauder", "aegs_idris_m_pu", "aegs_vanguard", "aegs_vanguard_sentinel", "rsi_galaxy"}
+        )
         self.assertEqual(match_identifier("DRAK_Marauder_200000304238", known), "drak_marauder")
         self.assertEqual(match_identifier("AEGS_Vanguard_Sentinel_1", known), "aegs_vanguard_sentinel")
         self.assertEqual(match_identifier("AEGS_Vanguard_Warden", known), "aegs_vanguard")
         self.assertIsNone(match_identifier("MISC_Prospector", known))
+        # The game's player Idris is AEGS_Idris_M; FleetYards lists it as aegs_idris_m_pu.
+        self.assertEqual(match_identifier("AEGS_Idris_M_1234", known), "aegs_idris_m_pu")
+        self.assertEqual(match_identifier("AEGS_Idris_M_PU_AI_Xenothreat_9", known), "aegs_idris_m_pu")
 
 
 class ShipImagesTests(unittest.IsolatedAsyncioTestCase):
@@ -94,6 +106,21 @@ class ShipImagesTests(unittest.IsolatedAsyncioTestCase):
         self.clock.now += RETRY_AFTER_FAILURE_SECONDS + 1
         self.assertIsNone(await self.images.image_for("DRAK_Marauder_42"))
         self.assertFalse((Path(self.directory.name) / "images" / "drak_marauder.img").exists())
+
+    async def test_a_stale_image_link_refreshes_the_list_once(self) -> None:
+        self.assertEqual(await self.images.image_for("AEGS_Idris_M_7"), (WEBP, "image/webp"))
+        # FleetYards replaces the Marauder picture: the cached link now fails.
+        self.fetch.broken.add(MARAUDER_URL)
+        self.fetch.marauder_url = MARAUDER_URL + "?new"
+        self.clock.now += INDEX_REFRESH_FOR_BROKEN_LINK_SECONDS + 1
+        self.fetch.calls.clear()
+        self.assertEqual(await self.images.image_for("DRAK_Marauder_42"), (WEBP, "image/webp"))
+        self.assertEqual(self.fetch.calls, [MARAUDER_URL, MODELS_URL, MARAUDER_URL + "?new"])
+
+    async def test_a_broken_link_on_a_fresh_list_does_not_refetch_the_list(self) -> None:
+        self.fetch.broken.add(MARAUDER_URL)
+        self.assertIsNone(await self.images.image_for("DRAK_Marauder_42"))
+        self.assertEqual(self.fetch.calls, [MODELS_URL, MARAUDER_URL])
 
     async def test_turned_off_means_no_request(self) -> None:
         self.images.set_enabled(False)
