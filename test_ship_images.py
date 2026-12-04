@@ -122,6 +122,35 @@ class ShipImagesTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self.images.image_for("DRAK_Marauder_42"))
         self.assertEqual(self.fetch.calls, [MODELS_URL, MARAUDER_URL])
 
+    async def test_clear_cache_forgets_list_and_pictures_but_keeps_the_setting(self) -> None:
+        directory = Path(self.directory.name)
+        await self.images.image_for("DRAK_Marauder_42")
+        self.images.set_enabled(True)
+        info = self.images.cache_info()
+        self.assertEqual(info["images"], 1)
+        self.assertGreater(info["bytes"], len(WEBP))  # the picture and the model list
+        self.fetch.fail = True
+        self.assertIsNone(await self.images.image_for("AEGS_Idris_M_1"))  # a failure, now backing off
+        self.fetch.fail = False
+
+        self.clock.now += 5
+        self.assertEqual(self.images.clear_cache(), info)
+        self.assertEqual(self.images.cache_info(), {"images": 0, "bytes": 0})
+        self.assertFalse((directory / "index.json").exists())
+        self.assertTrue((directory / "settings.json").exists())
+        self.assertEqual(self.images.cleared, int(self.clock.now))
+        # Both come back on their own, with no wait left over from the failure.
+        self.fetch.calls.clear()
+        self.assertEqual(await self.images.image_for("AEGS_Idris_M_1"), (WEBP, "image/webp"))
+        self.assertEqual(self.fetch.calls, [MODELS_URL, IDRIS_URL])
+        # A new run reads the setting and the time of the clear.
+        again = ShipImages(directory, fetch=self.fetch, clock=self.clock)
+        self.assertTrue(again.enabled)
+        self.assertEqual(again.cleared, int(self.clock.now))
+        # Two clears in the same second still give two different times.
+        again.clear_cache()
+        self.assertEqual(again.cleared, int(self.clock.now) + 1)
+
     async def test_turned_off_means_no_request(self) -> None:
         self.images.set_enabled(False)
         self.assertIsNone(await self.images.image_for("DRAK_Marauder_42"))
@@ -150,6 +179,18 @@ class ShipImageRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 200)
         self.assertFalse(self.app._state()["shipImages"])
         self.assertEqual((await self.client.get("/api/ship-image/DRAK_Marauder_42")).status, 404)
+
+    async def test_cache_routes_report_and_clear(self) -> None:
+        await self.client.get("/api/ship-image/DRAK_Marauder_42")
+        response = await self.client.get("/api/ship-images/cache")
+        self.assertEqual(response.status, 200)
+        self.assertEqual((await response.json())["images"], 1)
+        response = await self.client.post("/api/ship-images/cache/clear", json={})
+        self.assertEqual(response.status, 200)
+        body = await response.json()
+        self.assertEqual(body["freed"]["images"], 1)
+        self.assertEqual((body["images"], body["bytes"]), (0, 0))
+        self.assertGreater(self.app._state()["shipImagesCleared"], 0)
 
 
 if __name__ == "__main__":

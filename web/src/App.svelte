@@ -35,11 +35,21 @@
   } from "./visuals";
   import CockpitTab from "./CockpitTab.svelte";
   import PhoneAccessPanel from "./PhoneAccessPanel.svelte";
+  import SettingsPanel from "./SettingsPanel.svelte";
   import PhonePairing from "./PhonePairing.svelte";
   import { parseShipProfile, type ShipProfileState } from "./profiles";
   import { parseRunningMacro, type RunningMacro } from "./cockpit";
   import { FuelTracker, type FuelEstimate } from "./fuel";
   import { openFullView } from "./fullView";
+  import {
+    DASHBOARD_VIEWS,
+    FOOT_CARDS,
+    VIEW_NAMES,
+    stepView,
+    swipeStep,
+    viewForLocomotion,
+    type DashboardView
+  } from "./dashboardViews";
   import { groupFields } from "./fieldGroups";
   import SearchSelect, { type SearchGroup } from "./SearchSelect.svelte";
   import { HYDROGEN_PATH, POWER_SYSTEMS, QUANTUM_PATH, FUEL_METERS } from "./dashboard";
@@ -129,6 +139,22 @@
     { id: "turret", x: 0, y: 38, w: 3, h: 8 },
     { id: "other", x: 3, y: 40, w: 9, h: 8 }
   ];
+
+  /** ON FOOT: only what matters out of a seat (FOOT_CARDS). */
+  const DEFAULT_FOOT_GRID: GridItem[] = [
+    { id: "vitals", x: 0, y: 0, w: 6, h: 8 },
+    { id: "environment", x: 6, y: 0, w: 6, h: 8 },
+    { id: "events", x: 0, y: 8, w: 12, h: 7 }
+  ];
+
+  function defaultGrid(view: DashboardView): GridItem[] {
+    return (view === "foot" ? DEFAULT_FOOT_GRID : DEFAULT_GRID).map((item) => ({ ...item }));
+  }
+
+  /** Cards a view may show: every card on SHIP, FOOT_CARDS on ON FOOT. */
+  function cardsFor(view: DashboardView): string[] {
+    return view === "foot" ? [...FOOT_CARDS] : Object.keys(CARD_CATALOG);
+  }
 
   const INDICATOR_NAMES: Record<string, string> = {
     PWR: "Power",
@@ -399,6 +425,16 @@
   const fuelTracker = new FuelTracker();
   let fuelEstimate: FuelEstimate = fuelTracker.estimate();
   let grid: GridItem[] = DEFAULT_GRID.map((item) => ({ ...item }));
+  /** SHIP or ON FOOT. `grid` is always the shown view's layout; `grids` keeps both. */
+  let dashboardView: DashboardView = "ship";
+  let grids: Record<DashboardView, GridItem[]> = { ship: defaultGrid("ship"), foot: defaultGrid("foot") };
+  /** AUTO: ON FOOT when the player leaves a seat, SHIP when they sit down (saved on the PC). */
+  let dashboardAutoSwitch = true;
+  let seenLocomotionView: DashboardView | null = null;
+  let pendingAutoView: DashboardView | null = null;
+  /** Which side the new view slides in from. */
+  let viewEnter: "next" | "previous" | null = null;
+  let swipeStart: { id: number; x: number; y: number } | null = null;
   let previewGrid: GridItem[] | null = null;
   let gridInteraction: GridInteraction | null = null;
   let editLayout = false;
@@ -426,6 +462,9 @@
   let phoneAccessRevision = 0;
   let showPhonePanel = false;
   let shipImagesEnabled = true;
+  /** When the PC last cleared its picture cache: part of the picture URL. */
+  let shipImagesCleared = 0;
+  let showSettings = false;
   let shipProfile: ShipProfileState = parseShipProfile(null);
   let runningMacro: RunningMacro | null = null;
   let detachedTabs: Tab[] = [];
@@ -458,7 +497,9 @@
   const repeatTimers = new Map<SoundAlertId, number>();
   let activeRepeatAlertIds = new Set<SoundAlertId>();
 
-  $: availableCards = Object.keys(CARD_CATALOG).filter((card) => !grid.some((item) => item.id === card));
+  $: availableCards = cardsFor(dashboardView).filter((card) => !grid.some((item) => item.id === card));
+  // AUTO follows the player only when what they do changes, so a manual switch holds until then.
+  $: followLocomotion(viewForLocomotion(values["actor.state.locomotion"]), dashboardAutoSwitch, editLayout);
   // DOM order follows the committed grid so cards are not re-inserted mid-drag.
   $: gridOrder = [...grid].sort((left, right) => left.y - right.y || left.x - right.x).map((item) => item.id);
   $: shownGrid = gridOrder
@@ -641,6 +682,8 @@
         windowsAvailable = message.windowsAvailable === true;
         detachedTabs = parseTabs(message.detachedTabs);
         shipImagesEnabled = message.shipImages !== false;
+        dashboardAutoSwitch = message.dashboardAutoSwitch !== false;
+        shipImagesCleared = typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0;
         shipProfile = parseShipProfile(message.shipProfile);
         runningMacro = parseRunningMacro(message.macro);
         const nextPhoneAccess = parsePhoneAccess(message.phoneAccess);
@@ -1415,47 +1458,119 @@
     socket.send(JSON.stringify({ command, ...extra }));
   }
 
+  async function fetchGrid(view: DashboardView): Promise<GridItem[] | null> {
+    const response = await fetch(`/api/grid?view=${view}`);
+    if (!response.ok) throw new Error(await responseErrorMessage(response));
+    const data = (await response.json()) as { grid?: unknown };
+    if (!Array.isArray(data.grid)) return null;
+    const allowed = cardsFor(view);
+    return data.grid
+      .filter(isGridItem)
+      .filter((item) => allowed.includes(item.id))
+      .map((item) => clampItem(item, CARD_CATALOG));
+  }
+
+  /** Both views; each fills its own slot, and `grid` follows the view shown. */
   async function loadGrid(): Promise<void> {
     try {
-      const response = await fetch("/api/grid");
-      if (!response.ok) throw new Error(await responseErrorMessage(response));
-      const data = (await response.json()) as { grid?: unknown };
-      if (Array.isArray(data.grid)) {
-        const saved = data.grid.filter(isGridItem).filter((item) => item.id in CARD_CATALOG);
-        grid = saved.map((item) => clampItem(item, CARD_CATALOG));
-        notice = "LAYOUT LOADED";
-        return;
-      }
-      await loadLegacyLayout();
+      const [ship, foot] = await Promise.all([fetchGrid("ship"), fetchGrid("foot")]);
+      grids = {
+        ship: ship ?? (await loadLegacyLayout()) ?? defaultGrid("ship"),
+        foot: foot ?? defaultGrid("foot")
+      };
+      grid = grids[dashboardView];
+      if (ship || foot) notice = "LAYOUT LOADED";
     } catch (error) {
       notice = `DEFAULT LAYOUT · ${String(error)}`;
     }
   }
 
-  /** Older versions saved only the card order; turn it into grid positions. */
-  async function loadLegacyLayout(): Promise<void> {
+  /** Older versions saved only the SHIP card order; turn it into grid positions. */
+  async function loadLegacyLayout(): Promise<GridItem[] | null> {
     const response = await fetch("/api/layout");
-    if (!response.ok) return;
+    if (!response.ok) return null;
     const data = (await response.json()) as { layout?: unknown };
-    if (!Array.isArray(data.layout)) return;
+    if (!Array.isArray(data.layout)) return null;
     const order = data.layout.filter((card): card is string => typeof card === "string" && card in CARD_CATALOG);
     const isDefaultOrder =
       order.length === DEFAULT_GRID.length && order.every((card, index) => card === DEFAULT_GRID[index].id);
-    if (!isDefaultOrder) grid = gridFromOrder(order, DEFAULT_GRID, CARD_CATALOG);
+    return isDefaultOrder ? null : gridFromOrder(order, DEFAULT_GRID, CARD_CATALOG);
   }
 
+  /** Saves the shown view (the view is read now, so a later switch cannot redirect it). */
   async function saveGrid(): Promise<void> {
+    const view = dashboardView;
+    const items = grid;
+    grids = { ...grids, [view]: items };
     try {
-      const response = await fetch("/api/grid", {
+      const response = await fetch(`/api/grid?view=${view}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Client-Id": clientId },
-        body: JSON.stringify({ grid })
+        body: JSON.stringify({ grid: items })
       });
       if (!response.ok) throw new Error(await responseErrorMessage(response));
       notice = "LAYOUT SAVED";
     } catch (error) {
       notice = `SAVE ERROR · ${String(error)}`;
     }
+  }
+
+  /** Shows SHIP or ON FOOT. Never while editing: a drag or an unsaved change stays on its view. */
+  function setDashboardView(view: DashboardView): void {
+    if (view === dashboardView || editLayout || gridInteraction !== null) return;
+    viewEnter = DASHBOARD_VIEWS.indexOf(view) > DASHBOARD_VIEWS.indexOf(dashboardView) ? "next" : "previous";
+    grids = { ...grids, [dashboardView]: grid };
+    dashboardView = view;
+    grid = grids[view];
+    showAddMenu = false;
+  }
+
+  function followLocomotion(target: DashboardView | null, auto: boolean, editing: boolean): void {
+    if (target && target !== seenLocomotionView) {
+      seenLocomotionView = target;
+      pendingAutoView = auto ? target : null;
+    }
+    if (!auto) pendingAutoView = null;
+    // Held back while EDIT LAYOUT is on, then applied when it ends.
+    if (pendingAutoView && !editing) {
+      const next = pendingAutoView;
+      pendingAutoView = null;
+      setDashboardView(next);
+    }
+  }
+
+  async function setAutoSwitch(enabled: boolean): Promise<void> {
+    dashboardAutoSwitch = enabled;
+    // Turned on: follow what the player is doing right now.
+    if (enabled) seenLocomotionView = null;
+    try {
+      const response = await fetch("/api/dashboard-views", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ autoSwitch: enabled })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (error) {
+      dashboardAutoSwitch = !enabled;
+      notice = `AUTO · ${String(error instanceof Error ? error.message : error)}`;
+    }
+  }
+
+  // A finger swiped sideways over the dashboard: the other view, like the cockpit's pages.
+  // Touch events, not pointer events: they still report where the finger ends after the
+  // browser starts scrolling (a pointer gets cancelled then, inside any scrolling card).
+  function startSwipe(event: TouchEvent): void {
+    const touch = event.touches.length === 1 ? event.touches[0] : null;
+    swipeStart = touch && !editLayout ? { id: touch.identifier, x: touch.clientX, y: touch.clientY } : null;
+  }
+
+  function endSwipe(event: TouchEvent): void {
+    const start = swipeStart;
+    swipeStart = null;
+    const touch = start ? [...event.changedTouches].find((item) => item.identifier === start.id) : undefined;
+    if (!start || !touch) return;
+    const next = stepView(dashboardView, swipeStep(touch.clientX - start.x, touch.clientY - start.y));
+    if (next) setDashboardView(next);
   }
 
   function connectTelemetry(): void {
@@ -1471,8 +1586,8 @@
   }
 
   function addCard(card: string): void {
-    if (!CARD_CATALOG[card] || grid.some((item) => item.id === card)) return;
-    const preferred = DEFAULT_GRID.find((item) => item.id === card);
+    if (!CARD_CATALOG[card] || !cardsFor(dashboardView).includes(card) || grid.some((item) => item.id === card)) return;
+    const preferred = defaultGrid(dashboardView).find((item) => item.id === card) ?? DEFAULT_GRID.find((item) => item.id === card);
     const limits = CARD_CATALOG[card];
     grid = [...grid, findFreeSpot(grid, card, preferred?.w ?? limits.minW, preferred?.h ?? limits.minH)];
     showAddMenu = false;
@@ -1485,8 +1600,8 @@
   }
 
   async function resetLayout(): Promise<void> {
-    if (!window.confirm("Reset card positions, sizes and visibility to the default layout?")) return;
-    grid = DEFAULT_GRID.map((item) => ({ ...item }));
+    if (!window.confirm(`Reset the ${VIEW_NAMES[dashboardView]} card positions, sizes and visibility to the default layout?`)) return;
+    grid = defaultGrid(dashboardView);
     await saveGrid();
   }
 
@@ -1705,6 +1820,24 @@
   <PhoneAccessPanel revision={phoneAccessRevision} onclose={() => (showPhonePanel = false)} />
 {/if}
 
+{#if showSettings && clientMode === "pc"}
+  <SettingsPanel shipImages={shipImagesEnabled} onshipimages={(enabled) => void setShipImages(enabled)} onclose={() => (showSettings = false)} />
+{/if}
+
+{#snippet viewSwitch()}
+  <div class="view-switch" role="group" aria-label="Dashboard view">
+    {#each DASHBOARD_VIEWS as view (view)}
+      <button
+        class:active={view === dashboardView}
+        aria-pressed={view === dashboardView}
+        disabled={editLayout && view !== dashboardView}
+        title={editLayout ? "Finish editing first" : view === "foot" ? "Only what matters on foot · swipe on a touch screen" : "Every ship card · swipe on a touch screen"}
+        onclick={() => setDashboardView(view)}
+      >{VIEW_NAMES[view]}</button>
+    {/each}
+  </div>
+{/snippet}
+
 <main class="app-shell" class:detached-shell={detachedView !== null} class:phone-shell={clientMode === "phone" || clientMode === "pair"}>
   <header class="masthead">
     <div class="brand-lockup">
@@ -1782,6 +1915,7 @@
       title="Use a phone on the same Wi-Fi as a second screen"
       onclick={() => (showPhonePanel = true)}
     >PHONE{phoneAccess.listening ? " · ON" : ""}</button>
+    <button class="button settings-button" title="Ship pictures and cache" onclick={() => (showSettings = true)}>⚙ SETTINGS</button>
   </section>
 
   <div class="section-tabs" role="tablist" aria-label="Dashboard sections" tabindex="0">
@@ -1849,7 +1983,12 @@
   {#if dashboardFull}
   <header class="full-view-bar">
     <button class="full-view-close" onclick={closeDashboardFull} aria-label="Leave full screen" title="Leave full screen (Esc)">✕</button>
-    <strong>DASHBOARD</strong>
+    <strong>{VIEW_NAMES[dashboardView]}</strong>
+    <nav class="full-view-dots" aria-label="Dashboard views">
+      {#each DASHBOARD_VIEWS as view (view)}
+        <button class="dot" class:active={view === dashboardView} aria-label={VIEW_NAMES[view]} aria-pressed={view === dashboardView} onclick={() => setDashboardView(view)}></button>
+      {/each}
+    </nav>
     <span class="full-view-ship">{shipDisplayName(value("vehicle.state.class_name", values)) ?? "NO SIGNAL"}</span>
     <span class="full-view-status" class:good={statusTone === "good"} class:warn={statusTone !== "good"}><span class="status-dot"></span>{statusText}</span>
     <button class="full-view-night" class:active={dashboardNight} aria-pressed={dashboardNight} onclick={() => (dashboardNight = !dashboardNight)} title="Dim the screen for playing in the dark">☾</button>
@@ -1857,13 +1996,20 @@
   {:else if isPhone}
   <section class="layout-bar" aria-label="Dashboard view">
     <div class="layout-actions">
+      {@render viewSwitch()}
+      {#if dashboardAutoSwitch}<span class="view-auto" title="Follows you: ON FOOT out of a seat, SHIP in one">AUTO</span>{/if}
       <button class="button accent-button" onclick={openDashboardFull} disabled={shownGrid.length === 0} title="The dashboard alone on the whole screen">⛶ FULL SCREEN</button>
     </div>
   </section>
   {:else}
   <section class="layout-bar" class:editing={editLayout} aria-label="Dashboard customization">
     <div class="layout-actions">
+      {@render viewSwitch()}
       {#if !editLayout}
+        <label class="ship-images-toggle" title="Show ON FOOT when you leave your seat and SHIP when you sit down">
+          <input type="checkbox" checked={dashboardAutoSwitch} onchange={(event) => setAutoSwitch(event.currentTarget.checked)} />
+          AUTO
+        </label>
         <button class="button" onclick={openDashboardFull} disabled={shownGrid.length === 0} title="The dashboard alone on the whole window; Esc leaves">⛶ FULL SCREEN</button>
       {/if}
       <button
@@ -1909,10 +2055,14 @@
   </section>
   {/if}
 
+    <!-- Touch: a sideways swipe shows the other view; vertical moves still scroll. -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="dashboard-scroll" ontouchstart={startSwipe} ontouchend={endSwipe} ontouchcancel={() => (swipeStart = null)}>
+    {#key dashboardView}
+    <div class={`dashboard-view${viewEnter ? ` enter-${viewEnter}` : ""}`}>
   {#if shownGrid.length === 0}
-    <div class="empty-state">NO CARDS SHOWN · USE “✎ EDIT LAYOUT” THEN “+ ADD CARD”</div>
+    <div class="empty-state">NO CARDS SHOWN · {isPhone ? "ADD SOME ON THE PC" : "USE “✎ EDIT LAYOUT” THEN “+ ADD CARD”"}</div>
   {:else}
-    <div class="dashboard-scroll">
     <section
       class="dashboard-grid"
       class:editing={editLayout}
@@ -1961,13 +2111,13 @@
 
             <div class="card-body">
               {#if cardId === "ship"}
-                <ShipPanel {values} live={statusTone === "good"} shipImages={shipImagesEnabled} format={formatValue} />
+                <ShipPanel {values} live={statusTone === "good"} shipImages={shipImagesEnabled} {shipImagesCleared} format={formatValue} />
               {:else if cardId === "flight"}
                 <FlightPanel {values} />
               {:else if cardId === "shields"}
                 {@const shieldLevel = shieldPercent(value("vehicle.state.shields.level", values))}
                 <div class="shield-graphic" role="img" aria-label={`Shields ${shieldLevel === null ? "unknown" : `${Math.round(shieldLevel)} percent`}`}>
-                  <ShieldDiagram faces={shieldFaces(values)} level={shieldLevel} shipImage={shipImageUrl(value("vehicle.state.class_name", values), shipImagesEnabled)} />
+                  <ShieldDiagram faces={shieldFaces(values)} level={shieldLevel} shipImage={shipImageUrl(value("vehicle.state.class_name", values), shipImagesEnabled, shipImagesCleared)} />
                 </div>
               {:else if cardId === "landing_gear"}
                 {@const landed = value("vehicle.state.flight.state.is_landed", values)}
@@ -2022,8 +2172,10 @@
         </article>
       {/each}
     </section>
-    </div>
   {/if}
+    </div>
+    {/key}
+    </div>
     </div>
   {:else if activeTab === "alerts"}
     <div id="alerts-panel" class="sound-alerts-panel" role="tabpanel" aria-labelledby="alerts-tab" tabindex="0">

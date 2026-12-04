@@ -4,7 +4,15 @@ from pathlib import Path
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from grid_layout import load_grid_layout, save_grid_layout, validate_grid
+from grid_layout import (
+    FOOT_CARDS,
+    allowed_cards,
+    load_auto_switch,
+    load_grid_layout,
+    save_auto_switch,
+    save_grid_layout,
+    validate_grid,
+)
 from web_app import TelemetryWebApp
 
 
@@ -35,6 +43,24 @@ class GridLayoutStorageTests(unittest.TestCase):
                 validate_grid(grid)
 
 
+    def test_the_foot_view_only_takes_foot_cards(self) -> None:
+        foot = allowed_cards("foot")
+        self.assertEqual(foot, frozenset(FOOT_CARDS))
+        self.assertEqual(validate_grid([{"id": "vitals", "x": 0, "y": 0, "w": 6, "h": 12}], foot)[0]["id"], "vitals")
+        with self.assertRaises(ValueError):
+            validate_grid([{"id": "shields", "x": 0, "y": 0, "w": 3, "h": 6}], foot)
+        self.assertIn("shields", allowed_cards("ship"))
+
+    def test_auto_switch_is_on_until_turned_off(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dashboard-views.json"
+            self.assertTrue(load_auto_switch(path))
+            save_auto_switch(path, False)
+            self.assertFalse(load_auto_switch(path))
+            path.write_text("not json", encoding="utf-8")
+            self.assertTrue(load_auto_switch(path))
+
+
 class GridLayoutApiTests(unittest.IsolatedAsyncioTestCase):
     async def test_grid_api_saves_and_loads(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -54,6 +80,37 @@ class GridLayoutApiTests(unittest.IsolatedAsyncioTestCase):
 
                 response = await client.post("/api/grid", json={"grid": [{"id": "fuel", "x": 11, "y": 0, "w": 3, "h": 6}]})
                 self.assertEqual(response.status, 400)
+            finally:
+                await client.close()
+
+
+    async def test_foot_view_has_its_own_grid_and_auto_setting(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            app = TelemetryWebApp()
+            app.grid_path = Path(directory) / "dashboard-grid.json"
+            app.foot_grid_path = Path(directory) / "dashboard-grid-foot.json"
+            app.dashboard_views_path = Path(directory) / "dashboard-views.json"
+            app.dashboard_auto_switch = load_auto_switch(app.dashboard_views_path)  # not the player's choice
+            client = TestClient(TestServer(app._create_http_app()))
+            await client.start_server()
+            try:
+                foot = [{"id": "vitals", "x": 0, "y": 0, "w": 6, "h": 12}]
+                response = await client.post("/api/grid?view=foot", json={"grid": foot})
+                self.assertEqual(response.status, 200)
+                self.assertEqual(await (await client.get("/api/grid?view=foot")).json(), {"grid": foot})
+                self.assertEqual(await (await client.get("/api/grid")).json(), {"grid": None})  # SHIP untouched
+                self.assertFalse(app.grid_path.exists())
+
+                response = await client.post("/api/grid?view=foot", json={"grid": [{"id": "shields", "x": 0, "y": 0, "w": 3, "h": 6}]})
+                self.assertEqual(response.status, 400)
+                self.assertEqual((await client.get("/api/grid?view=space")).status, 400)
+
+                self.assertTrue(app._state()["dashboardAutoSwitch"])
+                response = await client.post("/api/dashboard-views", json={"autoSwitch": False})
+                self.assertEqual(response.status, 200)
+                self.assertFalse(app._state()["dashboardAutoSwitch"])
+                self.assertFalse(load_auto_switch(app.dashboard_views_path))
+                self.assertEqual((await client.post("/api/dashboard-views", json={"autoSwitch": "no"})).status, 400)
             finally:
                 await client.close()
 

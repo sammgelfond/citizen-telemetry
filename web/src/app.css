@@ -373,6 +373,101 @@ button {
   flex-direction: column;
 }
 
+.dashboard-view {
+  display: flex;
+  min-height: 0;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.dashboard-view.enter-next {
+  animation: view-from-right 200ms ease-out;
+}
+
+.dashboard-view.enter-previous {
+  animation: view-from-left 200ms ease-out;
+}
+
+@keyframes view-from-right {
+  from { opacity: 0.3; transform: translateX(40px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes view-from-left {
+  from { opacity: 0.3; transform: translateX(-40px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-view.enter-next,
+  .dashboard-view.enter-previous {
+    animation: none;
+  }
+}
+
+/* SHIP | ON FOOT */
+.view-switch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+}
+
+.view-switch button {
+  min-width: 70px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  background: #272823;
+  color: var(--muted);
+  cursor: pointer;
+  font: 700 0.62rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.08em;
+}
+
+.view-switch button + button {
+  border-left: 1px solid var(--edge);
+}
+
+.view-switch button.active {
+  background: #3a3324;
+  color: var(--accent-bright);
+}
+
+.view-switch button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.view-auto {
+  color: var(--signal);
+  font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.1em;
+}
+
+.phone-shell .view-switch button {
+  min-height: 40px;
+}
+
+.full-view-dots {
+  display: flex;
+  gap: 2px;
+}
+
+.full-view-dots .dot {
+  width: 18px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: radial-gradient(circle, #5a5850 3px, transparent 4px);
+  cursor: pointer;
+}
+
+.full-view-dots .dot.active {
+  background: radial-gradient(circle, var(--accent-bright) 4px, transparent 5px);
+}
+
 /* FULL SCREEN: the dashboard alone on the whole screen (or the whole window in the PC app). */
 .dashboard-tab-panel.full-view {
   position: fixed;

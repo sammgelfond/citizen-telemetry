@@ -88,6 +88,9 @@ class PhoneServerTests(unittest.IsolatedAsyncioTestCase):
         self.app.remote.set_enabled(True)
         self.app.controls_path = base / "controls.json"
         self.app.grid_path = base / "grid.json"
+        self.app.foot_grid_path = base / "grid-foot.json"
+        self.app.dashboard_views_path = base / "dashboard-views.json"
+        self.app.dashboard_auto_switch = True
         # The test client connects from 127.0.0.1; treat it as a phone on the home network.
         self.app.remote_client_allowed = lambda address: address == "127.0.0.1"
         self.app.remote_hosts = {"127.0.0.1"}
@@ -134,10 +137,12 @@ class PhoneServerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_phone_cannot_change_settings_or_run_commands(self) -> None:
         await self.pair()
-        for path in ("/api/controls", "/api/grid",
-                     "/api/windows/open", "/api/remote/enable", "/api/remote/code", "/api/sound-alerts"):
+        for path in ("/api/controls", "/api/grid", "/api/grid?view=foot", "/api/dashboard-views",
+                     "/api/ship-images/cache/clear", "/api/windows/open", "/api/remote/enable", "/api/remote/code", "/api/sound-alerts"):
             response = await self.phone.post(path, json={})
             self.assertIn(response.status, (404, 405), path)
+        # The phone reads both dashboard views.
+        self.assertEqual((await self.phone.get("/api/grid?view=foot")).status, 200)
         self.assertIn((await self.phone.get("/api/remote")).status, (200, 404))
         self.assertNotIn("pairing", await (await self.phone.get("/api/remote")).text())
 

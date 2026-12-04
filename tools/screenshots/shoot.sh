@@ -3,7 +3,7 @@
 #
 #   tools/screenshots/shoot.sh WORK_DIR [NAME...]
 #
-# NAME: dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) (default: all),
+# NAME: dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared (default: all),
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open),
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards,
 # cockpit-decor / cockpit-decor-gallery for decorations (cockpit-decor-save also presses DONE, to check the save),
@@ -29,7 +29,7 @@ EDGE="${EDGE:-/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe}"
 PYTHON="$REPO/.venv/Scripts/python.exe"
 OUT="$WORK/shots"; mkdir -p "$OUT"
 SHIP=DRAK_Marauder_200000304238
-DEMO_ENV=(SHIPCLASS=$SHIP GEARSTATE=DEPLOYED,DEPLOYED,1 MACRO=1 SHIPPROFILE=1)
+BASE_ENV=(SHIPCLASS=$SHIP GEARSTATE=DEPLOYED,DEPLOYED,1 MACRO=1 SHIPPROFILE=1)
 
 start() {
   rm -rf "$WORK/demo-data" "$WORK/demo-url.txt"
@@ -55,12 +55,15 @@ shot() {
 }
 
 for name in "${NAMES[@]}"; do
+  DEMO_ENV=("${BASE_ENV[@]}")  # what one picture adds never leaks into the next
   case "$name" in
     dashboard) shot dashboard 1180 "" NOCLICK ;;
     dashboard-tall) shot dashboard-tall 1900 "" NOCLICK ;;
     dashboard-edit) shot dashboard-edit 900 "" "EDIT%20LAYOUT" ;;
     dashboard-full) shot dashboard-full 900 "" "FULL%20SCREEN" ;;
     dashboard-full-night) shot dashboard-full-night 900 "" "FULL%20SCREEN" "☾" ;;
+    dashboard-foot) DEMO_ENV+=(LOCOMOTION=ON_FOOT); shot dashboard-foot 900 "" NOCLICK ;;
+    dashboard-foot-full) DEMO_ENV+=(LOCOMOTION=ON_FOOT); shot dashboard-foot-full 900 "" "FULL%20SCREEN" ;;
     cockpit) shot cockpit 760 cockpit NOCLICK ;;
     cockpit-sequence) shot cockpit-sequence 1000 cockpit "EDIT%20PANELS" "TAKEOFF" ;;
     cockpit-widgets) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-widgets 900 cockpit NOCLICK ;;
@@ -92,6 +95,8 @@ for name in "${NAMES[@]}"; do
     cockpit-template) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-template 1300 cockpit "EDIT%20PANELS" "SHIELDS,SAVE AS TEMPLATE,MINE widgets" ;;
     cockpit-card-gear) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card-gear 1000 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Gear %26 VTOL" ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;
+    settings) shot settings 900 "" "SETTINGS" ;;
+    settings-cleared) shot settings-cleared 900 "" "SETTINGS" "CLEAR CACHE" ;;
     sound-alerts-picker) shot sound-alerts-picker 900 alerts NOCLICK "What to listen for" ;;
     *) echo "Unknown picture: $name" >&2 ;;
   esac

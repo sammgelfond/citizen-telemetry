@@ -122,6 +122,9 @@ class ShipImages:
         self.fetch = fetch or _http_fetch
         self.clock = clock
         self.enabled = True
+        # When the cache was last cleared: pages add it to the image URL, so the browser's own
+        # copy of an old picture is not reused.
+        self.cleared = 0
         self._index: dict[str, str] = {}
         self._index_time = 0.0
         self._index_lock: asyncio.Lock | None = None
@@ -143,6 +146,9 @@ class ShipImages:
         try:
             settings = json.loads(self._settings_path.read_text(encoding="utf-8"))
             self.enabled = not (isinstance(settings, dict) and settings.get("enabled") is False)
+            cleared = settings.get("cleared") if isinstance(settings, dict) else None
+            if isinstance(cleared, int) and not isinstance(cleared, bool) and cleared > 0:
+                self.cleared = cleared
         except (OSError, json.JSONDecodeError):
             pass
         try:
@@ -159,10 +165,51 @@ class ShipImages:
         except (OSError, json.JSONDecodeError, ValueError, TypeError):
             pass
 
+    def _save_settings(self) -> None:
+        self.directory.mkdir(parents=True, exist_ok=True)
+        settings: dict[str, Any] = {"enabled": self.enabled}
+        if self.cleared:
+            settings["cleared"] = self.cleared
+        _write_json_atomically(self._settings_path, settings)
+
     def set_enabled(self, enabled: bool) -> None:
         self.enabled = enabled
-        self.directory.mkdir(parents=True, exist_ok=True)
-        _write_json_atomically(self._settings_path, {"enabled": enabled})
+        self._save_settings()
+
+    # --- CLEAR CACHE -----------------------------------------------------------------------
+
+    def _cache_files(self) -> list[Path]:
+        files = [self._index_path] if self._index_path.is_file() else []
+        images = self.directory / "images"
+        if images.is_dir():
+            files += [path for path in images.iterdir() if path.is_file() and path.suffix in (".img", ".tmp")]
+        return files
+
+    def cache_info(self) -> dict[str, int]:
+        """How many ship pictures are kept, and the size of everything CLEAR CACHE removes."""
+        files = self._cache_files()
+        size = 0
+        for path in files:
+            try:
+                size += path.stat().st_size
+            except OSError:
+                pass
+        return {"images": sum(1 for path in files if path.suffix == ".img"), "bytes": size}
+
+    def clear_cache(self) -> dict[str, int]:
+        """Forget the model list and every picture; both come back on their own when needed.
+        The SHIP IMAGES setting stays."""
+        freed = self.cache_info()
+        for path in self._cache_files():
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
+        self._index, self._index_time = {}, 0.0
+        self._failed.clear()
+        self.cleared = max(int(self.clock()), self.cleared + 1)
+        self._save_settings()
+        return freed
 
     def _recently_failed(self, key: str) -> bool:
         failed = self._failed.get(key)

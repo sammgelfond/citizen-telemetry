@@ -33,7 +33,17 @@ from remote_access import (
     remote_settings_path,
 )
 from game_input import GameBusyError, GameInputError, GameKeySender
-from grid_layout import grid_layout_path, load_grid_layout, save_grid_layout
+from grid_layout import (
+    GRID_VIEWS,
+    allowed_cards,
+    dashboard_views_path,
+    foot_grid_layout_path,
+    grid_layout_path,
+    load_auto_switch,
+    load_grid_layout,
+    save_auto_switch,
+    save_grid_layout,
+)
 from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore
 from user_templates import TemplateStore, export_pack, import_pack, templates_path
 from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
@@ -104,6 +114,9 @@ class TelemetryWebApp:
         self.clients: set[web.WebSocketResponse] = set()
         self.layout_path = card_layout_path()
         self.grid_path = grid_layout_path()
+        self.foot_grid_path = foot_grid_layout_path()
+        self.dashboard_views_path = dashboard_views_path()
+        self.dashboard_auto_switch = load_auto_switch(self.dashboard_views_path)
         self.controls_path = controls_path()
         self.key_sender: GameKeySender | None = None
         # Ship flown last (profile key); kept while the game reports no class name.
@@ -216,6 +229,8 @@ class TelemetryWebApp:
         app.router.add_get("/api/remote", self._get_remote)
         app.router.add_post("/api/remote/enable", self._enable_remote)
         app.router.add_post("/api/ship-images", self._set_ship_images)
+        app.router.add_get("/api/ship-images/cache", self._get_ship_images_cache)
+        app.router.add_post("/api/ship-images/cache/clear", self._clear_ship_images_cache)
         app.router.add_post("/api/cockpit-images", self._add_cockpit_image)
         app.router.add_post("/api/remote/code", self._new_remote_code)
         app.router.add_post("/api/remote/revoke", self._revoke_remote)
@@ -223,6 +238,7 @@ class TelemetryWebApp:
         app.router.add_post("/api/layout", self._save_layout)
         app.router.add_get("/api/grid", self._get_grid)
         app.router.add_post("/api/grid", self._save_grid)
+        app.router.add_post("/api/dashboard-views", self._set_dashboard_views)
         app.router.add_get("/api/controls", self._get_controls)
         app.router.add_post("/api/controls", self._save_controls)
         app.router.add_post("/api/controls/press", self._press_control)
@@ -430,9 +446,20 @@ class TelemetryWebApp:
             return web.json_response({"error": f"Could not save layout: {error}"}, status=500)
         return web.json_response({"layout": layout})
 
-    async def _get_grid(self, _request: web.Request) -> web.Response:
+    def _grid_view(self, request: web.Request) -> tuple[str, Path] | None:
+        """?view=ship (the default) or ?view=foot: which dashboard view, and its file."""
+        view = request.query.get("view", "ship")
+        if view not in GRID_VIEWS:
+            return None
+        return view, (self.foot_grid_path if view == "foot" else self.grid_path)
+
+    async def _get_grid(self, request: web.Request) -> web.Response:
+        found = self._grid_view(request)
+        if found is None:
+            return web.json_response({"error": "Unknown dashboard view."}, status=400)
+        view, path = found
         try:
-            grid = load_grid_layout(self.grid_path)
+            grid = load_grid_layout(path, allowed_cards(view))
         except (OSError, ValueError) as error:
             return web.json_response({"error": str(error)}, status=500)
         return web.json_response({"grid": grid})
@@ -444,14 +471,34 @@ class TelemetryWebApp:
             return web.json_response({"error": "Invalid JSON body."}, status=400)
         if not isinstance(payload, dict):
             return web.json_response({"error": "Grid payload is invalid."}, status=400)
+        found = self._grid_view(request)
+        if found is None:
+            return web.json_response({"error": "Unknown dashboard view."}, status=400)
+        view, path = found
         try:
-            grid = save_grid_layout(self.grid_path, payload.get("grid"))
+            grid = save_grid_layout(path, payload.get("grid"), allowed_cards(view))
         except ValueError as error:
             return web.json_response({"error": str(error)}, status=400)
         except OSError as error:
             return web.json_response({"error": f"Could not save grid: {error}"}, status=500)
         await self._bump_revision("grid", request)
         return web.json_response({"grid": grid})
+
+    async def _set_dashboard_views(self, request: web.Request) -> web.Response:
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        enabled = payload.get("autoSwitch") if isinstance(payload, dict) else None
+        if not isinstance(enabled, bool):
+            return web.json_response({"error": "'autoSwitch' must be true or false."}, status=400)
+        try:
+            await asyncio.to_thread(save_auto_switch, self.dashboard_views_path, enabled)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the setting: {error}"}, status=500)
+        self.dashboard_auto_switch = enabled
+        await self._broadcast_state()
+        return web.json_response({"autoSwitch": enabled})
 
     # --- per-ship profiles -------------------------------------------------------------------
 
@@ -761,6 +808,18 @@ class TelemetryWebApp:
         await self._broadcast_state()
         return web.json_response({"enabled": enabled})
 
+    async def _get_ship_images_cache(self, _request: web.Request) -> web.Response:
+        return web.json_response(await asyncio.to_thread(self.ship_images.cache_info))
+
+    async def _clear_ship_images_cache(self, _request: web.Request) -> web.Response:
+        """SETTINGS → CLEAR CACHE: the FleetYards pictures and model list only, never the player's data."""
+        try:
+            freed = await asyncio.to_thread(self.ship_images.clear_cache)
+        except OSError as error:
+            return web.json_response({"error": f"Could not clear the cache: {error}"}, status=500)
+        await self._broadcast_state()
+        return web.json_response({"freed": freed, **await asyncio.to_thread(self.ship_images.cache_info)})
+
     async def _get_current_sounds(self, _request: web.Request) -> web.Response:
         try:
             profile = self.current_sounds.load()
@@ -1068,6 +1127,8 @@ class TelemetryWebApp:
             "detachedTabs": self.windows.open_tabs(),
             "revisions": self.revisions,
             "shipImages": self.ship_images.enabled,
+            "shipImagesCleared": self.ship_images.cleared,
+            "dashboardAutoSwitch": self.dashboard_auto_switch,
             "shipProfile": {"ship": self.ship, **self.active_profiles},
             "macro": self.macro,
             "phoneAccess": {

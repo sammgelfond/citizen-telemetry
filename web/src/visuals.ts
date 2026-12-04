@@ -136,11 +136,15 @@ export function holoToneForLevel(level: LevelTone): HoloTone {
   return level === "none" ? "gold" : level;
 }
 
-/** URL of the cached FleetYards top view for a reported class name, or null. */
-export function shipImageUrl(className: unknown, enabled: boolean): string | null {
+/**
+ * URL of the cached FleetYards top view for a reported class name, or null. `cleared` (when the
+ * cache was last cleared) makes a new URL, so the browser does not reuse its copy of an old picture.
+ */
+export function shipImageUrl(className: unknown, enabled: boolean, cleared = 0): string | null {
   if (!enabled || typeof className !== "string") return null;
   const name = className.trim();
-  return /^[A-Za-z0-9_]{1,120}$/.test(name) ? `/api/ship-image/${name}` : null;
+  if (!/^[A-Za-z0-9_]{1,120}$/.test(name)) return null;
+  return cleared > 0 ? `/api/ship-image/${name}?v=${cleared}` : `/api/ship-image/${name}`;
 }
 
 /**

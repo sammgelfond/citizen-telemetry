@@ -88,6 +88,8 @@ test("ship images: safe URL from the class name, tone from the shield level", ()
   assert.equal(shipImageUrl("DRAK_Marauder_1", false), null);
   assert.equal(shipImageUrl("../api/grid", true), null);
   assert.equal(shipImageUrl(undefined, true), null);
+  assert.equal(shipImageUrl("DRAK_Marauder_1", true, 1796421000), "/api/ship-image/DRAK_Marauder_1?v=1796421000");
+  assert.equal(shipImageUrl("DRAK_Marauder_1", false, 1796421000), null);
   assert.equal(holoToneForLevel("none"), "gold");
   assert.equal(holoToneForLevel("danger"), "danger");
   for (const tint of Object.values(HOLO_TINTS)) assert.equal(tint.matrix.trim().split(/\s+/).length, 20);

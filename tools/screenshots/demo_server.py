@@ -50,6 +50,9 @@ app = TelemetryWebApp()
 app.current_sounds = CurrentSoundAlertsStore(demo / "sound-alerts.json")
 app.sound_profiles = SoundProfileStore(profiles_dir)
 app.grid_path = demo / "grid.json"
+app.foot_grid_path = demo / "grid-foot.json"
+app.dashboard_views_path = demo / "dashboard-views.json"
+app.dashboard_auto_switch = True  # not the player's own choice
 app.layout_path = demo / "layout.json"
 nominal = "ANNUNCIATOR_STATE_NOMINAL"
 app.latest_values = {
@@ -261,12 +264,18 @@ app.windows.base_url = "http://x/"
 if os.environ.get("DETACH"):
     for tab in os.environ["DETACH"].split(","):
         app.windows.open(tab)
+# LOCOMOTION=ON_FOOT / EVA / SEATED: what the player is doing (the dashboard's AUTO follows it).
+if os.environ.get("LOCOMOTION"):
+    app.latest_values["actor.state.locomotion"] = "ACTOR_LOCOMOTION_STATE_" + os.environ["LOCOMOTION"]
+    if os.environ["LOCOMOTION"] != "SEATED":
+        for _path in ("actor.state.crew_role", "actor.state.seat_name"):
+            app.latest_values.pop(_path, None)
 app.frame_count = 1
 app.status_text = "LIVE TELEMETRY"
 app.status_tone = "good"
+from ship_images import ShipImages
+app.ship_images = ShipImages(scratch / "ship-cache")  # never the player's own cache
 if os.environ.get("SHIPCLASS"):
-    from ship_images import ShipImages
-    app.ship_images = ShipImages(scratch / "ship-cache")
     app.latest_values["vehicle.state.class_name"] = os.environ["SHIPCLASS"]
     if "Marauder" in os.environ["SHIPCLASS"]:
         app.latest_values["vehicle.state.name"] = "Marauder"

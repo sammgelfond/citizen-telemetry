@@ -9,6 +9,7 @@
     values,
     live,
     shipImages,
+    shipImagesCleared = 0,
     format
   }: {
     values: Record<string, string | number | boolean | null>;
@@ -16,6 +17,8 @@
     live: boolean;
     /** The player allows ship pictures. */
     shipImages: boolean;
+    /** When the picture cache was last cleared (a new picture URL after a clear). */
+    shipImagesCleared?: number;
     format: (value: string | number | boolean | null | undefined) => string;
   } = $props();
 
@@ -41,7 +44,7 @@
 
 <div class="ship-overview">
   <div class="ship-identity">
-    <VehicleSilhouette type={values["vehicle.state.type"]} {live} shipImage={shipImageUrl(shipClass, shipImages)} />
+    <VehicleSilhouette type={values["vehicle.state.type"]} {live} shipImage={shipImageUrl(shipClass, shipImages, shipImagesCleared)} />
     <span>{shipDisplayName(shipClass) ?? "UNKNOWN SHIP"}</span>
     <small title="Identification">{live ? "LIVE STREAM" : "STANDBY"}</small>
   </div>
