@@ -377,7 +377,7 @@
           </ol>
         {/if}
       {/each}
-      <small>Widgets never overlap; order matters for decorations, where the upper one is drawn over the lower one.</small>
+      <small class="layers-hint">Widgets never overlap; order matters for decorations, where the upper one is drawn over the lower one.</small>
     </section>
   {/if}
 </div>
@@ -460,6 +460,12 @@
     border: 1px solid var(--edge);
     border-radius: 6px;
     background: #00000026;
+  }
+
+  .layers-hint {
+    color: var(--muted);
+    font-size: 0.72rem;
+    line-height: 1.4;
   }
 
   .layers h4 {

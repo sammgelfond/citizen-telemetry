@@ -1841,7 +1841,7 @@
       aria-selected={activeTab === "alerts"}
       aria-controls="alerts-panel"
       onclick={() => (activeTab = "alerts")}
-    >ALERTS & SOUNDS <span>{enabledSoundCount}</span>{#if detachedTabs.includes("alerts")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
+    >ALERTS & SOUNDS{#if enabledSoundCount > 0} <span>{enabledSoundCount}</span>{/if}{#if detachedTabs.includes("alerts")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
     <button
       id="cockpit-tab"
       class:active={activeTab === "cockpit"}

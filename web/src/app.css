@@ -2304,6 +2304,11 @@ input:focus-visible {
   margin-left: auto;
 }
 
+/* Beside START LOG, not floating in the middle of the bar. */
+.connection-bar .log-status {
+  margin-left: 2px;
+}
+
 .connection-bar .phone-button.active {
   border-color: #5f8f6a;
   color: #a8e0b2;

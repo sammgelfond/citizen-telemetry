@@ -239,7 +239,8 @@
       controls = copy(body.controls);
       resetHistory();
       loaded = true;
-      if (!editing) say(remote ? "Tap a button to press its key in Star Citizen." : "Click a button to press its key in Star Citizen.");
+      // No "click a button…" status here: the line under the toolbar already says it.
+      if (!editing) say("");
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
     }
@@ -1285,7 +1286,7 @@
               <ol class="step-list">
                 {#each selectedButton.steps as step, index (index)}
                   {@const listening = capturingStep(index)}
-                  <li class="step-row">
+                  <li class="step-row sequence-step">
                     <b class="step-number">{index + 1}</b>
                     <button class="keycap step-key" class:listening onclick={() => (listening ? (capturing = false) : startCapture({ kind: "step", index }))} title="Click, then press the key">
                       {listening ? "PRESS A KEY…" : keyText(step.key)}
@@ -1299,14 +1300,14 @@
                       <option value="hold">HOLD</option>
                     </select>
                     {#if step.press === "hold"}
-                      <label class="step-number-input">
+                      <label class="step-number-input step-hold">
                         <input type="number" min={MIN_HOLD_MS} max={MAX_HOLD_MS} step="50" value={step.holdMs}
                           onchange={(event) => (step.holdMs = clampHold(Number(event.currentTarget.value)))} />
                         <span>MS HELD</span>
                       </label>
                     {/if}
                     {#if index < selectedButton.steps.length - 1}
-                      <label class="step-number-input">
+                      <label class="step-number-input step-wait">
                         <span>THEN WAIT</span>
                         <input type="number" min="0" max={MAX_STEP_DELAY_MS} step="100" value={step.delayMs}
                           onchange={(event) => (step.delayMs = clampDelay(Number(event.currentTarget.value)))} />
@@ -2018,6 +2019,28 @@
     border: 1px solid var(--edge-soft);
     border-radius: 4px;
     background: #00000026;
+  }
+
+  /* A sequence step: key, TAP/HOLD and its hold time on the first line, the wait on the second,
+     so TAP and HOLD steps line up. */
+  .step-row.sequence-step {
+    display: grid;
+    grid-template-columns: 14px auto auto minmax(0, 1fr) auto;
+  }
+
+  .sequence-step .step-hold {
+    grid-column: 4;
+    grid-row: 1;
+  }
+
+  .sequence-step .step-tools {
+    grid-column: 5;
+    grid-row: 1;
+  }
+
+  .sequence-step .step-wait {
+    grid-column: 2 / -1;
+    grid-row: 2;
   }
 
   .step-number {
