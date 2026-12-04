@@ -55,10 +55,12 @@ button {
       appearance: base-select;
     }
 
+    /* The native list's own font, for selects whose component gives none (theirs win: more specific). */
     select {
       align-items: center;
       gap: 6px;
       cursor: pointer;
+      font: 400 13.33px "Segoe UI", system-ui, sans-serif;
     }
 
     select:disabled {

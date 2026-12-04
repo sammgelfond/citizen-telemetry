@@ -35,10 +35,11 @@ WIDGET_TYPES = ("button", "toggle", "guarded", "display", "card", "decor")
 CARDS = ("ship-systems", "gear-vtol")
 # A "button" drawn as another control (web/src/widgets/); None is a plain button. Older versions
 # ignore the field and show a plain button. "hold-ring" is kept pressed until its ring is full
-# (in the UI only), then presses its key once. A zone-only control ("rocker") has no key of its
-# own: each zone presses its own key.
-CONTROL_KINDS = ("hold-ring", "rocker")
-ZONE_ONLY_CONTROLS = ("rocker",)
+# (in the UI only), then presses its key once. Zone-only controls have no key of their own: each
+# zone presses its own key, one key per press. A "rocker" has two halves, a "rotary" knob a left
+# side, a right side and a push, a "selector" three positions, a "keypad" twelve keys.
+CONTROL_KINDS = ("hold-ring", "rocker", "rotary", "selector", "keypad")
+ZONE_ONLY_CONTROLS = ("rocker", "rotary", "selector", "keypad")
 # What a "decor" widget draws (web/src/widgets/DecorFace.svelte).
 DECOR_KINDS = ("frame", "divider", "text", "stripe", "plate", "image")
 DISPLAY_STYLES = ("number", "bar", "gauge", "lamp")
@@ -464,7 +465,7 @@ def _validate_button(button: object) -> dict[str, Any]:
         if control not in CONTROL_KINDS:
             raise ValueError("Control is not supported.")
         if control in ZONE_ONLY_CONTROLS and (key is not None or press != "tap"):
-            raise ValueError("A rocker has no key of its own: its zones have keys.")
+            raise ValueError("This control has no key of its own: its zones have keys.")
     else:
         control = None
     return {

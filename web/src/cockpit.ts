@@ -15,9 +15,12 @@ export type WidgetType = "button" | "toggle" | "guarded" | "display" | "card" | 
 /**
  * A "button" drawn as another control (same list as CONTROL_KINDS in controls.py). Null is a plain
  * button. "hold-ring": keep it pressed until the ring is full, then it presses its key once.
- * "rocker": two halves, each with its own key (zones "up" and "down"), and no key of its own.
+ * The others have no key of their own: each zone presses its own key, one key per press.
+ * "rocker": two halves (zones "up" and "down"). "rotary": a knob, turned one step left or right
+ * by a tap on that side, and pushed in the middle. "selector": three positions; it never shows
+ * which one the game is on. "keypad": twelve keys (as many zones as a widget can have).
  */
-export type ControlKind = "hold-ring" | "rocker";
+export type ControlKind = "hold-ring" | "rocker" | "rotary" | "selector" | "keypad";
 /** What a "decor" widget draws (same list as DECOR_KINDS in controls.py). */
 export type DecorKind = "frame" | "divider" | "text" | "stripe" | "plate" | "image";
 export type DisplayStyle = "number" | "bar" | "gauge" | "lamp";
@@ -102,23 +105,45 @@ export const MAX_STEP_DELAY_MS = 5000;
 export const MAX_SEQUENCE_MS = 10_000;
 export const WIDGET_TYPES: readonly WidgetType[] = ["button", "toggle", "guarded", "display", "card", "decor"];
 export const DECOR_KINDS: readonly DecorKind[] = ["frame", "divider", "text", "stripe", "plate", "image"];
-export const CONTROL_KINDS: readonly ControlKind[] = ["hold-ring", "rocker"];
-/** Controls pressed only through their zones: they have no key of its own (same as controls.py). */
-export const ZONE_ONLY_CONTROLS: readonly ControlKind[] = ["rocker"];
-/** The zones each control draws, in order: one press of a zone, that zone's key. */
+export const CONTROL_KINDS: readonly ControlKind[] = ["hold-ring", "rocker", "rotary", "selector", "keypad"];
+/** Controls pressed only through their zones: they have no key of their own (same as controls.py). */
+export const ZONE_ONLY_CONTROLS: readonly ControlKind[] = ["rocker", "rotary", "selector", "keypad"];
+/**
+ * The zones each control draws, in order: one press of a zone, that zone's key. The label is the
+ * default name; a zone's own label, when it has one, replaces it on the face.
+ */
 export const CONTROL_ZONE_LIST: Readonly<Record<ControlKind, readonly { id: string; label: string }[]>> = {
   "hold-ring": [],
   rocker: [
     { id: "up", label: "UP" },
     { id: "down", label: "DOWN" }
-  ]
+  ],
+  rotary: [
+    { id: "left", label: "LEFT" },
+    { id: "push", label: "PUSH" },
+    { id: "right", label: "RIGHT" }
+  ],
+  selector: [
+    { id: "pos-1", label: "1" },
+    { id: "pos-2", label: "2" },
+    { id: "pos-3", label: "3" }
+  ],
+  keypad: Array.from({ length: 12 }, (_, index) => ({ id: `key-${index + 1}`, label: String(index + 1) }))
 };
+
+/** The parts a control draws, each with the name its zone gives it (or the default) and its zone. */
+export function controlParts(button: CockpitButton, control: ControlKind) {
+  return CONTROL_ZONE_LIST[control].map((part) => {
+    const zone = button.actions.find((action) => action.id === part.id);
+    return { id: part.id, label: zone?.label || part.label, key: zone?.key ?? null, hold: zone?.press === "hold" };
+  });
+}
 /** How long a hold ring must be kept pressed before it presses its key. */
 export const HOLD_RING_MS = 1000;
 
 /**
  * Whether a widget has a key of its own ("main"). Displays and decorations never press; cards and
- * zone-only controls (a rocker) press only through their zones.
+ * zone-only controls (rocker, rotary, selector, keypad) press only through their zones.
  */
 export function hasOwnKey(button: { type: WidgetType; control?: ControlKind | null }): boolean {
   if (button.type === "display" || button.type === "decor" || button.type === "card") return false;
@@ -608,7 +633,7 @@ export function pressTarget(button: CockpitButton, action: string = MAIN_ACTION)
   return { label: zone.label ? `${button.label} · ${zone.label}` : button.label, key: zone.key, press: zone.press, holdMs: zone.holdMs };
 }
 
-export type ZonePatch = Partial<Pick<ZoneAction, "key" | "press" | "holdMs">>;
+export type ZonePatch = Partial<Pick<ZoneAction, "key" | "press" | "holdMs" | "label">>;
 
 /**
  * Change one zone of a widget: a patch adds the zone (named `label`) or updates it; null removes
@@ -624,6 +649,7 @@ export function setZone(button: CockpitButton, id: string, patch: ZonePatch | nu
   const clean: ZonePatch = { ...patch };
   if (clean.holdMs !== undefined) clean.holdMs = clampHold(clean.holdMs);
   if (clean.key) clean.key = { ...clean.key };
+  if (clean.label !== undefined) clean.label = clean.label.trim().slice(0, MAX_LABEL_LENGTH);
   if (index >= 0) {
     button.actions[index] = { ...button.actions[index], ...clean };
     return true;
@@ -889,9 +915,15 @@ const CARD_MIN_CELLS: Readonly<Record<CardName, Size>> = {
   "ship-systems": { w: 4, h: 2 },
   "gear-vtol": { w: 2, h: 2 }
 };
-/** Same for controls with several zones: each half of a rocker stays big enough to tap. */
+/**
+ * Same for controls with several zones: each part stays at least half an 8×5 cell, big enough to
+ * tap. A keypad at its smallest is wider than tall, so it draws 4 keys across and 3 down.
+ */
 const CONTROL_MIN_CELLS: Readonly<Partial<Record<ControlKind, Size>>> = {
-  rocker: { w: 1, h: 2 }
+  rocker: { w: 1, h: 2 },
+  rotary: { w: 2, h: 2 },
+  selector: { w: 2, h: 1 },
+  keypad: { w: 2, h: 2 }
 };
 const ONE_CELL: Size = { w: 1, h: 1 };
 

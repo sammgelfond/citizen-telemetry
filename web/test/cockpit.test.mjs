@@ -691,3 +691,67 @@ test("controls: same lists as controls.py; a rocker presses through its halves o
   // A template made as a rocker loses any key it was given.
   assert.equal(fromTemplate({ label: "R", control: "rocker", key: u }, []).key, null);
 });
+
+test("rotary, selector and keypad: zone-only, their parts stay big enough to tap", async () => {
+  const { CONTROL_KINDS, CONTROL_ZONE_LIST, MAX_ACTIONS, ACTION_ID_PATTERN, MAIN_ACTION, newButton: make, withControl, hasOwnKey, pressTarget, buttonProblem, minSize, pageLayout, GRIDS, PAGE_COLUMNS, PAGE_ROWS } =
+    await import("../src/cockpit.ts");
+  const u = { code: "KeyU", label: "U", ctrl: false, shift: false, alt: false };
+  const zone = (id) => ({ id, label: id.toUpperCase(), key: u, press: "tap", holdMs: 500 });
+
+  for (const kind of ["rotary", "selector", "keypad"]) {
+    assert.ok(CONTROL_KINDS.includes(kind));
+    const ids = CONTROL_ZONE_LIST[kind].map((part) => part.id);
+    assert.equal(new Set(ids).size, ids.length, `${kind}: no two parts share an id`);
+    assert.ok(ids.length <= MAX_ACTIONS);
+    for (const id of ids) assert.ok(ACTION_ID_PATTERN.test(id) && id !== MAIN_ACTION, id);
+    const made = withControl({ ...make([]), key: u, press: "hold" }, kind);
+    assert.deepEqual([made.key, made.press, hasOwnKey(made), pressTarget(made), buttonProblem(made)], [null, "tap", false, null, ""]);
+  }
+  assert.equal(CONTROL_ZONE_LIST.keypad.length, MAX_ACTIONS, "a keypad uses every zone");
+
+  // Switching control keeps only the zones the new one draws: a rocker's halves never hide in a keypad.
+  const rocker = { ...withControl(make([]), "rocker"), actions: [zone("up"), zone("down")] };
+  assert.deepEqual(withControl(rocker, "keypad").actions, []);
+  const keypad = { ...withControl(make([]), "keypad"), actions: [zone("key-1"), zone("key-12")] };
+  assert.deepEqual(withControl(keypad, "selector").actions, []);
+  assert.deepEqual(pressTarget(keypad, "key-12").key, u);
+
+  // At its smallest, each part keeps half an 8×5 cell on every grid (keypad: 4 across, 3 down;
+  // rotary and selector: 3 across).
+  const across = { rotary: 3, selector: 3, keypad: 4 };
+  const down = { rotary: 1, selector: 1, keypad: 3 };
+  for (const [name, grid] of Object.entries(GRIDS)) {
+    for (const kind of ["rotary", "selector", "keypad"]) {
+      const min = minSize(withControl(make([]), kind), grid);
+      const w = (min.w * PAGE_COLUMNS) / grid.columns / across[kind];
+      const h = (min.h * PAGE_ROWS) / grid.rows / down[kind];
+      assert.ok(w >= 0.5 && h >= 0.5, `${kind} on ${name}: ${w.toFixed(2)} × ${h.toFixed(2)} cells per part`);
+    }
+  }
+
+  // The automatic flow places a keypad first, at its minimum, among small buttons.
+  const buttons = Array.from({ length: 30 }, (_, index) => ({ ...make([]), id: `b${index}` }));
+  const pad = { ...withControl(make([]), "keypad"), id: "pad" };
+  const placed = pageLayout([...buttons, pad]).flat().find((item) => item.button.id === "pad");
+  assert.ok(placed.pos.w >= 2 && placed.pos.h >= 2, JSON.stringify(placed.pos));
+});
+
+test("a control's parts can be renamed: the name shows on the face, the key stays", async () => {
+  const { newButton: make, withControl, setZone, controlParts, MAX_LABEL_LENGTH } = await import("../src/cockpit.ts");
+  const u = { code: "KeyU", label: "U", ctrl: false, shift: false, alt: false };
+  const selector = withControl(make([]), "selector");
+  assert.deepEqual(controlParts(selector, "selector").map((part) => part.label), ["1", "2", "3"]);
+
+  // A name alone makes the zone, without a key.
+  assert.equal(setZone(selector, "pos-2", { label: "  AUTO " }, "2"), true);
+  assert.deepEqual(selector.actions, [{ id: "pos-2", label: "AUTO", key: null, press: "tap", holdMs: 500 }]);
+  setZone(selector, "pos-2", { key: u });
+  setZone(selector, "pos-2", { label: "x".repeat(60) });
+  const parts = controlParts(selector, "selector");
+  assert.deepEqual(parts[1].key, u, "renaming keeps the key");
+  assert.equal(parts[1].label.length, MAX_LABEL_LENGTH);
+  // An empty name falls back to the default one.
+  setZone(selector, "pos-2", { label: "" });
+  assert.equal(controlParts(selector, "selector")[1].label, "2");
+  assert.equal(parts[0].key, null);
+});

@@ -197,3 +197,17 @@ test("control templates: a hold ring and a rocker in SWITCHES", async () => {
   assert.equal(hasOwnKey(made), false);
   assert.ok(rocker.size.h >= 2, "both halves big enough to tap");
 });
+
+test("rotary, selector and keypad templates: no key of their own, at least their minimum size", async () => {
+  const { TEMPLATES } = await import("../src/templates.ts");
+  const { fromTemplate, hasOwnKey, minSize } = await import("../src/cockpit.ts");
+  for (const [id, tab] of [["rotary", "switches"], ["selector", "switches"], ["keypad", "buttons"]]) {
+    const template = TEMPLATES.find((item) => item.id === id);
+    assert.equal(template?.tab, tab, id);
+    const made = fromTemplate(template.widget, []);
+    assert.equal(made.control, id);
+    assert.equal(hasOwnKey(made), false);
+    const min = minSize(made);
+    assert.ok(template.size.w >= min.w && template.size.h >= min.h, `${id}: ${JSON.stringify(template.size)}`);
+  }
+});

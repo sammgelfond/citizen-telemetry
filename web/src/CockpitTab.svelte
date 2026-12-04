@@ -726,6 +726,16 @@
     return zoneRows.find((row) => row.id === id)?.label ?? id.toUpperCase();
   }
 
+  /** A control's parts can be renamed (the name is the zone's label); a card's parts cannot. */
+  const renamableZones = $derived(selectedButton?.type === "button" && !!selectedButton.control);
+
+  /** ✕ takes the key away; a part keeps the name the player gave it. */
+  function clearZoneKey(id: string) {
+    const zone = zoneOf(id);
+    if (zone && renamableZones && zone.label && zone.label !== zoneLabel(id)) changeZone(id, { key: null });
+    else changeZone(id, null);
+  }
+
   function zoneOf(id: string) {
     return selectedButton?.actions.find((zone) => zone.id === id);
   }
@@ -802,7 +812,10 @@
   const CONTROL_CHOICES: { control: ControlKind | null; label: string; hint: string }[] = [
     { control: null, label: "PLAIN", hint: "A plain button." },
     { control: "hold-ring", label: "HOLD RING", hint: `Keep it pressed until the ring is full (${HOLD_RING_MS / 1000} s): then it presses its key once. Letting go earlier sends nothing.` },
-    { control: "rocker", label: "ROCKER", hint: "Two halves, UP and DOWN, each with its own key (for example more and less power). It has no key of its own." }
+    { control: "rocker", label: "ROCKER", hint: "Two halves, UP and DOWN, each with its own key (for example more and less power). It has no key of its own." },
+    { control: "rotary", label: "ROTARY", hint: "A knob: a tap on its left or right side turns it one step (that side's key), a tap on the knob pushes it. It has no key of its own." },
+    { control: "selector", label: "3-POSITION", hint: "Three positions, each with its own key. The game does not say which one is set, so no position stays lit." },
+    { control: "keypad", label: "KEYPAD", hint: "Twelve keys, each with its own key. One tap sends one key." }
   ];
 
   function setControl(control: ControlKind | null) {
@@ -902,7 +915,14 @@
                 {@const zone = zoneOf(row.id)}
                 {@const listening = capturingZone(row.id)}
                 <li class="step-row zone-row" class:unbound={!zone?.key}>
-                  <strong class="zone-name">{row.label}</strong>
+                  {#if renamableZones}
+                    <input class="zone-name zone-name-input" value={zone?.label || row.label} maxlength={MAX_LABEL_LENGTH}
+                      aria-label={`Name of ${row.label}`} title="The name shown on this part"
+                      onfocus={() => (capturing = false)}
+                      onchange={(event) => changeZone(row.id, { label: event.currentTarget.value || row.label })} />
+                  {:else}
+                    <strong class="zone-name">{row.label}</strong>
+                  {/if}
                   <button
                     class="keycap step-key"
                     class:listening
@@ -912,7 +932,7 @@
                   >
                     {listening ? "PRESS A KEY…" : zone?.key ? keyText(zone.key) : "SET KEY"}
                   </button>
-                  {#if zone}
+                  {#if zone?.key}
                     <select
                       aria-label={`${row.label} press`}
                       value={zone.press}
@@ -931,7 +951,7 @@
                     {/if}
                     <span class="step-tools">
                       <button class="icon-button danger" title="No key: this part only shows its state" aria-label={`Remove the key of ${row.label}`}
-                        onclick={() => { capturing = false; changeZone(row.id, null); }}>✕</button>
+                        onclick={() => { capturing = false; clearZoneKey(row.id); }}>✕</button>
                     </span>
                   {/if}
                 </li>
@@ -1124,7 +1144,7 @@
           {#if selectedButton.type === "button"}
           <div class="editor-field">
             <span>CONTROL</span>
-            <div class="segmented">
+            <div class="segmented control-kinds">
               {#each CONTROL_CHOICES as choice (choice.label)}
                 <button class:active={selectedButton.control === choice.control} onclick={() => setControl(choice.control)}>{choice.label}</button>
               {/each}
@@ -1746,7 +1766,8 @@
   }
 
   /* Six kinds: two rows of three, so none is cut off in the narrow panel. */
-  .segmented.decor-kinds {
+  .segmented.decor-kinds,
+  .segmented.control-kinds {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1780,6 +1801,12 @@
   .zone-name {
     min-width: 92px;
     font: 600 0.72rem "Cascadia Code", Consolas, monospace;
+  }
+
+  .button-editor input.zone-name-input {
+    width: 108px;
+    min-width: 0;
+    flex: 0 0 auto;
   }
 
   /* A part without a key only shows its state: its row is dimmed. */

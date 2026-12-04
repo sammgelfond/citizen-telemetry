@@ -7,7 +7,10 @@
   import DisplayFace from "./widgets/DisplayFace.svelte";
   import GuardedFace from "./widgets/GuardedFace.svelte";
   import HoldRingFace from "./widgets/HoldRingFace.svelte";
+  import KeypadFace from "./widgets/KeypadFace.svelte";
   import RockerFace from "./widgets/RockerFace.svelte";
+  import RotaryFace from "./widgets/RotaryFace.svelte";
+  import SelectorFace from "./widgets/SelectorFace.svelte";
   import ToggleFace from "./widgets/ToggleFace.svelte";
 
   /**
@@ -111,6 +114,12 @@
     <HoldRingFace {button} {label} {status} {keyLabel} {editing} {visible} {running} disabled={!editing && disabled} {press} />
   {:else if button.control === "rocker"}
     <RockerFace {button} {label} {status} {editing} busy={!editing && disabled} {press} />
+  {:else if button.control === "rotary"}
+    <RotaryFace {button} {label} {status} {editing} busy={!editing && disabled} {press} />
+  {:else if button.control === "selector"}
+    <SelectorFace {button} {label} {status} {editing} busy={!editing && disabled} {press} />
+  {:else if button.control === "keypad"}
+    <KeypadFace {button} {label} {status} {editing} busy={!editing && disabled} {press} />
   {:else}
     <ButtonFace {button} {label} {status} {keyLabel} {editing} disabled={!editing && disabled} {press} />
   {/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CONTROL_ZONE_LIST, keyText, type ButtonState, type CockpitButton } from "../cockpit";
+  import { controlParts, keyText, type ButtonState, type CockpitButton } from "../cockpit";
 
   /**
    * Rocker switch: two halves, each pressing its own key (zones "up" and "down"), one key per
@@ -23,12 +23,8 @@
     press: (action?: string) => void;
   } = $props();
 
-  const halves = $derived(
-    CONTROL_ZONE_LIST.rocker.map((part) => {
-      const zone = button.actions.find((action) => action.id === part.id);
-      return { ...part, key: zone?.key ?? null, hold: zone?.press === "hold" };
-    })
-  );
+  // Each half shows its zone's name (UP and DOWN until the player renames them).
+  const halves = $derived(controlParts(button, "rocker"));
 </script>
 
 <div class="face rocker-face">
