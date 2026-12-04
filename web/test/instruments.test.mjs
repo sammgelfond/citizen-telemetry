@@ -62,3 +62,15 @@ test("space, zero-g and crew line", () => {
   assert.equal(crewLine("ACTOR_LOCOMOTION_STATE_SEATED", "ACTOR_CREW_ROLE_PILOT", " Pilot seat "), "SEATED · PILOT · Pilot seat");
   assert.equal(crewLine(undefined, undefined, ""), "");
 });
+
+test("the game's no-value float (in space) counts as unset", async () => {
+  const { num, isUnsetFloat } = await import("../src/instruments.ts");
+  const FLT_MAX = 3.4028234663852886e38;
+  assert.equal(num(FLT_MAX), null);
+  assert.equal(num(-FLT_MAX), null);
+  assert.equal(num(12345.6), 12345.6);
+  assert.deepEqual([isUnsetFloat(FLT_MAX), isUnsetFloat(0), isUnsetFloat("x")], [true, false, false]);
+  const { displayReading, newButton, withType } = await import("../src/cockpit.ts");
+  const altitude = { ...withType(newButton([]), "display"), state: { field: "alt", activeValue: null } };
+  assert.deepEqual([displayReading(altitude, { alt: FLT_MAX }).text, displayReading(altitude, { alt: FLT_MAX }).missing], ["—", true]);
+});

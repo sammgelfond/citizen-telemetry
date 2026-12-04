@@ -843,6 +843,8 @@ export function displayReading(
   const display = fullDisplay(button.display);
   const unit = !display.unit ? "" : display.unit === "%" ? "%" : ` ${display.unit}`;
   const lamp = buttonState(button.state, values, format);
+  // The game's "no value" float (about 3.4e38, as in instruments.ts): altitude in space, for example.
+  if (typeof raw === "number" && Math.abs(raw) >= 1e30) return { text: "—", percent: null, lit: false, missing: true, threshold: null };
   if (typeof raw !== "number" || !Number.isFinite(raw)) {
     return { text: lamp.text, percent: null, lit: lamp.light === "on", missing: false, threshold: null };
   }

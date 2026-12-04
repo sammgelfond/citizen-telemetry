@@ -2,8 +2,19 @@
 
 export type Tone = "good" | "warn" | "bad" | "muted";
 
+/**
+ * The game sends the largest 32-bit float (about 3.4e38) for "no value": altitude, ground
+ * distance and air density in space. Nothing real comes near 1e30, so such values count as unset.
+ */
+export const UNSET_FLOAT = 1e30;
+
+export function isUnsetFloat(raw: unknown): boolean {
+  return typeof raw === "number" && Math.abs(raw) >= UNSET_FLOAT;
+}
+
+/** A finite number the game really reported, or null (missing, NaN, or its "no value" float). */
 export function num(raw: unknown): number | null {
-  return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+  return typeof raw === "number" && Number.isFinite(raw) && Math.abs(raw) < UNSET_FLOAT ? raw : null;
 }
 
 /** 0–100 from a gauge (current / max), or from a lone value given as 0–1 or 0–100. */

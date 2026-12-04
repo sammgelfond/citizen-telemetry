@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { centeredBar, gaugePercent, headingTicks, inSpace, modeLabel, num, speedScale } from "./instruments";
+  import { centeredBar, gaugePercent, headingTicks, inSpace, isUnsetFloat, modeLabel, num, speedScale } from "./instruments";
 
   let { values }: { values: Record<string, unknown> } = $props();
 
@@ -17,6 +17,8 @@
   const altitude = $derived(num(values[`${I}altitude`]));
   const ground = $derived(num(values[`${I}radar_altitude`]));
   const density = $derived(num(values[`${I}atmospheric_density`]));
+  // In space the game reports "no value" for air density: that is space, not a missing reading.
+  const noAir = $derived(isUnsetFloat(values[`${I}atmospheric_density`]));
   const heading = $derived(num(values[`${I}heading`]));
   const ticks = $derived(headingTicks(heading, 60));
   const boostEngaged = $derived(values[`${I}boost.engaged`] === true);
@@ -64,7 +66,7 @@
     </div>
     <div class="readout">
       <span>ATMOSPHERE</span>
-      <strong>{inSpace(density) ? "SPACE" : density === null ? "—" : metric.format(density)}</strong>
+      <strong>{noAir || inSpace(density) ? "SPACE" : density === null ? "—" : metric.format(density)}</strong>
       <div class="track"><b style={`width:${density === null ? 0 : Math.min(100, (density / 1.3) * 100)}%`}></b></div>
     </div>
   </div>

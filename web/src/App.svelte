@@ -1344,13 +1344,18 @@
     return "";
   }
 
+  /** A number the game really reported: not its "no value" float (about 3.4e38, sent in space). */
+  function reported(raw: Scalar | undefined): number | null {
+    return typeof raw === "number" && Number.isFinite(raw) && Math.abs(raw) < 1e30 ? raw : null;
+  }
+
   function thresholdBounds(path: string): { min: number; max: number; step: number } {
     const unit = telemetryUnit(path);
     if (unit === "%") return { min: 0, max: 100, step: 1 };
     if (unit === "G") return { min: 0, max: 100, step: 0.1 };
     if (unit === "m") return { min: -100000, max: 100000, step: 1 };
-    const current = values[path];
-    const scale = Math.max(100, typeof current === "number" ? Math.ceil(Math.abs(current) * 2) : 1000);
+    const current = reported(values[path]);
+    const scale = Math.max(100, current !== null ? Math.ceil(Math.abs(current) * 2) : 1000);
     return { min: -scale, max: scale, step: 0.1 };
   }
 
@@ -1359,8 +1364,7 @@
     if (unit === "%") return 25;
     if (unit === "G") return 1;
     if (unit === "m") return 100;
-    const value = values[path];
-    return typeof value === "number" ? value : 0;
+    return reported(values[path]) ?? 0;
   }
 
   function fieldOptionLabel(field: TelemetryField): string {
@@ -1386,6 +1390,7 @@
     const value = values[path];
     if (value === undefined || value === null) return "WAITING FOR DATA";
     if (typeof value !== "number") return formatValue(value);
+    if (reported(value) === null) return "NO VALUE";
     const unit = telemetryUnit(path);
     const displayedValue = displayThresholdValue(path, value);
     return `${formatMetric(displayedValue ?? value)}${unit ? ` ${unit}` : ""}`;
@@ -1665,6 +1670,8 @@
     if (value === undefined || value === null) return "— NOT TRANSMITTED —";
     if (typeof value === "boolean") return value ? "ON" : "OFF";
     if (typeof value === "number") {
+      // The game's "no value" float (about 3.4e38), sent for altitude and air density in space.
+      if (Math.abs(value) >= 1e30) return "—";
       return new Intl.NumberFormat("en-US", { maximumSignificantDigits: 5 }).format(value);
     }
     return ENUM_LABELS[value] ?? value;
@@ -1680,7 +1687,7 @@
   }
 
   function percent(raw: Scalar | undefined): number | null {
-    if (typeof raw !== "number" || !Number.isFinite(raw)) return null;
+    if (typeof raw !== "number" || !Number.isFinite(raw) || Math.abs(raw) >= 1e30) return null;
     const normalized = Math.abs(raw) <= 1 ? raw * 100 : raw;
     return Math.max(0, Math.min(100, normalized));
   }
@@ -1706,7 +1713,7 @@
 
   function numberValue(path: string, currentValues: TelemetryValues): number | null {
     const raw = value(path, currentValues);
-    return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+    return typeof raw === "number" && Number.isFinite(raw) && Math.abs(raw) < 1e30 ? raw : null;
   }
 
   function onlinePowerSystems(currentValues: TelemetryValues): number {
