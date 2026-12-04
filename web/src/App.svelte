@@ -38,7 +38,8 @@
   import PhonePairing from "./PhonePairing.svelte";
   import { parseShipProfile, type ShipProfileState } from "./profiles";
   import { parseRunningMacro, type RunningMacro } from "./cockpit";
-  import { FuelTracker, formatJumps, formatMinutes, type FuelEstimate } from "./fuel";
+  import { FuelTracker, type FuelEstimate } from "./fuel";
+  import { HYDROGEN_PATH, POWER_SYSTEMS, QUANTUM_PATH, FUEL_METERS } from "./dashboard";
   import { clientModeFrom, isPcHost, parsePhoneAccess, type ClientMode, type PhoneAccessState } from "./phone";
   import {
     changedElsewhere,
@@ -54,17 +55,18 @@
   import WeaponsPanel from "./WeaponsPanel.svelte";
   import FlightPanel from "./FlightPanel.svelte";
   import FlightSettingsPanel from "./FlightSettingsPanel.svelte";
-  import ShipSystems from "./cards/ShipSystems.svelte";
+  import ShipPanel from "./ShipPanel.svelte";
+  import FuelPanel from "./FuelPanel.svelte";
+  import PowerPanel from "./PowerPanel.svelte";
+  import ActivityPanel from "./ActivityPanel.svelte";
   import { SYSTEM_INDICATORS } from "./cards";
   import VitalsPanel from "./VitalsPanel.svelte";
   import EnvironmentPanel from "./EnvironmentPanel.svelte";
   import ShieldDiagram from "./visuals/ShieldDiagram.svelte";
-  import VehicleSilhouette from "./visuals/VehicleSilhouette.svelte";
 
   type Scalar = string | number | boolean | null;
   type SoundProfileSummary = { id: string; name: string };
   type TelemetryValues = Record<string, Scalar>;
-  type IndexedRecord = Record<string, Scalar>;
   type GridInteraction = {
     kind: "move" | "resize";
     id: string;
@@ -150,28 +152,7 @@
     "force_feedback.stick_shaker": "Stick shaker"
   };
 
-  const POWER_SYSTEMS = [
-    // `short` fits the POWER card's narrow tiles; `label` is the full name (tooltips, alerts, lists).
-    { path: "vehicle.state.power.powerplants", label: "Power plants", short: "PWR PLANTS" },
-    { path: "vehicle.state.power.engines", label: "Engines", short: "ENGINES" },
-    { path: "vehicle.state.power.weapons", label: "Weapons", short: "WEAPONS" },
-    { path: "vehicle.state.power.coolers", label: "Coolers", short: "COOLERS" },
-    { path: "vehicle.state.power.life_support", label: "Life support", short: "LIFE SUP" },
-    { path: "vehicle.state.power.sensors", label: "Sensors", short: "SENSORS" },
-    { path: "vehicle.state.power.shield_emitters", label: "Shield emitters", short: "SHLD EMIT" },
-    { path: "vehicle.state.power.shield_generators", label: "Shield generators", short: "SHLD GEN" },
-    { path: "vehicle.state.power.gravity_generators", label: "Gravity generators", short: "GRAVITY" }
-  ];
-
   const VISUAL_CARDS = new Set(["flight", "shields", "landing_gear", "vitals"]);
-
-  const HYDROGEN_PATH = "vehicle.state.flight.instruments.hydrogen_fuel";
-  const QUANTUM_PATH = "vehicle.state.flight.instruments.quantum_fuel";
-  const FUEL_METERS = [
-    { path: HYDROGEN_PATH, label: "HYDROGEN" },
-    { path: QUANTUM_PATH, label: "QUANTUM" },
-    { path: "vehicle.state.flight.instruments.boost.reserves", label: "BOOST" }
-  ];
 
   const KNOWN_NUMERIC_FIELDS = [
     "vehicle.state.flight.instruments.g_meter.current",
@@ -1685,42 +1666,6 @@
   function value(path: string, currentValues: TelemetryValues): Scalar | undefined {
     return currentValues[path];
   }
-
-  function percent(raw: Scalar | undefined): number | null {
-    if (typeof raw !== "number" || !Number.isFinite(raw) || Math.abs(raw) >= 1e30) return null;
-    const normalized = Math.abs(raw) <= 1 ? raw * 100 : raw;
-    return Math.max(0, Math.min(100, normalized));
-  }
-
-  function visualValue(path: string, currentValues: TelemetryValues): string {
-    const raw = value(path, currentValues);
-    return raw === undefined || raw === null ? "—" : formatValue(raw);
-  }
-
-  function indexedRecords(prefix: string, currentValues: TelemetryValues): IndexedRecord[] {
-    const records = new Map<number, IndexedRecord>();
-    for (const [path, raw] of Object.entries(currentValues)) {
-      if (!path.startsWith(prefix)) continue;
-      const [indexText, ...rest] = path.slice(prefix.length).split(".");
-      const index = Number(indexText);
-      if (!Number.isInteger(index) || rest.length === 0) continue;
-      const record = records.get(index) ?? {};
-      record[rest.join(".")] = raw;
-      records.set(index, record);
-    }
-    return [...records.entries()].sort(([left], [right]) => left - right).map(([, record]) => record);
-  }
-
-  function numberValue(path: string, currentValues: TelemetryValues): number | null {
-    const raw = value(path, currentValues);
-    return typeof raw === "number" && Number.isFinite(raw) && Math.abs(raw) < 1e30 ? raw : null;
-  }
-
-  function onlinePowerSystems(currentValues: TelemetryValues): number {
-    return POWER_SYSTEMS.filter((system) => value(system.path, currentValues) === true).length;
-  }
-
-
 </script>
 
 <svelte:head>
@@ -1975,50 +1920,7 @@
 
             <div class="card-body">
               {#if cardId === "ship"}
-                {@const hullValue = numberValue("vehicle.state.health", values)}
-                {@const hull = hullValue !== null && hullValue > 0 ? percent(hullValue) : null}
-                {@const shields = percent(value("vehicle.state.shields.level", values))}
-                {@const shipClass = value("vehicle.state.class_name", values)}
-                {@const shipName = value("vehicle.state.name", values)}
-                <div class="ship-overview">
-                  <div class="ship-identity">
-                    <VehicleSilhouette type={value("vehicle.state.type", values)} live={statusTone === "good"} shipImage={shipImageUrl(shipClass, shipImagesEnabled)} />
-                    <span>{shipDisplayName(shipClass) ?? "UNKNOWN SHIP"}</span>
-                    <small title="Identification">{statusTone === "good" ? "LIVE STREAM" : "STANDBY"}</small>
-                  </div>
-                  <div class="ship-detail">
-                    <div class="ship-name">
-                      <small>PLATFORM</small>
-                      <strong>{shipDisplayName(shipName) ?? "NAME NOT TRANSMITTED"}</strong>
-                      <span>{[value("vehicle.state.manufacturer", values), value("vehicle.state.type", values)].filter((part) => part !== undefined && part !== null && part !== "").map((part) => formatValue(part)).join(" · ") || "—"}</span>
-                    </div>
-                    <div class="ship-bars">
-                      <div class="ship-bar-row">
-                        <span>HULL</span>
-                        <div class="ship-bar"><span class:unknown={hull === null} style={`width:${hull ?? 0}%`}></span></div>
-                        <strong>{hull === null ? "N/A" : `${Math.round(hull)}%`}</strong>
-                      </div>
-                      <div class="ship-bar-row">
-                        <span>SHIELDS</span>
-                        <div class="ship-bar"><span class:unknown={shields === null} style={`width:${shields ?? 0}%`}></span></div>
-                        <strong>{shields === null ? "N/A" : `${Math.round(shields)}%`}</strong>
-                      </div>
-                    </div>
-                    <div class="ship-tags">
-                      <span class:good={value("vehicle.state.power.powerplants", values) === true}>
-                        <i></i> POWER PLANT {value("vehicle.state.power.powerplants", values) === true ? "ONLINE" : "INACTIVE"}
-                      </span>
-                      <span class:good={value("vehicle.state.power.engines", values) === true}>
-                        <i></i> ENGINES {value("vehicle.state.power.engines", values) === true ? "ONLINE" : "INACTIVE"}
-                      </span>
-                      <span class:good={value("vehicle.state.lights_enabled", values) === true}>
-                        <i></i> LIGHTS {value("vehicle.state.lights_enabled", values) === true ? "ON" : "OFF"}
-                      </span>
-                      <span title="Landing gear">GEAR {visualValue("vehicle.state.flight.state.gear", values).toUpperCase()}</span>
-                    </div>
-                    <ShipSystems {values} format={formatValue} />
-                  </div>
-                </div>
+                <ShipPanel {values} live={statusTone === "good"} shipImages={shipImagesEnabled} format={formatValue} />
               {:else if cardId === "flight"}
                 <FlightPanel {values} />
               {:else if cardId === "shields"}
@@ -2036,66 +1938,13 @@
                   />
                 </div>
               {:else if cardId === "fuel"}
-                <div class="fuel-bank">
-                  {#each FUEL_METERS as meter (meter.path)}
-                    {@const ratio = percent(value(meter.path, values))}
-                    <div class="fuel-column">
-                      <div class="fuel-tube"><span style={`height:${ratio ?? 0}%`}></span></div>
-                      <strong>{ratio === null ? "N/A" : `${Math.round(ratio)}%`}</strong>
-                      <span>{meter.label}</span>
-                      {#if meter.path === HYDROGEN_PATH}
-                        <!-- Nothing until there is an estimate: a lone dash read like a fault. -->
-                        <em class="fuel-estimate" title="Time left at the burn rate of the last 90 seconds">{fuelEstimate.hydrogenMinutes === null ? "\u00a0" : formatMinutes(fuelEstimate.hydrogenMinutes)}</em>
-                      {:else if meter.path === QUANTUM_PATH}
-                        <em class="fuel-estimate" title={fuelEstimate.lastJumpUse === null ? "Shown after your first quantum jump" : `Jumps left like the last one (${Math.round(fuelEstimate.lastJumpUse * 100)}% of the tank)`}>{fuelEstimate.quantumJumps === null ? "\u00a0" : formatJumps(fuelEstimate.quantumJumps)}</em>
-                      {:else}
-                        <em class="fuel-estimate" aria-hidden="true">&nbsp;</em>
-                      {/if}
-                    </div>
-                  {/each}
-                </div>
-                <div class="fuel-footer"><span>FUEL RESERVES</span><i></i><strong>{statusTone === "good" ? "LIVE" : "STANDBY"}</strong></div>
+                <FuelPanel {values} live={statusTone === "good"} estimate={fuelEstimate} />
               {:else if cardId === "power"}
-                {@const powerOnline = onlinePowerSystems(values)}
-                <div class="power-overview">
-                  <strong>{powerOnline}<small>/{POWER_SYSTEMS.length}</small></strong>
-                  <span>SYSTEMS ONLINE</span>
-                  <i></i>
-                </div>
-                <div class="power-grid">
-                  {#each POWER_SYSTEMS as system (system.path)}
-                    {@const enabled = value(system.path, values)}
-                    <div class="power-node" class:enabled={enabled === true} class:disabled={enabled === false} title={system.label}>
-                      <i></i>
-                      <span>{system.short}</span>
-                      <strong>{enabled === true ? "ON" : enabled === false ? "OFF" : "N/A"}</strong>
-                    </div>
-                  {/each}
-                </div>
+                <PowerPanel {values} />
               {:else if cardId === "weapons"}
                 <WeaponsPanel {values} ship={shipProfile.ship} />
               {:else if cardId === "events"}
-                {@const recentEvents = indexedRecords("events.events.", values).slice(-5).reverse()}
-                <div class="activity-feed">
-                  {#if recentEvents.length}
-                    {#each recentEvents as event, index}
-                      <div class="activity-item">
-                        <span class="activity-index">{String(recentEvents.length - index).padStart(2, "0")}</span>
-                        <div>
-                          <strong>{formatValue(event.type)}</strong>
-                          <small>STREAM EVENT</small>
-                        </div>
-                        <i></i>
-                      </div>
-                    {/each}
-                  {:else}
-                    <div class="activity-empty">
-                      <span class="activity-pulse"></span>
-                      <strong>STANDBY</strong>
-                      <small>No recent game events.</small>
-                    </div>
-                  {/if}
-                </div>
+                <ActivityPanel {values} format={formatValue} />
               {:else if cardId === "vitals"}
                 <VitalsPanel {values} />
               {:else if cardId === "environment"}
