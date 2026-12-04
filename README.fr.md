@@ -12,27 +12,41 @@ Consultez les données de votre vaisseau, les instruments de vol, les boucliers,
 
 Les captures montrent des données de démonstration.
 
-| Tableau de bord | Alertes sonores |
+| Tableau de bord | Édition de la disposition |
 | --- | --- |
-| ![Tableau de bord télémétrique](screenshots/dashboard.png) | ![Alertes sonores et profils enregistrés](screenshots/sound-alerts.png) |
-
-| Édition de la disposition | Règle d’alerte |
-| --- | --- |
-| ![Édition de la disposition sur une grille de 12 colonnes](screenshots/dashboard-edit.png) | ![Répétition et volume des alertes sonores](screenshots/sound-alert-rule.png) |
+| ![Tableau de bord avec l’image du vaisseau, le train et le VTOL, et les jauges de carburant](screenshots/dashboard.png) | ![Édition de la disposition sur une grille de 12 colonnes](screenshots/dashboard-edit.png) |
 
 | Panneaux Cockpit | Séquences et profils par vaisseau |
 | --- | --- |
-| ![Panneaux de boutons avec touches et voyants d’état](screenshots/cockpit.png) | ![Éditeur de bouton séquence et choix du profil par vaisseau](screenshots/cockpit-sequence.png) |
+| ![Panneaux Cockpit du vaisseau piloté, avec touches et voyants d’état](screenshots/cockpit.png) | ![Éditeur de bouton séquence et choix du profil par vaisseau](screenshots/cockpit-sequence.png) |
+
+| Alertes sonores | Règle d’alerte |
+| --- | --- |
+| ![Alertes sonores et profils enregistrés](screenshots/sound-alerts.png) | ![Répétition et volume des alertes sonores](screenshots/sound-alert-rule.png) |
 
 ## Fonctionnalités
 
 - Consultez l’état du vaisseau, les données de vol, les boucliers, le train d’atterrissage, les armes et d’autres données télémétriques.
 - Cliquez sur **EDIT LAYOUT** pour placer les cartes où vous voulez sur une grille de 12 colonnes, les redimensionner librement, en ajouter ou en retirer ; la disposition est enregistrée sur votre ordinateur.
-- Créez des alertes sonores à partir des valeurs télémétriques et des événements du jeu, avec répétition et volume par alerte.
+- Passez le tableau de bord de **SHIP** à **ON FOOT**. La vue ON FOOT n’affiche que ce qui sert hors d’un siège (vos constantes vitales, l’environnement et l’activité récente), avec sa propre disposition. Avec **AUTO** coché, elle bascule toute seule quand vous vous levez ou vous asseyez. Sur un écran tactile, vous pouvez aussi glisser le doigt de côté.
+- Cliquez sur **⛶ FULL SCREEN** pour afficher le tableau de bord seul sur toute la fenêtre ou tout l’écran du téléphone, comme les pages du COCKPIT.
+- Créez des alertes sonores à partir des valeurs télémétriques et des événements du jeu, avec répétition et volume par alerte. Tapez dans le champ de recherche de la liste pour trouver une valeur rapidement.
 - Enregistrez et rechargez des profils d’alertes.
 - Cliquez sur **⧉ OPEN … IN NEW WINDOW** pour ouvrir un onglet dans sa propre fenêtre, par exemple le COCKPIT sur un second écran. Seule la fenêtre principale s’ouvre au lancement ; une fenêtre détachée se rouvre là où vous l’aviez laissée.
 - Créez vos propres panneaux de boutons dans l’onglet **COCKPIT** : chaque bouton appuie sur une de vos touches Star Citizen (appui court ou maintenu, avec Ctrl/Maj/Alt) et s’allume selon l’état réel du jeu, par exemple LANDING GEAR s’allume quand le train est sorti et clignote pendant qu’il bouge.
+- Choisissez la touche d’un bouton avec **FROM GAME KEYBINDS** au lieu de l’appuyer : l’application lit les touches que vous avez changées dans Star Citizen (`actionmaps.xml`, LIVE ou PTU, en lecture seule) et ajoute les touches par défaut du jeu pour les actions courantes du vaisseau. Les touches par défaut peuvent changer avec les mises à jour : vérifiez-les dans **Options → Keybindings**. Les touches que l’application ne peut pas envoyer (boutons de souris, doubles appuis, Alt/Ctrl/Maj de droite) sont listées mais grisées.
+- Faites appuyer un bouton du COCKPIT sur plusieurs touches à la suite : choisissez **SEQUENCE** dans ses réglages et ajoutez jusqu’à 10 étapes, chacune avec une touche, un appui court ou maintenu, et une attente avant la suivante (10 secondes au total au maximum). La première touche met Star Citizen au premier plan (depuis le téléphone, le jeu doit déjà être au premier plan) ; si vous passez à une autre fenêtre pendant la séquence, elle s’arrête au lieu d’y taper. Appuyez de nouveau sur le bouton pour l’arrêter. Envoyer plusieurs touches avec un seul appui peut tomber sous les règles de CIG sur l’automatisation : à utiliser à votre discrétion.
+- Donnez à un vaisseau ses propres panneaux COCKPIT : dans l’éditeur, choisissez **+ MARAUDER ONLY** (avec le nom de votre vaisseau) pendant que vous le pilotez. L’application passe sur les panneaux de ce vaisseau chaque fois que vous le pilotez, et utilise les panneaux **ALL SHIPS** pour tous les autres.
+- Concevez dans l’éditeur des panneaux COCKPIT pour votre téléphone :
+  - commandes : interrupteurs, boutons à capot, anneaux à maintenir, basculeurs, boutons rotatifs, sélecteurs 3 positions et pavés de touches ;
+  - écrans qui affichent une valeur du jeu en nombre, barre, cadran ou voyant, colorés selon des seuils que vous choisissez ;
+  - cadres, textes et images ;
+  - jusqu’à 6 pages par panneau, avec des thèmes et vos propres couleurs.
+  Partez de la galerie **INSERT**, ou enregistrez vos propres widgets comme modèles.
+- Lisez dans la carte FUEL combien de temps votre hydrogène tiendra au rythme actuel, et combien de sauts quantiques comme le dernier le réservoir permet encore.
+- Voyez votre vrai vaisseau vu de dessus dans les cartes SHIELDS et SHIP & SYSTEMS, teinté aux couleurs de l’application ; dans SHIELDS, il passe au vert, à l’ambre ou au rouge selon le niveau des boucliers. Les images viennent de [FleetYards.net](https://fleetyards.net). Si un vaisseau affiche une mauvaise image ou aucune, cliquez sur **⚙ SETTINGS → CLEAR CACHE**.
 - En option, enregistrez les changements de télémétrie dans des fichiers JSONL horodatés.
+- Utilisez un téléphone Android sur le même Wi-Fi comme second écran : cliquez sur **PHONE**, activez l’accès et scannez le QR code. Le téléphone affiche le tableau de bord et vos boutons COCKPIT. Voir [Accès depuis le téléphone](#accès-depuis-le-téléphone).
 
 L’API de télémétrie est **en lecture seule**. L’onglet COCKPIT ne s’en sert pas pour piloter le jeu : il met la fenêtre de Star Citizen au premier plan et simule la touche que vous avez configurée dans le jeu, comme le ferait votre clavier. Le mieux est de jouer en fenêtre sans bordure avec l’application sur un second écran. Si Star Citizen tourne en administrateur, lancez l’application de la même façon, sinon Windows bloque la touche. L’API ne fournit ni le nombre de munitions ni l’historique des tirs.
 
@@ -61,17 +75,30 @@ py -3.15 -m venv .venv
 .\.venv\Scripts\python.exe telemetry_app.py
 ```
 
+## Accès depuis le téléphone
+
+1. Dans l’application, cliquez sur **PHONE** (en haut à droite), puis sur **TURN ON**.
+2. Cliquez sur **PAIR A PHONE** et scannez le QR code avec l’appareil photo du téléphone, ou ouvrez l’adresse affichée dans Chrome sur le téléphone et tapez le code à 6 chiffres.
+3. Le téléphone reste appairé. Vous pouvez le retirer à tout moment depuis le même panneau.
+
+La première fois, Windows demande si Python peut utiliser le réseau : autorisez-le sur les **réseaux privés** uniquement. Le téléphone et le PC doivent être sur le même Wi-Fi, et le profil de ce réseau doit être **Privé** dans les paramètres de Windows. Si le PC a plusieurs adresses (par exemple avec un VPN), choisissez celle de votre Wi-Fi (en général `192.168…`).
+
+Depuis le téléphone, vous pouvez consulter la télémétrie et appuyer sur les boutons du COCKPIT. Les panneaux, les alertes et la connexion à la télémétrie ne se modifient que sur le PC. Un bouton du téléphone n’appuie sur sa touche que si Star Citizen est la fenêtre active sur le PC ; il ne met jamais le jeu au premier plan.
+
 ## Confidentialité et sécurité
 
 - Le serveur de télémétrie écoute sur `127.0.0.1` par défaut. Gardez-le en local et ne l’exposez pas à votre réseau.
-- Les fichiers audio, règles d’alerte et disposition du tableau de bord sont enregistrés sur votre ordinateur (dans `%LOCALAPPDATA%\CitizenTelemetry`) et restaurés à chaque lancement.
-- L’onglet COCKPIT n’envoie que les touches que vous y avez enregistrées, et uniquement à la fenêtre de Star Citizen.
+- Les fichiers audio, règles d’alerte et dispositions du tableau de bord sont enregistrés sur votre ordinateur (dans `%LOCALAPPDATA%\CitizenTelemetry`) et restaurés à chaque lancement.
+- L’onglet COCKPIT n’envoie que les touches enregistrées sur ses boutons, et uniquement à la fenêtre de Star Citizen.
+- L’accès depuis le téléphone est désactivé tant que vous ne l’activez pas. Il écoute alors sur le port 2950 de votre réseau local, ne répond qu’aux appareils qui ont une adresse privée (réseau local), et seulement aux téléphones appairés avec un code à usage unique qui expire au bout de 5 minutes ; seule une empreinte de la clé de chaque téléphone est enregistrée. La connexion se fait en HTTP simple sur votre Wi-Fi : utilisez-la sur un réseau de confiance, et désactivez-la quand vous n’en avez pas besoin.
+- Images des vaisseaux : l’application télécharge la liste publique des vaisseaux de FleetYards.net environ une fois par semaine, et la vue de dessus d’un vaisseau la première fois que vous le pilotez, puis les garde dans `%LOCALAPPDATA%\CitizenTelemetry\ship-images`. Ces requêtes ne contiennent rien sur vous. Pour rester entièrement hors ligne, cliquez sur **⚙ SETTINGS** et décochez **SHIP IMAGES**.
 - L’enregistrement est désactivé jusqu’à ce que vous choisissiez **START LOG**. Les journaux peuvent contenir votre solde aUEC, le nom du vaisseau et des identifiants fournis par le jeu ; gardez-les privés.
 
 ## Dépannage
 
 - **Python est introuvable :** installez Python 3.15 avec le lanceur Python, puis relancez `installer.bat`.
 - **Aucune télémétrie ne s’affiche :** vérifiez que le serveur est activé pour votre version du jeu, contrôlez son adresse et son port, puis entrez dans l’univers de jeu.
+- **Le téléphone ne se connecte pas :** vérifiez que les deux appareils sont sur le même Wi-Fi (pas en données mobiles ni sur un réseau invité), que le profil Wi-Fi est Privé dans Windows, et que Python est autorisé sur les réseaux privés dans le pare-feu Windows. Mettez en pause tout VPN sur le téléphone.
 - **La fenêtre ne s’ouvre pas :** lancez `lancer.bat` depuis un terminal pour afficher le message d’erreur.
 
 ## Développement
