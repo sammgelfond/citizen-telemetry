@@ -366,6 +366,109 @@ button {
   gap: 8px;
 }
 
+.dashboard-scroll {
+  display: flex;
+  min-height: 0;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+/* FULL SCREEN: the dashboard alone on the whole screen (or the whole window in the PC app). */
+.dashboard-tab-panel.full-view {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--background);
+}
+
+.full-view .dashboard-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+}
+
+/* Rows grow to fill the screen when the layout is shorter than it; never shrink below normal. */
+.full-view .dashboard-grid {
+  min-height: 100%;
+  grid-template-rows: repeat(var(--grid-rows, 1), minmax(var(--grid-row-height, 24px), 1fr));
+  align-content: stretch;
+}
+
+.full-view.night .dashboard-scroll {
+  filter: brightness(0.5) saturate(0.85);
+}
+
+.full-view-bar {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--edge);
+  font: 700 0.7rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.08em;
+}
+
+.full-view-bar strong {
+  color: var(--accent-bright);
+}
+
+.full-view-ship {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.full-view-status {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  font-size: 0.6rem;
+  white-space: nowrap;
+}
+
+.full-view-status.good {
+  color: var(--signal);
+}
+
+.full-view-status.warn {
+  color: var(--warning);
+}
+
+.full-view-close,
+.full-view-night {
+  width: 30px;
+  height: 26px;
+  flex: 0 0 auto;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: #272823;
+  color: var(--muted);
+  cursor: pointer;
+  font: 700 0.8rem "Cascadia Code", Consolas, monospace;
+}
+
+.full-view-night.active {
+  border-color: #6f8fd0;
+  color: #a9c3ff;
+}
+
+/* Narrow phones: the status text gives way to the ship name. */
+@media (max-width: 480px) {
+  .full-view-status {
+    font-size: 0;
+  }
+}
+
 .sound-alerts-panel {
   display: grid;
   flex: 1 0 auto;
@@ -533,6 +636,7 @@ button {
 
 .sound-rule-builder-fields > label,
 .custom-rule-settings > label,
+.custom-rule-settings > .custom-rule-source,
 .custom-rule-match-value {
   display: grid;
   min-width: 0;
@@ -1939,6 +2043,7 @@ input:focus-visible {
 .sound-alerts-panel .sound-profile-bar label,
 .sound-alerts-panel .sound-profile-select label,
 .sound-alerts-panel .custom-rule-settings > label,
+.sound-alerts-panel .custom-rule-settings > .custom-rule-source,
 .sound-alerts-panel .custom-rule-match-value,
 .sound-alerts-panel .custom-rule-repeat,
 .sound-alerts-panel .sound-volume-control,
@@ -1949,7 +2054,8 @@ input:focus-visible {
 }
 
 .sound-alerts-panel input:not([type="range"]):not([type="checkbox"]):not([type="file"]),
-.sound-alerts-panel select {
+.sound-alerts-panel select,
+.sound-alerts-panel .search-select > button {
   min-height: 38px;
   padding: 7px 10px;
   font: var(--alerts-input);
@@ -2076,12 +2182,6 @@ input:focus-visible {
   grid-area: value;
 }
 
-.rule-source-inputs {
-  display: grid;
-  grid-template-columns: minmax(130px, 0.35fr) minmax(0, 1fr);
-  gap: 8px;
-}
-
 .rule-threshold-inputs {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 120px;
@@ -2115,10 +2215,6 @@ input:focus-visible {
       "trigger"
       "value"
       "actions";
-  }
-
-  .rule-source-inputs {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .sound-alerts-panel .sound-rule-threshold {

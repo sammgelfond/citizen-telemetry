@@ -3,8 +3,8 @@
 #
 #   tools/screenshots/shoot.sh WORK_DIR [NAME...]
 #
-# NAME: dashboard (dashboard-tall: also the cards below the fold) dashboard-edit cockpit cockpit-sequence sound-alerts (default: all),
-# or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets,
+# NAME: dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) (default: all),
+# or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open),
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards,
 # cockpit-decor / cockpit-decor-gallery for decorations (cockpit-decor-save also presses DONE, to check the save),
 # cockpit-fine / cockpit-fine-full for the 48×27 grid (the second saves it and opens FULL SCREEN),
@@ -59,10 +59,13 @@ for name in "${NAMES[@]}"; do
     dashboard) shot dashboard 1180 "" NOCLICK ;;
     dashboard-tall) shot dashboard-tall 1900 "" NOCLICK ;;
     dashboard-edit) shot dashboard-edit 900 "" "EDIT%20LAYOUT" ;;
+    dashboard-full) shot dashboard-full 900 "" "FULL%20SCREEN" ;;
+    dashboard-full-night) shot dashboard-full-night 900 "" "FULL%20SCREEN" "☾" ;;
     cockpit) shot cockpit 760 cockpit NOCLICK ;;
     cockpit-sequence) shot cockpit-sequence 1000 cockpit "EDIT%20PANELS" "TAKEOFF" ;;
     cockpit-widgets) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-widgets 900 cockpit NOCLICK ;;
     cockpit-widgets-edit) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-widgets-edit 1000 cockpit "EDIT%20PANELS" "SHIELDS" ;;
+    cockpit-picker) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-picker 1000 cockpit "EDIT%20PANELS" "SHIELDS,Value shown" ;;
     cockpit-looks) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks 900 cockpit NOCLICK ;;
     cockpit-looks-edit) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks-edit 1700 cockpit "EDIT%20PANELS" "LIGHTS" ;;
     cockpit-looks-active) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks-active 1700 cockpit "EDIT%20PANELS" "PHONE LAYOUT,LIGHTS,ACTIVE" ;;
@@ -89,6 +92,7 @@ for name in "${NAMES[@]}"; do
     cockpit-template) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-template 1300 cockpit "EDIT%20PANELS" "SHIELDS,SAVE AS TEMPLATE,MINE widgets" ;;
     cockpit-card-gear) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card-gear 1000 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Gear %26 VTOL" ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;
+    sound-alerts-picker) shot sound-alerts-picker 900 alerts NOCLICK "What to listen for" ;;
     *) echo "Unknown picture: $name" >&2 ;;
   esac
 done

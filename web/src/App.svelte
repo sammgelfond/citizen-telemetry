@@ -39,6 +39,9 @@
   import { parseShipProfile, type ShipProfileState } from "./profiles";
   import { parseRunningMacro, type RunningMacro } from "./cockpit";
   import { FuelTracker, type FuelEstimate } from "./fuel";
+  import { openFullView } from "./fullView";
+  import { groupFields } from "./fieldGroups";
+  import SearchSelect, { type SearchGroup } from "./SearchSelect.svelte";
   import { HYDROGEN_PATH, POWER_SYSTEMS, QUANTUM_PATH, FUEL_METERS } from "./dashboard";
   import { clientModeFrom, isPcHost, parsePhoneAccess, type ClientMode, type PhoneAccessState } from "./phone";
   import {
@@ -399,6 +402,12 @@
   let previewGrid: GridItem[] | null = null;
   let gridInteraction: GridInteraction | null = null;
   let editLayout = false;
+  /** The dashboard alone on the whole screen, like the cockpit's FULL SCREEN. */
+  let dashboardFull = false;
+  let leaveDashboardFull: (() => void) | null = null;
+  /** Dims the full-screen dashboard for playing in the dark; remembered on this device. */
+  let dashboardNight = localStorage.getItem("dashboard-night") === "1";
+  $: localStorage.setItem("dashboard-night", dashboardNight ? "1" : "0");
   let gridElement: HTMLElement | null = null;
   let address = "127.0.0.1:2942";
   let statusText = "DISCONNECTED";
@@ -440,7 +449,6 @@
   let customRuleOperator: ThresholdOperator = "above";
   let customRuleThreshold = 1;
   let customRuleExpectedValue = "";
-  let customRuleFilter = "";
   let frameCount = 0;
   let socket: WebSocket | null = null;
   let socketConnected = false;
@@ -465,18 +473,15 @@
   $: telemetryFields = getTelemetryFields(values, customSoundRules);
   $: alertSourceOptions = getAlertSourceOptions(telemetryFields);
   $: selectedRuleSource = alertSourceOptions.find((source) => source.id === customRuleSourceId);
-  $: numericFields = telemetryFields.filter((field) => field.kind === "number");
-  $: booleanFields = telemetryFields.filter((field) => field.kind === "boolean");
-  $: stringFields = telemetryFields.filter((field) => field.kind === "string");
-  $: filteredNumericFields = numericFields.filter((field) => matchesFieldFilter(field, customRuleFilter, customRuleSourceId));
-  $: filteredBooleanFields = booleanFields.filter((field) => matchesFieldFilter(field, customRuleFilter, customRuleSourceId));
-  $: filteredStringFields = stringFields.filter((field) => matchesFieldFilter(field, customRuleFilter, customRuleSourceId));
-  $: filteredEventSources = EVENT_ALERT_SOURCES.filter(
-    (source) =>
-      !customRuleFilter.trim() ||
-      source.id === customRuleSourceId ||
-      source.label.toLowerCase().includes(customRuleFilter.trim().toLowerCase())
-  );
+  // Same categories as the cockpit picker: warnings, gear, shields, ship, flight, weapons, pilot…
+  // The search box matches the name and the field path.
+  $: alertSourceGroups = [
+    ...groupFields(telemetryFields).map((group) => ({
+      label: group.label,
+      options: group.fields.map((field) => ({ value: `field:${field.path}`, label: fieldOptionLabel(field), search: field.path }))
+    })),
+    { label: "Game events", options: EVENT_ALERT_SOURCES.map((source) => ({ value: source.id, label: source.label })) }
+  ] satisfies SearchGroup[];
   $: legacySoundAlerts = SOUND_ALERTS.filter((alert) => Boolean(savedSounds[alert.id]?.audio));
 
   async function detectClientMode(): Promise<ClientMode> {
@@ -1075,11 +1080,9 @@
     persistSoundRule(rule, `ALERT ADDED · ${label}`);
   }
 
-  function setNewRuleSource(event: Event): void {
-    const select = event.currentTarget;
-    if (!(select instanceof HTMLSelectElement)) return;
-    customRuleSourceId = select.value;
-    const source = alertSourceOptions.find((option) => option.id === select.value);
+  function setNewRuleSource(sourceId: string): void {
+    customRuleSourceId = sourceId;
+    const source = alertSourceOptions.find((option) => option.id === sourceId);
     if (source?.kind !== "field") return;
     if (source.field.kind === "number") {
       customRuleOperator = telemetryUnit(source.field.path) === "%" ? "below" : "above";
@@ -1118,10 +1121,8 @@
     persistSoundRule(updated, `ALERT UPDATED · ${updated.label}`);
   }
 
-  function updateCustomRuleSource(rule: StoredSoundAlert & { custom: true }, event: Event): void {
-    const select = event.currentTarget;
-    if (!(select instanceof HTMLSelectElement)) return;
-    const source = alertSourceOptions.find((option) => option.id === select.value);
+  function updateCustomRuleSource(rule: StoredSoundAlert & { custom: true }, sourceId: string): void {
+    const source = alertSourceOptions.find((option) => option.id === sourceId);
     if (!source) return;
     if (source.kind === "event") {
       updateCustomRule(rule.id, {
@@ -1361,12 +1362,6 @@
     return `${path} · NOW ${current === undefined || current === null ? "WAITING FOR DATA" : fieldValueLabel(path)}`;
   }
 
-  function matchesFieldFilter(field: TelemetryField, filter: string, selectedId: string): boolean {
-    const query = filter.trim().toLowerCase();
-    if (!query || `field:${field.path}` === selectedId) return true;
-    return field.label.toLowerCase().includes(query) || field.path.toLowerCase().includes(query);
-  }
-
   function fieldValueLabel(path: string): string {
     const value = values[path];
     if (value === undefined || value === null) return "WAITING FOR DATA";
@@ -1494,6 +1489,24 @@
     grid = DEFAULT_GRID.map((item) => ({ ...item }));
     await saveGrid();
   }
+
+  function openDashboardFull() {
+    editLayout = false;
+    showAddMenu = false;
+    cancelGridInteraction();
+    dashboardFull = true;
+    leaveDashboardFull = openFullView(closeDashboardFull);
+  }
+
+  function closeDashboardFull() {
+    dashboardFull = false;
+    const leave = leaveDashboardFull;
+    leaveDashboardFull = null;
+    leave?.();
+  }
+
+  // Leaving the dashboard tab (or losing it to its own window) leaves the full screen too.
+  $: if (dashboardFull && (activeTab !== "dashboard" || shownTabDetached)) closeDashboardFull();
 
   function cardStyle(item: GridItem): string {
     return `grid-column:${item.x + 1} / span ${item.w};grid-row:${item.y + 1} / span ${item.h}`;
@@ -1675,6 +1688,7 @@
 <svelte:window
   onkeydown={(event) => {
     if (event.key === "Escape") {
+      if (dashboardFull) closeDashboardFull();
       showAddMenu = false;
       cancelGridInteraction();
     }
@@ -1822,10 +1836,36 @@
       </div>
     </section>
   {:else if activeTab === "dashboard"}
-    <div id="dashboard-panel" class="dashboard-tab-panel" role="tabpanel" aria-labelledby="dashboard-tab" tabindex="0">
-  {#if !isPhone}
+    <div
+      id="dashboard-panel"
+      class="dashboard-tab-panel"
+      class:full-view={dashboardFull}
+      class:night={dashboardFull && dashboardNight}
+      role="tabpanel"
+      aria-labelledby="dashboard-tab"
+      aria-label={dashboardFull ? "Dashboard, full screen" : undefined}
+      tabindex="0"
+    >
+  {#if dashboardFull}
+  <header class="full-view-bar">
+    <button class="full-view-close" onclick={closeDashboardFull} aria-label="Leave full screen" title="Leave full screen (Esc)">✕</button>
+    <strong>DASHBOARD</strong>
+    <span class="full-view-ship">{shipDisplayName(value("vehicle.state.class_name", values)) ?? "NO SIGNAL"}</span>
+    <span class="full-view-status" class:good={statusTone === "good"} class:warn={statusTone !== "good"}><span class="status-dot"></span>{statusText}</span>
+    <button class="full-view-night" class:active={dashboardNight} aria-pressed={dashboardNight} onclick={() => (dashboardNight = !dashboardNight)} title="Dim the screen for playing in the dark">☾</button>
+  </header>
+  {:else if isPhone}
+  <section class="layout-bar" aria-label="Dashboard view">
+    <div class="layout-actions">
+      <button class="button accent-button" onclick={openDashboardFull} disabled={shownGrid.length === 0} title="The dashboard alone on the whole screen">⛶ FULL SCREEN</button>
+    </div>
+  </section>
+  {:else}
   <section class="layout-bar" class:editing={editLayout} aria-label="Dashboard customization">
     <div class="layout-actions">
+      {#if !editLayout}
+        <button class="button" onclick={openDashboardFull} disabled={shownGrid.length === 0} title="The dashboard alone on the whole window; Esc leaves">⛶ FULL SCREEN</button>
+      {/if}
       <button
         class="button"
         class:accent-button={!editLayout}
@@ -1872,6 +1912,7 @@
   {#if shownGrid.length === 0}
     <div class="empty-state">NO CARDS SHOWN · USE “✎ EDIT LAYOUT” THEN “+ ADD CARD”</div>
   {:else}
+    <div class="dashboard-scroll">
     <section
       class="dashboard-grid"
       class:editing={editLayout}
@@ -1981,6 +2022,7 @@
         </article>
       {/each}
     </section>
+    </div>
   {/if}
     </div>
   {:else if activeTab === "alerts"}
@@ -2050,44 +2092,14 @@
           </label>
           <div class="rule-field rule-source">
             <label for="new-rule-source"><b>2</b> WHAT TO LISTEN FOR</label>
-            <div class="rule-source-inputs">
-              <input
-                type="search"
-                bind:value={customRuleFilter}
-                placeholder="Filter fields…"
-                aria-label="Filter telemetry fields"
-              />
-              <select id="new-rule-source" bind:value={customRuleSourceId} onchange={setNewRuleSource}>
-                {#if filteredNumericFields.length}
-                  <optgroup label="NUMBERS">
-                    {#each filteredNumericFields as field (field.path)}
-                      <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
-                    {/each}
-                  </optgroup>
-                {/if}
-                {#if filteredBooleanFields.length}
-                  <optgroup label="ON / OFF">
-                    {#each filteredBooleanFields as field (field.path)}
-                      <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
-                    {/each}
-                  </optgroup>
-                {/if}
-                {#if filteredStringFields.length}
-                  <optgroup label="STATES / TEXT">
-                    {#each filteredStringFields as field (field.path)}
-                      <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
-                    {/each}
-                  </optgroup>
-                {/if}
-                {#if filteredEventSources.length}
-                  <optgroup label="GAME EVENTS">
-                    {#each filteredEventSources as source (source.id)}
-                      <option value={source.id}>{source.label}</option>
-                    {/each}
-                  </optgroup>
-                {/if}
-              </select>
-            </div>
+            <SearchSelect
+              id="new-rule-source"
+              groups={alertSourceGroups}
+              value={customRuleSourceId}
+              onchange={setNewRuleSource}
+              label="What to listen for"
+              placeholder="Search fields and events…"
+            />
             <small class="rule-hint">{sourceHint(customRuleSourceId, values)}</small>
           </div>
           {#if selectedRuleSource?.kind === "field"}
@@ -2176,32 +2188,17 @@
                   onchange={(event) => updateCustomRuleLabel(rule, event)}
                 />
               </label>
-              <label>
-                WHAT TO LISTEN FOR
-                <select value={sourceOptionId(rule)} onchange={(event) => updateCustomRuleSource(rule, event)}>
-                  <optgroup label="NUMERIC TELEMETRY">
-                    {#each numericFields as field (field.path)}
-                      <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
-                    {/each}
-                  </optgroup>
-                  <optgroup label="BOOLEAN TELEMETRY">
-                    {#each booleanFields as field (field.path)}
-                      <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
-                    {/each}
-                  </optgroup>
-                  <optgroup label="STATE / TEXT TELEMETRY">
-                    {#each stringFields as field (field.path)}
-                      <option value={`field:${field.path}`}>{fieldOptionLabel(field)}</option>
-                    {/each}
-                  </optgroup>
-                  <optgroup label="GAME EVENTS">
-                    {#each EVENT_ALERT_SOURCES as source (source.id)}
-                      <option value={source.id}>{source.label}</option>
-                    {/each}
-                  </optgroup>
-                </select>
+              <div class="custom-rule-source">
+                <span>WHAT TO LISTEN FOR</span>
+                <SearchSelect
+                  groups={alertSourceGroups}
+                  value={sourceOptionId(rule)}
+                  onchange={(sourceId) => updateCustomRuleSource(rule, sourceId)}
+                  label={`What ${rule.label} listens for`}
+                  placeholder="Search fields and events…"
+                />
                 <small class="rule-hint">{sourceHint(sourceOptionId(rule), values)}</small>
-              </label>
+              </div>
               {#if (rule.sourceType === "field" || !rule.sourceType) && ruleField}
                 <label>
                   TRIGGER WHEN

@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from "svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
   import { gridOf, pageLayout, type CockpitButton, type CockpitPanel } from "./cockpit";
+  import { openFullView } from "./fullView";
 
   /**
    * Full-screen phone view: one page per panel, swiped sideways. A swipe scrolls the pages,
@@ -58,8 +59,6 @@
   let night = $state(localStorage.getItem("cockpit-night") === "1");
   $effect(() => localStorage.setItem("cockpit-night", night ? "1" : "0"));
   let current = $state(0);
-  let wakeLock: { release: () => Promise<void> } | null = null;
-  let wentFullscreen = false;
 
   function onScroll() {
     if (!scroller || scroller.clientWidth === 0) return;
@@ -75,51 +74,13 @@
     scroller?.scrollTo({ left: current * scroller.clientWidth });
   }
 
-  function onFullscreenChange() {
-    if (document.fullscreenElement) wentFullscreen = true;
-    else if (wentFullscreen) onclose(); // left with the back gesture or Esc
-  }
-
-  async function keepScreenOn() {
-    try {
-      const lock = (navigator as Navigator & { wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> } }).wakeLock;
-      wakeLock = (await lock?.request("screen")) ?? null;
-    } catch {
-      wakeLock = null; // needs HTTPS on most phones: the screen just follows its own timeout
-    }
-  }
-
-  function onVisibility() {
-    // The browser drops the wake lock when the page is hidden; take it again on return.
-    if (document.visibilityState === "visible") void keepScreenOn();
-  }
+  let leave: (() => void) | null = null;
 
   onMount(() => {
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-    document.addEventListener("visibilitychange", onVisibility);
-    void (async () => {
-      try {
-        await document.documentElement.requestFullscreen?.({ navigationUI: "hide" });
-        const orientation = screen.orientation as ScreenOrientation & { lock?: (to: string) => Promise<void> };
-        await orientation.lock?.("landscape");
-      } catch {
-        // No full screen (iPhone) or no orientation lock: the view still fills the window.
-      }
-    })();
-    void keepScreenOn();
+    leave = openFullView(onclose, { landscape: true });
   });
 
-  onDestroy(() => {
-    document.removeEventListener("fullscreenchange", onFullscreenChange);
-    document.removeEventListener("visibilitychange", onVisibility);
-    void wakeLock?.release().catch(() => {});
-    try {
-      screen.orientation?.unlock?.();
-    } catch {
-      // nothing to unlock
-    }
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-  });
+  onDestroy(() => leave?.());
 </script>
 
 <svelte:window onresize={onResize} />

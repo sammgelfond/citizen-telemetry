@@ -2,6 +2,7 @@
   import { onMount, untrack } from "svelte";
   import { EditHistory } from "./history";
   import { groupFields } from "./fieldGroups";
+  import SearchSelect, { type SearchGroup, type SearchOption } from "./SearchSelect.svelte";
   import ProfileBar from "./ProfileBar.svelte";
   import GameBindPicker from "./GameBindPicker.svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
@@ -865,6 +866,20 @@
       : !button.key || pressing !== null || macro !== null;
   }
 
+  /** "None" first (and a field this stream does not send, kept as it is), then the categories. */
+  function stateFieldGroups(button: CockpitButton): SearchGroup[] {
+    const current = button.state.field;
+    const top: SearchOption[] = [{ value: "", label: button.type === "display" ? "Pick a value" : "None" }];
+    if (current && !fields.some((field) => field.path === current)) top.push({ value: current, label: current });
+    return [
+      { label: "", options: top },
+      ...fieldGroups.map((group) => ({
+        label: group.label,
+        options: group.fields.map((field) => ({ value: field.path, label: field.label, search: field.path }))
+      }))
+    ];
+  }
+
   function setStateField(button: CockpitButton, field: string) {
     button.state = { field: field || null, activeValue: null };
   }
@@ -1399,23 +1414,17 @@
           </div>
 
           {#if selectedButton.type !== "card" && selectedButton.type !== "decor"}
-          <label>
-            <span>{selectedButton.type === "display" ? "VALUE SHOWN" : "STATE LIGHT"}</span>
-            <select
+          {@const fieldName = selectedButton.type === "display" ? "VALUE SHOWN" : "STATE LIGHT"}
+          <div class="editor-field">
+            <span>{fieldName}</span>
+            <SearchSelect
+              groups={stateFieldGroups(selectedButton)}
               value={selectedButton.state.field ?? ""}
-              onchange={(event) => selectedButton && setStateField(selectedButton, event.currentTarget.value)}
-            >
-              <option value="">{selectedButton.type === "display" ? "Pick a value" : "None"}</option>
-              {#if selectedButton.state.field && !fields.some((field) => field.path === selectedButton?.state.field)}
-                <option value={selectedButton.state.field}>{selectedButton.state.field}</option>
-              {/if}
-              {#each fieldGroups as group (group.label)}
-                <optgroup label={group.label}>
-                  {#each group.fields as field (field.path)}<option value={field.path}>{field.label}</option>{/each}
-                </optgroup>
-              {/each}
-            </select>
-          </label>
+              onchange={(field) => selectedButton && setStateField(selectedButton, field)}
+              label={fieldName === "VALUE SHOWN" ? "Value shown" : "State light"}
+              placeholder="Search values…"
+            />
+          </div>
           {#if selectedButton.state.field}<small class="field-path">{selectedButton.state.field}</small>{/if}
 
           {#if needsValue(selectedButton.state.field) && (selectedButton.type !== "display" || selectedButton.display.style === "lamp")}
@@ -1780,6 +1789,13 @@
   .button-editor select {
     width: 100%;
     min-width: 0;
+  }
+
+  /* The value pickers (SearchSelect) look like the editor's other fields. */
+  .button-editor :global(.search-select > button) {
+    min-height: 34px;
+    padding: 0 10px;
+    font: 600 0.88rem "Bahnschrift", "Segoe UI", sans-serif;
   }
 
   .button-editor label.inline {
