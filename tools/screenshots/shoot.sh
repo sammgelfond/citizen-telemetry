@@ -3,7 +3,7 @@
 #
 #   tools/screenshots/shoot.sh WORK_DIR [NAME...]
 #
-# NAME: dashboard dashboard-edit cockpit cockpit-sequence sound-alerts (default: all),
+# NAME: dashboard (dashboard-tall: also the cards below the fold) dashboard-edit cockpit cockpit-sequence sound-alerts (default: all),
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets,
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards,
 # cockpit-decor / cockpit-decor-gallery for decorations (cockpit-decor-save also presses DONE, to check the save),
@@ -57,6 +57,7 @@ shot() {
 for name in "${NAMES[@]}"; do
   case "$name" in
     dashboard) shot dashboard 1180 "" NOCLICK ;;
+    dashboard-tall) shot dashboard-tall 1900 "" NOCLICK ;;
     dashboard-edit) shot dashboard-edit 900 "" "EDIT%20LAYOUT" ;;
     cockpit) shot cockpit 760 cockpit NOCLICK ;;
     cockpit-sequence) shot cockpit-sequence 1000 cockpit "EDIT%20PANELS" "TAKEOFF" ;;

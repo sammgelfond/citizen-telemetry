@@ -53,6 +53,7 @@
   import GearDiagram from "./visuals/GearDiagram.svelte";
   import WeaponsPanel from "./WeaponsPanel.svelte";
   import FlightPanel from "./FlightPanel.svelte";
+  import FlightSettingsPanel from "./FlightSettingsPanel.svelte";
   import ShipSystems from "./cards/ShipSystems.svelte";
   import { SYSTEM_INDICATORS } from "./cards";
   import VitalsPanel from "./VitalsPanel.svelte";
@@ -2090,9 +2091,11 @@
                 <VitalsPanel {values} />
               {:else if cardId === "environment"}
                 <EnvironmentPanel {values} />
+              {:else if cardId === "flight_settings"}
+                <FlightSettingsPanel {values} />
               {/if}
 
-              {#if !["weapons", "ship", "power", "events", "fuel", "flight", "vitals", "environment"].includes(cardId)}
+              {#if !["weapons", "ship", "power", "events", "fuel", "flight", "vitals", "environment", "flight_settings"].includes(cardId)}
                 {@const rows = cardValues(cardId, values)}
                 {#if rows.length || !VISUAL_CARDS.has(cardId)}
                   <div class="value-list">
