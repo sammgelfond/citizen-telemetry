@@ -3,7 +3,7 @@
  * widget is the player's own and every setting can change. Data only: cockpit.ts builds the
  * widget (fromTemplate) and finds its place (insertPlace).
  */
-import type { CockpitButton, Grid, TemplateWidget, WidgetPos } from "./cockpit";
+import type { CockpitButton, DisplaySettings, DisplayThreshold, Grid, TemplateWidget, WidgetPos } from "./cockpit";
 
 export type GalleryTab = "buttons" | "switches" | "screens" | "dashboard" | "decor" | "mine";
 
@@ -40,12 +40,31 @@ const key = (code: string, label: string, mods: { ctrl?: boolean; shift?: boolea
   alt: mods.alt ?? false
 });
 const watch = (field: string, activeValue: string | null = null) => ({ field, activeValue });
-const show = (field: string, style: "number" | "bar" | "gauge" | "lamp", min: number | null, max: number | null, unit: string) => ({
+const show = (
+  field: string,
+  style: "number" | "bar" | "gauge" | "lamp",
+  min: number | null,
+  max: number | null,
+  unit: string,
+  extra: Partial<DisplaySettings> = {}
+) => ({
   type: "display" as const,
   key: null,
   state: watch(field),
-  display: { style, min, max, unit }
+  display: { style, min, max, unit, ...extra }
 });
+
+/** Colour thresholds, from the lowest value up (in the number as shown: 25 is 25 %). */
+const band = (from: number, color: string, label: string, blink = false): DisplayThreshold => ({ from, color, label, blink });
+const GREEN = "#5dd39e";
+const AMBER = "#ffb347";
+const RED = "#ff5a4a";
+/** A level that runs out: red and blinking near empty, amber when low, green otherwise. */
+const LEVEL = [band(0, RED, "CRITICAL", true), band(25, AMBER, "LOW"), band(50, GREEN, "OK")];
+/** G-force: fine, then heavy, then blackout territory. */
+/** LEVEL is written in percent: it fits values from 0 to 1 shown as 0–100 %. */
+const PERCENT = { min: 0, max: 1, unit: "%" };
+const G_LOAD = [band(0, GREEN, "OK"), band(5, AMBER, "HIGH"), band(7.5, RED, "DANGER", true)];
 
 /** A decoration: it never presses anything and sits under the widgets. */
 const decor = (kind: "frame" | "divider" | "text" | "stripe" | "plate" | "image", label: string) => ({
@@ -74,6 +93,8 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
   { id: "screen-number", tab: "screens", name: "Number", size: { w: 2, h: 1 }, widget: { label: "VALUE", type: "display", key: null, display: { ...NO_DISPLAY } } },
   { id: "screen-bar", tab: "screens", name: "Bar", size: { w: 4, h: 1 }, widget: { label: "LEVEL", type: "display", key: null, display: { ...NO_DISPLAY, style: "bar" } } },
   { id: "screen-gauge", tab: "screens", name: "Gauge", size: { w: 2, h: 2 }, widget: { label: "GAUGE", type: "display", key: null, display: { ...NO_DISPLAY, style: "gauge" } } },
+  { id: "screen-status", tab: "screens", name: "Status", size: { w: 2, h: 1 }, widget: { label: "STATUS", type: "display", key: null, display: { ...NO_DISPLAY, ...PERCENT, status: true, thresholds: LEVEL } } },
+  { id: "screen-segments", tab: "screens", name: "Segments", size: { w: 4, h: 1 }, widget: { label: "LEVEL", type: "display", key: null, display: { ...NO_DISPLAY, ...PERCENT, style: "bar", segments: 10, thresholds: LEVEL } } },
   { id: "screen-lamp", tab: "screens", name: "Lamp", size: { w: 1, h: 1 }, widget: { label: "LAMP", type: "display", key: null, display: { ...NO_DISPLAY, style: "lamp" } } },
 
   // Ready to use: the game's default key and the matching state.
@@ -90,12 +111,14 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
   { id: "coupled", tab: "switches", name: "Coupled mode", size: { w: 2, h: 2 }, widget: { label: "COUPLED", type: "toggle", key: key("KeyC", "C", { alt: true }), state: watch(`${FLIGHT}.settings.ifcs_coupled.enabled`) } },
   { id: "power-hold", tab: "switches", name: "Main power (hold)", size: { w: 2, h: 2 }, widget: { label: "POWER", control: "hold-ring", key: key("KeyU", "U"), state: watch("vehicle.state.power.powerplants") } },
   { id: "power", tab: "switches", name: "Main power", size: { w: 2, h: 2 }, widget: { label: "POWER", type: "guarded", key: key("KeyU", "U"), state: watch("vehicle.state.power.powerplants") } },
-  { id: "shields-bar", tab: "screens", name: "Shields", size: { w: 4, h: 1 }, widget: { label: "SHIELDS", ...show("vehicle.state.shields.level", "bar", 0, 1, "%") } },
-  { id: "hull-bar", tab: "screens", name: "Hull", size: { w: 4, h: 1 }, widget: { label: "HULL", ...show("vehicle.state.health", "bar", 0, 1, "%") } },
-  { id: "hydrogen-bar", tab: "screens", name: "Hydrogen fuel", size: { w: 4, h: 1 }, widget: { label: "HYDROGEN", ...show(`${INSTRUMENTS}.hydrogen_fuel`, "bar", 0, 1, "%") } },
-  { id: "quantum-bar", tab: "screens", name: "Quantum fuel", size: { w: 4, h: 1 }, widget: { label: "QUANTUM FUEL", ...show(`${INSTRUMENTS}.quantum_fuel`, "bar", 0, 1, "%") } },
+  { id: "shields-bar", tab: "screens", name: "Shields", size: { w: 4, h: 1 }, widget: { label: "SHIELDS", ...show("vehicle.state.shields.level", "bar", 0, 1, "%", { thresholds: LEVEL }) } },
+  { id: "hull-bar", tab: "screens", name: "Hull", size: { w: 4, h: 1 }, widget: { label: "HULL", ...show("vehicle.state.health", "bar", 0, 1, "%", { thresholds: LEVEL }) } },
+  { id: "hydrogen-bar", tab: "screens", name: "Hydrogen fuel", size: { w: 4, h: 1 }, widget: { label: "HYDROGEN", ...show(`${INSTRUMENTS}.hydrogen_fuel`, "bar", 0, 1, "%", { thresholds: LEVEL }) } },
+  { id: "quantum-bar", tab: "screens", name: "Quantum fuel", size: { w: 4, h: 1 }, widget: { label: "QUANTUM FUEL", ...show(`${INSTRUMENTS}.quantum_fuel`, "bar", 0, 1, "%", { thresholds: LEVEL }) } },
+  { id: "shields-segments", tab: "screens", name: "Shield blocks", size: { w: 4, h: 1 }, widget: { label: "SHIELDS", ...show("vehicle.state.shields.level", "bar", 0, 1, "%", { segments: 12, thresholds: LEVEL }) } },
+  { id: "hydrogen-status", tab: "screens", name: "Fuel status", size: { w: 2, h: 1 }, widget: { label: "FUEL", ...show(`${INSTRUMENTS}.hydrogen_fuel`, "number", 0, 1, "%", { status: true, thresholds: LEVEL }) } },
   { id: "speed", tab: "screens", name: "Speed", size: { w: 2, h: 1 }, widget: { label: "SPEED", ...show(`${INSTRUMENTS}.speed`, "number", null, null, "m/s") } },
-  { id: "g-gauge", tab: "screens", name: "G-force", size: { w: 2, h: 2 }, widget: { label: "G-FORCE", ...show(`${INSTRUMENTS}.g_meter.current`, "gauge", 0, 9, "G") } },
+  { id: "g-gauge", tab: "screens", name: "G-force", size: { w: 2, h: 2 }, widget: { label: "G-FORCE", ...show(`${INSTRUMENTS}.g_meter.current`, "gauge", 0, 9, "G", { thresholds: G_LOAD }) } },
   // Dashboard cards: the tiles with a zone press its key; the others only show their state.
   {
     id: "ship-systems",

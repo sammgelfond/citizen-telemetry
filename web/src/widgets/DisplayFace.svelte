@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { displayReading, type CockpitButton } from "../cockpit";
+  import { barSegments, displayKind, displayReading, fullDisplay, safeColor, thresholdRanges, type CockpitButton } from "../cockpit";
 
   /**
-   * Display: shows one telemetry value on a small instrument screen, as a number, a segmented
-   * bar, a graduated gauge with a needle, or a lamp. It never presses a key.
+   * Display: shows one telemetry value on a small instrument screen, as a number, a status name,
+   * a bar, a row of coloured blocks, a graduated gauge with a needle, or a lamp. Its colour
+   * thresholds tint the reading (and may make it blink). It never presses a key.
    */
   let {
     button,
@@ -18,8 +19,16 @@
     format: (value: unknown) => string;
   } = $props();
 
+  const display = $derived(fullDisplay(button.display));
+  const kind = $derived(displayKind(display));
   const reading = $derived(displayReading(button, values, format));
   const percent = $derived(reading.percent ?? 0);
+  // The threshold's colour replaces the accent on the reading, the fill and the lamp.
+  const color = $derived(safeColor(reading.threshold?.color));
+  const tint = $derived(color ? `--reading:${color}` : "");
+  const statusName = $derived(kind === "status" ? reading.threshold?.label ?? "" : "");
+  const ranges = $derived(display.style === "gauge" ? thresholdRanges(display) : []);
+  const blocks = $derived(kind === "segments" ? barSegments(display, reading.percent) : []);
 
   // Gauge geometry: a half circle centred on (60, 58).
   const CX = 60;
@@ -42,29 +51,45 @@
 
 <div class="face" title="Shows a value from the game">
   <span class="label">{label}</span>
-  <div class="screen" class:missing={reading.missing}>
-    {#if button.display.style === "gauge"}
+  <div class="screen" class:missing={reading.missing} class:blink={reading.threshold?.blink} style={tint}>
+    {#if display.style === "gauge"}
       <svg viewBox="0 0 120 84" aria-hidden="true">
         <path class="arc" d={`M${CX - R} ${CY} A${R} ${R} 0 0 1 ${CX + R} ${CY}`} />
+        <!-- Each threshold as a coloured band outside the scale, like a red line. -->
+        {#each ranges as range (range.threshold.from)}
+          <path class="band" pathLength="100"
+            style={`stroke:${safeColor(range.threshold.color)};stroke-dasharray:${range.end - range.start} 100;stroke-dashoffset:${-range.start}`}
+            d={`M${CX - R - 3} ${CY} A${R + 3} ${R + 3} 0 0 1 ${CX + R + 3} ${CY}`} />
+        {/each}
         <path class="arc-fill" pathLength="100" style={`stroke-dasharray:${percent} 100`}
           d={`M${CX - R + 4} ${CY} A${R - 4} ${R - 4} 0 0 1 ${CX + R - 4} ${CY}`} />
         {#each ticks as tick, index (index)}
           <line class="tick" class:major={tick.major} x1={tick.x1} y1={tick.y1} x2={tick.x2} y2={tick.y2} />
         {/each}
-        <text class="end" x={CX - R} y={CY + 9}>{endLabel(button.display.min, "0")}</text>
-        <text class="end" x={CX + R} y={CY + 9}>{endLabel(button.display.max, "100%")}</text>
+        <text class="end" x={CX - R} y={CY + 9}>{endLabel(display.min, "0")}</text>
+        <text class="end" x={CX + R} y={CY + 9}>{endLabel(display.max, "100%")}</text>
         <g class="needle" style={`transform:rotate(${-90 + percent * 1.8}deg)`}>
           <path d={`M${CX - 2} ${CY} L${CX} ${CY - R + 6} L${CX + 2} ${CY} Z`} />
         </g>
         <circle class="hub" cx={CX} cy={CY} r="4" />
         <text class="value" x={CX} y="80">{reading.text}</text>
       </svg>
-    {:else if button.display.style === "lamp"}
+    {:else if display.style === "lamp"}
       <span class="big-lamp" class:lit={reading.lit} aria-hidden="true"></span>
       <strong class="reading small">{reading.text}</strong>
+    {:else if statusName}
+      <!-- A status display: the threshold's name, the number under it. -->
+      <strong class="reading status">{statusName}</strong>
+      <span class="reading small">{reading.text}</span>
     {:else}
       <strong class="reading">{reading.text}</strong>
-      {#if button.display.style === "bar"}
+      {#if kind === "segments"}
+        <span class="segments" aria-hidden="true">
+          {#each blocks as block, index (index)}
+            <i class:lit={block.lit} style={block.color ? `--block:${block.color}` : ""}></i>
+          {/each}
+        </span>
+      {:else if display.style === "bar"}
         <span class="bar"><b style={`width:${percent}%`}></b></span>
       {/if}
     {/if}
@@ -101,7 +126,8 @@
     border-radius: calc(var(--radius) * 0.6);
     background: var(--w-screen, #0d0e0b);
     box-shadow: inset 0 2px 6px #000d, 0 1px 0 #ffffff12;
-    --glow: color-mix(in srgb, var(--widget-accent) 75%, #fff);
+    --tint: var(--reading, var(--widget-accent));
+    --glow: color-mix(in srgb, var(--tint) 75%, #fff);
   }
 
   .screen::after {
@@ -120,12 +146,53 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.02em;
     text-overflow: ellipsis;
-    text-shadow: 0 0 8px color-mix(in srgb, var(--widget-accent) 60%, transparent);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--tint) 60%, transparent);
     white-space: nowrap;
   }
 
   .reading.small {
     font-size: calc(clamp(9px, 10cqmin, 26px) * var(--text-scale, 1));
+  }
+
+  .reading.status {
+    font-family: var(--w-font, inherit);
+    letter-spacing: 0.08em;
+  }
+
+  /* A row of blocks, lit up to the value, each in the colour of its threshold. */
+  .segments {
+    display: flex;
+    gap: clamp(1px, 1.6cqmin, 4px);
+    width: 100%;
+    height: clamp(6px, 12cqmin, 22px);
+  }
+
+  .segments i {
+    flex: 1;
+    border-radius: 1px;
+    background: color-mix(in srgb, var(--block, var(--widget-accent)) 14%, #000);
+  }
+
+  .segments i.lit {
+    background: var(--block, var(--widget-accent));
+    box-shadow: 0 0 6px color-mix(in srgb, var(--block, var(--widget-accent)) 70%, transparent);
+  }
+
+  .band {
+    fill: none;
+    stroke-width: 2.4;
+    opacity: 0.9;
+  }
+
+  /* A threshold that asks for attention: the reading pulses. */
+  .blink :is(.reading, .bar, .segments, .arc-fill, .needle, .big-lamp) {
+    animation: blink 0.9s steps(2, jump-none) infinite;
+  }
+
+  @keyframes blink {
+    to {
+      opacity: 0.25;
+    }
   }
 
   .missing .reading {
@@ -140,14 +207,14 @@
     height: clamp(5px, 9cqmin, 18px);
     overflow: hidden;
     border-radius: 2px;
-    background: color-mix(in srgb, var(--widget-accent) 12%, #000);
+    background: color-mix(in srgb, var(--tint) 12%, #000);
   }
 
   .bar b {
     position: absolute;
     inset: 0 auto 0 0;
-    background: var(--widget-accent);
-    box-shadow: 0 0 8px var(--widget-accent);
+    background: var(--tint);
+    box-shadow: 0 0 8px var(--tint);
     transition: width 0.3s ease;
   }
 
@@ -176,7 +243,7 @@
   }
 
   .arc-fill {
-    stroke: var(--widget-accent);
+    stroke: var(--tint);
     stroke-width: 4;
     opacity: 0.85;
     transition: stroke-dasharray 0.4s ease;
@@ -232,8 +299,8 @@
   }
 
   .big-lamp.lit {
-    background: radial-gradient(circle at 40% 35%, #fff, var(--widget-light) 45%, color-mix(in srgb, var(--widget-light) 60%, #000));
-    box-shadow: 0 0 0 3px #3a3a33, 0 0 0 4px #000, 0 0 16px var(--widget-light);
+    background: radial-gradient(circle at 40% 35%, #fff, var(--reading, var(--widget-light)) 45%, color-mix(in srgb, var(--reading, var(--widget-light)) 60%, #000));
+    box-shadow: 0 0 0 3px #3a3a33, 0 0 0 4px #000, 0 0 16px var(--reading, var(--widget-light));
   }
 
   .missing .big-lamp {
@@ -246,6 +313,11 @@
     .arc-fill,
     .bar b {
       transition: none;
+    }
+
+    /* No pulse: the threshold's colour is enough. */
+    .blink :is(.reading, .bar, .segments, .arc-fill, .needle, .big-lamp) {
+      animation: none;
     }
   }
 </style>

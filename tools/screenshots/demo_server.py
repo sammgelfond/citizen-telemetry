@@ -348,6 +348,37 @@ if os.environ.get("LOOKS"):
             if _b["id"] in _looks:
                 _b["look"] = _looks[_b["id"]]
     save_controls(app.controls_path, _c)
+if os.environ.get("THRESHOLDS"):
+    # Screens with colour thresholds, fed values that land in each of them.
+    from controls import load_controls
+    _c = load_controls(app.controls_path)
+    _level = [{"from": 0, "color": "#ff5a4a", "label": "CRITICAL", "blink": True},
+              {"from": 25, "color": "#ffb347", "label": "LOW", "blink": False},
+              {"from": 50, "color": "#5dd39e", "label": "OK", "blink": False}]
+    _g_load = [{"from": 0, "color": "#5dd39e", "label": "OK", "blink": False},
+               {"from": 5, "color": "#ffb347", "label": "HIGH", "blink": False},
+               {"from": 7.5, "color": "#ff5a4a", "label": "DANGER", "blink": True}]
+    _i = "vehicle.state.flight.instruments"
+    def _screen(sid, label, field, x, y, w, h, **display):
+        return {"id": sid, "label": label, "type": "display", "key": None, "press": "tap", "holdMs": 500, "steps": [],
+                "state": {"field": field, "activeValue": None}, "pos": {"page": 0, "x": x, "y": y, "w": w, "h": h},
+                "display": {"min": 0, "max": 1, "unit": "%", "thresholds": _level, **display}}
+    _c["panels"].insert(0, {"id": "screens", "title": "SCREENS", "buttons": [
+        _screen("t-shields", "SHIELDS", "vehicle.state.shields.level", 0, 0, 4, 1, style="bar", segments=12),
+        _screen("t-hull", "HULL", "vehicle.state.health", 4, 0, 4, 1, style="bar"),
+        _screen("t-quantum", "QUANTUM FUEL", f"{_i}.quantum_fuel", 0, 1, 4, 1, style="bar", segments=10),
+        _screen("t-fuel", "FUEL", f"{_i}.hydrogen_fuel", 4, 1, 2, 1, style="number", status=True),
+        _screen("t-fuel-n", "HYDROGEN", f"{_i}.hydrogen_fuel", 6, 1, 2, 1, style="number"),
+        _screen("t-g", "G-FORCE", f"{_i}.g_meter.current", 0, 2, 3, 3, style="gauge", max=9, unit="G", thresholds=_g_load),
+        _screen("t-speed", "SPEED", f"{_i}.speed", 3, 2, 3, 3, style="gauge", max=400, unit="m/s", thresholds=[
+            {"from": 0, "color": "#6fb7ff", "label": "", "blink": False},
+            {"from": 300, "color": "#ff5a4a", "label": "", "blink": False}]),
+    ]})
+    save_controls(app.controls_path, _c)
+    app.latest_values.update({
+        f"{_i}.hydrogen_fuel": 0.18, f"{_i}.quantum_fuel": 0.36, "vehicle.state.health": 0.98,
+        f"{_i}.g_meter.current": 6.1, f"{_i}.speed": 212.4,
+    })
 if os.environ.get("THEME"):
     from controls import load_controls
     _c = load_controls(app.controls_path)

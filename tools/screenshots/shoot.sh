@@ -11,6 +11,7 @@
 # cockpit-layers / cockpit-layers-full for the layer list (locks and hides the top widget; the second saves),
 # cockpit-insert-page to check that INSERT adds to the page shown,
 # cockpit-controls / cockpit-controls2 (and their -full) for the hold ring, rocker, rotary, selector and keypad,
+# cockpit-thresholds / -edit / -full for screens with colour thresholds, a status name and blocks,
 # cockpit-template saves a widget as a template and opens INSERT → MINE,
 # or cockpit-looks / cockpit-looks-edit / cockpit-looks-active for widgets with their own look (THEME=industrial etc. picks the panel theme).
 # Pictures land in WORK_DIR/shots; check them, then copy the good ones into screenshots/.
@@ -81,6 +82,9 @@ for name in "${NAMES[@]}"; do
     cockpit-controls-full) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-controls-full 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,SWITCHES widgets,Main power (hold),Rocker,DONE,FULL SCREEN" ;;
     cockpit-controls2) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-controls2 2300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,SWITCHES widgets,Rotary knob,3-position selector,BUTTONS widgets,Keypad" ;;
     cockpit-controls2-full) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-controls2-full 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,SWITCHES widgets,Rotary knob,3-position selector,BUTTONS widgets,Keypad,DONE,FULL SCREEN" ;;
+    cockpit-thresholds) DEMO_ENV+=(THRESHOLDS=1 SHIELD=0.72); shot cockpit-thresholds 900 cockpit NOCLICK ;;
+    cockpit-thresholds-edit) DEMO_ENV+=(THRESHOLDS=1 SHIELD=0.72); shot cockpit-thresholds-edit 1700 cockpit "EDIT%20PANELS" "FUEL" ;;
+    cockpit-thresholds-full) DEMO_ENV+=(THRESHOLDS=1 SHIELD=0.72); shot cockpit-thresholds-full 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DONE,FULL SCREEN" ;;
     cockpit-template) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-template 1300 cockpit "EDIT%20PANELS" "SHIELDS,SAVE AS TEMPLATE,MINE widgets" ;;
     cockpit-card-gear) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card-gear 1000 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Gear %26 VTOL" ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;

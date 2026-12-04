@@ -92,7 +92,7 @@ test("widgets: defaults match the server, types and display readings", async () 
   const button = make([]);
   // Same defaults as controls.py, or a freshly loaded panel would look edited.
   assert.equal(button.type, "button");
-  assert.deepEqual(button.display, { style: "number", min: null, max: null, unit: "" });
+  assert.deepEqual(button.display, { style: "number", min: null, max: null, unit: "", thresholds: [], status: false, segments: null });
   assert.equal(button.pos, null);
   assert.deepEqual(button.style, { accent: null, backlight: null, textSize: "normal", shape: "rounded" });
   assert.deepEqual([PAGE_COLUMNS, PAGE_ROWS], [8, 5]);
@@ -110,11 +110,11 @@ test("widgets: defaults match the server, types and display readings", async () 
     state: { field: "shields", activeValue: null },
     display: { style: "bar", min: 0, max: 1, unit: "%" }
   };
-  assert.deepEqual(displayReading(shields, { shields: 0.5 }), { text: "50%", percent: 50, lit: true, missing: false });
+  assert.deepEqual(displayReading(shields, { shields: 0.5 }), { text: "50%", percent: 50, lit: true, missing: false, threshold: null });
   assert.equal(displayReading(shields, { shields: 3 }).percent, 100);
   assert.equal(displayReading(shields, {}).missing, true);
   const speed = { ...shields, state: { field: "speed", activeValue: null }, display: { style: "number", min: null, max: null, unit: "m/s" } };
-  assert.deepEqual(displayReading(speed, { speed: 212.34 }), { text: "212.3 m/s", percent: null, lit: true, missing: false });
+  assert.deepEqual(displayReading(speed, { speed: 212.34 }), { text: "212.3 m/s", percent: null, lit: true, missing: false, threshold: null });
   const gear = { ...shields, state: { field: "gear", activeValue: null }, display: { style: "lamp", min: null, max: null, unit: "" } };
   const reading = displayReading(gear, { gear: "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED" });
   assert.deepEqual([reading.text, reading.lit], ["DEPLOYED", true]);
@@ -754,4 +754,69 @@ test("a control's parts can be renamed: the name shows on the face, the key stay
   setZone(selector, "pos-2", { label: "" });
   assert.equal(controlParts(selector, "selector")[1].label, "2");
   assert.equal(parts[0].key, null);
+});
+
+test("display thresholds: same limits as controls.py; colour, status and segments", async () => {
+  const {
+    MAX_THRESHOLDS, MAX_THRESHOLD_LABEL, MIN_SEGMENTS, MAX_SEGMENTS, DISPLAY_STYLES, newButton: make, withType, displayReading,
+    displayKind, withDisplayKind, thresholdFor, thresholdRanges, barSegments, newThreshold, buttonProblem, safeColor, fromTemplate
+  } = await import("../src/cockpit.ts");
+  const python = readFileSync(new URL("../../controls.py", import.meta.url), "utf-8");
+  const constant = (name) => Number(python.match(new RegExp(`^${name} = (\\d+)`, "m"))[1]);
+  assert.deepEqual([MAX_THRESHOLDS, MAX_THRESHOLD_LABEL, MIN_SEGMENTS, MAX_SEGMENTS],
+    ["MAX_THRESHOLDS", "MAX_THRESHOLD_LABEL", "MIN_SEGMENTS", "MAX_SEGMENTS"].map(constant));
+  // STATUS and SEGMENTS are fields of NUMBER and BAR, so older versions still load the cockpit.
+  const tuple = [...python.match(/^DISPLAY_STYLES = \(([^)]*)\)/m)[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]);
+  assert.deepEqual([...DISPLAY_STYLES], tuple);
+
+  const band = (from, color, label = "", blink = false) => ({ from, color, label, blink });
+  const level = [band(50, "#00ff00", "OK"), band(0, "#ff0000", "CRITICAL", true), band(25, "#ffaa00", "LOW")];
+  const fuel = {
+    ...withType(make([]), "display"),
+    state: { field: "fuel", activeValue: null },
+    display: { ...make([]).display, style: "bar", min: 0, max: 1, unit: "%", thresholds: level }
+  };
+  // Compared with the number as shown: 0.18 shows as 18 %, under 25.
+  assert.equal(displayReading(fuel, { fuel: 0.18 }).threshold.label, "CRITICAL");
+  assert.equal(displayReading(fuel, { fuel: 0.25 }).threshold.label, "LOW", "a threshold starts at its own value");
+  assert.equal(displayReading(fuel, { fuel: 0.9 }).threshold.label, "OK");
+  assert.equal(displayReading(fuel, {}).threshold, null, "no value, no colour");
+  assert.equal(thresholdFor({ ...fuel.display, thresholds: [band(10, "#ffffff")] }, 5), null, "below every threshold: own colour");
+
+  // Ranges on the scale, in order; segments take the colour of the range they sit in.
+  assert.deepEqual(thresholdRanges(fuel.display).map(({ start, end }) => [start, end]), [[0, 25], [25, 50], [50, 100]]);
+  const blocks = barSegments({ ...fuel.display, segments: 4 }, 70); // 2.8 blocks: three lit
+  assert.deepEqual(blocks.map((block) => block.lit), [true, true, true, false]);
+  assert.deepEqual(blocks.map((block) => block.color), ["#ff0000", "#ffaa00", "#00ff00", "#00ff00"]);
+  assert.deepEqual(thresholdRanges({ ...fuel.display, min: 5, max: null }), [], "no scale, no bands");
+  assert.equal(barSegments({ ...fuel.display, segments: 99 }, 0).length, MAX_SEGMENTS);
+
+  // SHOW AS: STATUS and SEGMENTS map onto NUMBER and BAR; switching away clears them (as controls.py).
+  const status = withDisplayKind(fuel.display, "status");
+  assert.deepEqual([status.style, status.status, status.segments, displayKind(status)], ["number", true, null, "status"]);
+  const segments = withDisplayKind(status, "segments");
+  assert.deepEqual([segments.style, segments.status, segments.segments, displayKind(segments)], ["bar", false, 10, "segments"]);
+  assert.deepEqual(withDisplayKind(segments, "gauge").thresholds, level, "thresholds stay");
+  assert.equal(displayKind(withDisplayKind(segments, "bar")), "bar");
+
+  // New thresholds climb from the bottom of the scale; duplicates cannot be saved.
+  const empty = { ...fuel.display, thresholds: [] };
+  assert.equal(newThreshold(empty).from, 0);
+  assert.equal(newThreshold({ ...empty, thresholds: [band(0, "#ff0000")] }).from, 25);
+  assert.equal(buttonProblem({ ...fuel, label: "FUEL" }), "");
+  assert.match(buttonProblem({ ...fuel, label: "FUEL", display: { ...fuel.display, thresholds: [band(5, "#ff0000"), band(5, "#00ff00")] } }), /same value/);
+
+  // Colours reach CSS only when they are plain #rrggbb.
+  assert.deepEqual([safeColor("#A0b1c2"), safeColor("red;background:url(x)"), safeColor(null)], ["#A0b1c2", null, null]);
+  // The threshold templates read a 0–1 level as percent: 84 % is OK, not CRITICAL.
+  const { TEMPLATES } = await import("../src/templates.ts");
+  for (const template of TEMPLATES.filter((item) => item.widget.display?.thresholds?.length)) {
+    const made = { ...fromTemplate(template.widget, []), state: { field: "level", activeValue: null } };
+    const scale = made.display.max === 1 ? 0.84 : null;
+    if (scale === null) continue;
+    assert.equal(displayReading(made, { level: scale }).threshold.label, "OK", template.id);
+    if (made.display.segments) assert.ok(new Set(barSegments(made.display, 84).map((block) => block.color)).size > 1, template.id);
+  }
+  // A template giving part of a display gets the rest from the defaults.
+  assert.deepEqual(fromTemplate({ label: "S", type: "display", display: { style: "bar" } }, []).display.thresholds, []);
 });

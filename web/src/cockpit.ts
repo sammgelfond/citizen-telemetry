@@ -24,7 +24,24 @@ export type ControlKind = "hold-ring" | "rocker" | "rotary" | "selector" | "keyp
 /** What a "decor" widget draws (same list as DECOR_KINDS in controls.py). */
 export type DecorKind = "frame" | "divider" | "text" | "stripe" | "plate" | "image";
 export type DisplayStyle = "number" | "bar" | "gauge" | "lamp";
-export type DisplaySettings = { style: DisplayStyle; min: number | null; max: number | null; unit: string };
+/**
+ * From `from` up (compared with the number as shown: 20 for 20 %), the screen takes this colour,
+ * may blink, and a status display shows the name.
+ */
+export type DisplayThreshold = { from: number; color: string; label: string; blink: boolean };
+export type DisplaySettings = {
+  style: DisplayStyle;
+  min: number | null;
+  max: number | null;
+  unit: string;
+  thresholds: DisplayThreshold[];
+  /** A number display that shows the threshold's name instead (older versions show the number). */
+  status: boolean;
+  /** A bar drawn as this many blocks, each in its threshold's colour; null is the plain bar. */
+  segments: number | null;
+};
+/** What the editor offers under SHOW AS: STATUS is a number with `status`, SEGMENTS a bar with `segments`. */
+export type DisplayKind = "number" | "status" | "bar" | "segments" | "gauge" | "lamp";
 /** Place on one page of the panel's grid; null flows in order into the free cells. */
 export type WidgetPos = { page: number; x: number; y: number; w: number; h: number };
 export type TextSize = "small" | "normal" | "large" | "huge";
@@ -179,7 +196,112 @@ export const DEFAULT_THEME: ThemeName = "standard";
 export const TEXT_SIZES: readonly TextSize[] = ["small", "normal", "large", "huge"];
 export const SHAPES: readonly WidgetShape[] = ["rounded", "square", "round"];
 export const DEFAULT_STYLE: WidgetStyle = { accent: null, backlight: null, textSize: "normal", shape: "rounded" };
-export const DEFAULT_DISPLAY: DisplaySettings = { style: "number", min: null, max: null, unit: "" };
+export const DEFAULT_DISPLAY: Readonly<DisplaySettings> = {
+  style: "number",
+  min: null,
+  max: null,
+  unit: "",
+  thresholds: [],
+  status: false,
+  segments: null
+};
+/** Same limits as controls.py. */
+export const MAX_THRESHOLDS = 6;
+export const MAX_THRESHOLD_LABEL = 12;
+export const MIN_SEGMENTS = 3;
+export const MAX_SEGMENTS = 20;
+export const DEFAULT_SEGMENTS = 10;
+export const DISPLAY_KINDS: readonly DisplayKind[] = ["number", "status", "bar", "segments", "gauge", "lamp"];
+const COLOR = /^#[0-9a-f]{6}$/i;
+
+/** A display's settings, every field filled in (a template or an old file may lack the later ones). */
+export function fullDisplay(display: Partial<DisplaySettings> | null | undefined): DisplaySettings {
+  // Copied by hand: structuredClone fails on Svelte's $state proxies.
+  return { ...DEFAULT_DISPLAY, ...display, thresholds: (display?.thresholds ?? []).map((threshold) => ({ ...threshold })) };
+}
+
+export function displayKind(display: DisplaySettings): DisplayKind {
+  if (display.style === "number" && display.status) return "status";
+  if (display.style === "bar" && display.segments !== null) return "segments";
+  return display.style;
+}
+
+/** Show a display another way, keeping its range and thresholds (same clean-up as controls.py). */
+export function withDisplayKind(display: DisplaySettings, kind: DisplayKind): DisplaySettings {
+  const style: DisplayStyle = kind === "status" ? "number" : kind === "segments" ? "bar" : kind;
+  const segments = kind === "segments" ? display.segments ?? DEFAULT_SEGMENTS : null;
+  return { ...display, style, status: kind === "status", segments };
+}
+
+/**
+ * A new threshold above the others, coloured green, amber then red. The `from` is in the number
+ * as shown, so 50 on a 0–100 % bar.
+ */
+export function newThreshold(display: DisplaySettings): DisplayThreshold {
+  const colors = ["#5dd39e", "#ffb347", "#ff5a4a"];
+  const highest = Math.max(...display.thresholds.map((threshold) => threshold.from), Number.NEGATIVE_INFINITY);
+  const scaled = shownAsPercent(display);
+  const step = scaled ? 25 : display.max !== null ? Math.max(1, (display.max - (display.min ?? 0)) / 4) : 10;
+  const from = Number.isFinite(highest) ? highest + step : display.min !== null ? display.min * (scaled ? 100 : 1) : 0;
+  return { from, color: colors[Math.min(display.thresholds.length, colors.length - 1)], label: "", blink: false };
+}
+
+/** The threshold a shown value falls in: the highest one at or below it, or null. */
+export function thresholdFor(display: DisplaySettings, shown: number | null): DisplayThreshold | null {
+  if (shown === null || !Number.isFinite(shown)) return null;
+  let found: DisplayThreshold | null = null;
+  for (const threshold of display.thresholds) {
+    if (threshold.from <= shown && (found === null || threshold.from > found.from)) found = threshold;
+  }
+  return found;
+}
+
+/** A colour safe to put in a style attribute, or null. */
+export const safeColor = (color: string | null | undefined): string | null => (color && COLOR.test(color) ? color : null);
+
+/** Whether a display's values from 0 to 1 are shown as 0–100 % (see displayReading). */
+const shownAsPercent = (display: DisplaySettings) => display.unit.trim() === "%" && display.max === 1;
+
+/** Where a raw value sits on a display's scale, 0–100 (not clamped), or null with no scale. */
+function scalePercent(display: DisplaySettings, raw: number): number | null {
+  const { min, max } = display;
+  if (min !== null && max !== null && max > min) return ((raw - min) / (max - min)) * 100;
+  if (min === null && max !== null && max > 0) return (raw / max) * 100;
+  if (min === null && max === null) return raw * 100;
+  return null;
+}
+
+/**
+ * The thresholds as parts of a bar or gauge scale: from `start` to `end` (0–100), in order.
+ * Empty when the display has no scale or no thresholds.
+ */
+export function thresholdRanges(display: DisplaySettings): { start: number; end: number; threshold: DisplayThreshold }[] {
+  const sorted = [...display.thresholds].sort((a, b) => a.from - b.from);
+  const at = (from: number) => {
+    const percent = scalePercent(display, shownAsPercent(display) ? from / 100 : from);
+    return percent === null ? null : Math.max(0, Math.min(100, percent));
+  };
+  const ranges = [];
+  for (let index = 0; index < sorted.length; index++) {
+    const start = at(sorted[index].from);
+    const end = index + 1 < sorted.length ? at(sorted[index + 1].from) : 100;
+    if (start === null || end === null) return [];
+    if (end > start) ranges.push({ start, end, threshold: sorted[index] });
+  }
+  return ranges;
+}
+
+/** The blocks of a segmented bar: lit up to the value, each in the colour of its threshold. */
+export function barSegments(display: DisplaySettings, percent: number | null): { lit: boolean; color: string | null }[] {
+  const count = Math.min(MAX_SEGMENTS, Math.max(MIN_SEGMENTS, display.segments ?? DEFAULT_SEGMENTS));
+  const ranges = thresholdRanges(display);
+  const litCount = percent === null ? 0 : Math.round((percent / 100) * count);
+  return Array.from({ length: count }, (_, index) => {
+    const middle = ((index + 0.5) / count) * 100;
+    const range = ranges.find((part) => middle >= part.start && middle < part.end);
+    return { lit: index < litCount, color: safeColor(range?.threshold.color) };
+  });
+}
 /** Same lists and limits as controls.py (checked by the tests). */
 export const LOOK_STATES: readonly LookStateName[] = ["idle", "active"];
 export const PATTERNS: readonly LookPattern[] = ["none", "brushed", "dots", "scanlines", "carbon", "stripes", "grid"];
@@ -486,7 +608,7 @@ export function newButton(taken: Iterable<string>): CockpitButton {
     steps: [],
     state: { field: null, activeValue: null },
     type: "button",
-    display: { ...DEFAULT_DISPLAY },
+    display: fullDisplay(null),
     pos: null,
     style: { ...DEFAULT_STYLE },
     look: null,
@@ -500,7 +622,11 @@ export function newButton(taken: Iterable<string>): CockpitButton {
 }
 
 /** What the INSERT gallery hands over (see templates.ts). */
-export type TemplateWidget = Partial<Omit<CockpitButton, "id" | "pos">> & { label: string };
+export type TemplateWidget = Partial<Omit<CockpitButton, "id" | "pos" | "display">> & {
+  label: string;
+  /** The display fields it sets; the others take their defaults. */
+  display?: Partial<DisplaySettings>;
+};
 
 /**
  * A new widget made from a gallery template: the template's settings over the defaults of a new
@@ -508,7 +634,9 @@ export type TemplateWidget = Partial<Omit<CockpitButton, "id" | "pos">> & { labe
  */
 export function fromTemplate(widget: TemplateWidget, taken: Iterable<string>): CockpitButton {
   const base = newButton(taken);
-  const made: CockpitButton = { ...base, ...structuredClone(widget), id: base.id, pos: null };
+  const { display, ...settings } = structuredClone(widget);
+  // Templates (built in, or saved by an older version) may give only part of a display.
+  const made: CockpitButton = { ...base, ...settings, display: fullDisplay(display), id: base.id, pos: null };
   if (made.type === "display" || made.type === "decor") return withType(made, made.type);
   return made.control ? withControl(made, made.control) : made;
 }
@@ -700,6 +828,8 @@ export type DisplayReading = {
   /** Lamp style: whether the value counts as "on". */
   lit: boolean;
   missing: boolean;
+  /** The colour threshold the number falls in, or null (no number, or below every threshold). */
+  threshold: DisplayThreshold | null;
 };
 
 /** What a display widget shows for the current telemetry value. */
@@ -709,22 +839,22 @@ export function displayReading(
   format: (value: unknown) => string = String
 ): DisplayReading {
   const raw = button.state.field ? values[button.state.field] : undefined;
-  if (raw === undefined || raw === null) return { text: "—", percent: null, lit: false, missing: true };
-  const unit = !button.display.unit ? "" : button.display.unit === "%" ? "%" : ` ${button.display.unit}`;
+  if (raw === undefined || raw === null) return { text: "—", percent: null, lit: false, missing: true, threshold: null };
+  const display = fullDisplay(button.display);
+  const unit = !display.unit ? "" : display.unit === "%" ? "%" : ` ${display.unit}`;
   const lamp = buttonState(button.state, values, format);
   if (typeof raw !== "number" || !Number.isFinite(raw)) {
-    return { text: lamp.text, percent: null, lit: lamp.light === "on", missing: false };
+    return { text: lamp.text, percent: null, lit: lamp.light === "on", missing: false, threshold: null };
   }
-  const { min, max } = button.display;
-  let percent: number | null = null;
-  if (min !== null && max !== null && max > min) percent = ((raw - min) / (max - min)) * 100;
-  else if (min === null && max !== null && max > 0) percent = (raw / max) * 100;
-  else if (min === null && max === null && raw >= 0 && raw <= 1) percent = raw * 100;
+  const { min, max } = display;
+  let percent = scalePercent(display, raw);
+  // With no range at all, only values from 0 to 1 fill a bar.
+  if (min === null && max === null && (raw < 0 || raw > 1)) percent = null;
   if (percent !== null) percent = Math.max(0, Math.min(100, percent));
   // Values given as 0–1 read better as a percentage when the unit says so.
-  const shown = unit.trim() === "%" && max === 1 ? raw * 100 : raw;
+  const shown = shownAsPercent(display) ? raw * 100 : raw;
   const text = `${new Intl.NumberFormat("en-US", { maximumFractionDigits: Math.abs(shown) < 10 ? 2 : 1 }).format(shown)}${unit}`;
-  return { text, percent, lit: lamp.light === "on", missing: false };
+  return { text, percent, lit: lamp.light === "on", missing: false, threshold: thresholdFor(display, shown) };
 }
 
 export function newStep(): MacroStep {
@@ -762,6 +892,8 @@ export function buttonProblem(button: CockpitButton): string {
   if (!button.state.field) return `${button.label}: pick the value this display shows.`;
   const { min, max } = button.display;
   if (min !== null && max !== null && min >= max) return `${button.label}: MIN must be below MAX.`;
+  const starts = fullDisplay(button.display).thresholds.map((threshold) => threshold.from);
+  if (new Set(starts).size !== starts.length) return `${button.label}: two thresholds start at the same value.`;
   return "";
 }
 

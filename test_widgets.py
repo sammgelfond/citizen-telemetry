@@ -69,7 +69,8 @@ class WidgetValidationTests(unittest.TestCase):
         ))
         types = [button["type"] for button in cleaned["panels"][0]["buttons"]]
         self.assertEqual(types, ["toggle", "guarded", "display"])
-        self.assertEqual(cleaned["panels"][0]["buttons"][2]["display"], {"style": "bar", "min": 0, "max": 1, "unit": "%"})
+        self.assertEqual(cleaned["panels"][0]["buttons"][2]["display"], {
+            "style": "bar", "min": 0, "max": 1, "unit": "%", "thresholds": [], "status": False, "segments": None})
 
     def test_invalid_widgets_are_rejected(self) -> None:
         corner = {"x": PAGE_COLUMNS - 1, "y": PAGE_ROWS - 1, "w": 1, "h": 1}

@@ -44,6 +44,15 @@ ZONE_ONLY_CONTROLS = ("rocker", "rotary", "selector", "keypad")
 DECOR_KINDS = ("frame", "divider", "text", "stripe", "plate", "image")
 DISPLAY_STYLES = ("number", "bar", "gauge", "lamp")
 MAX_UNIT_LENGTH = 8
+# Colour thresholds of a display: from each value up (compared with the number as shown, so 20
+# for 20 %), the screen takes that colour, may blink and may name the state. Later fields of
+# the display, kept on the existing styles so that older versions still load the cockpit:
+# "status" makes a number display show the threshold's name; "segments" makes a bar a row of
+# that many blocks, each in its threshold's colour. Older versions drop the three when they save.
+MAX_THRESHOLDS = 6
+MAX_THRESHOLD_LABEL = 12
+MIN_SEGMENTS = 3
+MAX_SEGMENTS = 20
 # A page is a grid shaped like a phone held sideways. Each panel picks how fine its grid is;
 # widgets without a position flow in order into the free cells.
 # 48x27 has square cells on a 16:9 phone.
@@ -86,7 +95,7 @@ def _button(button_id: str, label: str, code: str, key_label: str, field: str) -
         "steps": [],
         "state": {"field": field, "activeValue": None},
         "type": "button",
-        "display": {"style": "number", "min": None, "max": None, "unit": ""},
+        "display": {"style": "number", "min": None, "max": None, "unit": "", "thresholds": [], "status": False, "segments": None},
         "pos": None,
         "style": dict(DEFAULT_STYLE),
         "look": None,
@@ -239,7 +248,51 @@ def _validate_display(display: object) -> dict[str, Any]:
     unit = display.get("unit", "")
     if not isinstance(unit, str) or len(unit.strip()) > MAX_UNIT_LENGTH:
         raise ValueError(f"Display unit must be text of at most {MAX_UNIT_LENGTH} characters.")
-    return {"style": style, "min": minimum, "max": maximum, "unit": unit.strip()}
+    status = display.get("status", False)
+    if not isinstance(status, bool):
+        raise ValueError("Display status must be true or false.")
+    segments = display.get("segments")
+    if segments is not None and (not _is_int(segments) or not MIN_SEGMENTS <= segments <= MAX_SEGMENTS):
+        raise ValueError(f"A bar has between {MIN_SEGMENTS} and {MAX_SEGMENTS} segments.")
+    return {
+        "style": style,
+        "min": minimum,
+        "max": maximum,
+        "unit": unit.strip(),
+        "thresholds": _validate_thresholds(display.get("thresholds")),
+        # Only a number shows a status, and only a bar has segments.
+        "status": status and style == "number",
+        "segments": segments if style == "bar" else None,
+    }
+
+
+def _validate_thresholds(thresholds: object) -> list[dict[str, Any]]:
+    if thresholds is None:
+        return []
+    if not isinstance(thresholds, list):
+        raise ValueError("Display thresholds are invalid.")
+    if len(thresholds) > MAX_THRESHOLDS:
+        raise ValueError(f"A display has at most {MAX_THRESHOLDS} thresholds.")
+    cleaned = []
+    for number, threshold in enumerate(thresholds, start=1):
+        if not isinstance(threshold, dict):
+            raise ValueError(f"Threshold {number} is invalid.")
+        start = _number(threshold.get("from"), f"Threshold {number}")
+        if start is None:
+            raise ValueError(f"Threshold {number} needs a value.")
+        color = threshold.get("color")
+        if not isinstance(color, str) or not COLOR_PATTERN.match(color):
+            raise ValueError(f"Threshold {number} needs a colour like #ff6b4a.")
+        label = threshold.get("label", "")
+        if not isinstance(label, str) or len(label.strip()) > MAX_THRESHOLD_LABEL:
+            raise ValueError(f"Threshold {number}: the name is at most {MAX_THRESHOLD_LABEL} characters.")
+        blink = threshold.get("blink", False)
+        if not isinstance(blink, bool):
+            raise ValueError(f"Threshold {number}: blink must be true or false.")
+        if any(other["from"] == start for other in cleaned):
+            raise ValueError("Two thresholds start at the same value.")
+        cleaned.append({"from": start, "color": color, "label": label.strip(), "blink": blink})
+    return cleaned
 
 
 def _validate_pos(pos: object) -> dict[str, int] | None:

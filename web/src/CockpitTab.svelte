@@ -27,7 +27,15 @@
     allButtonIds,
     buttonProblem,
     buttonState,
-    DISPLAY_STYLES,
+    DISPLAY_KINDS,
+    displayKind,
+    withDisplayKind,
+    newThreshold,
+    MAX_THRESHOLDS,
+    MAX_THRESHOLD_LABEL,
+    MIN_SEGMENTS,
+    MAX_SEGMENTS,
+    DEFAULT_SEGMENTS,
     MAX_UNIT_LENGTH,
     optionalNumber,
     withType,
@@ -1159,13 +1167,27 @@
 
           {#if selectedButton.type === "display"}
             {@const shown = selectedButton.display}
+            {@const kind = displayKind(shown)}
             <div class="editor-field">
               <span>SHOW AS</span>
-              <div class="segmented">
-                {#each DISPLAY_STYLES as style (style)}
-                  <button class:active={shown.style === style} onclick={() => (shown.style = style)}>{style.toUpperCase()}</button>
+              <div class="segmented display-kinds">
+                {#each DISPLAY_KINDS as choice (choice)}
+                  <button class:active={kind === choice} onclick={() => selectedButton && (selectedButton.display = withDisplayKind(shown, choice))}>{choice.toUpperCase()}</button>
                 {/each}
               </div>
+              {#if kind === "status"}
+                <small class="hint">Shows the name of the threshold the value is in, with the number under it. Give each threshold a name below.</small>
+              {:else if kind === "segments"}
+                <label class="inline">
+                  <span>BLOCKS</span>
+                  <input type="number" min={MIN_SEGMENTS} max={MAX_SEGMENTS} step="1" value={shown.segments ?? DEFAULT_SEGMENTS}
+                    onchange={(event) => {
+                      const count = Math.round(Number(event.currentTarget.value));
+                      shown.segments = Number.isFinite(count) ? Math.min(MAX_SEGMENTS, Math.max(MIN_SEGMENTS, count)) : DEFAULT_SEGMENTS;
+                      event.currentTarget.value = String(shown.segments);
+                    }} />
+                </label>
+              {/if}
               <div class="display-range">
                 <label class="inline">
                   <span>MIN</span>
@@ -1181,6 +1203,33 @@
                 </label>
               </div>
               <small class="hint">MIN and MAX set where a bar or gauge is empty and full. Values from 0 to 1 fill it on their own.</small>
+            </div>
+            <div class="editor-field">
+              <span>COLOUR THRESHOLDS</span>
+              {#if shown.thresholds.length > 0}
+                <div class="threshold-row threshold-head" aria-hidden="true">
+                  <span>FROM</span><span></span><span>NAME</span><span>BLINK</span><span></span>
+                </div>
+              {/if}
+              {#each shown.thresholds as threshold, index (index)}
+                <div class="threshold-row">
+                  <input type="number" value={threshold.from} aria-label="From this value up" title="From this value up"
+                    onchange={(event) => {
+                      const value = optionalNumber(event.currentTarget.value);
+                      if (value === null) event.currentTarget.value = String(threshold.from);
+                      else threshold.from = value;
+                    }} />
+                  <input type="color" class="threshold-color" bind:value={threshold.color} aria-label="Colour" title="Colour from this value up" />
+                  <input bind:value={threshold.label} maxlength={MAX_THRESHOLD_LABEL} placeholder="NAME" aria-label="Name" title="Shown by a STATUS display" />
+                  <input type="checkbox" class="threshold-blink" bind:checked={threshold.blink} aria-label="Blink" title="The reading pulses while the value is here" />
+                  <button class="icon-button" title="Remove this threshold" aria-label="Remove this threshold"
+                    onclick={() => shown.thresholds.splice(index, 1)}>✕</button>
+                </div>
+              {/each}
+              {#if shown.thresholds.length < MAX_THRESHOLDS}
+                <button class="button" onclick={() => shown.thresholds.push(newThreshold(shown))}>+ ADD THRESHOLD</button>
+              {/if}
+              <small class="hint">From each value up, the screen takes that colour; below the first one it keeps its own. Compare with the number as it is shown: 20 means 20 %, not 0.2.</small>
             </div>
           {/if}
 
@@ -1767,7 +1816,8 @@
 
   /* Six kinds: two rows of three, so none is cut off in the narrow panel. */
   .segmented.decor-kinds,
-  .segmented.control-kinds {
+  .segmented.control-kinds,
+  .segmented.display-kinds {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1849,6 +1899,36 @@
 
   .button-editor .display-range label.inline input {
     width: 100%;
+  }
+
+  /* One colour threshold: FROM, colour, name, blink, remove (a header line names the columns). */
+  .threshold-row {
+    display: grid;
+    grid-template-columns: 60px 30px minmax(0, 1fr) 36px 28px;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .threshold-head span {
+    color: var(--muted);
+    font: 600 0.6rem "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.08em;
+  }
+
+  .button-editor input.threshold-color {
+    width: 30px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .button-editor input.threshold-blink {
+    justify-self: center;
+    width: 16px;
+    height: 16px;
   }
 
   .key-row {
