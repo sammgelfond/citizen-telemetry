@@ -820,3 +820,11 @@ test("display thresholds: same limits as controls.py; colour, status and segment
   // A template giving part of a display gets the rest from the defaults.
   assert.deepEqual(fromTemplate({ label: "S", type: "display", display: { style: "bar" } }, []).display.thresholds, []);
 });
+
+test("a held key reads in seconds, short enough for a key chip", async () => {
+  const { newButton: make, pressText } = await import("../src/cockpit.ts");
+  const key = { code: "KeyY", label: "Y", ctrl: false, shift: false, alt: false };
+  assert.equal(pressText({ ...make([]), key, press: "hold", holdMs: 800 }, null), "Y · HOLD 0.8 S");
+  assert.equal(pressText({ ...make([]), key, press: "hold", holdMs: 1250 }, null), "Y · HOLD 1.25 S");
+  assert.equal(pressText({ ...make([]), key, press: "tap" }, null), "Y");
+});

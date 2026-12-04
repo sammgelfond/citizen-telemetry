@@ -70,6 +70,8 @@
       button.style.accent ? `--widget-accent:${button.style.accent}` : "",
       button.style.backlight ? `--widget-light:${button.style.backlight}` : "",
       `--text-scale:${TEXT_SCALE[button.style.textSize] ?? 1}`,
+      `--label-word:${Math.max(1, ...label.split(/\s+/).map((word) => word.length))}`,
+      `--key-chars:${Math.max(1, keyLabel.length)}`,
       ...look.declarations
     ]
       .filter(Boolean)
@@ -382,10 +384,15 @@
     overflow: hidden;
     color: var(--w-text, var(--text));
     font: var(--w-label-font, 700 1em "Bahnschrift", "Segoe UI", sans-serif);
-    font-size: calc(clamp(10px, 13cqmin, 30px) * var(--text-scale, 1));
+    /* The longest word must fit on one line: never "GUARDE / D". The room is the face's width
+       less the padding that keeps its parts (lamp, lever, cover) clear. */
+    font-size: min(
+      calc(clamp(10px, 13cqmin, 30px) * var(--text-scale, 1)),
+      calc((100cqw - var(--pad-left, var(--pad)) - var(--pad-right, var(--pad))) / (var(--label-word, 1) * 0.68))
+    );
     line-height: 1.1;
     letter-spacing: var(--w-label-spacing, 0.04em);
-    overflow-wrap: anywhere;
+    overflow-wrap: normal;
   }
 
   .widget :global(.state) {
@@ -411,7 +418,11 @@
     border-radius: 4px;
     background: #151612;
     color: var(--widget-accent);
-    font: 700 clamp(8px, 9.5cqmin, 15px) "Cascadia Code", Consolas, monospace;
+    /* Shrinks (down to 7px) so "Y · HOLD 0.8 S" fits beside a cover; about 0.68 em per character,
+       plus the chip's padding and border. */
+    font: 700
+      max(7px, min(clamp(8px, 9.5cqmin, 15px), calc((100cqw - var(--pad-left, var(--pad)) - var(--pad-right, var(--pad))) / (var(--key-chars, 1) * 0.68 + 1.6))))
+      "Cascadia Code", Consolas, monospace;
     letter-spacing: 0.05em;
     text-overflow: ellipsis;
     white-space: nowrap;

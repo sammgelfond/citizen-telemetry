@@ -920,7 +920,8 @@ export function pressText(button: CockpitButton, running: RunningMacro | null): 
     const seconds = sequenceDurationMs(button.steps) / 1000;
     return `${button.steps.length} STEP${button.steps.length === 1 ? "" : "S"} · ${seconds.toFixed(1)} S`;
   }
-  return `${keyText(button.key)}${button.press === "hold" ? ` · HOLD ${button.holdMs} MS` : ""}`;
+  // Seconds, not milliseconds: "Y · HOLD 0.8 S" fits a key chip where "HOLD 800 MS" was cut off.
+  return `${keyText(button.key)}${button.press === "hold" ? ` · HOLD ${Number((button.holdMs / 1000).toFixed(2))} S` : ""}`;
 }
 
 export function allButtonIds(controls: CockpitControls): string[] {

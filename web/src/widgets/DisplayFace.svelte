@@ -76,13 +76,13 @@
       </svg>
     {:else if display.style === "lamp"}
       <span class="big-lamp" class:lit={reading.lit} aria-hidden="true"></span>
-      <strong class="reading small">{reading.text}</strong>
+      <strong class="reading small" style={`--chars:${reading.text.length}`}>{reading.text}</strong>
     {:else if statusName}
       <!-- A status display: the threshold's name, the number under it. -->
-      <strong class="reading status">{statusName}</strong>
-      <span class="reading small">{reading.text}</span>
+      <strong class="reading status" style={`--chars:${statusName.length}`}>{statusName}</strong>
+      <span class="reading small" style={`--chars:${reading.text.length}`}>{reading.text}</span>
     {:else}
-      <strong class="reading">{reading.text}</strong>
+      <strong class="reading" style={`--chars:${reading.text.length}`}>{reading.text}</strong>
       {#if kind === "segments"}
         <span class="segments" aria-hidden="true">
           {#each blocks as block, index (index)}
@@ -112,6 +112,8 @@
 
   /* A recessed instrument screen with faint scan lines. */
   .screen {
+    /* cqi inside is the screen's width: readings fit it (see .reading). */
+    container-type: inline-size;
     position: relative;
     justify-self: stretch;
     align-self: stretch;
@@ -138,11 +140,14 @@
     pointer-events: none;
   }
 
+  /* The reading shrinks to the screen's width instead of ending in "…": "212.4 m/s" stays whole.
+     A monospace character is about 0.62 em wide. */
   .reading {
+    --fit: calc(96cqi / (var(--chars, 1) * 0.62));
     max-width: 100%;
     overflow: hidden;
     color: var(--glow);
-    font: 700 calc(clamp(12px, 22cqmin, 72px) * var(--text-scale, 1)) / 1 "Cascadia Code", Consolas, monospace;
+    font: 700 min(calc(clamp(12px, 22cqmin, 72px) * var(--text-scale, 1)), var(--fit)) / 1 "Cascadia Code", Consolas, monospace;
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.02em;
     text-overflow: ellipsis;
@@ -151,7 +156,7 @@
   }
 
   .reading.small {
-    font-size: calc(clamp(9px, 10cqmin, 26px) * var(--text-scale, 1));
+    font-size: min(calc(clamp(9px, 10cqmin, 26px) * var(--text-scale, 1)), var(--fit));
   }
 
   .reading.status {

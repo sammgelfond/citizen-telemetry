@@ -1568,7 +1568,8 @@
 
   .panel-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    /* auto-fit: with few panels they share the whole width instead of leaving empty columns. */
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
     align-items: start;
     gap: 12px;
   }
