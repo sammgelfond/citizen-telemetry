@@ -45,6 +45,91 @@ button {
   color: inherit;
 }
 
+/* Dropdown lists open inside the page instead of a separate popup window:
+   in WebView2 that popup froze the app while Discord shared the screen.
+   Mouse screens only; phones keep their own picker. */
+@supports (appearance: base-select) {
+  @media (pointer: fine) {
+    select,
+    ::picker(select) {
+      appearance: base-select;
+    }
+
+    select {
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    select:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+
+    select::picker-icon {
+      color: var(--muted);
+      font-size: 0.85em;
+      transition: rotate 0.12s;
+    }
+
+    select:open::picker-icon {
+      rotate: 180deg;
+    }
+
+    ::picker(select) {
+      max-block-size: min(60vh, 420px);
+      overflow-y: auto;
+      margin-block: 2px;
+      padding: 3px;
+      border: 1px solid var(--edge);
+      border-radius: 4px;
+      background: var(--panel-deep);
+      color: var(--text);
+      box-shadow: 0 10px 28px #000c;
+    }
+
+    select option {
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: 3px;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    select option:hover,
+    select option:focus-visible {
+      outline: none;
+      background: var(--panel-raised);
+    }
+
+    select option:checked {
+      color: var(--accent-bright);
+    }
+
+    select option::checkmark {
+      color: var(--accent);
+    }
+
+    select option:disabled {
+      color: var(--muted);
+      cursor: default;
+      opacity: 0.55;
+    }
+
+    select optgroup {
+      padding-top: 4px;
+      color: var(--muted);
+      font-weight: 600;
+      letter-spacing: 0.06em;
+    }
+
+    select optgroup option {
+      font-weight: normal;
+      letter-spacing: normal;
+    }
+  }
+}
+
 .app-shell {
   display: flex;
   width: min(100%, 1880px);
