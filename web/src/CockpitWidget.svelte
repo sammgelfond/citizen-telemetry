@@ -6,6 +6,8 @@
   import DecorFace from "./widgets/DecorFace.svelte";
   import DisplayFace from "./widgets/DisplayFace.svelte";
   import GuardedFace from "./widgets/GuardedFace.svelte";
+  import HoldRingFace from "./widgets/HoldRingFace.svelte";
+  import RockerFace from "./widgets/RockerFace.svelte";
   import ToggleFace from "./widgets/ToggleFace.svelte";
 
   /**
@@ -80,6 +82,7 @@
   class={[
     `widget type-${button.type} light-${status.light} shape-${button.style.shape}`,
     button.type === "decor" ? `kind-${button.decor ?? "plate"}` : "",
+    button.type === "button" && button.control ? `control-${button.control}` : "",
     ...look.classes
   ].join(" ")}
   class:editing
@@ -104,6 +107,10 @@
     <ToggleFace {button} {label} {status} {keyLabel} {editing} disabled={!editing && disabled} {press} />
   {:else if button.type === "guarded"}
     <GuardedFace {button} {label} {status} {keyLabel} {editing} {remote} {visible} disabled={!editing && disabled} {press} />
+  {:else if button.control === "hold-ring"}
+    <HoldRingFace {button} {label} {status} {keyLabel} {editing} {visible} {running} disabled={!editing && disabled} {press} />
+  {:else if button.control === "rocker"}
+    <RockerFace {button} {label} {status} {editing} busy={!editing && disabled} {press} />
   {:else}
     <ButtonFace {button} {label} {status} {keyLabel} {editing} disabled={!editing && disabled} {press} />
   {/if}

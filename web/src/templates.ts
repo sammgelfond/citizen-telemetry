@@ -66,6 +66,8 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
   { id: "push-hold", tab: "buttons", name: "Hold button", size: { w: 2, h: 1 }, widget: { label: "HOLD", press: "hold" } },
   { id: "toggle", tab: "switches", name: "Toggle switch", size: { w: 2, h: 2 }, widget: { label: "SWITCH", type: "toggle" } },
   { id: "guarded", tab: "switches", name: "Guarded switch", size: { w: 2, h: 2 }, widget: { label: "GUARDED", type: "guarded" } },
+  { id: "hold-ring", tab: "switches", name: "Hold ring", size: { w: 2, h: 2 }, widget: { label: "HOLD", control: "hold-ring" } },
+  { id: "rocker", tab: "switches", name: "Rocker", size: { w: 1, h: 2 }, widget: { label: "ROCKER", control: "rocker", key: null } },
   { id: "screen-number", tab: "screens", name: "Number", size: { w: 2, h: 1 }, widget: { label: "VALUE", type: "display", key: null, display: { ...NO_DISPLAY } } },
   { id: "screen-bar", tab: "screens", name: "Bar", size: { w: 4, h: 1 }, widget: { label: "LEVEL", type: "display", key: null, display: { ...NO_DISPLAY, style: "bar" } } },
   { id: "screen-gauge", tab: "screens", name: "Gauge", size: { w: 2, h: 2 }, widget: { label: "GAUGE", type: "display", key: null, display: { ...NO_DISPLAY, style: "gauge" } } },
@@ -83,6 +85,7 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
   // The game has no default key for the doors: pick yours with FROM GAME.
   { id: "doors", tab: "switches", name: "Doors", size: { w: 2, h: 2 }, widget: { label: "DOORS", type: "toggle", key: null, state: watch("vehicle.state.doors.open_state", "DOOR_OPEN_STATE_OPENED") } },
   { id: "coupled", tab: "switches", name: "Coupled mode", size: { w: 2, h: 2 }, widget: { label: "COUPLED", type: "toggle", key: key("KeyC", "C", { alt: true }), state: watch(`${FLIGHT}.settings.ifcs_coupled.enabled`) } },
+  { id: "power-hold", tab: "switches", name: "Main power (hold)", size: { w: 2, h: 2 }, widget: { label: "POWER", control: "hold-ring", key: key("KeyU", "U"), state: watch("vehicle.state.power.powerplants") } },
   { id: "power", tab: "switches", name: "Main power", size: { w: 2, h: 2 }, widget: { label: "POWER", type: "guarded", key: key("KeyU", "U"), state: watch("vehicle.state.power.powerplants") } },
   { id: "shields-bar", tab: "screens", name: "Shields", size: { w: 4, h: 1 }, widget: { label: "SHIELDS", ...show("vehicle.state.shields.level", "bar", 0, 1, "%") } },
   { id: "hull-bar", tab: "screens", name: "Hull", size: { w: 4, h: 1 }, widget: { label: "HULL", ...show("vehicle.state.health", "bar", 0, 1, "%") } },

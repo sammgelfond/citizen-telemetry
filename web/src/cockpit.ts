@@ -12,6 +12,12 @@ export type MacroStep = { key: BoundKey | null; press: "tap" | "hold"; holdMs: n
  * "decor" is a decoration: it never presses anything, never lights, and sits under the widgets.
  */
 export type WidgetType = "button" | "toggle" | "guarded" | "display" | "card" | "decor";
+/**
+ * A "button" drawn as another control (same list as CONTROL_KINDS in controls.py). Null is a plain
+ * button. "hold-ring": keep it pressed until the ring is full, then it presses its key once.
+ * "rocker": two halves, each with its own key (zones "up" and "down"), and no key of its own.
+ */
+export type ControlKind = "hold-ring" | "rocker";
 /** What a "decor" widget draws (same list as DECOR_KINDS in controls.py). */
 export type DecorKind = "frame" | "divider" | "text" | "stripe" | "plate" | "image";
 export type DisplayStyle = "number" | "bar" | "gauge" | "lamp";
@@ -72,6 +78,8 @@ export type CockpitButton = {
   card: CardName | null;
   /** What a "decor" widget draws; null for every other type. */
   decor: DecorKind | null;
+  /** The control a "button" is drawn as; null for a plain button and for every other type. */
+  control: ControlKind | null;
   /** Layers: a hidden widget is drawn only while editing; a locked one cannot be moved or resized. */
   hidden: boolean;
   locked: boolean;
@@ -94,6 +102,32 @@ export const MAX_STEP_DELAY_MS = 5000;
 export const MAX_SEQUENCE_MS = 10_000;
 export const WIDGET_TYPES: readonly WidgetType[] = ["button", "toggle", "guarded", "display", "card", "decor"];
 export const DECOR_KINDS: readonly DecorKind[] = ["frame", "divider", "text", "stripe", "plate", "image"];
+export const CONTROL_KINDS: readonly ControlKind[] = ["hold-ring", "rocker"];
+/** Controls pressed only through their zones: they have no key of its own (same as controls.py). */
+export const ZONE_ONLY_CONTROLS: readonly ControlKind[] = ["rocker"];
+/** The zones each control draws, in order: one press of a zone, that zone's key. */
+export const CONTROL_ZONE_LIST: Readonly<Record<ControlKind, readonly { id: string; label: string }[]>> = {
+  "hold-ring": [],
+  rocker: [
+    { id: "up", label: "UP" },
+    { id: "down", label: "DOWN" }
+  ]
+};
+/** How long a hold ring must be kept pressed before it presses its key. */
+export const HOLD_RING_MS = 1000;
+
+/**
+ * Whether a widget has a key of its own ("main"). Displays and decorations never press; cards and
+ * zone-only controls (a rocker) press only through their zones.
+ */
+export function hasOwnKey(button: { type: WidgetType; control?: ControlKind | null }): boolean {
+  if (button.type === "display" || button.type === "decor" || button.type === "card") return false;
+  return !(button.type === "button" && button.control && ZONE_ONLY_CONTROLS.includes(button.control));
+}
+
+/** Pressed only through its zones: a card or a zone-only control. */
+export const zonesOnly = (button: { type: WidgetType; control?: ControlKind | null }) =>
+  button.type !== "display" && button.type !== "decor" && !hasOwnKey(button);
 
 /** A decoration sits on its own layer: it never blocks a widget's place, and widgets never block it. */
 export const isDecor = (button: { type: WidgetType }) => button.type === "decor";
@@ -434,6 +468,7 @@ export function newButton(taken: Iterable<string>): CockpitButton {
     actions: [],
     card: null,
     decor: null,
+    control: null,
     hidden: false,
     locked: false
   };
@@ -449,7 +484,8 @@ export type TemplateWidget = Partial<Omit<CockpitButton, "id" | "pos">> & { labe
 export function fromTemplate(widget: TemplateWidget, taken: Iterable<string>): CockpitButton {
   const base = newButton(taken);
   const made: CockpitButton = { ...base, ...structuredClone(widget), id: base.id, pos: null };
-  return made.type === "display" || made.type === "decor" ? withType(made, made.type) : made;
+  if (made.type === "display" || made.type === "decor") return withType(made, made.type);
+  return made.control ? withControl(made, made.control) : made;
 }
 
 /** Pages to search, the one shown first, then the others in order. */
@@ -563,8 +599,8 @@ export type PressTarget = { label: string; key: BoundKey | null; press: "tap" | 
 export function pressTarget(button: CockpitButton, action: string = MAIN_ACTION): PressTarget | null {
   if (button.type === "display" || button.type === "decor") return null;
   if (action === MAIN_ACTION) {
-    // A card has no key of its own: only its zones press.
-    if (button.type === "card") return null;
+    // A card or a rocker has no key of its own: only its zones press.
+    if (!hasOwnKey(button)) return null;
     return { label: button.label, key: button.key, press: button.press, holdMs: button.holdMs };
   }
   const zone = (button.actions ?? []).find((item) => item.id === action);
@@ -607,10 +643,27 @@ export function withType(button: CockpitButton, type: WidgetType): CockpitButton
   const decor = type === "decor" ? button.decor ?? "plate" : null;
   if (type === "decor") {
     const state = { field: null, activeValue: null };
-    return { ...button, type, key: null, press: "tap", steps: [], actions: [], card, decor, state };
+    return { ...button, type, key: null, press: "tap", steps: [], actions: [], card, decor, control: null, state };
   }
-  if (type !== "display") return { ...button, type, card, decor };
-  return { ...button, type, key: null, press: "tap", steps: [], actions: [], card, decor };
+  if (type === "display") return { ...button, type, key: null, press: "tap", steps: [], actions: [], card, decor, control: null };
+  if (type === "button") return { ...button, type, card, decor };
+  // Only a button is drawn as another control; its zones go with it.
+  const actions = button.type === "button" && button.control ? [] : button.actions;
+  return { ...button, type, card, decor, control: null, actions };
+}
+
+/**
+ * Draw a button as another control (null: a plain button). Zones the new control does not draw
+ * are dropped, so no hidden zone can press. A zone-only control (a rocker) keeps no key of its own.
+ */
+export function withControl(button: CockpitButton, control: ControlKind | null): CockpitButton {
+  if (button.type !== "button") return button;
+  const ids = new Set((control ? CONTROL_ZONE_LIST[control] : []).map((zone) => zone.id));
+  const actions = button.actions.filter((zone) => ids.has(zone.id));
+  if (control && ZONE_ONLY_CONTROLS.includes(control)) {
+    return { ...button, control, key: null, press: "tap", steps: [], actions };
+  }
+  return { ...button, control, actions };
 }
 
 export type DisplayReading = {
@@ -678,7 +731,7 @@ export function sequenceProblem(button: CockpitButton): string {
 
 /** Why a widget cannot be saved yet, or "" when it can (same rules as controls.py). */
 export function buttonProblem(button: CockpitButton): string {
-  if (button.type === "card" || button.type === "decor") return "";
+  if (button.type === "card" || button.type === "decor" || zonesOnly(button)) return "";
   if (button.type !== "display") return sequenceProblem(button);
   if (!button.state.field) return `${button.label}: pick the value this display shows.`;
   const { min, max } = button.display;
@@ -836,11 +889,22 @@ const CARD_MIN_CELLS: Readonly<Record<CardName, Size>> = {
   "ship-systems": { w: 4, h: 2 },
   "gear-vtol": { w: 2, h: 2 }
 };
+/** Same for controls with several zones: each half of a rocker stays big enough to tap. */
+const CONTROL_MIN_CELLS: Readonly<Partial<Record<ControlKind, Size>>> = {
+  rocker: { w: 1, h: 2 }
+};
 const ONE_CELL: Size = { w: 1, h: 1 };
 
 /** Smallest size a widget may take on a panel's grid (doubled on a 16×10 grid). */
-export function minSize(button: { type: WidgetType; card?: CardName | null }, grid: Grid = GRIDS[DEFAULT_GRID]): Size {
-  const cells = button.type === "card" && button.card ? CARD_MIN_CELLS[button.card] : undefined;
+type Sized = { type: WidgetType; card?: CardName | null; control?: ControlKind | null };
+
+export function minSize(button: Sized, grid: Grid = GRIDS[DEFAULT_GRID]): Size {
+  const cells =
+    button.type === "card" && button.card
+      ? CARD_MIN_CELLS[button.card]
+      : button.type === "button" && button.control
+      ? CONTROL_MIN_CELLS[button.control]
+      : undefined;
   if (!cells) return ONE_CELL;
   // Rounded down: a card converted from a coarser grid (edges rounded, see regrid) always keeps it.
   return cellsOn(cells, grid, Math.floor);
@@ -850,7 +914,7 @@ export function minSize(button: { type: WidgetType; card?: CardName | null }, gr
  * Smallest size the editor lets a widget take by hand: a card's minimum, and for anything that
  * can be tapped, half an 8×5 cell. Decorations are never tapped, so they can be one cell thin.
  */
-export function smallestSize(button: { type: WidgetType; card?: CardName | null }, grid: Grid = GRIDS[DEFAULT_GRID]): Size {
+export function smallestSize(button: Sized, grid: Grid = GRIDS[DEFAULT_GRID]): Size {
   const card = minSize(button, grid);
   if (button.type === "decor") return card;
   const touch = touchSize(grid);

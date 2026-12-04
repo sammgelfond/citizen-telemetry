@@ -31,6 +31,12 @@
     MAX_UNIT_LENGTH,
     optionalNumber,
     withType,
+    withControl,
+    hasOwnKey,
+    zonesOnly,
+    CONTROL_ZONE_LIST,
+    HOLD_RING_MS,
+    type ControlKind,
     type WidgetType,
     captureKey,
     clampDelay,
@@ -532,6 +538,14 @@
     }
   }
 
+  // Another widget picked: its settings start from the top.
+  let editorPane = $state<HTMLElement>();
+  const selectedKey = $derived(selected ? `${selected.panelId}/${selected.buttonId}` : "");
+  $effect(() => {
+    void selectedKey;
+    if (editorPane) editorPane.scrollTop = 0;
+  });
+
   function startEditing() {
     void loadTemplates();
     resetHistory();
@@ -588,6 +602,8 @@
         ? "It sits under the widgets and never presses anything."
         : button.type === "card"
         ? "Its parts with a key are buttons: see ZONES on the right."
+        : zonesOnly(button)
+        ? "Set the key of each part in ZONES on the right."
         : button.type === "display"
         ? button.state.field ? "Change it on the right." : "Pick the value it shows on the right."
         : button.key ? `Key: ${keyText(button.key)}${template.tab === "mine" ? "" : ", the game's default"}.` : "Set its key on the right."
@@ -683,7 +699,7 @@
       if (step) step.key = result.key;
     } else if (target.kind === "zone") {
       setZone(selectedButton, target.id, { key: result.key }, zoneLabel(target.id));
-    } else if (selectedButton.type !== "card" && selectedButton.type !== "display") {
+    } else if (hasOwnKey(selectedButton)) {
       selectedButton.key = result.key;
     }
     capturing = false;
@@ -691,8 +707,14 @@
 
   /** Parts of the selected card that can be zones, then any other zone the widget already has. */
   const zoneRows = $derived.by(() => {
-    if (selectedButton?.type !== "card" || !selectedButton.card) return [];
-    const parts = CARD_ZONE_LIST[selectedButton.card] ?? [];
+    if (!selectedButton) return [];
+    const parts =
+      selectedButton.type === "card" && selectedButton.card
+        ? CARD_ZONE_LIST[selectedButton.card] ?? []
+        : selectedButton.type === "button" && selectedButton.control
+        ? CONTROL_ZONE_LIST[selectedButton.control]
+        : [];
+    if (parts.length === 0) return [];
     const known = new Set(parts.map((part) => part.id));
     const others = selectedButton.actions
       .filter((zone) => !known.has(zone.id))
@@ -777,6 +799,19 @@
     capturing = false;
   }
 
+  const CONTROL_CHOICES: { control: ControlKind | null; label: string; hint: string }[] = [
+    { control: null, label: "PLAIN", hint: "A plain button." },
+    { control: "hold-ring", label: "HOLD RING", hint: `Keep it pressed until the ring is full (${HOLD_RING_MS / 1000} s): then it presses its key once. Letting go earlier sends nothing.` },
+    { control: "rocker", label: "ROCKER", hint: "Two halves, UP and DOWN, each with its own key (for example more and less power). It has no key of its own." }
+  ];
+
+  function setControl(control: ControlKind | null) {
+    if (!selectedPanel || !selectedButton) return;
+    const index = selectedPanel.buttons.findIndex((button) => button.id === selectedButton.id);
+    selectedPanel.buttons[index] = withControl(selectedButton, control);
+    capturing = false;
+  }
+
   const DECOR_NAMES: Record<DecorKind, string> = {
     frame: "FRAME",
     divider: "DIVIDER",
@@ -801,7 +836,7 @@
   function pressDisabled(button: CockpitButton): boolean {
     // A card has no key of its own: it is only "disabled" while another press runs; each zone
     // checks its own key.
-    if (button.type === "card") return pressing !== null || macro !== null;
+    if (zonesOnly(button)) return pressing !== null || macro !== null;
     if (button.type === "decor") return true;
     return button.press === "sequence"
       ? button.steps.length === 0 || (macro !== null && macro.buttonId !== button.id)
@@ -858,6 +893,57 @@
     onclose={() => (fullscreen = false)}
   />
 {/if}
+
+{#snippet zoneEditor(hint: string)}
+          <div class="editor-field">
+            <span>ZONES</span>
+            <ul class="zone-list">
+              {#each zoneRows as row (row.id)}
+                {@const zone = zoneOf(row.id)}
+                {@const listening = capturingZone(row.id)}
+                <li class="step-row zone-row" class:unbound={!zone?.key}>
+                  <strong class="zone-name">{row.label}</strong>
+                  <button
+                    class="keycap step-key"
+                    class:listening
+                    aria-label={`Key of ${row.label}`}
+                    title="Click, then press the key"
+                    onclick={() => (listening ? (capturing = false) : startCapture({ kind: "zone", id: row.id }))}
+                  >
+                    {listening ? "PRESS A KEY…" : zone?.key ? keyText(zone.key) : "SET KEY"}
+                  </button>
+                  {#if zone}
+                    <select
+                      aria-label={`${row.label} press`}
+                      value={zone.press}
+                      onchange={(event) => changeZone(row.id, { press: event.currentTarget.value === "hold" ? "hold" : "tap" })}
+                    >
+                      <option value="tap">TAP</option>
+                      <option value="hold">HOLD</option>
+                    </select>
+                    {#if zone.press === "hold"}
+                      <label class="step-number-input">
+                        <input type="number" min={MIN_HOLD_MS} max={MAX_HOLD_MS} step="50" value={zone.holdMs}
+                          aria-label={`${row.label} hold time`}
+                          onchange={(event) => changeZone(row.id, { holdMs: Number(event.currentTarget.value) })} />
+                        <span>MS HELD</span>
+                      </label>
+                    {/if}
+                    <span class="step-tools">
+                      <button class="icon-button danger" title="No key: this part only shows its state" aria-label={`Remove the key of ${row.label}`}
+                        onclick={() => { capturing = false; changeZone(row.id, null); }}>✕</button>
+                    </span>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+            {#if capturing && captureTarget.kind === "zone"}
+              <small>{zoneLabel(captureTarget.id)}: {captureHint}</small>
+              <GameBindPicker onpick={applyZoneBind} />
+            {/if}
+            <small class="hint">{hint}</small>
+          </div>
+{/snippet}
 
 <section class="cockpit" class:editing class:remote class:layout-view={editing && layoutView} aria-label="Cockpit control panels">
   <div class="cockpit-bar">
@@ -1005,7 +1091,7 @@
     </div>
 
     {#if editing}
-      <aside class="button-editor" aria-label="Button settings">
+      <aside class="button-editor" aria-label="Button settings" bind:this={editorPane}>
         {#if selectedButton}
           <h3>WIDGET SETTINGS</h3>
           <label>
@@ -1024,54 +1110,7 @@
             <small class="hint">{DECOR_HINTS[selectedButton.decor ?? "plate"]} A decoration sits under the widgets on the phone pages and never presses anything.</small>
           </div>
           {:else if selectedButton.type === "card"}
-          <div class="editor-field">
-            <span>ZONES</span>
-            <ul class="zone-list">
-              {#each zoneRows as row (row.id)}
-                {@const zone = zoneOf(row.id)}
-                {@const listening = capturingZone(row.id)}
-                <li class="step-row zone-row" class:unbound={!zone?.key}>
-                  <strong class="zone-name">{row.label}</strong>
-                  <button
-                    class="keycap step-key"
-                    class:listening
-                    aria-label={`Key of ${row.label}`}
-                    title="Click, then press the key"
-                    onclick={() => (listening ? (capturing = false) : startCapture({ kind: "zone", id: row.id }))}
-                  >
-                    {listening ? "PRESS A KEY…" : zone?.key ? keyText(zone.key) : "SET KEY"}
-                  </button>
-                  {#if zone}
-                    <select
-                      aria-label={`${row.label} press`}
-                      value={zone.press}
-                      onchange={(event) => changeZone(row.id, { press: event.currentTarget.value === "hold" ? "hold" : "tap" })}
-                    >
-                      <option value="tap">TAP</option>
-                      <option value="hold">HOLD</option>
-                    </select>
-                    {#if zone.press === "hold"}
-                      <label class="step-number-input">
-                        <input type="number" min={MIN_HOLD_MS} max={MAX_HOLD_MS} step="50" value={zone.holdMs}
-                          aria-label={`${row.label} hold time`}
-                          onchange={(event) => changeZone(row.id, { holdMs: Number(event.currentTarget.value) })} />
-                        <span>MS HELD</span>
-                      </label>
-                    {/if}
-                    <span class="step-tools">
-                      <button class="icon-button danger" title="No key: this part only shows its state" aria-label={`Remove the key of ${row.label}`}
-                        onclick={() => { capturing = false; changeZone(row.id, null); }}>✕</button>
-                    </span>
-                  {/if}
-                </li>
-              {/each}
-            </ul>
-            {#if capturing && captureTarget.kind === "zone"}
-              <small>{zoneLabel(captureTarget.id)}: {captureHint}</small>
-              <GameBindPicker onpick={applyZoneBind} />
-            {/if}
-            <small class="hint">A dashboard card has no key of its own: each part with a key presses that key, and only that one. Click SET KEY, then press the key or pick it from the game keybinds. Parts without a key only show their state.</small>
-          </div>
+          {@render zoneEditor("A dashboard card has no key of its own: each part with a key presses that key, and only that one. Click SET KEY, then press the key or pick it from the game keybinds. Parts without a key only show their state.")}
           {:else}
           <div class="editor-field">
             <span>TYPE</span>
@@ -1080,8 +1119,22 @@
                 <button class:active={selectedButton.type === choice.type} onclick={() => setType(choice.type)}>{choice.label}</button>
               {/each}
             </div>
-            <small class="hint">{TYPE_CHOICES.find((choice) => choice.type === selectedButton?.type)?.hint}</small>
+            <small class="hint">{zonesOnly(selectedButton) ? "Each part presses its own key." : TYPE_CHOICES.find((choice) => choice.type === selectedButton?.type)?.hint}</small>
           </div>
+          {#if selectedButton.type === "button"}
+          <div class="editor-field">
+            <span>CONTROL</span>
+            <div class="segmented">
+              {#each CONTROL_CHOICES as choice (choice.label)}
+                <button class:active={selectedButton.control === choice.control} onclick={() => setControl(choice.control)}>{choice.label}</button>
+              {/each}
+            </div>
+            <small class="hint">{CONTROL_CHOICES.find((choice) => choice.control === selectedButton?.control)?.hint}</small>
+          </div>
+          {#if zoneRows.length > 0}
+          {@render zoneEditor("Each part presses its own key, and only that one. Click SET KEY, then press the key or pick it from the game keybinds. A part without a key does nothing.")}
+          {/if}
+          {/if}
           {/if}
 
           {#if selectedButton.type === "display"}
@@ -1111,7 +1164,7 @@
             </div>
           {/if}
 
-          {#if selectedButton.type !== "display" && selectedButton.type !== "card" && selectedButton.type !== "decor" && selectedButton.press !== "sequence"}
+          {#if hasOwnKey(selectedButton) && selectedButton.press !== "sequence"}
           <div class="editor-field">
             <span>KEY IN STAR CITIZEN</span>
             <div class="key-row">
@@ -1131,7 +1184,7 @@
           </div>
           {/if}
 
-          {#if selectedButton.type !== "display" && selectedButton.type !== "card" && selectedButton.type !== "decor"}
+          {#if hasOwnKey(selectedButton)}
           <div class="editor-field">
             <span>PRESS</span>
             <div class="segmented">
@@ -1593,11 +1646,20 @@
     font-size: 0.8rem;
   }
 
+  /*
+   * The settings scroll on their own, like the INSERT gallery: the page stays put, so the widget
+   * being changed stays in sight in the middle. Rows keep their full height (no squeezing).
+   */
   .button-editor {
     position: sticky;
     min-width: 0;
     top: 8px;
     display: grid;
+    grid-auto-rows: max-content;
+    align-content: start;
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     gap: 14px;
     padding: 14px;
     border: 1px solid #5a503b;
@@ -1925,6 +1987,8 @@
 
     .button-editor {
       position: static;
+      max-height: none;
+      overflow: visible;
     }
   }
 

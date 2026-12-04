@@ -75,7 +75,9 @@ for name in "${NAMES[@]}"; do
     cockpit-layers) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-layers 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DECOR,Frame with title,LOCK,HIDE" ;;
     cockpit-layers-full) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-layers-full 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DECOR,Frame with title,LOCK,HIDE,DONE,FULL SCREEN" ;;
     cockpit-insert-page) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-insert-page 1000 cockpit "EDIT%20PANELS" "PHONE LAYOUT,PAGE 2,Push button" ;;
-    cockpit-wide) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); SHOT_WIDTH=1920 shot cockpit-wide 1080 cockpit "EDIT%20PANELS" "PHONE LAYOUT" ;;
+    cockpit-wide) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); SHOT_WIDTH=1920 shot cockpit-wide 1080 cockpit "EDIT%20PANELS" "PHONE LAYOUT,HORN" ;;
+    cockpit-controls) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-controls 2300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,SWITCHES widgets,Main power (hold),Rocker" ;;
+    cockpit-controls-full) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-controls-full 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,SWITCHES widgets,Main power (hold),Rocker,DONE,FULL SCREEN" ;;
     cockpit-template) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-template 1300 cockpit "EDIT%20PANELS" "SHIELDS,SAVE AS TEMPLATE,MINE widgets" ;;
     cockpit-card-gear) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card-gear 1000 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Gear %26 VTOL" ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;

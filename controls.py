@@ -33,6 +33,12 @@ MAIN_ACTION = "main"
 WIDGET_TYPES = ("button", "toggle", "guarded", "display", "card", "decor")
 # Dashboard cards a "card" widget can draw (web/src/cards.ts).
 CARDS = ("ship-systems", "gear-vtol")
+# A "button" drawn as another control (web/src/widgets/); None is a plain button. Older versions
+# ignore the field and show a plain button. "hold-ring" is kept pressed until its ring is full
+# (in the UI only), then presses its key once. A zone-only control ("rocker") has no key of its
+# own: each zone presses its own key.
+CONTROL_KINDS = ("hold-ring", "rocker")
+ZONE_ONLY_CONTROLS = ("rocker",)
 # What a "decor" widget draws (web/src/widgets/DecorFace.svelte).
 DECOR_KINDS = ("frame", "divider", "text", "stripe", "plate", "image")
 DISPLAY_STYLES = ("number", "bar", "gauge", "lamp")
@@ -86,6 +92,7 @@ def _button(button_id: str, label: str, code: str, key_label: str, field: str) -
         "actions": [],
         "card": None,
         "decor": None,
+        "control": None,
         "hidden": False,
         "locked": False,
     }
@@ -452,6 +459,14 @@ def _validate_button(button: object) -> dict[str, Any]:
             raise ValueError("A decoration cannot press a key or show a value.")
     else:
         decor = None
+    control = button.get("control")
+    if kind == "button" and control is not None:
+        if control not in CONTROL_KINDS:
+            raise ValueError("Control is not supported.")
+        if control in ZONE_ONLY_CONTROLS and (key is not None or press != "tap"):
+            raise ValueError("A rocker has no key of its own: its zones have keys.")
+    else:
+        control = None
     return {
         "id": _identifier(button.get("id"), "Button"),
         "type": kind,
@@ -469,6 +484,7 @@ def _validate_button(button: object) -> dict[str, Any]:
         "actions": actions,
         "card": card,
         "decor": decor,
+        "control": control,
         # Editor layers: a hidden widget is drawn only while editing; a locked one cannot be moved.
         "hidden": _flag(button.get("hidden", False), "Hidden"),
         "locked": _flag(button.get("locked", False), "Locked"),

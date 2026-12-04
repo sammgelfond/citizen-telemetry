@@ -644,3 +644,50 @@ test("insert on the page shown, and move a widget to another panel", async () =>
   const full = { buttons: Array.from({ length: 6 }, (_, page) => widget(`f${page}`, at(page, 0, 0, 8, 5))) };
   assert.equal(placeInPanel(widget("m", at(0, 0, 0, 1, 1)), "8x5", full), null, "every page full");
 });
+
+test("controls: same lists as controls.py; a rocker presses through its halves only", async () => {
+  const { CONTROL_KINDS, ZONE_ONLY_CONTROLS, CONTROL_ZONE_LIST, ACTION_ID_PATTERN, newButton: make, withControl, withType, hasOwnKey, zonesOnly, pressTarget, buttonProblem, minSize, smallestSize, fromTemplate, GRIDS } =
+    await import("../src/cockpit.ts");
+  const python = readFileSync(new URL("../../controls.py", import.meta.url), "utf-8");
+  const tuple = (name) => [...python.match(new RegExp(`^${name} = \(([^)]*)\)`, "m"))[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]);
+  assert.deepEqual([...CONTROL_KINDS], tuple("CONTROL_KINDS"));
+  assert.deepEqual([...ZONE_ONLY_CONTROLS], tuple("ZONE_ONLY_CONTROLS"));
+  assert.equal(make([]).control, null, "same default as controls.py");
+  for (const kind of CONTROL_KINDS) {
+    for (const zone of CONTROL_ZONE_LIST[kind]) assert.match(zone.id, ACTION_ID_PATTERN);
+  }
+
+  const u = { code: "KeyU", label: "U", ctrl: false, shift: false, alt: false };
+  const d = { code: "KeyD", label: "D", ctrl: false, shift: false, alt: false };
+  const plain = { ...make([]), key: u, press: "hold", actions: [{ id: "stray", label: "", key: d, press: "tap", holdMs: 500 }] };
+
+  // A rocker: no key of its own, no hidden zone; each half presses its own key.
+  const rocker = withControl(plain, "rocker");
+  assert.deepEqual([rocker.control, rocker.key, rocker.press, rocker.actions], ["rocker", null, "tap", []]);
+  assert.equal(hasOwnKey(rocker), false);
+  assert.equal(zonesOnly(rocker), true);
+  assert.equal(pressTarget(rocker), null);
+  rocker.actions = [{ id: "up", label: "UP", key: u, press: "tap", holdMs: 500 }];
+  assert.deepEqual(pressTarget(rocker, "up").key, u);
+  assert.equal(pressTarget(rocker, "down"), null, "a half without a key presses nothing");
+  assert.equal(buttonProblem(rocker), "");
+  assert.deepEqual(minSize(rocker), { w: 1, h: 2 });
+  assert.deepEqual(smallestSize(rocker, GRIDS["48x27"]), { w: 6, h: 10 });
+
+  // A hold ring keeps its key and how it is pressed; it has no zones.
+  const ring = withControl(plain, "hold-ring");
+  assert.deepEqual([ring.key, ring.press, ring.actions], [u, "hold", []]);
+  assert.equal(hasOwnKey(ring), true);
+  assert.deepEqual(pressTarget(ring).key, u);
+
+  // Back to plain keeps the key; zones the control drew go with it.
+  assert.deepEqual(withControl(rocker, null).actions, []);
+  assert.equal(withControl(ring, null).key, u);
+  // Only a button is drawn as a control.
+  assert.equal(withType(ring, "toggle").control, null);
+  assert.deepEqual(withType(rocker, "guarded").actions, []);
+  assert.equal(withType(ring, "display").control, null);
+  assert.equal(withControl({ ...make([]), type: "toggle" }, "rocker").control, null);
+  // A template made as a rocker loses any key it was given.
+  assert.equal(fromTemplate({ label: "R", control: "rocker", key: u }, []).key, null);
+});

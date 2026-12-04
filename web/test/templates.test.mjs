@@ -184,3 +184,16 @@ test("IMPORT reads a pack file before sending it, with the server's format name"
   assert.match(readPack("null").error, /not a Citizen Telemetry template pack/);
   assert.match(readPack(JSON.stringify({ ...pack, templates: [] })).error, /empty/);
 });
+
+test("control templates: a hold ring and a rocker in SWITCHES", async () => {
+  const { TEMPLATES } = await import("../src/templates.ts");
+  const { fromTemplate, hasOwnKey } = await import("../src/cockpit.ts");
+  const ring = TEMPLATES.find((item) => item.id === "hold-ring");
+  const rocker = TEMPLATES.find((item) => item.id === "rocker");
+  assert.equal(ring.tab, "switches");
+  assert.equal(fromTemplate(ring.widget, []).control, "hold-ring");
+  const made = fromTemplate(rocker.widget, []);
+  assert.equal(made.control, "rocker");
+  assert.equal(hasOwnKey(made), false);
+  assert.ok(rocker.size.h >= 2, "both halves big enough to tap");
+});
