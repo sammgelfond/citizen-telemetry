@@ -37,12 +37,13 @@ The screenshots show illustrative preview data.
 - Pick a button's key **FROM GAME KEYBINDS** instead of pressing it: the app reads the binds you changed in Star Citizen (`actionmaps.xml`, LIVE or PTU, read only) and adds the game's default keys for common ship actions. Defaults may change with patches, so check them in **Options → Keybindings**. Binds the app cannot send (mouse buttons, double taps, Right Alt/Ctrl/Shift) are listed but greyed out.
 - Make a COCKPIT button press several keys in a row: choose **SEQUENCE** in its settings and add up to 10 steps, each with a key, tap or hold, and a wait before the next one (10 seconds at most in total). The first key brings Star Citizen to the front (from the phone, the game must already be in front); if you switch to another window during the sequence, it stops instead of typing there. Press the button again to stop it. Sending several keys from one press may fall under CIG's rules on automation; use it at your own discretion.
 - Give a ship its own COCKPIT panels: in the editor, pick **+ MARAUDER ONLY** (with your ship's name) while flying it. The app switches to that ship's panels whenever you fly it and uses the **ALL SHIPS** panels for every other ship.
-- Design COCKPIT panels for your phone in the editor:
+- Design COCKPIT panels in the editor, laid out the same on the PC and the phone:
+  - any DASHBOARD card, at the size you want;
   - controls: switches, guarded buttons, hold rings, rockers, rotary knobs, 3-position selectors and keypads;
   - screens that show a game value as a number, a bar, a gauge or a lamp, coloured by thresholds you set;
   - frames, text and pictures;
   - up to 6 pages per panel, with themes and your own colours.
-  Start from the **INSERT** gallery, or save your own widgets as templates.
+  Start from a ready-made panel (FLIGHT, COMBAT, SYSTEMS) or the **INSERT** gallery: drag a widget onto the grid, and drag it back onto INSERT to delete it. Save your own widgets as templates, and share a whole panel as a file with **EXPORT** and **+ PANEL → IMPORT FROM FILE**.
 - Read in the FUEL card how long your hydrogen lasts at the current burn rate, and how many quantum jumps like your last one the tank still allows.
 - See your actual ship from above in the SHIELDS and SHIP & SYSTEMS cards, tinted to match the app; in SHIELDS it turns green, amber or red with your shield level. Images come from [FleetYards.net](https://fleetyards.net). If a ship shows the wrong picture or none, click **⚙ SETTINGS → CLEAR CACHE**.
 - Optionally record telemetry changes to timestamped JSONL log files.
