@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { PRESETS } from "../src/presets.ts";
+import { TEMPLATES } from "../src/templates.ts";
+import { canPlace, gridOf, isDecor, MAX_PAGES, pageLayout, panelFromPreset, smallestSize, THEMES } from "../src/cockpit.ts";
+
+test("ready-made panels: known templates, inside the page, no overlap, never below a widget's minimum", () => {
+  assert.ok(PRESETS.length >= 2);
+  assert.equal(new Set(PRESETS.map((preset) => preset.id)).size, PRESETS.length, "unique ids");
+  const ids = new Set(TEMPLATES.map((template) => template.id));
+  for (const preset of PRESETS) {
+    assert.ok(THEMES.includes(preset.theme), `${preset.id}: known theme`);
+    assert.ok(preset.pages.length >= 1 && preset.pages.length <= MAX_PAGES, `${preset.id}: page count`);
+    for (const widget of preset.pages.flat()) assert.ok(ids.has(widget.template), `${preset.id}: no template ${widget.template}`);
+
+    const taken = ["panel-a", "button-a"];
+    const panel = panelFromPreset(preset, TEMPLATES, taken);
+    assert.equal(panel.title, preset.title);
+    assert.equal(panel.buttons.length, preset.pages.flat().length, `${preset.id}: one widget per entry`);
+    assert.ok(panel.buttons.length <= 48, "controls.py: MAX_BUTTONS_PER_PANEL");
+    const allIds = [panel.id, ...panel.buttons.map((button) => button.id)];
+    assert.equal(new Set([...allIds, ...taken]).size, allIds.length + taken.length, `${preset.id}: new ids only`);
+
+    const grid = gridOf(panel);
+    // Every widget keeps the place it was given (nothing is moved by the automatic layout).
+    const placed = pageLayout(panel.buttons, grid).flat();
+    for (const button of panel.buttons) {
+      const name = `${preset.id}: ${button.label}`;
+      assert.deepEqual(placed.find((item) => item.button.id === button.id)?.pos, button.pos, name);
+      const min = smallestSize(button, grid);
+      assert.ok(button.pos.w >= min.w && button.pos.h >= min.h, `${name} is below its minimum ${min.w}×${min.h}`);
+      if (!isDecor(button)) assert.ok(canPlace(placed, button.id, button.pos, grid), `${name} covers another widget or leaves the page`);
+    }
+  }
+});

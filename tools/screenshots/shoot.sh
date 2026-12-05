@@ -6,6 +6,7 @@
 # NAME: dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared (default: all),
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open),
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…d: the DASHBOARD tab's own cards; cockpit-cards-list: three of them saved; cockpit-edit / cockpit-edit-folded: the editor, with its side columns open or folded;
+# cockpit-presets: the + PANEL menu; cockpit-preset-flight|combat|systems (add -2 for page 2): a ready-made panel added;
 # cockpit-trash / cockpit-trash-done: the HORN widget dragged over INSERT to delete it, then let go;
 # phone-cockpit / phone-cockpit-wide: the cockpit as a paired phone sees it, upright and sideways;
 # cockpit-drop / cockpit-drop-done: a rotary knob dragged from INSERT over the grid, then dropped; DROP_AT=name@x@y moves it),
@@ -109,6 +110,10 @@ for name in "${NAMES[@]}"; do
     phone-cockpit-wide) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72 PHONEVIEW=1); SHOT_WIDTH=844 shot phone-cockpit-wide 390 cockpit NOCLICK ;;
     cockpit-trash) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-trash 1000 cockpit "EDIT%20PANELS" "TRASH HORN" ;;
     cockpit-trash-done) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-trash-done 1000 cockpit "EDIT%20PANELS" "TRASHDROP HORN" ;;
+    cockpit-presets) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-presets 1000 cockpit "EDIT%20PANELS" "%2B PANEL" ;;
+    cockpit-preset-*) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); PICK="${name#cockpit-preset-}"; PAGE="PAGE ${PICK##*-}"; [ "$PAGE" = "PAGE $PICK" ] && PAGE=""
+      case "${PICK%-*}" in flight) TEXT="Take off, fly" ;; combat) TEXT="Fight: weapons" ;; *) TEXT="Run the ship" ;; esac
+      shot "$name" 1000 cockpit "EDIT%20PANELS" "%2B PANEL,$TEXT${PAGE:+,$PAGE}" ;;
     cockpit-edit-folded) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-edit-folded 1000 cockpit "EDIT%20PANELS" "Fold the INSERT gallery,Fold the widget settings" ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;
     settings) shot settings 900 "" "SETTINGS" ;;

@@ -16,9 +16,11 @@
     parseUserTemplates,
     readPack,
     templateFrom,
+    TEMPLATES,
     type UserTemplate,
     type WidgetTemplate
   } from "./templates";
+  import { PRESETS, type PanelPreset } from "./presets";
   import { CARD_DATA, CARD_ZONE_LIST, NO_CARD_DATA, type CardData } from "./cards";
   import CockpitPager from "./CockpitPager.svelte";
   import PanelCanvas from "./PanelCanvas.svelte";
@@ -84,6 +86,7 @@
     DECOR_KINDS,
     type DecorKind,
     frozenPlaces,
+    panelFromPreset,
     isDecor,
     gridOf,
     pageLayout,
@@ -585,6 +588,33 @@
     addButton(panel.id);
   }
 
+  /** The "+ PANEL" menu: an empty panel or a ready-made one (presets.ts). */
+  let presetMenu = $state(false);
+  let presetBox: HTMLDivElement | undefined = $state();
+  $effect(() => {
+    if (!presetMenu) return;
+    const close = (event: Event) => {
+      if (!presetBox?.contains(event.target as Node)) presetMenu = false;
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  });
+
+  const presetWidgets = (preset: PanelPreset) => preset.pages.reduce((sum, page) => sum + page.length, 0);
+
+  function addPreset(preset: PanelPreset) {
+    presetMenu = false;
+    const panel = panelFromPreset(preset, TEMPLATES, [...controls.panels.map((item) => item.id), ...allButtonIds(controls)]);
+    controls.panels.push(panel);
+    editPanelId = panel.id;
+    selected = null;
+    capturing = false;
+    say(
+      `${preset.title} panel added: ${panel.buttons.length} widgets on ${preset.pages.length} pages. Widgets marked NO KEY need one: pick it, then FROM GAME.`,
+      "good"
+    );
+  }
+
   function showPanel(panelId: string) {
     editPanelId = panelId;
     if (selected && selected.panelId !== panelId) selected = null;
@@ -1059,7 +1089,25 @@
           {#each controls.panels as panel (panel.id)}
             <button class="panel-tab" class:active={editPanel?.id === panel.id} onclick={() => showPanel(panel.id)}>{panel.title || "PANEL"}</button>
           {/each}
-          <button class="panel-tab add-tab" onclick={addPanel}>+ PANEL</button>
+          <div class="add-panel" bind:this={presetBox}>
+            <button class="panel-tab add-tab" aria-haspopup="menu" aria-expanded={presetMenu} onclick={() => (presetMenu = !presetMenu)}>+ PANEL</button>
+            {#if presetMenu}
+              <div class="preset-menu" role="menu" aria-label="New panel" tabindex="-1" onkeydown={(event) => event.key === "Escape" && (presetMenu = false)}>
+                <button role="menuitem" onclick={() => { presetMenu = false; addPanel(); }}>
+                  <strong>EMPTY PANEL</strong>
+                  <small>Start from nothing and add widgets from INSERT.</small>
+                </button>
+                <span class="preset-group">READY-MADE</span>
+                {#each PRESETS as preset (preset.id)}
+                  <button role="menuitem" onclick={() => addPreset(preset)}>
+                    <strong>{preset.title}</strong>
+                    <small>{preset.description}</small>
+                    <em>{presetWidgets(preset)} WIDGETS · {preset.pages.length} PAGES · {preset.theme.toUpperCase()}</em>
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          </div>
         </div>
       {:else}
         <button class="button accent-button" onclick={startEditing} disabled={!loaded}>EDIT PANELS</button>
@@ -1583,8 +1631,12 @@
     gap: 12px;
   }
 
+  /* Many panels: the tabs wrap onto a second line, the buttons keep their size. */
   .cockpit-actions {
     display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 6px;
   }
 
@@ -1756,6 +1808,70 @@
 
   .panel-tab.add-tab {
     color: var(--accent-bright);
+  }
+
+  .add-panel {
+    position: relative;
+  }
+
+  .preset-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 50;
+    display: grid;
+    gap: 4px;
+    width: 320px;
+    padding: 8px;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    background: var(--panel);
+    box-shadow: 0 12px 28px #000a;
+  }
+
+  .preset-menu button {
+    display: grid;
+    gap: 3px;
+    padding: 8px 10px;
+    border: 1px solid var(--edge-soft);
+    border-radius: 6px;
+    background: var(--panel-deep);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .preset-menu button:hover,
+  .preset-menu button:focus-visible {
+    border-color: var(--accent);
+    outline: none;
+  }
+
+  .preset-menu strong {
+    color: var(--accent-bright);
+    font: 700 0.74rem "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.08em;
+  }
+
+  .preset-menu small {
+    color: var(--muted);
+    font-size: 0.76rem;
+    line-height: 1.35;
+    white-space: normal;
+  }
+
+  .preset-menu em {
+    color: var(--signal);
+    font: 600 0.6rem "Cascadia Code", Consolas, monospace;
+    font-style: normal;
+    letter-spacing: 0.08em;
+  }
+
+  .preset-group {
+    margin: 6px 2px 0;
+    color: var(--muted);
+    font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.12em;
   }
 
   .panel-list {

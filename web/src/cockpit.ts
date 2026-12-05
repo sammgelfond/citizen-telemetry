@@ -1,5 +1,6 @@
 /** Cockpit tab: buttons that press the player's Star Citizen keybinds and show the matching state. */
 import type { CardName } from "./cards";
+import type { PanelPreset } from "./presets";
 
 export type BoundKey = { code: string; label: string; ctrl: boolean; shift: boolean; alt: boolean };
 export type StateSource = { field: string | null; activeValue: string | null };
@@ -771,6 +772,32 @@ export function dropPlace(
     if (canPlace(placed, "", pos, grid, decor)) return { pos, valid: true };
   }
   return { pos: full, valid: false };
+}
+
+/**
+ * A ready-made panel (presets.ts, "+ PANEL"): each widget made from its INSERT template, at its
+ * place on the 8×5 grid. `templates` is TEMPLATES (passed in: this module cannot import it);
+ * `taken` holds every panel and widget id already used, so the new ones never clash.
+ */
+export function panelFromPreset(
+  preset: PanelPreset,
+  templates: readonly { id: string; widget: TemplateWidget }[],
+  taken: Iterable<string>
+): CockpitPanel {
+  const used = new Set(taken);
+  const panel: CockpitPanel = { ...newPanel(used), title: preset.title, theme: preset.theme, grid: "8x5" };
+  used.add(panel.id);
+  preset.pages.forEach((widgets, page) => {
+    for (const { template, x, y, w, h } of widgets) {
+      const found = templates.find((item) => item.id === template);
+      if (!found) continue;
+      const button = fromTemplate(found.widget, used);
+      used.add(button.id);
+      button.pos = { page, x, y, w, h };
+      panel.buttons.push(button);
+    }
+  });
+  return panel;
 }
 
 export function newPanel(taken: Iterable<string>): CockpitPanel {
