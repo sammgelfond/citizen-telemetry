@@ -140,8 +140,9 @@ def _entry(name: str, header: bytes, extra: bytes) -> Entry:
     return Entry(name, method, compressed, size, offset)
 
 
-def read_entry(path: Path, entry: Entry) -> bytes:
-    if entry.size > MAX_ENTRY_BYTES or entry.compressed_size > MAX_ENTRY_BYTES:
+def read_entry(path: Path, entry: Entry, max_bytes: int = MAX_ENTRY_BYTES) -> bytes:
+    """An entry's plain bytes; GameDataError if it is (or decompresses to) more than max_bytes."""
+    if entry.size > max_bytes or entry.compressed_size > max_bytes:
         raise GameDataError(f"{entry.name} is too large.")
     with path.open("rb") as file:
         file.seek(entry.offset)
@@ -163,7 +164,7 @@ def read_entry(path: Path, entry: Entry) -> bytes:
         plain = zstd.decompress(data)
     except zstd.ZstdError as error:
         raise GameDataError(f"{entry.name} could not be decompressed: {error}") from error
-    if len(plain) > MAX_ENTRY_BYTES:
+    if len(plain) > max_bytes:
         raise GameDataError(f"{entry.name} is too large.")
     return plain
 
@@ -303,8 +304,9 @@ def game_version(branch_folder: Path) -> str | None:
     return version if isinstance(version, str) and version else None
 
 
-def load_game_defaults(branch_folder: Path, cache_dir: Path) -> dict[str, Any] | None:
-    """{"version", "actions"} for a branch folder (LIVE…), from the cache or the archive.
+def load_game_defaults(branch_folder: Path, cache_dir: Path, force: bool = False) -> dict[str, Any] | None:
+    """{"version", "actions"} for a branch folder (LIVE…), from the cache or the archive
+    (always the archive when forced: SETTINGS → RELOAD GAME DATA).
 
     None when the branch has no Data.p4k; GameDataError when it cannot be read.
     """
@@ -317,7 +319,7 @@ def load_game_defaults(branch_folder: Path, cache_dir: Path) -> dict[str, Any] |
     cache = cache_dir / f"default-keybinds-{branch_folder.name}.json"
     with _lock:  # several pickers may ask at once: read the archive only once
         try:
-            cached = json.loads(cache.read_text(encoding="utf-8"))
+            cached = None if force else json.loads(cache.read_text(encoding="utf-8"))
             if isinstance(cached, dict) and cached.get("source") == source and isinstance(cached.get("actions"), list):
                 return cached
         except (OSError, ValueError):

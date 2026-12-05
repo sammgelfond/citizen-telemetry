@@ -101,7 +101,15 @@ def demo_game_log(folder: Path) -> Path:
 
 from mission_log import GameLogReader  # noqa: E402
 
-app.game_log = GameLogReader([demo_game_log(demo / "game")])
+# A made-up brief for the demo contracts: never read from the game's own files.
+DEMO_BRIEFS = {
+    "dddddddd-0000-0000-0000-000000000000": {
+        "description": "Northrock outpost is under attack by waves of hostile ships near [Location].\n\n"
+        "Hold them off until the last wave is down. Our pilots will cover the landing pad.\n\n"
+        "Payment on completion.\n\nDispatch\nNorthrock Service Group",
+    },
+}
+app.game_log = GameLogReader([demo_game_log(demo / "game")], texts=lambda _branch: DEMO_BRIEFS)
 # The game's keybinds: none (the app's own short list), unless REALGAME=1 for a local check of the
 # picker against the installed game. Never use REALGAME for README screenshots.
 app.game_folders = None if os.environ.get("REALGAME") else []

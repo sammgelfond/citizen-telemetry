@@ -12,9 +12,10 @@
   /**
    * The MISSIONS card: the tracked mission in big with its objective, the other active missions,
    * and the last ended ones. Read from the game's Game.log by the server, not from the telemetry
-   * stream, so it works even with the stream off.
+   * stream, so it works even with the stream off. `brief`: show the contract's brief under the
+   * objectives (the DASHBOARD; not the cockpit, where the card is scaled to fit its widget).
    */
-  let { missions }: { missions: MissionsState } = $props();
+  let { missions, brief = true }: { missions: MissionsState; brief?: boolean } = $props();
 
   // The end banner shows for a while after a mission ends: the clock moves it on.
   let now = $state(Date.now());
@@ -33,6 +34,8 @@
   const endLabel = (mission: MissionInfo) => (mission.state === "active" ? "" : END_LABELS[mission.state]);
   // The objectives worth showing under the big title: the last few, the one in progress last.
   const steps = (mission: MissionInfo) => mission.objectives.slice(-4);
+  // The brief's blank lines become a small gap between paragraphs, not a whole empty line.
+  const paragraphs = (text: string) => text.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean);
 </script>
 
 <div class="mission-card" class:closed={missions.gameClosed}>
@@ -64,6 +67,14 @@
         {/if}
         {#if !focus.objective}
           <p class="mission-waiting">No objective shown yet{focus.tracked ? "." : ": track it in the mobiGlas."}</p>
+        {/if}
+        {#if brief && focus.description}
+          <!-- Plain text only: line breaks kept by CSS, never read as HTML. -->
+          <div class="mission-brief" aria-label="Contract brief">
+            {#each paragraphs(focus.description) as paragraph, index (index)}
+              <p>{paragraph}</p>
+            {/each}
+          </div>
         {/if}
       </section>
     {:else if !ended}

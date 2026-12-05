@@ -17,7 +17,7 @@ from aiohttp import WSMsgType, web
 
 from cockpit_images import CockpitImages, cockpit_images_directory
 from controls import MAIN_ACTION, DEFAULT_CONTROLS, controls_path, find_action, find_button, validate_controls
-from sc_keybinds import game_data_dir, load_keybinds
+from sc_keybinds import game_data_dir, game_folders, load_keybinds
 from ship_profiles import DEFAULT_PROFILE, active_profile, get_profile, load_profiles, save_profile, ship_key
 from dashboard import DEFAULT_CARD_LAYOUT, card_layout_path, load_card_layout, save_card_layout
 from detached_windows import TAB_TITLES, DetachedWindows, windows_path
@@ -34,6 +34,7 @@ from remote_access import (
 )
 from game_input import GameBusyError, GameInputError, GameKeySender
 from mission_log import GameLogReader, GameLogWatcher
+from mission_texts import MissionTexts, game_data_summary, reload_game_data
 from grid_layout import (
     GRID_VIEWS,
     allowed_cards,
@@ -151,11 +152,14 @@ class TelemetryWebApp:
         self.sound_profiles = SoundProfileStore(SOUND_PROFILE_DIR)
         self.current_sounds = CurrentSoundAlertsStore(self.layout_path.with_name("sound-alerts.json"))
         # Missions read from the game's Game.log (read only); the watcher starts with the server.
-        self.game_log = GameLogReader()
-        self.game_log_watcher: GameLogWatcher | None = None
-        # Where to look for the game (None: every drive) and where its default keys are cached.
+        # Where to look for the game (None: every drive) and where its default keys and mission
+        # briefs are cached.
         self.game_folders: list[Path] | None = None
         self.game_data_dir = game_data_dir()
+        self.mission_texts = MissionTexts(self.game_data_dir)
+        self.game_log = GameLogReader(texts=self.mission_texts)
+        self._reloading_game_data = False
+        self.game_log_watcher: GameLogWatcher | None = None
         self.missions: dict[str, Any] = self.game_log.snapshot()
         self.ready = threading.Event()
         self.start_error: BaseException | None = None
@@ -248,6 +252,8 @@ class TelemetryWebApp:
         app.router.add_post("/api/ship-images", self._set_ship_images)
         app.router.add_get("/api/ship-images/cache", self._get_ship_images_cache)
         app.router.add_post("/api/ship-images/cache/clear", self._clear_ship_images_cache)
+        app.router.add_get("/api/game-data", self._get_game_data)
+        app.router.add_post("/api/game-data/reload", self._reload_game_data)
         app.router.add_post("/api/cockpit-images", self._add_cockpit_image)
         app.router.add_post("/api/remote/code", self._new_remote_code)
         app.router.add_post("/api/remote/revoke", self._revoke_remote)
@@ -842,6 +848,24 @@ class TelemetryWebApp:
             return web.json_response({"error": f"Could not clear the cache: {error}"}, status=500)
         await self._broadcast_state()
         return web.json_response({"freed": freed, **await asyncio.to_thread(self.ship_images.cache_info)})
+
+    async def _get_game_data(self, _request: web.Request) -> web.Response:
+        """SETTINGS → GAME DATA: what was read from the game's files, per branch."""
+        return web.json_response({"branches": await asyncio.to_thread(game_data_summary, self.game_data_dir)})
+
+    async def _reload_game_data(self, _request: web.Request) -> web.Response:
+        """SETTINGS → RELOAD GAME DATA: read the default keys and mission briefs from Data.p4k again."""
+        if self._reloading_game_data:
+            return web.json_response({"error": "Already reading the game data."}, status=409)
+        self._reloading_game_data = True
+        try:
+            folders = self.game_folders if self.game_folders is not None else await asyncio.to_thread(game_folders)
+            results = await asyncio.to_thread(reload_game_data, folders, self.game_data_dir, self.mission_texts)
+        finally:
+            self._reloading_game_data = False
+        if not results:
+            return web.json_response({"error": "Star Citizen was not found."}, status=404)
+        return web.json_response({"branches": results})
 
     async def _get_current_sounds(self, _request: web.Request) -> web.Response:
         try:

@@ -39,6 +39,13 @@ test("a state message without missions, or a broken one, gives no mission", () =
   assert.deepEqual(parsed.missions[0].objectives, [{ text: "Go", state: "completed" }]);
 });
 
+test("a mission keeps its brief as plain text, and an empty one is no brief", () => {
+  const parsed = parseMissions({ available: true, missions: [mission("a", { description: "Line one\n\nNear [Location]." }), mission("b", { description: "  " }), mission("c")] });
+  assert.equal(parsed.missions[0].description, "Line one\n\nNear [Location].");
+  assert.equal(parsed.missions[1].description, null);
+  assert.equal(parsed.missions[2].description, null);
+});
+
 test("the cockpit's empty card data has no mission, like NO_MISSIONS", () => {
   assert.deepEqual(NO_CARD_DATA.missions, NO_MISSIONS);
 });

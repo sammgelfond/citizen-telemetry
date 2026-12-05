@@ -19,6 +19,9 @@ export type MissionInfo = {
   /** The objective in progress, if the game has named it yet. */
   objective: string | null;
   objectives: MissionObjective[];
+  /** The contract's brief from the game's own files (English, plain text with line breaks;
+   * what the game fills in at play time shows as [Location]), or null when unknown. */
+  description: string | null;
 };
 export type MissionsState = {
   /** A Game.log was found. */
@@ -72,7 +75,8 @@ function parseMission(value: unknown): MissionInfo | null {
     acceptedAt: text(raw.acceptedAt),
     endedAt: text(raw.endedAt),
     objective: text(raw.objective),
-    objectives
+    objectives,
+    description: text(raw.description)
   };
 }
 

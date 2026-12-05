@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  /** SETTINGS (PC only): ship pictures and the FleetYards cache. */
+  /** SETTINGS (PC only): ship pictures, the FleetYards cache, and the game data read from Data.p4k. */
   let {
     shipImages,
     onshipimages,
@@ -65,8 +65,67 @@
     }
   }
 
+  // GAME DATA: the default keys and mission briefs read from each branch's Data.p4k.
+  type GameBranch = { branch: string; version: string | null; keys: number | null; missions: number | null; error?: string | null };
+  let gameData = $state<GameBranch[] | null>(null);
+  let reloading = $state(false);
+  let gameMessage = $state("");
+  let gameTone = $state<"muted" | "good" | "error">("muted");
+
+  function readBranches(raw: unknown): GameBranch[] {
+    const list = (raw as { branches?: unknown } | null)?.branches;
+    if (!Array.isArray(list)) return [];
+    return list.flatMap((item) => {
+      const entry = item as Record<string, unknown> | null;
+      if (!entry || typeof entry.branch !== "string") return [];
+      const count = (value: unknown) => (typeof value === "number" ? value : null);
+      return [{
+        branch: entry.branch,
+        version: typeof entry.version === "string" ? entry.version : null,
+        keys: count(entry.keys),
+        missions: count(entry.missions),
+        error: typeof entry.error === "string" ? entry.error : null
+      }];
+    });
+  }
+
+  const describe = (entry: GameBranch) =>
+    [
+      entry.version ?? "version unknown",
+      entry.keys !== null ? `${entry.keys.toLocaleString("en-US")} default keys` : null,
+      entry.missions !== null ? `${entry.missions.toLocaleString("en-US")} mission briefs` : null
+    ].filter(Boolean).join(" · ");
+
+  async function loadGameData() {
+    try {
+      gameData = readBranches(await request("/api/game-data", "GET"));
+    } catch (problem) {
+      gameMessage = problem instanceof Error ? problem.message : String(problem);
+      gameTone = "error";
+    }
+  }
+
+  async function reloadGameData() {
+    reloading = true;
+    gameMessage = "READING THE GAME FILES…";
+    gameTone = "muted";
+    try {
+      const results = readBranches(await request("/api/game-data/reload", "POST"));
+      const failed = results.filter((entry) => entry.error);
+      gameMessage = failed.length ? failed.map((entry) => `${entry.branch}: ${entry.error}`).join(" ") : "GAME DATA RELOADED";
+      gameTone = failed.length ? "error" : "good";
+    } catch (problem) {
+      gameMessage = problem instanceof Error ? problem.message : String(problem);
+      gameTone = "error";
+    } finally {
+      reloading = false;
+      await loadGameData();
+    }
+  }
+
   onMount(() => {
     void load();
+    void loadGameData();
   });
 </script>
 
@@ -99,6 +158,27 @@
         {#if message}<span class={`message tone-${tone}`} role="status">{message}</span>{/if}
       </div>
       <p class="muted">Use it when a ship shows the wrong picture or none. Everything comes back on its own the next time you fly each ship. Your panels, layout, alerts and templates are not touched.</p>
+    </section>
+
+    <section>
+      <h3>GAME DATA</h3>
+      <p class="muted">The game's default keys and mission briefs, read from Star Citizen's Data.p4k on this PC:</p>
+      {#if gameData === null}
+        <p class="muted"><b>…</b></p>
+      {:else if gameData.length === 0}
+        <p class="muted"><b>Not read yet</b></p>
+      {:else}
+        <ul class="branches">
+          {#each gameData as entry (entry.branch)}
+            <li><b>{entry.branch}</b> <span>{describe(entry)}</span></li>
+          {/each}
+        </ul>
+      {/if}
+      <div class="row">
+        <button class="button" disabled={reloading} onclick={reloadGameData}>{reloading ? "READING…" : "RELOAD GAME DATA"}</button>
+        {#if gameMessage}<span class={`message tone-${gameTone}`} role="status">{gameMessage}</span>{/if}
+      </div>
+      <p class="muted">This is read again on its own after each game patch. Use it when a mission brief or a default key looks wrong: it reads the game's files now (up to half a minute). Nothing is downloaded, and your settings are not touched.</p>
     </section>
   </div>
 </div>
@@ -177,6 +257,23 @@
 
   .toggle input {
     accent-color: var(--accent);
+  }
+
+  .branches {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font: 0.78rem "Cascadia Code", Consolas, monospace;
+  }
+
+  .branches b {
+    color: var(--accent);
+  }
+
+  .branches span {
+    color: var(--text);
   }
 
   .row {

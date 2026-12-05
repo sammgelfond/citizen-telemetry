@@ -1999,6 +1999,24 @@ button {
   font: 0.58rem "Cascadia Code", Consolas, monospace;
 }
 
+/* The contract's brief, whole: when it is longer than the card, the card itself scrolls
+   (a taller card in EDIT LAYOUT shows it all). */
+.mission-brief {
+  display: grid;
+  gap: 0.55em;
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--edge-soft);
+  color: var(--text);
+  font: 0.76rem/1.45 "Cascadia Code", Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.mission-brief p {
+  margin: 0;
+  white-space: pre-line;
+}
+
 .mission-list li {
   padding: 4px 7px;
   border: 1px solid var(--edge-soft);

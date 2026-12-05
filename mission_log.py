@@ -9,7 +9,8 @@ quit abandons every mission, so a new log starts with none. After a crash or Alt
 may carry on in the next session: its title is then looked up in the previous log.
 
 Only mission data is kept: never the player's name, ids, addresses or hardware, which the log
-also holds.
+also holds. The log has no mission brief: it comes from the game's own files (mission_texts.py),
+looked up by the contract id the log gives.
 """
 
 from __future__ import annotations
@@ -228,7 +229,7 @@ class MissionTracker:
             if match := MARKER.search(body):
                 mission = self._mission(match.group("id"))
                 mission.contract = match.group("contract") or mission.contract
-                mission.definition_id = match.group("definition")
+                mission.definition_id = match.group("definition").lower()
                 mission.accepted_at = mission.accepted_at or time
                 mission.accepted = True
                 objective_id = match.group("objective")
@@ -305,7 +306,8 @@ class MissionTracker:
         objective.hidden = False
         return True
 
-    def snapshot(self) -> dict[str, Any]:
+    def snapshot(self, texts: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
+        """texts: {contract id: {"title", "description"}} from the game's files, if known."""
         active = sorted((m for m in self.missions.values() if m.active), key=lambda m: m.order)
         ended = sorted(
             (m for m in self.missions.values() if not m.active),
@@ -315,19 +317,22 @@ class MissionTracker:
         tracked = self.tracked_id if self.tracked_id in self.missions and self.missions[self.tracked_id].active else None
         return {
             "trackedId": tracked,
-            "missions": [self._mission_view(mission, mission.id == tracked) for mission in active + ended],
+            "missions": [self._mission_view(mission, mission.id == tracked, texts) for mission in active + ended],
         }
 
     @staticmethod
-    def _mission_view(mission: Mission, tracked: bool) -> dict[str, Any]:
+    def _mission_view(mission: Mission, tracked: bool, texts: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
         shown = sorted(
             (o for o in mission.objectives.values() if o.text and not o.hidden and o.state != "withdrawn"),
             key=lambda o: o.order,
         )
         current = next((o.text for o in reversed(shown) if o.state == "active"), None)
+        brief = (texts or {}).get(mission.definition_id or "") or {}
+        # The log's title is filled in; the game's own may hold [placeholders], so only as a stand-in.
+        title = mission.title or (brief.get("title") if "[" not in brief.get("title", "[") else None)
         return {
             "id": mission.id,
-            "title": mission.title,
+            "title": title,
             "contract": mission.contract,
             "type": mission.mission_type,
             "organization": mission.organization,
@@ -337,6 +342,7 @@ class MissionTracker:
             "endedAt": mission.ended_at,
             "objective": current if mission.active else None,
             "objectives": [{"text": o.text, "state": o.state} for o in shown[-MAX_OBJECTIVES:]],
+            "description": brief.get("description"),
         }
 
 
@@ -387,8 +393,15 @@ def read_log(path: Path) -> MissionTracker:
 class GameLogReader:
     """Follows the newest Game.log; each poll() reads what the game wrote since the last one."""
 
-    def __init__(self, folders: list[Path] | None = None, scan: Callable[[], list[Path]] = game_folders) -> None:
+    def __init__(
+        self,
+        folders: list[Path] | None = None,
+        scan: Callable[[], list[Path]] = game_folders,
+        texts: Callable[[Path], dict[str, dict[str, str]] | None] | None = None,
+    ) -> None:
         self.folders = folders
+        # Mission briefs for a branch folder, or None while they are not ready (never waits).
+        self.texts = texts
         self._scan = scan
         self._scanned: list[Path] | None = None
         self._scanned_at = 0.0
@@ -482,11 +495,15 @@ class GameLogReader:
                     mission.objectives[objective_id].text = objective.text
 
     def snapshot(self) -> dict[str, Any]:
+        texts = None
+        # The briefs are read only once a mission needs them: the first read takes a while.
+        if self.texts is not None and self.path is not None and any(m.definition_id for m in self.tracker.missions.values()):
+            texts = self.texts(self.path.parent)
         return {
             "available": self.path is not None,
             "branch": self.branch,
             "gameClosed": self.tracker.closed,
-            **self.tracker.snapshot(),
+            **self.tracker.snapshot(texts),
         }
 
 

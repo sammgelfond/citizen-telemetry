@@ -105,7 +105,8 @@
         {:else if button.card === "events"}
           <ActivityPanel values={shown} format={formatShown} />
         {:else if button.card === "missions"}
-          <MissionPanel missions={data.missions} />
+          <!-- No brief: it would make the whole card, title and objectives too, scale down. -->
+          <MissionPanel missions={data.missions} brief={false} />
         {/if}
       </div>
     </div>

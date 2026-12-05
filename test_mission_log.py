@@ -188,6 +188,20 @@ class MissionTrackerTests(unittest.TestCase):
         lines = two_missions() + [mission_ended(9, MISSION_A, "COMPLETED")]
         self.assertEqual([m["id"] for m in feed(lines).snapshot()["missions"]], [MISSION_B, MISSION_A])
 
+    def test_a_mission_gets_its_brief_from_the_game_files_by_contract_id(self) -> None:
+        texts = {DEF_A: {"title": "Practice Run", "description": "Fly out.\n\nShoot the targets."}}
+        views = {m["id"]: m for m in feed(two_missions()).snapshot(texts)["missions"]}
+        self.assertEqual(views[MISSION_A]["description"], "Fly out.\n\nShoot the targets.")
+        self.assertEqual(views[MISSION_A]["title"], "Practice Run: Part #1")  # the log's own title wins
+        self.assertIsNone(missions(feed(two_missions()))[MISSION_A]["description"])
+
+    def test_the_game_files_title_stands_in_only_without_placeholders(self) -> None:
+        lines = [accept(3, MISSION_A, "Missions.MissionType.Patrol"), marker(3, MISSION_A, "TestGuild_Patrol_0", OBJ_A1, 7)]
+        plain = feed(lines).snapshot({DEF_A: {"title": "Quiet Patrol"}})["missions"][0]
+        self.assertEqual(plain["title"], "Quiet Patrol")
+        filled = feed(lines).snapshot({DEF_A: {"title": "Patrol near [Location]"}})["missions"][0]
+        self.assertIsNone(filled["title"])
+
     def test_a_game_quit_marks_the_log_closed(self) -> None:
         tracker = feed(two_missions() + [at(20, "<SystemQuit> CSystem::Quit invoked with - cause=1 [Team_X]")])
         self.assertTrue(tracker.closed)
@@ -247,6 +261,29 @@ class GameLogReaderTests(unittest.TestCase):
         self.assertEqual(mission["title"], "Practice Run: Part #1")
         self.assertEqual(mission["type"], "WaveAttack")
         self.assertEqual(mission["objective"], "Fly to the test area")
+
+    def test_the_briefs_are_asked_for_the_logs_branch_only_once_a_mission_has_a_contract(self) -> None:
+        asked = []
+
+        def texts(folder: Path) -> dict | None:
+            asked.append(folder)
+            return {DEF_A: {"description": "Brief"}}
+
+        reader = GameLogReader([self.game], texts=texts)
+        self.write([at(0, "Log started")])
+        reader.poll()
+        reader.snapshot()
+        self.assertEqual(asked, [])
+        self.write(two_missions(), mode="a")
+        reader.poll()
+        self.assertEqual(reader.snapshot()["missions"][0]["description"], "Brief")
+        self.assertEqual(asked, [self.live])
+
+    def test_briefs_not_ready_yet_leave_the_missions_as_they_are(self) -> None:
+        reader = GameLogReader([self.game], texts=lambda folder: None)
+        self.write(two_missions())
+        reader.poll()
+        self.assertEqual({m["description"] for m in reader.snapshot()["missions"]}, {None})
 
     def test_the_drives_are_searched_once_not_on_every_poll(self) -> None:
         self.write([at(0, "live")])
