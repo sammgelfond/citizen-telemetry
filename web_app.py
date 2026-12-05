@@ -33,6 +33,7 @@ from remote_access import (
     remote_settings_path,
 )
 from game_input import GameBusyError, GameInputError, GameKeySender
+from mission_log import GameLogReader, GameLogWatcher
 from grid_layout import (
     GRID_VIEWS,
     allowed_cards,
@@ -149,6 +150,10 @@ class TelemetryWebApp:
         self.revisions: dict[str, dict[str, Any]] = {key: {"n": 0, "by": None} for key in REVISION_KEYS}
         self.sound_profiles = SoundProfileStore(SOUND_PROFILE_DIR)
         self.current_sounds = CurrentSoundAlertsStore(self.layout_path.with_name("sound-alerts.json"))
+        # Missions read from the game's Game.log (read only); the watcher starts with the server.
+        self.game_log = GameLogReader()
+        self.game_log_watcher: GameLogWatcher | None = None
+        self.missions: dict[str, Any] = self.game_log.snapshot()
         self.ready = threading.Event()
         self.start_error: BaseException | None = None
         self.thread: threading.Thread | None = None
@@ -177,6 +182,8 @@ class TelemetryWebApp:
         log_error: OSError | None = None
         if self.connection is not None:
             self.connection.stop()
+        if self.game_log_watcher is not None:
+            self.game_log_watcher.stop()
         if self.log_writer.is_active:
             try:
                 self.log_writer.stop()
@@ -213,10 +220,13 @@ class TelemetryWebApp:
 
         if self.remote.enabled:
             await self._start_remote()
+        self.game_log_watcher = GameLogWatcher(self.game_log, lambda snapshot: self.messages.put(("missions", snapshot)))
+        self.game_log_watcher.start()
         poll_task = asyncio.create_task(self._poll_telemetry())
         try:
             await self.shutdown_event.wait()
         finally:
+            self.game_log_watcher.stop()
             poll_task.cancel()
             await asyncio.gather(poll_task, return_exceptions=True)
             for client in tuple(self.clients):
@@ -1100,6 +1110,8 @@ class TelemetryWebApp:
                     self.status_text = "LIVE TELEMETRY"
                     self.status_tone = "good"
                     self._record_frame(changes)
+                elif kind == "missions" and isinstance(payload, dict):
+                    self.missions = payload
                 elif kind in {"error", "ended"}:
                     self.connected_at = None
                     self.status_text = str(payload)
@@ -1168,6 +1180,7 @@ class TelemetryWebApp:
             "dashboardAutoSwitch": self.dashboard_auto_switch,
             "shipProfile": {"ship": self.ship, **self.active_profiles},
             "macro": self.macro,
+            "missions": self.missions,
             "phoneAccess": {
                 "enabled": self.remote.enabled,
                 "listening": self._remote_runner is not None,
