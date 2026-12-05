@@ -2553,6 +2553,7 @@
       remote={isPhone}
       {shipProfile}
       macro={runningMacro}
+      cardData={{ live: statusTone === "good", fuelEstimate, shipImages: shipImagesEnabled, shipImagesCleared }}
     />
   </div>
   {/if}

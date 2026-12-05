@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, setContext, untrack } from "svelte";
   import { EditHistory } from "./history";
   import { groupFields } from "./fieldGroups";
   import SearchSelect, { type SearchGroup, type SearchOption } from "./SearchSelect.svelte";
@@ -19,7 +19,7 @@
     type UserTemplate,
     type WidgetTemplate
   } from "./templates";
-  import { CARD_ZONE_LIST } from "./cards";
+  import { CARD_DATA, CARD_ZONE_LIST, NO_CARD_DATA, type CardData } from "./cards";
   import CockpitPager from "./CockpitPager.svelte";
   import PanelCanvas from "./PanelCanvas.svelte";
   import type { GameBind } from "./cockpit";
@@ -108,7 +108,8 @@
     format,
     remote = false,
     shipProfile = { ship: null, controls: DEFAULT_PROFILE },
-    macro = null
+    macro = null,
+    cardData = {}
   }: {
     active: boolean;
     clientId: string;
@@ -125,7 +126,16 @@
     shipProfile?: ShipProfileState;
     /** Sequence running now, from the live state (it may have been started on another screen). */
     macro?: RunningMacro | null;
+    /** What dashboard cards need besides the values (fuel estimate, ship pictures, live stream). */
+    cardData?: Partial<Omit<CardData, "ship">>;
   } = $props();
+
+  // Every card in this tab (panels, phone pages, previews) reads it through CardFace.
+  setContext(CARD_DATA, {
+    get data(): CardData {
+      return { ...NO_CARD_DATA, ...cardData, ship: shipProfile.ship };
+    }
+  });
 
   const DEPLOYMENT_FIELDS = new Set([
     "vehicle.state.flight.state.gear",
@@ -611,7 +621,9 @@
       button.type === "decor"
         ? "It sits under the widgets and never presses anything."
         : button.type === "card"
-        ? "Its parts with a key are buttons: see ZONES on the right."
+        ? button.card && CARD_ZONE_LIST[button.card]?.length
+          ? "Its parts with a key are buttons: see ZONES on the right."
+          : "It shows the same values as on the DASHBOARD tab."
         : zonesOnly(button)
         ? "Set the key of each part in ZONES on the right."
         : button.type === "display"
@@ -855,6 +867,10 @@
   function setDecor(kind: DecorKind) {
     if (selectedButton) selectedButton.decor = kind;
   }
+
+  /** A DASHBOARD tab card (FLIGHT, WEAPONS…): in the button list it takes a whole row, taller. */
+  const isDashboardCard = (button: CockpitButton) =>
+    button.type === "card" && button.card !== null && button.card !== "ship-systems" && button.card !== "gear-vtol";
 
   function pressDisabled(button: CockpitButton): boolean {
     // A card has no key of its own: it is only "disabled" while another press runs; each zone
@@ -1105,7 +1121,7 @@
           <div class="button-grid">
             <!-- Decorations belong to the phone pages, and hidden layers are drawn only while editing. -->
             {#each panel.buttons.filter((button) => editing || (!isDecor(button) && !button.hidden)) as button (button.id)}
-              <div class="tile" class:hidden-layer={button.hidden}>
+              <div class="tile" class:hidden-layer={button.hidden} class:card-tile={isDashboardCard(button)}>
                 <CockpitWidget
                   {button}
                   {values}
@@ -1154,7 +1170,11 @@
             <small class="hint">{DECOR_HINTS[selectedButton.decor ?? "plate"]} A decoration sits under the widgets on the phone pages and never presses anything.</small>
           </div>
           {:else if selectedButton.type === "card"}
+          {#if zoneRows.length > 0}
           {@render zoneEditor("A dashboard card has no key of its own: each part with a key presses that key, and only that one. Click SET KEY, then press the key or pick it from the game keybinds. Parts without a key only show their state.")}
+          {:else}
+          <small class="hint">This dashboard card only shows the game's values: it has no part to press. Resize it like any widget.</small>
+          {/if}
           {:else}
           <div class="editor-field">
             <span>TYPE</span>
@@ -1665,6 +1685,12 @@
     min-width: 0;
   }
 
+  /* A DASHBOARD card takes a whole row; it scales itself to fit (CardFace). */
+  .tile.card-tile {
+    grid-column: 1 / -1;
+    height: 200px;
+  }
+
   .control-button {
     display: grid;
     min-height: 112px;
@@ -2121,6 +2147,10 @@
 
   .remote .tile {
     height: 96px;
+  }
+
+  .remote .tile.card-tile {
+    height: 180px;
   }
 
   .remote .cockpit-message {

@@ -8,7 +8,22 @@
     summarizeWeapons
   } from "./weapons";
 
-  let { values, ship }: { values: Record<string, unknown>; ship: string | null } = $props();
+  /**
+   * Without `zones` (the DASHBOARD) the card only shows. In a cockpit card (opt-in), a counter
+   * named in `zones` ("decoy", "noise") gets a clear button over it that presses that zone's key.
+   */
+  type Zone = { title: string; disabled: boolean };
+  let {
+    values,
+    ship,
+    zones = null,
+    onzone = () => {}
+  }: {
+    values: Record<string, unknown>;
+    ship: string | null;
+    zones?: Record<string, Zone> | null;
+    onzone?: (id: string) => void;
+  } = $props();
 
   const weapons = $derived(recordsAt("weapons.weapons.", values));
   const groups = $derived(groupWeapons(weapons));
@@ -50,8 +65,12 @@
       {/if}
     </div>
 
-    {#each [{ label: "DECOYS", amount: decoys, peak: peaks.decoys }, { label: "NOISE", amount: noise, peak: peaks.noise }] as counter (counter.label)}
-      <div class="counter" class:low={counter.amount !== null && counter.peak !== null && counter.amount <= counter.peak * 0.25} class:empty={counter.amount === 0}>
+    {#each [{ id: "decoy", label: "DECOYS", amount: decoys, peak: peaks.decoys }, { id: "noise", label: "NOISE", amount: noise, peak: peaks.noise }] as counter (counter.label)}
+      {@const zone = zones?.[counter.id]}
+      <div class="counter" class:zoned={zone} class:low={counter.amount !== null && counter.peak !== null && counter.amount <= counter.peak * 0.25} class:empty={counter.amount === 0}>
+        {#if zone}
+          <button type="button" class="zone-cover" aria-label={`Launch ${counter.label.toLowerCase()}`} title={zone.title} disabled={zone.disabled} onclick={() => onzone(counter.id)}></button>
+        {/if}
         <small>{counter.label}</small>
         <strong>{counter.amount ?? "—"}</strong>
         <span class="bar" title={counter.peak ? `${counter.amount ?? 0} of ${counter.peak}, the most seen on this ship` : "No amount reported"}>
@@ -137,6 +156,39 @@
     font-weight: 600;
     letter-spacing: 0.08em;
     white-space: nowrap;
+  }
+
+  /* A counter that presses a key (cockpit cards only): a clear button over the whole counter. */
+  .counter.zoned {
+    position: relative;
+  }
+
+  .zone-cover {
+    position: absolute;
+    inset: 0;
+    border: 1px solid transparent;
+    border-radius: inherit;
+    background: transparent;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .zone-cover:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+
+  .zone-cover:active:not(:disabled) {
+    background: #ffffff14;
+  }
+
+  .zone-cover:disabled {
+    cursor: not-allowed;
+  }
+
+  .zone-cover:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 
   /* Summary: readiness, countermeasures, gimbals. */

@@ -137,12 +137,36 @@ test("templates: card zones are tiles of their card", async () => {
     assert.ok(CARDS.includes(widget.card), template.id);
     const tiles = new Set(CARD_ZONES[widget.card]);
     assert.equal(widget.key, null, `${template.id}: a card has no key of its own`);
-    assert.ok(widget.actions.length >= 1 && widget.actions.length <= MAX_ACTIONS, template.id);
+    // A card with parts to press starts with zones; the others (FLIGHT, FUEL…) only show.
+    if (CARD_ZONES[widget.card].length > 0) assert.ok(widget.actions.length >= 1, template.id);
+    else assert.deepEqual(widget.actions, [], template.id);
+    assert.ok(widget.actions.length <= MAX_ACTIONS, template.id);
     for (const action of widget.actions) {
       assert.match(action.id, ACTION_ID_PATTERN);
       assert.ok(tiles.has(action.id), `${template.id}: ${action.id} is a tile`);
     }
   }
+});
+
+test("templates: every dashboard card fits its minimum size, and the zones match the panels", async () => {
+  const { CARDS, CARD_ZONES } = await import("../src/cards.ts");
+  const { minSize, keyText } = await import("../src/cockpit.ts");
+  for (const card of CARDS) {
+    const template = TEMPLATES.find((item) => item.widget.type === "card" && item.widget.card === card);
+    const min = minSize({ type: "card", card });
+    assert.ok(min.w >= 1 && min.h >= 1, card);
+    assert.ok(template.size.w >= min.w && template.size.h >= min.h, `${card}: ${JSON.stringify(template.size)} < ${JSON.stringify(min)}`);
+  }
+  // Every DASHBOARD card has a narrowest layout width, below which it scales down (CardFace).
+  const { CARD_LAYOUT_WIDTH } = await import("../src/cards.ts");
+  for (const card of CARDS.filter((name) => name !== "ship-systems" && name !== "gear-vtol")) {
+    assert.ok(CARD_LAYOUT_WIDTH[card] >= 200, `${card} has a layout width`);
+  }
+  // The panels draw these zone ids (WeaponsPanel, FlightSettingsPanel).
+  assert.deepEqual([...CARD_ZONES.weapons], ["decoy", "noise"]);
+  assert.deepEqual([...CARD_ZONES["flight-settings"]], ["coupled", "g-safe", "cruise"]);
+  const weapons = fromTemplate(TEMPLATES.find((item) => item.id === "card-weapons").widget, []);
+  assert.deepEqual(weapons.actions.map((action) => keyText(action.key)), ["H", "J"]);
 });
 
 test("your own templates: made from a widget, sized in 8×5 cells, parsed defensively", async () => {

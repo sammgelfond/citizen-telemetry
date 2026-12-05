@@ -5,7 +5,7 @@
 #
 # NAME: dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared (default: all),
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open),
-# cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards,
+# cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…d: the DASHBOARD tab's own cards; cockpit-cards-list: three of them in the button list, saved),
 # cockpit-decor / cockpit-decor-gallery for decorations (cockpit-decor-save also presses DONE, to check the save),
 # cockpit-fine / cockpit-fine-full for the 48×27 grid (the second saves it and opens FULL SCREEN),
 # cockpit-layers / cockpit-layers-full for the layer list (locks and hides the top widget; the second saves),
@@ -94,6 +94,11 @@ for name in "${NAMES[@]}"; do
     cockpit-thresholds-full) DEMO_ENV+=(THRESHOLDS=1 SHIELD=0.72); shot cockpit-thresholds-full 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DONE,FULL SCREEN" ;;
     cockpit-template) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-template 1300 cockpit "EDIT%20PANELS" "SHIELDS,SAVE AS TEMPLATE,MINE widgets" ;;
     cockpit-card-gear) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card-gear 1000 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Gear %26 VTOL" ;;
+    cockpit-cards-a) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-a 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Flight %26 instruments,Weapons %26 countermeasures,Shield quadrants,Fuel,PHONE LAYOUT,PAGE 3" ;;
+    cockpit-cards-b) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-b 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,PLATFORM,Pilot status,PHONE LAYOUT,PAGE 3" ;;
+    cockpit-cards-c) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-c 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Shield quadrants,Power,Environment,Fuel,PHONE LAYOUT,PAGE 3" ;;
+    cockpit-cards-d) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-d 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Flight settings,Events,PHONE LAYOUT" ;;
+    cockpit-cards-list) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-list 1900 cockpit "EDIT%20PANELS" "DASHBOARD widgets,Flight %26 instruments,Weapons %26 countermeasures,Shield quadrants,DONE" ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;
     settings) shot settings 900 "" "SETTINGS" ;;
     settings-cleared) shot settings-cleared 900 "" "SETTINGS" "CLEAR CACHE" ;;

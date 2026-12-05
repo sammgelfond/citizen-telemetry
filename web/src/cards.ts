@@ -4,8 +4,76 @@
  */
 
 /** Same list as CARDS in controls.py (checked by the tests). */
-export type CardName = "ship-systems" | "gear-vtol";
-export const CARDS: readonly CardName[] = ["ship-systems", "gear-vtol"];
+export type CardName =
+  | "ship-systems"
+  | "gear-vtol"
+  | "flight"
+  | "ship"
+  | "shields"
+  | "fuel"
+  | "power"
+  | "weapons"
+  | "vitals"
+  | "environment"
+  | "flight-settings"
+  | "events";
+export const CARDS: readonly CardName[] = [
+  "ship-systems",
+  "gear-vtol",
+  "flight",
+  "ship",
+  "shields",
+  "fuel",
+  "power",
+  "weapons",
+  "vitals",
+  "environment",
+  "flight-settings",
+  "events"
+];
+
+/**
+ * What some cards need besides the game's values, worked out by the app (App.svelte) and handed
+ * to every card through a Svelte context (CockpitTab sets it, CardFace reads it).
+ */
+export const CARD_DATA = "cockpit-card-data";
+export type CardData = {
+  /** The stream is live (not standby). */
+  live: boolean;
+  /** Time and jumps left (fuel.ts FuelTracker). */
+  fuelEstimate: { hydrogenMinutes: number | null; quantumJumps: number | null; lastJumpUse: number | null };
+  /** The player allows ship pictures, and when the picture cache was last cleared. */
+  shipImages: boolean;
+  shipImagesCleared: number;
+  /** Ship flown now (class name), for the countermeasure peaks of the WEAPONS card. */
+  ship: string | null;
+};
+export const NO_CARD_DATA: CardData = {
+  live: false,
+  fuelEstimate: { hydrogenMinutes: null, quantumJumps: null, lastJumpUse: null },
+  shipImages: false,
+  shipImagesCleared: 0,
+  ship: null
+};
+
+/**
+ * Narrowest width in pixels a DASHBOARD card can be laid out at and still read well. In the
+ * cockpit a card is laid out at the widget's width; a narrower or shorter widget scales the whole
+ * card down to fit (CardFace) instead of cutting it off. Only the DASHBOARD's own cards do this;
+ * SHIP SYSTEMS and GEAR & VTOL fill the widget.
+ */
+export const CARD_LAYOUT_WIDTH: Partial<Record<CardName, number>> = {
+  flight: 380,
+  ship: 420,
+  shields: 200,
+  fuel: 200,
+  power: 260,
+  weapons: 380,
+  vitals: 300,
+  environment: 240,
+  "flight-settings": 340,
+  events: 240
+};
 
 /**
  * The system tiles of the SHIP & SYSTEMS card. In the cockpit, a tile is a zone when the widget
@@ -32,14 +100,39 @@ export const GEAR_VTOL_ZONES = [
   { id: "vtol", label: "VTOL" }
 ] as const;
 
-/** The parts of each card that can be zones, in the order the editor lists them. */
+/** The countermeasure counters of the WEAPONS card. */
+export const WEAPONS_ZONES = [
+  { id: "decoy", label: "DECOYS" },
+  { id: "noise", label: "NOISE" }
+] as const;
+
+/** The three big tiles of the FLIGHT SETTINGS card, by the IFCS setting they show. */
+export const FLIGHT_SETTINGS_ZONES = [
+  { id: "coupled", label: "FLIGHT MODE", setting: "ifcs_coupled" },
+  { id: "g-safe", label: "G-SAFE", setting: "ifcs_g_safe" },
+  { id: "cruise", label: "CRUISE", setting: "ifcs_cruise_mode" }
+] as const;
+
+/**
+ * The parts of each card that can be zones, in the order the editor lists them. A card with none
+ * only shows the game's values.
+ */
 export const CARD_ZONE_LIST: Record<CardName, readonly { id: string; label: string }[]> = {
   "ship-systems": SYSTEM_INDICATORS.map((indicator) => ({ id: zoneIdOf(indicator.code), label: indicator.label })),
-  "gear-vtol": GEAR_VTOL_ZONES
+  "gear-vtol": GEAR_VTOL_ZONES,
+  flight: [],
+  ship: [],
+  shields: [],
+  fuel: [],
+  power: [],
+  weapons: WEAPONS_ZONES,
+  vitals: [],
+  environment: [],
+  "flight-settings": FLIGHT_SETTINGS_ZONES.map(({ id, label }) => ({ id, label })),
+  events: []
 };
 
 /** Zone ids each card can have (an action with another id is never drawn). */
-export const CARD_ZONES: Record<CardName, readonly string[]> = {
-  "ship-systems": CARD_ZONE_LIST["ship-systems"].map((zone) => zone.id),
-  "gear-vtol": CARD_ZONE_LIST["gear-vtol"].map((zone) => zone.id)
-};
+export const CARD_ZONES = Object.fromEntries(
+  CARDS.map((card) => [card, CARD_ZONE_LIST[card].map((zone) => zone.id)])
+) as unknown as Record<CardName, readonly string[]>;

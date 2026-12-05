@@ -1048,7 +1048,19 @@ export function touchSize(grid: Grid): Size {
  */
 const CARD_MIN_CELLS: Readonly<Record<CardName, Size>> = {
   "ship-systems": { w: 4, h: 2 },
-  "gear-vtol": { w: 2, h: 2 }
+  "gear-vtol": { w: 2, h: 2 },
+  // The DASHBOARD's own cards are scaled to fit (CardFace): 2×2 still shows the whole card. A
+  // card with parts to press stays wide enough for them to be tapped.
+  flight: { w: 2, h: 2 },
+  ship: { w: 2, h: 2 },
+  shields: { w: 2, h: 2 },
+  fuel: { w: 2, h: 2 },
+  power: { w: 2, h: 2 },
+  weapons: { w: 3, h: 2 },
+  vitals: { w: 2, h: 2 },
+  environment: { w: 2, h: 2 },
+  "flight-settings": { w: 3, h: 2 },
+  events: { w: 2, h: 2 }
 };
 /**
  * Same for controls with several zones: each part stays at least half an 8×5 cell, big enough to

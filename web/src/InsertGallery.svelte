@@ -40,9 +40,17 @@
   const current = $derived(GALLERY_TABS.find((item) => item.id === tab) ?? GALLERY_TABS[0]);
   // Previews are made once: templates never change.
   const previews = TEMPLATES.map((template) => ({ template, button: fromTemplate(template.widget, []) }));
-  /** Templates already wired to a key or a game value come first, then the blank ones. */
+  /**
+   * Templates already wired to a key or a game value come first, then the blank ones. A dashboard
+   * card always shows the game's values, so it is ready even with no part to press.
+   */
   const wired = (template: WidgetTemplate) =>
-    Boolean(template.widget.key || template.widget.state?.field || template.widget.actions?.some((action) => action.key));
+    Boolean(
+      template.widget.type === "card" ||
+        template.widget.key ||
+        template.widget.state?.field ||
+        template.widget.actions?.some((action) => action.key)
+    );
   const minePreviews = $derived(mine.map((template) => ({ template, button: fromTemplate(template.widget, []) })));
   const shown = $derived(tab === "mine" ? minePreviews : previews.filter((item) => item.template.tab === tab));
   const groups = $derived(

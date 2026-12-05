@@ -32,7 +32,20 @@ MAIN_ACTION = "main"
 # "decor" is a decoration: it never presses anything, never lights, and sits under the widgets.
 WIDGET_TYPES = ("button", "toggle", "guarded", "display", "card", "decor")
 # Dashboard cards a "card" widget can draw (web/src/cards.ts).
-CARDS = ("ship-systems", "gear-vtol")
+CARDS = (
+    "ship-systems",
+    "gear-vtol",
+    "flight",
+    "ship",
+    "shields",
+    "fuel",
+    "power",
+    "weapons",
+    "vitals",
+    "environment",
+    "flight-settings",
+    "events",
+)
 # A "button" drawn as another control (web/src/widgets/); None is a plain button. Older versions
 # ignore the field and show a plain button. "hold-ring" is kept pressed until its ring is full
 # (in the UI only), then presses its key once. Zone-only controls have no key of their own: each

@@ -3,7 +3,24 @@
    * FLIGHT SETTINGS card: the three key flight modes as big tiles, the other IFCS settings and
    * the HUD settings as small lamps. It only shows what the game reports; it never presses.
    */
-  let { values }: { values: Record<string, unknown> } = $props();
+  import { FLIGHT_SETTINGS_ZONES } from "./cards";
+
+  /**
+   * Without `zones` (the DASHBOARD) the card only shows. In a cockpit card (opt-in), a big tile
+   * named in `zones` ("coupled", "g-safe", "cruise") gets a clear button over it that presses
+   * that zone's key.
+   */
+  type Zone = { title: string; disabled: boolean };
+  let {
+    values,
+    zones = null,
+    onzone = () => {}
+  }: {
+    values: Record<string, unknown>;
+    zones?: Record<string, Zone> | null;
+    onzone?: (id: string) => void;
+  } = $props();
+  const zoneIdOf = (setting: string) => FLIGHT_SETTINGS_ZONES.find((part) => part.setting === setting)?.id ?? "";
 
   const S = "vehicle.state.flight.settings.";
   type State = "on" | "off" | "none";
@@ -64,7 +81,12 @@
 <div class="flight-settings" class:waiting={!hasData}>
   <div class="featured">
     {#each featured as mode (mode.id)}
-      <div class="mode {mode.state}" class:active={mode.active} class:warn={mode.state === "off" && mode.warnOff} title={mode.title}>
+      {@const zoneId = zoneIdOf(mode.id)}
+      {@const zone = zones?.[zoneId]}
+      <div class="mode {mode.state}" class:zoned={zone} class:active={mode.active} class:warn={mode.state === "off" && mode.warnOff} title={mode.title}>
+        {#if zone}
+          <button type="button" class="zone-cover" aria-label={mode.label} title={zone.title} disabled={zone.disabled} onclick={() => onzone(zoneId)}></button>
+        {/if}
         <small>{mode.label}</small>
         <strong>{mode.state === "on" ? mode.on : mode.state === "off" ? mode.off : "—"}</strong>
         {#if mode.id === "ifcs_g_safe" && gSafeByBoost}
@@ -99,6 +121,39 @@
 </div>
 
 <style>
+  /* A tile that presses a key (cockpit cards only): a clear button over the whole tile. */
+  .mode.zoned {
+    position: relative;
+  }
+
+  .zone-cover {
+    position: absolute;
+    inset: 0;
+    border: 1px solid transparent;
+    border-radius: inherit;
+    background: transparent;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .zone-cover:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+
+  .zone-cover:active:not(:disabled) {
+    background: #ffffff14;
+  }
+
+  .zone-cover:disabled {
+    cursor: not-allowed;
+  }
+
+  .zone-cover:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
   .flight-settings {
     display: grid;
     align-content: start;

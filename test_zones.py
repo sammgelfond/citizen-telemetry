@@ -92,6 +92,17 @@ class CardValidationTests(unittest.TestCase):
         gear = validate_controls(controls_with_card(card="gear-vtol", actions=[zone("gear", "KeyN"), zone("vtol", "KeyK")]))
         self.assertEqual(gear["panels"][0]["buttons"][-1]["card"], "gear-vtol")
 
+    def test_the_dashboard_cards_load_with_or_without_zones(self) -> None:
+        # FLIGHT, FUEL… only show: no zone at all. WEAPONS presses decoys and noise.
+        for name in ("flight", "ship", "shields", "fuel", "power", "vitals", "environment", "events"):
+            with self.subTest(card=name):
+                cleaned = validate_controls(controls_with_card(card=name, actions=[]))["panels"][0]["buttons"][-1]
+                self.assertEqual((cleaned["card"], cleaned["actions"]), (name, []))
+        weapons = validate_controls(controls_with_card(card="weapons", actions=[zone("decoy", "KeyH"), zone("noise", "KeyJ")]))
+        self.assertEqual([item["id"] for item in weapons["panels"][0]["buttons"][-1]["actions"]], ["decoy", "noise"])
+        settings = validate_controls(controls_with_card(card="flight-settings", actions=[zone("coupled", "KeyC")]))
+        self.assertEqual(settings["panels"][0]["buttons"][-1]["card"], "flight-settings")
+
     def test_invalid_cards_are_rejected(self) -> None:
         for fields in ({"card": "radar"}, {"card": None}, {"key": key("KeyN")}, {"press": "hold"}, {"press": "sequence"}):
             with self.subTest(fields=fields), self.assertRaises(ValueError):
