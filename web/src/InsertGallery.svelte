@@ -5,7 +5,8 @@
 
   /**
    * INSERT gallery: ready-made widgets by kind, each drawn live in the target panel's theme.
-   * A click hands the template over; the cockpit tab makes the widget and finds its place.
+   * A click hands the template over; the cockpit tab makes the widget and finds its place. A card
+   * can also be dragged onto the grid: `ondrag` tells which one is on the move (null when it ends).
    */
   let {
     theme,
@@ -17,7 +18,8 @@
     onexport = () => {},
     onimport = () => {},
     busy = false,
-    onpick
+    onpick,
+    ondrag = () => {}
   }: {
     theme: ThemeName;
     /** Name of the panel that receives the widget, or null when there is none yet. */
@@ -34,7 +36,14 @@
     /** A save, export or import is under way. */
     busy?: boolean;
     onpick: (template: WidgetTemplate) => void;
+    ondrag?: (template: WidgetTemplate | null) => void;
   } = $props();
+
+  function dragStart(event: DragEvent, template: WidgetTemplate) {
+    ondrag(template);
+    event.dataTransfer?.setData("text/plain", template.name);
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
+  }
 
   let tab = $state<GalleryTab>("buttons");
   const current = $derived(GALLERY_TABS.find((item) => item.id === tab) ?? GALLERY_TABS[0]);
@@ -90,14 +99,14 @@
       </label>
     </div>
   {/if}
-  <small class="hint">{target ? `Click to add to ${target}.` : "Click to add to a new panel."}</small>
+  <small class="hint">{target ? `Drag onto the grid, or click to add to ${target}.` : "Click to add to a new panel."}</small>
   {#if shown.length === 0}
     <p class="hint">{current.empty}</p>
   {:else if tab === "mine"}
     <div class="cards">
       {#each shown as { template, button } (template.id)}
         <div class="mine">
-          <button class="card" title={`Add ${template.name}`} onclick={() => onpick(template)}>
+          <button class="card" title={`Add ${template.name}`} draggable="true" ondragstart={(event) => dragStart(event, template)} ondragend={() => ondrag(null)} onclick={() => onpick(template)}>
             <span class={`preview theme-${theme}`} style={`--ratio:${ratio(template.size)}`} inert>
               <CockpitWidget
                 {button}
@@ -123,7 +132,7 @@
     <h4>{group.label}</h4>
     <div class="cards">
       {#each group.items as { template, button } (template.id)}
-        <button class="card" title={`Add a ${template.name.toLowerCase()}`} onclick={() => onpick(template)}>
+        <button class="card" title={`Add a ${template.name.toLowerCase()}`} draggable="true" ondragstart={(event) => dragStart(event, template)} ondragend={() => ondrag(null)} onclick={() => onpick(template)}>
           <span class={`preview theme-${theme}`} style={`--ratio:${ratio(template.size)}`} inert>
             <CockpitWidget
               {button}

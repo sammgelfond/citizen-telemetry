@@ -2,7 +2,9 @@
   import CockpitWidget from "./CockpitWidget.svelte";
   import {
     canPlace,
+    cellsOn,
     draggedPos,
+    dropPlace,
     findFreePlace,
     frozenPlaces,
     gridOf,
@@ -34,7 +36,11 @@
     keyLabel,
     onselect,
     onmessage,
-    onpage = () => {}
+    onpage = () => {},
+    incoming = null,
+    ondrop = () => {},
+    ontrash = () => {},
+    ondelete = () => {}
   }: {
     panel: CockpitPanel;
     values: Record<string, unknown>;
@@ -46,6 +52,17 @@
     onmessage: (text: string) => void;
     /** The page shown changed: the INSERT gallery adds to it. */
     onpage?: (page: number) => void;
+    /** A template being dragged from the INSERT gallery: its name, size in 8×5 cells and widget. */
+    incoming?: { name: string; size: { w: number; h: number }; button: CockpitButton } | null;
+    /** The dragged template was dropped here, at this place. */
+    ondrop?: (pos: WidgetPos) => void;
+    /**
+     * A widget is being dragged ("ready": the INSERT gallery, marked `data-trash`, may take it) or is
+     * over the gallery ("over"); "off" when the drag ends.
+     */
+    ontrash?: (state: "off" | "ready" | "over") => void;
+    /** A widget was dropped on the gallery: delete it. */
+    ondelete?: (buttonId: string) => void;
   } = $props();
 
   type Drag = {
@@ -59,6 +76,8 @@
     moved: boolean;
     /** Lines the drag snapped to (fine grid only). */
     guides: SnapGuides;
+    /** Over the INSERT gallery: let go to delete it. */
+    trash: boolean;
   };
   const NO_GUIDES: SnapGuides = { x: [], y: [] };
 
@@ -141,7 +160,7 @@
     event.preventDefault();
     event.stopPropagation();
     (event.currentTarget as Element).setPointerCapture(event.pointerId);
-    drag = { id, mode, startX: event.clientX, startY: event.clientY, origin, pos: origin, valid: true, moved: false, guides: NO_GUIDES };
+    drag = { id, mode, startX: event.clientX, startY: event.clientY, origin, pos: origin, valid: true, moved: false, guides: NO_GUIDES, trash: false };
   }
 
   function move(event: PointerEvent) {
@@ -149,6 +168,13 @@
     const dxPx = event.clientX - drag.startX;
     const dyPx = event.clientY - drag.startY;
     if (!drag.moved && Math.hypot(dxPx, dyPx) < 5) return;
+    // Over the gallery on the left: drop it there to delete it.
+    if (drag.mode === "move" && document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-trash]")) {
+      drag = { ...drag, moved: true, trash: true, guides: NO_GUIDES };
+      ontrash("over");
+      return;
+    }
+    if (drag.mode === "move") ontrash("ready");
     const rect = canvas.getBoundingClientRect();
     const dx = Math.round(dxPx / (rect.width / grid.columns));
     const dy = Math.round(dyPx / (rect.height / grid.rows));
@@ -160,18 +186,65 @@
     const fits = (place: WidgetPos) =>
       canPlace(placed, drag!.id, place, grid) && place.w >= (min?.w ?? 1) && place.h >= (min?.h ?? 1);
     if (snapped && snapped.guides.x.length + snapped.guides.y.length > 0 && fits(snapped.pos)) {
-      drag = { ...drag, moved: true, pos: snapped.pos, valid: true, guides: snapped.guides };
+      drag = { ...drag, moved: true, pos: snapped.pos, valid: true, guides: snapped.guides, trash: false };
     } else {
-      drag = { ...drag, moved: true, pos, valid: canPlace(placed, drag.id, pos, grid), guides: NO_GUIDES };
+      drag = { ...drag, moved: true, pos, valid: canPlace(placed, drag.id, pos, grid), guides: NO_GUIDES, trash: false };
     }
   }
 
   function end() {
     if (!drag) return;
-    const { id, moved, valid, pos } = drag;
+    const { id, moved, valid, pos, trash } = drag;
     drag = null;
+    ontrash("off");
+    if (trash) {
+      ondelete(id);
+      return;
+    }
     onselect(id);
     if (moved && valid) place(id, pos);
+  }
+
+  function cancel() {
+    drag = null;
+    ontrash("off");
+  }
+
+  /** Where the template dragged from the gallery would land. */
+  let dropping = $state<{ pos: WidgetPos; valid: boolean } | null>(null);
+  $effect(() => {
+    if (!incoming) dropping = null;
+  });
+
+  function dragOver(event: DragEvent) {
+    if (!incoming || !canvas) return;
+    event.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const at = {
+      x: (event.clientX - rect.left) / (rect.width / grid.columns),
+      y: (event.clientY - rect.top) / (rect.height / grid.rows)
+    };
+    const result = dropPlace(placed, at, cellsOn(incoming.size, grid), smallestSize(incoming.button, grid), grid, page, isDecor(incoming.button));
+    if (event.dataTransfer) event.dataTransfer.dropEffect = result.valid ? "copy" : "none";
+    dropping = result;
+  }
+
+  function dragLeave(event: DragEvent) {
+    if (!canvas?.contains(event.relatedTarget as Node | null)) dropping = null;
+  }
+
+  function drop(event: DragEvent) {
+    event.preventDefault();
+    const result = dropping;
+    dropping = null;
+    if (!incoming || !result) return;
+    if (!result.valid) {
+      onmessage(`No room for ${incoming.name} there: drop it on free cells.`);
+      return;
+    }
+    // Read before placing: once placed, the page is no longer blank.
+    if (result.pos.page >= pages.length) blankPages = Math.max(0, blankPages - 1);
+    ondrop(result.pos);
   }
 
   function onKey(event: KeyboardEvent, id: string, origin: WidgetPos) {
@@ -258,6 +331,10 @@
       class={`canvas theme-${panel.theme ?? "standard"}`}
       class:fine
       bind:this={canvas}
+      role="group"
+      ondragover={dragOver}
+      ondragleave={dragLeave}
+      ondrop={drop}
       style={`--columns:${grid.columns};--rows:${grid.rows}`}
       aria-label={`${panel.title}: page ${page + 1} layout`}
     >
@@ -272,6 +349,7 @@
         <div
           class="cell"
           class:dragging={drag?.id === button.id}
+          class:trashing={drag?.id === button.id && drag.trash}
           class:auto={button.pos === null}
           class:hidden-layer={button.hidden}
           class:locked={button.locked}
@@ -293,7 +371,7 @@
             onpointerdown={(event) => start(event, button.id, pos, "move")}
             onpointermove={move}
             onpointerup={end}
-            onpointercancel={() => (drag = null)}
+            onpointercancel={cancel}
             onkeydown={(event) => onKey(event, button.id, pos)}
             onfocus={() => onselect(button.id)}
           ></button>
@@ -306,13 +384,13 @@
               onpointerdown={(event) => start(event, button.id, pos, "resize")}
               onpointermove={move}
               onpointerup={end}
-              onpointercancel={() => (drag = null)}
+              onpointercancel={cancel}
             ></span>
           {/if}
         </div>
       {/each}
 
-      {#if drag?.moved}
+      {#if drag?.moved && !drag.trash}
         <div class="ghost" class:invalid={!drag.valid} style={area(drag.pos)}></div>
         {#each drag.guides.x as line (`x${line}`)}
           <span class="guide across" style={`left:${(line / grid.columns) * 100}%`}></span>
@@ -321,7 +399,13 @@
           <span class="guide down" style={`top:${(line / grid.rows) * 100}%`}></span>
         {/each}
       {/if}
-      {#if shown.length === 0}
+      {#if dropping && incoming}
+        <div class="drop-preview" class:invalid={!dropping.valid} style={area(dropping.pos)}>
+          <span>{dropping.valid ? "DROP HERE" : "NO ROOM"}</span>
+          <small>{incoming.name} · {dropping.pos.w}×{dropping.pos.h}</small>
+        </div>
+      {/if}
+      {#if shown.length === 0 && !dropping}
         <p class="empty">Empty page. Pick a button, then MOVE TO PAGE {page + 1}.</p>
       {/if}
     </div>
@@ -330,7 +414,7 @@
 
   <div class="layout-tools">
     <small>
-      Drag a button to move it, drag its corner to resize it. Dashed outlines are placed automatically.
+      Drag a button to move it, drag its corner to resize it, drag it onto INSERT to delete it. Dashed outlines are placed automatically.
       {#if fine}On this fine grid, edges snap to the page and to other widgets: hold Alt to place freely.{/if}
     </small>
     <div class="tool-buttons">
@@ -645,6 +729,41 @@
     border-radius: 8px;
     background: #73c9a422;
     pointer-events: none;
+  }
+
+  /* Where a template dragged from the gallery would land. */
+  .drop-preview {
+    z-index: 3;
+    display: grid;
+    place-content: center;
+    gap: 2px;
+    min-width: 0;
+    overflow: hidden;
+    border: 2px dashed var(--accent);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 0.78rem;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .drop-preview small {
+    font-size: 0.68rem;
+    opacity: 0.85;
+    white-space: nowrap;
+  }
+
+  .drop-preview.invalid {
+    border-color: var(--error);
+    background: #df696c22;
+    color: var(--error);
+  }
+
+  /* Over the gallery: about to be deleted. */
+  .cell.trashing {
+    opacity: 0.3;
   }
 
   .ghost.invalid {

@@ -479,6 +479,40 @@ test("phone minimum size: a card keeps room for its zones wherever it is placed"
     { page: 0, x: 4, y: 0, w: 8, h: 4 });
 });
 
+test("drop from the gallery: centred on the pointer, inside the page, smaller when it must", async () => {
+  const { newButton: make, dropPlace, pageLayout, GRIDS } = await import("../src/cockpit.ts");
+  const grid = GRIDS["8x5"];
+  const widget = (id, pos = null) => ({ ...make([]), id, pos });
+  const one = { w: 1, h: 1 };
+  const empty = [];
+
+  // Centred on the pointer: a 2×2 dropped at (3.4, 2.6) covers cells 2..3 across, 2..3 down.
+  assert.deepEqual(dropPlace(empty, { x: 3.4, y: 2.6 }, { w: 2, h: 2 }, one, grid, 0), { pos: { page: 0, x: 2, y: 2, w: 2, h: 2 }, valid: true });
+  // Kept inside the page, on the page asked for.
+  assert.deepEqual(dropPlace(empty, { x: 7.9, y: 4.9 }, { w: 3, h: 2 }, one, grid, 2).pos, { page: 2, x: 5, y: 3, w: 3, h: 2 });
+  assert.deepEqual(dropPlace(empty, { x: 0, y: 0 }, { w: 9, h: 9 }, one, grid, 0).pos, { page: 0, x: 0, y: 0, w: 8, h: 5 });
+  // Never smaller than the minimum, even when the template is.
+  assert.deepEqual(dropPlace(empty, { x: 0.5, y: 0.5 }, { w: 1, h: 1 }, { w: 3, h: 2 }, grid, 0).pos, { page: 0, x: 0, y: 0, w: 3, h: 2 });
+
+  // A widget at x 2: a 2×2 dropped against it moves one cell away rather than cover it.
+  const placed = pageLayout([widget("a", { page: 0, x: 2, y: 0, w: 1, h: 5 })], grid).flat();
+  assert.deepEqual(dropPlace(placed, { x: 1.6, y: 1 }, { w: 2, h: 2 }, one, grid, 0), { pos: { page: 0, x: 0, y: 0, w: 2, h: 2 }, valid: true });
+  assert.deepEqual(dropPlace(placed, { x: 3.4, y: 1 }, { w: 2, h: 2 }, one, grid, 0), { pos: { page: 0, x: 3, y: 0, w: 2, h: 2 }, valid: true });
+  // A gap one cell wide: it shrinks to fit there.
+  const gap = pageLayout([widget("a", { page: 0, x: 0, y: 0, w: 2, h: 5 }), widget("b", { page: 0, x: 3, y: 0, w: 5, h: 5 })], grid).flat();
+  assert.deepEqual(dropPlace(gap, { x: 2.5, y: 2 }, { w: 2, h: 2 }, one, grid, 0), { pos: { page: 0, x: 2, y: 1, w: 1, h: 2 }, valid: true });
+  // A 1×1 dropped on the widget lands beside it.
+  assert.deepEqual(dropPlace(placed, { x: 2.5, y: 1.5 }, { w: 1, h: 1 }, one, grid, 0).pos, { page: 0, x: 1, y: 1, w: 1, h: 1 });
+  // No room even at the minimum: refused, the preview keeps the full size.
+  const full = pageLayout([widget("a", { page: 0, x: 0, y: 0, w: 8, h: 5 })], grid).flat();
+  assert.deepEqual(dropPlace(full, { x: 2.5, y: 1 }, { w: 2, h: 2 }, one, grid, 0), { pos: { page: 0, x: 2, y: 0, w: 2, h: 2 }, valid: false });
+  assert.equal(dropPlace(gap, { x: 2.5, y: 2 }, { w: 2, h: 2 }, { w: 2, h: 2 }, grid, 0).valid, false);
+  // A decoration may go over a widget: it is on its own layer.
+  assert.equal(dropPlace(placed, { x: 2.5, y: 1 }, { w: 2, h: 2 }, one, grid, 0, true).valid, true);
+  // Another page is free.
+  assert.equal(dropPlace(placed, { x: 2.5, y: 1 }, { w: 2, h: 2 }, one, grid, 1).valid, true);
+});
+
 test("decorations: same kinds as controls.py, never pressed, on their own layer", async () => {
   const { DECOR_KINDS, newButton: make, pressTarget, isPressable, withType, lookStateFor, buttonProblem, vibrationFor, pageLayout, canPlace, findFreePlace, decorPlace } =
     await import("../src/cockpit.ts");

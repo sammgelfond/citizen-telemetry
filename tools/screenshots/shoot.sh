@@ -5,7 +5,10 @@
 #
 # NAME: dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared (default: all),
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open),
-# cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…d: the DASHBOARD tab's own cards; cockpit-cards-list: three of them in the button list, saved),
+# cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…d: the DASHBOARD tab's own cards; cockpit-cards-list: three of them saved; cockpit-edit / cockpit-edit-folded: the editor, with its side columns open or folded;
+# cockpit-trash / cockpit-trash-done: the HORN widget dragged over INSERT to delete it, then let go;
+# phone-cockpit / phone-cockpit-wide: the cockpit as a paired phone sees it, upright and sideways;
+# cockpit-drop / cockpit-drop-done: a rotary knob dragged from INSERT over the grid, then dropped; DROP_AT=name@x@y moves it),
 # cockpit-decor / cockpit-decor-gallery for decorations (cockpit-decor-save also presses DONE, to check the save),
 # cockpit-fine / cockpit-fine-full for the 48×27 grid (the second saves it and opens FULL SCREEN),
 # cockpit-layers / cockpit-layers-full for the layer list (locks and hides the top widget; the second saves),
@@ -46,8 +49,8 @@ shot() {
   rm -f "$OUT/$1.png"
   start
   "$EDGE" --headless=old --disable-gpu --hide-scrollbars --mute-audio --user-data-dir="$WORK/profiles/$1-$RANDOM" \
-    --window-size=1440,"$2" --virtual-time-budget=12000 --screenshot="$OUT/$1.png" \
-    "${URL}__shot?h=$3&c=$4&c2=$click2&w=1440&ht=$2" >/dev/null 2>&1
+    --window-size="$WIDTH","$2" --virtual-time-budget=12000 --screenshot="$OUT/$1.png" \
+    "${URL}__shot?h=$3&c=$4&c2=$click2&w=$WIDTH&ht=$2" >/dev/null 2>&1
   for _ in $(seq 1 30); do [ -f "$OUT/$1.png" ] && break; sleep 1; done
   sleep 1
   kill "$SERVER" 2>/dev/null
@@ -71,34 +74,42 @@ for name in "${NAMES[@]}"; do
     cockpit-picker) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-picker 1000 cockpit "EDIT%20PANELS" "SHIELDS,Value shown" ;;
     cockpit-looks) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks 900 cockpit NOCLICK ;;
     cockpit-looks-edit) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks-edit 1700 cockpit "EDIT%20PANELS" "LIGHTS" ;;
-    cockpit-looks-active) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks-active 1700 cockpit "EDIT%20PANELS" "PHONE LAYOUT,LIGHTS,ACTIVE" ;;
-    cockpit-insert) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-insert 1900 cockpit "EDIT%20PANELS" "PHONE LAYOUT,SWITCHES,Landing gear" ;;
-    cockpit-card) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Ship systems" ;;
+    cockpit-looks-active) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks-active 1700 cockpit "EDIT%20PANELS" "LIGHTS,ACTIVE" ;;
+    cockpit-insert) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-insert 1900 cockpit "EDIT%20PANELS" "SWITCHES,Landing gear" ;;
+    cockpit-card) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card 1300 cockpit "EDIT%20PANELS" "DASHBOARD widgets,Ship systems" ;;
     cockpit-card-list) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card-list 1300 cockpit "EDIT%20PANELS" "DASHBOARD widgets,Ship systems" ;;
     cockpit-card-zones) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card-zones 1300 cockpit "EDIT%20PANELS" "DASHBOARD widgets,Ship systems,SET KEY" ;;
-    cockpit-decor) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-decor 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DECOR,Frame with title" ;;
-    cockpit-decor-save) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-decor-save 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DECOR,Frame with title,DONE" ;;
+    cockpit-decor) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-decor 1300 cockpit "EDIT%20PANELS" "DECOR,Frame with title" ;;
+    cockpit-decor-save) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-decor-save 760 cockpit "EDIT%20PANELS" "DECOR,Frame with title,DONE" ;;
     cockpit-decor-gallery) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-decor-gallery 1300 cockpit "EDIT%20PANELS" "DECOR,Hazard stripe" ;;
-    cockpit-fine) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-fine 1000 cockpit "EDIT%20PANELS" "PHONE LAYOUT,48×27" ;;
-    cockpit-fine-full) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-fine-full 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,48×27,DONE,FULL SCREEN" ;;
-    cockpit-layers) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-layers 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DECOR,Frame with title,LOCK,HIDE" ;;
-    cockpit-layers-full) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-layers-full 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DECOR,Frame with title,LOCK,HIDE,DONE,FULL SCREEN" ;;
-    cockpit-insert-page) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-insert-page 1000 cockpit "EDIT%20PANELS" "PHONE LAYOUT,PAGE 2,Push button" ;;
-    cockpit-wide) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); SHOT_WIDTH=1920 shot cockpit-wide 1080 cockpit "EDIT%20PANELS" "PHONE LAYOUT,HORN" ;;
-    cockpit-controls) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-controls 2300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,SWITCHES widgets,Main power (hold),Rocker" ;;
-    cockpit-controls-full) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-controls-full 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,SWITCHES widgets,Main power (hold),Rocker,DONE,FULL SCREEN" ;;
-    cockpit-controls2) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-controls2 2300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,SWITCHES widgets,Rotary knob,3-position selector,BUTTONS widgets,Keypad" ;;
-    cockpit-controls2-full) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-controls2-full 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,SWITCHES widgets,Rotary knob,3-position selector,BUTTONS widgets,Keypad,DONE,FULL SCREEN" ;;
+    cockpit-fine) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-fine 1000 cockpit "EDIT%20PANELS" "48×27" ;;
+    cockpit-fine-full) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-fine-full 760 cockpit "EDIT%20PANELS" "48×27,DONE,FULL SCREEN" ;;
+    cockpit-layers) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-layers 1300 cockpit "EDIT%20PANELS" "DECOR,Frame with title,LOCK,HIDE" ;;
+    cockpit-layers-full) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-layers-full 760 cockpit "EDIT%20PANELS" "DECOR,Frame with title,LOCK,HIDE,DONE,FULL SCREEN" ;;
+    cockpit-insert-page) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-insert-page 1000 cockpit "EDIT%20PANELS" "PAGE 2,Push button" ;;
+    cockpit-wide) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); SHOT_WIDTH=1920 shot cockpit-wide 1080 cockpit "EDIT%20PANELS" "HORN" ;;
+    cockpit-controls) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-controls 2300 cockpit "EDIT%20PANELS" "SWITCHES widgets,Main power (hold),Rocker" ;;
+    cockpit-controls-full) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-controls-full 760 cockpit "EDIT%20PANELS" "SWITCHES widgets,Main power (hold),Rocker,DONE,FULL SCREEN" ;;
+    cockpit-controls2) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-controls2 2300 cockpit "EDIT%20PANELS" "SWITCHES widgets,Rotary knob,3-position selector,BUTTONS widgets,Keypad" ;;
+    cockpit-controls2-full) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-controls2-full 760 cockpit "EDIT%20PANELS" "SWITCHES widgets,Rotary knob,3-position selector,BUTTONS widgets,Keypad,DONE,FULL SCREEN" ;;
     cockpit-thresholds) DEMO_ENV+=(THRESHOLDS=1 SHIELD=0.72); shot cockpit-thresholds 900 cockpit NOCLICK ;;
     cockpit-thresholds-edit) DEMO_ENV+=(THRESHOLDS=1 SHIELD=0.72); shot cockpit-thresholds-edit 1700 cockpit "EDIT%20PANELS" "FUEL" ;;
-    cockpit-thresholds-full) DEMO_ENV+=(THRESHOLDS=1 SHIELD=0.72); shot cockpit-thresholds-full 760 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DONE,FULL SCREEN" ;;
+    cockpit-thresholds-full) DEMO_ENV+=(THRESHOLDS=1 SHIELD=0.72); shot cockpit-thresholds-full 760 cockpit "EDIT%20PANELS" "DONE,FULL SCREEN" ;;
     cockpit-template) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-template 1300 cockpit "EDIT%20PANELS" "SHIELDS,SAVE AS TEMPLATE,MINE widgets" ;;
-    cockpit-card-gear) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card-gear 1000 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Gear %26 VTOL" ;;
-    cockpit-cards-a) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-a 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Flight %26 instruments,Weapons %26 countermeasures,Shield quadrants,Fuel,PHONE LAYOUT,PAGE 3" ;;
-    cockpit-cards-b) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-b 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,PLATFORM,Pilot status,PHONE LAYOUT,PAGE 3" ;;
-    cockpit-cards-c) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-c 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Shield quadrants,Power,Environment,Fuel,PHONE LAYOUT,PAGE 3" ;;
-    cockpit-cards-d) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-d 1300 cockpit "EDIT%20PANELS" "PHONE LAYOUT,DASHBOARD widgets,Flight settings,Events,PHONE LAYOUT" ;;
+    cockpit-card-gear) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-card-gear 1000 cockpit "EDIT%20PANELS" "DASHBOARD widgets,Gear %26 VTOL" ;;
+    cockpit-cards-a) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-a 1300 cockpit "EDIT%20PANELS" "DASHBOARD widgets,Flight %26 instruments,Weapons %26 countermeasures,Shield quadrants,Fuel,PAGE 3" ;;
+    cockpit-cards-b) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-b 1300 cockpit "EDIT%20PANELS" "DASHBOARD widgets,PLATFORM,Pilot status,PAGE 3" ;;
+    cockpit-cards-c) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-c 1300 cockpit "EDIT%20PANELS" "DASHBOARD widgets,Shield quadrants,Power,Environment,Fuel,PAGE 3" ;;
+    cockpit-cards-d) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-d 1300 cockpit "EDIT%20PANELS" "DASHBOARD widgets,Flight settings,Events" ;;
     cockpit-cards-list) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-list 1900 cockpit "EDIT%20PANELS" "DASHBOARD widgets,Flight %26 instruments,Weapons %26 countermeasures,Shield quadrants,DONE" ;;
+    cockpit-edit) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-edit 1000 cockpit "EDIT%20PANELS" ;;
+    cockpit-drop) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-drop 1000 cockpit "EDIT%20PANELS" "SWITCHES widgets,DRAG ${DROP_AT:-rotary@0.5@0.8}" ;;
+    cockpit-drop-done) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-drop-done 1000 cockpit "EDIT%20PANELS" "SWITCHES widgets,DROP ${DROP_AT:-rotary@0.5@0.8}" ;;
+    phone-cockpit) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72 PHONEVIEW=1); SHOT_WIDTH=390 shot phone-cockpit 844 cockpit NOCLICK ;;
+    phone-cockpit-wide) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72 PHONEVIEW=1); SHOT_WIDTH=844 shot phone-cockpit-wide 390 cockpit NOCLICK ;;
+    cockpit-trash) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-trash 1000 cockpit "EDIT%20PANELS" "TRASH HORN" ;;
+    cockpit-trash-done) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-trash-done 1000 cockpit "EDIT%20PANELS" "TRASHDROP HORN" ;;
+    cockpit-edit-folded) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-edit-folded 1000 cockpit "EDIT%20PANELS" "Fold the INSERT gallery,Fold the widget settings" ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;
     settings) shot settings 900 "" "SETTINGS" ;;
     settings-cleared) shot settings-cleared 900 "" "SETTINGS" "CLEAR CACHE" ;;

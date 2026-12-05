@@ -5,8 +5,10 @@
   import { openFullView } from "./fullView";
 
   /**
-   * Full-screen phone view: one page per panel, swiped sideways. A swipe scrolls the pages,
+   * The cockpit's pages: one page per panel page, swiped sideways. A swipe scrolls the pages,
    * and the browser drops the click of a finger that moved, so a swipe never presses a key.
+   * Full screen by default (FULL SCREEN, the phone). `embedded`: the same pages inside the
+   * COCKPIT tab, at the layout editor's phone shape, with panel and page tabs and arrows.
    */
   let {
     panels,
@@ -21,7 +23,8 @@
     pressDisabled,
     keyLabel,
     onpress,
-    onclose
+    onclose = () => {},
+    embedded = false
   }: {
     panels: CockpitPanel[];
     values: Record<string, unknown>;
@@ -36,7 +39,9 @@
     keyLabel: (button: CockpitButton) => string;
     /** A press of one zone of a widget; "main" is the widget's own key. */
     onpress: (button: CockpitButton, action: string) => void;
-    onclose: () => void;
+    onclose?: () => void;
+    /** Shown inside the COCKPIT tab instead of full screen. */
+    embedded?: boolean;
   } = $props();
 
   const pages = $derived(
@@ -46,6 +51,9 @@
       const layouts = pageLayout(panel.buttons, grid).map((page) => page.filter(({ button }) => !button.hidden));
       return layouts.map((widgets, index) => ({
         key: `${panel.id}-${index}`,
+        panelId: panel.id,
+        page: index,
+        pageCount: layouts.length,
         title: layouts.length > 1 ? `${panel.title} ${index + 1}/${layouts.length}` : panel.title,
         grid,
         theme: panel.theme ?? "standard",
@@ -69,23 +77,68 @@
     scroller?.scrollTo({ left: index * scroller.clientWidth, behavior: "smooth" });
   }
 
+  /** Embedded: the height left in the window under the bars above the pages, in pixels. */
+  let roomHeight = $state(0);
+  function measureRoom() {
+    if (!embedded || !scroller) return;
+    const top = scroller.getBoundingClientRect().top + window.scrollY;
+    roomHeight = Math.max(160, window.innerHeight - top - 36);
+  }
+
   // Keep the page shown when the phone turns.
   function onResize() {
+    measureRoom();
     scroller?.scrollTo({ left: current * scroller.clientWidth });
   }
 
   let leave: (() => void) | null = null;
 
   onMount(() => {
-    leave = openFullView(onclose, { landscape: true });
+    if (!embedded) leave = openFullView(onclose, { landscape: true });
+    measureRoom();
+    // A tab shown after being hidden, or a window resized: measure again.
+    const stage = scroller?.parentElement;
+    if (embedded && stage) {
+      const observer = new ResizeObserver(() => measureRoom());
+      observer.observe(stage);
+      const stop = leave;
+      leave = () => {
+        observer.disconnect();
+        stop?.();
+      };
+    }
   });
+
+  /** First page of each panel, for the panel tabs. */
+  const panelStarts = $derived(
+    panels.map((panel) => ({ panel, index: pages.findIndex((page) => page.panelId === panel.id) })).filter((item) => item.index >= 0)
+  );
+  const shown = $derived(pages[current]);
+  /** The pages of the panel shown, for the page tabs. */
+  const panelPages = $derived(shown ? pages.map((page, index) => ({ page, index })).filter(({ page }) => page.panelId === shown.panelId) : []);
 
   onDestroy(() => leave?.());
 </script>
 
 <svelte:window onresize={onResize} />
 
-<div class="pager" role="dialog" aria-label="Cockpit, full screen">
+<div class="pager" class:embedded role={embedded ? "region" : "dialog"} aria-label={embedded ? "Cockpit pages" : "Cockpit, full screen"}>
+  {#if embedded}
+  <div class="tabs">
+    <div class="tab-group" role="group" aria-label="Panels">
+      {#each panelStarts as { panel, index } (panel.id)}
+        <button class="tab" class:active={shown?.panelId === panel.id} onclick={() => goTo(index)}>{panel.title || "PANEL"}</button>
+      {/each}
+    </div>
+    {#if panelPages.length > 1}
+      <div class="tab-group" role="group" aria-label="Pages">
+        {#each panelPages as { page, index } (page.key)}
+          <button class="tab" class:active={index === current} onclick={() => goTo(index)}>PAGE {page.page + 1}</button>
+        {/each}
+      </div>
+    {/if}
+  </div>
+  {:else}
   <header>
     <button class="close" onclick={onclose} aria-label="Leave full screen">✕</button>
     <strong>{pages[current]?.title ?? ""}</strong>
@@ -97,12 +150,17 @@
     <p class={`message tone-${messageTone}`} role="status">{message}</p>
     <button class="night-toggle" class:active={night} aria-pressed={night} onclick={() => (night = !night)} title="Dim the screen for playing in the dark">☾</button>
   </header>
+  {/if}
 
-  <div class="pages" class:night bind:this={scroller} onscroll={onScroll}>
+  <div class="stage">
+  {#if embedded}
+    <button class="arrow" aria-label="Previous page" disabled={current === 0} onclick={() => goTo(current - 1)}>‹</button>
+  {/if}
+  <div class="pages" class:night={night && !embedded} style={embedded && roomHeight ? `--room:${roomHeight}px` : undefined} bind:this={scroller} onscroll={onScroll}>
     {#each pages as page, index (page.key)}
       <section class={`page theme-${page.theme}`} class:fine={page.grid.columns > 16} style={`--columns:${page.grid.columns};--rows:${page.grid.rows}`} aria-label={page.title}>
         {#if page.widgets.length === 0}
-          <p class="empty">{panels.length && page.key.endsWith("-0") ? "No button on this panel. Add some on the PC." : "Empty page."}</p>
+          <p class="empty">{page.page > 0 ? "Empty page." : remote ? "No button on this panel. Add some on the PC." : "No button on this panel. Click EDIT PANELS to add some."}</p>
         {/if}
         {#each page.widgets as { button, pos } (button.id)}
           <div class="cell" style={`grid-area:${pos.y + 1} / ${pos.x + 1} / span ${pos.h} / span ${pos.w}`}>
@@ -126,7 +184,11 @@
       </section>
     {/each}
   </div>
-  <p class="turn">Turn the phone sideways for the best fit.</p>
+  {#if embedded}
+    <button class="arrow" aria-label="Next page" disabled={current >= pages.length - 1} onclick={() => goTo(current + 1)}>›</button>
+  {/if}
+  </div>
+  <p class="turn">{embedded ? "Turn the phone sideways, or tap FULL SCREEN, for bigger buttons." : "Turn the phone sideways for the best fit."}</p>
 </div>
 
 <style>
@@ -140,6 +202,107 @@
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     user-select: none;
     -webkit-user-select: none;
+  }
+
+  .stage {
+    display: grid;
+    min-height: 0;
+  }
+
+  /*
+   * Inside the COCKPIT tab: the page keeps the shape of the layout editor's phone (2.2:1), as large as the tab allows
+   * (its width, and the window's height under the bars above it: --room), between two arrows.
+   */
+  .pager.embedded {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    grid-template-rows: auto auto;
+    gap: 10px;
+    padding: 0;
+    background: transparent;
+  }
+
+  .embedded .stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .embedded .pages {
+    width: min(calc(100% - 100px), calc(var(--room, 70dvh) * 2.2));
+    min-width: 280px;
+    aspect-ratio: 2.2;
+    border: 1px solid var(--edge);
+    border-radius: 14px;
+    background: #0f100d;
+  }
+
+  /* A phone, or a small window: the page takes the whole width, at most a screen high once
+     scrolled to; a swipe changes the page, so the arrows go. */
+  @media (max-width: 700px), (max-height: 500px) {
+    .embedded .pages {
+      width: min(100%, calc((100dvh - 20px) * 2.2));
+      min-width: 0;
+    }
+
+    .embedded .arrow {
+      display: none;
+    }
+  }
+
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 20px;
+  }
+
+  .tab-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .tab {
+    padding: 7px 12px;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--muted);
+    font: 700 0.7rem "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+  }
+
+  .tab.active {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #141511;
+  }
+
+  .arrow {
+    width: 40px;
+    height: 120px;
+    flex: 0 0 auto;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    background: #1d1e19;
+    color: var(--accent-bright);
+    font: 700 1.4rem "Bahnschrift", sans-serif;
+    cursor: pointer;
+  }
+
+  .arrow:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+
+  .tab:focus-visible,
+  .arrow:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 
   header {
@@ -295,6 +458,11 @@
       font: 600 0.7rem "Cascadia Code", Consolas, monospace;
       text-align: center;
       pointer-events: none;
+    }
+
+    /* Under the page in the COCKPIT tab, not over it. */
+    .embedded .turn {
+      position: static;
     }
   }
 </style>

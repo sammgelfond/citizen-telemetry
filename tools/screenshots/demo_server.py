@@ -230,7 +230,12 @@ const f=document.getElementById('f');
 f.onload=()=>setTimeout(()=>{const d=f.contentDocument;
  const st=d.createElement('style'); st.textContent='*,*::before,*::after{transition:none!important}'; d.head.appendChild(st);
  const b=[...d.querySelectorAll('button')].find(x=>x.textContent.includes('CLICK')); b&&b.click();
- const next=(names)=>{if(!names.length)return; const n=names[0]; setTimeout(()=>{const all=[...d.querySelectorAll('button')]; const c=all.find(x=>x.getAttribute('aria-label')===n)||all.find(x=>(x.getAttribute('aria-label')||'').startsWith('Move '+n+'.'))||all.find(x=>x.getAttribute('aria-label')==='Edit '+n)||all.find(x=>(x.getAttribute('aria-label')||'').startsWith(n+':'))||all.find(x=>x.textContent.includes(n)); c&&(c.click(),c.focus()); next(names.slice(1));},600);};
+ // DRAG name@fx@fy: drag the INSERT card whose title holds name over the grid at that fraction of
+ // its width and height (DROP also lets it go there).
+ const drag=(n)=>{const w=f.contentWindow; const [name,fx,fy]=n.slice(5).split('@'); const card=[...d.querySelectorAll('button.card')].find(x=>(x.getAttribute('title')||'').toLowerCase().includes(name.toLowerCase())); const cv=d.querySelector('.canvas'); if(!card||!cv)return; const dt=new w.DataTransfer(); card.dispatchEvent(new w.DragEvent('dragstart',{bubbles:true,dataTransfer:dt})); setTimeout(()=>{const r=cv.getBoundingClientRect(); const o={bubbles:true,cancelable:true,dataTransfer:dt,clientX:r.left+r.width*fx,clientY:r.top+r.height*fy}; cv.dispatchEvent(new w.DragEvent('dragover',o)); if(n.startsWith('DROP ')){cv.dispatchEvent(new w.DragEvent('drop',o)); card.dispatchEvent(new w.DragEvent('dragend',{bubbles:true}));}},200);};
+// TRASH name: drag that widget on the grid over the INSERT column (TRASHDROP also lets it go there).
+ const trash=(n)=>{const w=f.contentWindow; const name=n.slice(n.indexOf(' ')+1); const grip=[...d.querySelectorAll('button.grip')].find(x=>(x.getAttribute('aria-label')||'').startsWith('Move '+name+'.')); const bin=d.querySelector('[data-trash]'); if(!grip||!bin)return; const g=grip.getBoundingClientRect(), r=bin.getBoundingClientRect(); const at=(x,y)=>({bubbles:true,cancelable:true,pointerId:1,pointerType:'mouse',isPrimary:true,button:0,buttons:1,clientX:x,clientY:y}); grip.dispatchEvent(new w.PointerEvent('pointerdown',at(g.left+g.width/2,g.top+g.height/2))); grip.dispatchEvent(new w.PointerEvent('pointermove',at(g.left+g.width/2-40,g.top+g.height/2))); setTimeout(()=>{grip.dispatchEvent(new w.PointerEvent('pointermove',at(r.left+r.width/2,r.top+200))); if(n.startsWith('TRASHDROP '))grip.dispatchEvent(new w.PointerEvent('pointerup',at(r.left+r.width/2,r.top+200)));},150);};
+ const next=(names)=>{if(!names.length)return; const n=names[0]; setTimeout(()=>{if(n.startsWith('DRAG ')||n.startsWith('DROP ')){drag(n); setTimeout(()=>next(names.slice(1)),400); return;}if(n.startsWith('TRASH ')||n.startsWith('TRASHDROP ')){trash(n); setTimeout(()=>next(names.slice(1)),400); return;} const all=[...d.querySelectorAll('button')]; const c=all.find(x=>x.getAttribute('aria-label')===n)||all.find(x=>(x.getAttribute('aria-label')||'').startsWith('Move '+n+'.'))||all.find(x=>x.getAttribute('aria-label')==='Edit '+n)||all.find(x=>(x.getAttribute('aria-label')||'').startsWith(n+':'))||all.find(x=>x.textContent.includes(n)); c&&(c.click(),c.focus()); next(names.slice(1));},600);};
  next('SECOND'.split(',').filter(Boolean));},1000);
 </script></body>"""
 original = app._serve_file
@@ -441,5 +446,11 @@ if os.environ.get("PHONE"):
         info["addresses"] = [a for a in info["addresses"] if a != "127.0.0.1"]
         return info
     app._remote_info = _shown
+# PHONEVIEW=1: the page takes itself for a paired phone (the PC server answers all the phone asks).
+if os.environ.get("PHONEVIEW"):
+    from aiohttp import web as _web
+    async def _phone_whoami(_request):
+        return _web.json_response({"remote": True, "paired": True, "device": None})
+    app._whoami = _phone_whoami
 print(app.start(), flush=True)
 time.sleep(int(sys.argv[3]) if len(sys.argv) > 3 else 40)

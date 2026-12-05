@@ -68,6 +68,7 @@
     type CockpitButton,
     type CockpitControls,
     type CockpitPanel,
+    type WidgetPos,
     type ZonePatch,
     MAX_ACTIONS,
     setZone,
@@ -159,8 +160,12 @@
   let editing = $state(false);
   /** Full-screen pages, made for a phone held sideways. */
   let fullscreen = $state(false);
-  /** Editor view: the button list, or each panel's phone page to arrange by hand. */
-  let layoutView = $state(false);
+  /** Panel shown in the editor (one at a time, picked with the panel tabs). */
+  let editPanelId = $state<string | null>(null);
+  const editPanel = $derived(controls.panels.find((panel) => panel.id === editPanelId) ?? controls.panels[0] ?? null);
+  /** Side columns of the editor folded away, for a bigger grid. */
+  let galleryFolded = $state(false);
+  let settingsFolded = $state(false);
   let saving = $state(false);
   let selected = $state<{ panelId: string; buttonId: string } | null>(null);
   let capturing = $state(false);
@@ -576,7 +581,14 @@
   function addPanel() {
     const panel = newPanel(controls.panels.map((item) => item.id));
     controls.panels.push(panel);
+    editPanelId = panel.id;
     addButton(panel.id);
+  }
+
+  function showPanel(panelId: string) {
+    editPanelId = panelId;
+    if (selected && selected.panelId !== panelId) selected = null;
+    capturing = false;
   }
 
   function addButton(panelId: string) {
@@ -589,13 +601,25 @@
   }
 
   /** Panel the INSERT gallery adds to: the one being edited, else the first. */
-  const insertTarget = $derived(selectedPanel ?? controls.panels[0] ?? null);
-  /** Page shown in PHONE LAYOUT for each panel: new widgets go there first. */
+  const insertTarget = $derived(selectedPanel ?? editPanel);
+  /** Page shown in the editor for each panel: new widgets go there first. */
   let shownPage = $state<Record<string, number>>({});
-  const insertPage = (panelId: string) => (layoutView ? shownPage[panelId] ?? 0 : 0);
+  const insertPage = (panelId: string) => shownPage[panelId] ?? 0;
 
-  function insertTemplate(template: WidgetTemplate) {
-    let panel = insertTarget;
+  /** The gallery template being dragged onto the grid, if any. */
+  // Raw: a deep proxy would break structuredClone in fromTemplate().
+  let dragged = $state.raw<WidgetTemplate | null>(null);
+  const incoming = $derived(dragged ? { name: dragged.name, size: dragged.size, button: fromTemplate(dragged.widget, []) } : null);
+
+  /** A template dropped on the grid: it goes exactly there, the others keep the place they had. */
+  function dropTemplate(panelId: string, pos: WidgetPos) {
+    const template = dragged;
+    dragged = null;
+    if (template) insertTemplate(template, { panelId, pos });
+  }
+
+  function insertTemplate(template: WidgetTemplate, at: { panelId: string; pos: WidgetPos } | null = null) {
+    let panel = at ? controls.panels.find((item) => item.id === at.panelId) ?? null : insertTarget;
     if (!panel) {
       controls.panels.push(newPanel([]));
       panel = controls.panels[controls.panels.length - 1];
@@ -604,7 +628,12 @@
     const target = controls.panels.find((item) => item.id === panel.id);
     if (!target) return;
     const button = fromTemplate(template.widget, allButtonIds(controls));
-    if (isDecor(button)) {
+    if (at) {
+      // Pin the automatic layout as it looks now, so nothing moves around the dropped widget.
+      const places = frozenPlaces(target.buttons, gridOf(target));
+      for (const item of target.buttons) item.pos = places.get(item.id) ?? null;
+      button.pos = { ...at.pos };
+    } else if (isDecor(button)) {
       // A decoration needs a place of its own: pin the automatic layout first, as it looks now.
       if (!target.buttons.some((item) => item.pos)) {
         const places = frozenPlaces(target.buttons, gridOf(target));
@@ -639,6 +668,19 @@
 
   function movePanel(index: number, step: -1 | 1) {
     controls.panels = moveItem(controls.panels, index, step);
+  }
+
+  /** A widget being dragged on the grid: the INSERT column becomes a place to drop it and delete it. */
+  let trash = $state<"off" | "ready" | "over">("off");
+
+  function deleteDropped(panelId: string, buttonId: string) {
+    const panel = controls.panels.find((item) => item.id === panelId);
+    const button = panel?.buttons.find((item) => item.id === buttonId);
+    if (!panel || !button) return;
+    panel.buttons = panel.buttons.filter((item) => item.id !== buttonId);
+    if (selected?.buttonId === buttonId) selected = null;
+    capturing = false;
+    say(`${button.label || "The widget"} deleted. UNDO brings it back.`, "good");
   }
 
   function removeSelectedButton() {
@@ -685,6 +727,7 @@
 
   function selectButton(panelId: string, buttonId: string) {
     selected = { panelId, buttonId };
+    editPanelId = panelId;
     capturing = false;
   }
 
@@ -868,10 +911,6 @@
     if (selectedButton) selectedButton.decor = kind;
   }
 
-  /** A DASHBOARD tab card (FLIGHT, WEAPONS…): in the button list it takes a whole row, taller. */
-  const isDashboardCard = (button: CockpitButton) =>
-    button.type === "card" && button.card !== null && button.card !== "ship-systems" && button.card !== "gear-vtol";
-
   function pressDisabled(button: CockpitButton): boolean {
     // A card has no key of its own: it is only "disabled" while another press runs; each zone
     // checks its own key.
@@ -1005,7 +1044,9 @@
           </div>
 {/snippet}
 
-<section class="cockpit" class:editing class:remote class:layout-view={editing && layoutView} aria-label="Cockpit control panels">
+<section class="cockpit" class:editing class:remote
+  style={editing ? `--gallery-width:${galleryFolded ? "34px" : "210px"};--settings-width:${settingsFolded ? "34px" : "290px"}` : undefined}
+  aria-label="Cockpit control panels">
   <div class="cockpit-bar">
     {#if !remote}
     <div class="cockpit-actions">
@@ -1014,10 +1055,11 @@
         <button class="button" onclick={cancelEdit} disabled={saving}>CANCEL</button>
         <button class="button" onclick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">↶ UNDO</button>
         <button class="button" onclick={redo} disabled={!canRedo} title="Redo (Ctrl+Y)" aria-label="Redo">↷ REDO</button>
-        <button class="button accent-button" onclick={addPanel}>+ NEW PANEL</button>
-        <div class="segmented view-switch" role="group" aria-label="Editor view">
-          <button class:active={!layoutView} onclick={() => (layoutView = false)}>BUTTON LIST</button>
-          <button class:active={layoutView} onclick={() => (layoutView = true)}>PHONE LAYOUT</button>
+        <div class="panel-tabs" role="group" aria-label="Panels">
+          {#each controls.panels as panel (panel.id)}
+            <button class="panel-tab" class:active={editPanel?.id === panel.id} onclick={() => showPanel(panel.id)}>{panel.title || "PANEL"}</button>
+          {/each}
+          <button class="panel-tab add-tab" onclick={addPanel}>+ PANEL</button>
         </div>
       {:else}
         <button class="button accent-button" onclick={startEditing} disabled={!loaded}>EDIT PANELS</button>
@@ -1065,7 +1107,15 @@
   {/if}
 
   <div class="cockpit-layout">
-    {#if editing}
+    {#if editing && galleryFolded}
+      <button class="fold-strip" class:trash-ready={trash !== "off"} class:trash-over={trash === "over"} data-trash
+        onclick={() => (galleryFolded = false)} aria-label="Show the INSERT gallery" title="Show the INSERT gallery">{trash === "off" ? "INSERT ›" : "✕ DELETE"}</button>
+    {:else if editing}
+      <div class="side-column" class:trash-ready={trash !== "off"} class:trash-over={trash === "over"} data-trash>
+      {#if trash !== "off"}
+        <div class="trash-zone" aria-hidden="true"><b>✕</b>DROP HERE<br />TO DELETE</div>
+      {/if}
+      <button class="fold" onclick={() => (galleryFolded = true)} aria-label="Fold the INSERT gallery" title="Fold the gallery for a bigger grid">‹</button>
       <InsertGallery
         theme={insertTarget?.theme ?? "standard"}
         target={insertTarget?.title ?? null}
@@ -1076,14 +1126,37 @@
         onexport={exportTemplates}
         onimport={importTemplates}
         busy={savingTemplate}
-        onpick={insertTemplate}
+        onpick={(template) => insertTemplate(template)}
+        ondrag={(template) => (dragged = template)}
       />
+      </div>
     {/if}
+    {#if !editing && controls.panels.length > 0}
+      <!-- In play the cockpit is its pages, the same as on the phone: one grid, nothing else. -->
+      <div class="play-pages">
+        <CockpitPager
+          embedded
+          panels={controls.panels}
+          {values}
+          {format}
+          {remote}
+          {message}
+          {messageTone}
+          {pressing}
+          runningId={macro?.buttonId ?? null}
+          {flash}
+          {pressDisabled}
+          keyLabel={(button) => pressText(button, macro)}
+          onpress={press}
+        />
+      </div>
+    {:else if editing}
+    <!-- The editor: the panel picked with the tabs above, as its pages. -->
     <div class="panel-list">
       {#each controls.panels as panel, panelIndex (panel.id)}
+        {#if panel.id === editPanel?.id}
         <article class={`control-panel theme-${panel.theme ?? "standard"}`}>
           <header>
-            {#if editing}
               <input
                 class="panel-title-input"
                 bind:value={panel.title}
@@ -1098,14 +1171,8 @@
                 <button class="icon-button" title="Move panel down" aria-label="Move panel down" disabled={panelIndex === controls.panels.length - 1} onclick={() => movePanel(panelIndex, 1)}>↓</button>
                 <button class="icon-button danger" title="Delete panel" aria-label="Delete panel" onclick={() => removePanel(panel.id)}>✕</button>
               </div>
-            {:else}
-              <h2>{panel.title}</h2>
-              {@const count = panel.buttons.filter((button) => !isDecor(button) && !button.hidden).length}
-              <span>{count} BUTTON{count === 1 ? "" : "S"}</span>
-            {/if}
           </header>
 
-          {#if editing && layoutView}
             <PanelCanvas
               {panel}
               {values}
@@ -1115,42 +1182,23 @@
               onselect={(buttonId) => selectButton(panel.id, buttonId)}
               onmessage={(text) => say(text, "error")}
               onpage={(page) => (shownPage[panel.id] = page)}
+              {incoming}
+              ondrop={(pos) => dropTemplate(panel.id, pos)}
+              ontrash={(state) => (trash = state)}
+              ondelete={(buttonId) => deleteDropped(panel.id, buttonId)}
             />
             <button class="button accent-button add-widget" onclick={() => addButton(panel.id)}>+ ADD BUTTON</button>
-          {:else}
-          <div class="button-grid">
-            <!-- Decorations belong to the phone pages, and hidden layers are drawn only while editing. -->
-            {#each panel.buttons.filter((button) => editing || (!isDecor(button) && !button.hidden)) as button (button.id)}
-              <div class="tile" class:hidden-layer={button.hidden} class:card-tile={isDashboardCard(button)}>
-                <CockpitWidget
-                  {button}
-                  {values}
-                  {format}
-                  {editing}
-                  {remote}
-                  selected={editing && selected?.buttonId === button.id}
-                  pressing={pressing === button.id}
-                  running={macro?.buttonId === button.id}
-                  flash={flash?.buttonId === button.id ? (flash.ok ? "sent" : "failed") : null}
-                  disabled={pressDisabled(button)}
-                  keyLabel={pressText(button, macro)}
-                  onpress={(action) => press(button, action)}
-                  onselect={() => selectButton(panel.id, button.id)}
-                />
-              </div>
-            {/each}
-            {#if editing}
-              <button class="control-button add-button" onclick={() => addButton(panel.id)}>
-                <span class="control-label">+ ADD BUTTON</span>
-              </button>
-            {/if}
-          </div>
-          {/if}
         </article>
+        {/if}
       {/each}
     </div>
+    {/if}
 
-    {#if editing}
+    {#if editing && settingsFolded}
+      <button class="fold-strip" onclick={() => (settingsFolded = false)} aria-label="Show the widget settings" title="Show the widget settings">‹ SETTINGS</button>
+    {:else if editing}
+      <div class="side-column">
+      <button class="fold" onclick={() => (settingsFolded = true)} aria-label="Fold the widget settings" title="Fold the settings for a bigger grid">›</button>
       <aside class="button-editor" aria-label="Button settings" bind:this={editorPane}>
         {#if selectedButton}
           <h3>WIDGET SETTINGS</h3>
@@ -1476,7 +1524,7 @@
               title="A hidden widget is drawn only while editing"
               onclick={() => selectedButton && (selectedButton.hidden = !selectedButton.hidden)}>{selectedButton.hidden ? "HIDDEN · SHOW" : "HIDE"}</button>
             <button class="button" class:accent-button={selectedButton.locked} aria-pressed={selectedButton.locked}
-              title="A locked widget cannot be moved or resized in PHONE LAYOUT"
+              title="A locked widget cannot be moved or resized on the grid"
               onclick={() => selectedButton && (selectedButton.locked = !selectedButton.locked)}>{selectedButton.locked ? "LOCKED · UNLOCK" : "LOCK"}</button>
           </div>
           <div class="editor-field">
@@ -1510,11 +1558,12 @@
             <button class="button danger-button" onclick={removeSelectedButton}>DELETE</button>
           </div>
         {:else}
-          <h3>BUTTON SETTINGS</h3>
-          <p class="hint">Pick a button on the left, or add one, to set its name, key and state light.</p>
+          <h3>WIDGET SETTINGS</h3>
+          <p class="hint">Pick a widget on the grid, or add one from INSERT, to set its name, key and state light.</p>
         {/if}
         {#if dirty}<p class="unsaved">Unsaved changes. Press DONE to save; clicks use the saved keys.</p>{/if}
       </aside>
+      </div>
     {/if}
   </div>
 </section>
@@ -1585,6 +1634,11 @@
     color: var(--muted);
   }
 
+  .play-pages {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
   .cockpit-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -1593,7 +1647,115 @@
   }
 
   .editing .cockpit-layout {
-    grid-template-columns: 210px minmax(0, 1fr) 320px;
+    grid-template-columns: var(--gallery-width, 210px) minmax(0, 1fr) var(--settings-width, 290px);
+  }
+
+  /* A side column of the editor, with its fold button in the corner. */
+  .side-column {
+    position: relative;
+    min-width: 0;
+  }
+
+  .fold {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 2;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: #23241e;
+    color: var(--accent-bright);
+    font: 700 0.85rem "Bahnschrift", sans-serif;
+    cursor: pointer;
+  }
+
+  /* A folded side column: a thin strip that opens it again. */
+  /* While a widget is dragged, the INSERT column takes it to delete it. */
+  .trash-zone {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: grid;
+    place-content: start center;
+    gap: 8px;
+    padding-top: 120px;
+    border: 2px dashed var(--error);
+    border-radius: 8px;
+    background: #141511f7;
+    color: var(--error);
+    font: 700 0.78rem "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.1em;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .trash-zone b {
+    font-size: 2rem;
+  }
+
+  .trash-over .trash-zone {
+    background: #2e1717f7;
+  }
+
+  .fold-strip.trash-ready {
+    border: 2px dashed var(--error);
+    color: var(--error);
+  }
+
+  .fold-strip.trash-over {
+    background: #3a1c1c;
+  }
+
+  .fold-strip {
+    align-self: stretch;
+    min-height: 160px;
+    padding: 10px 0;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    background: #1d1e19;
+    color: var(--accent-bright);
+    font: 700 0.68rem "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.12em;
+    writing-mode: vertical-rl;
+    cursor: pointer;
+  }
+
+  .fold:focus-visible,
+  .fold-strip:focus-visible,
+  .panel-tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .panel-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-left: 12px;
+  }
+
+  .panel-tab {
+    padding: 7px 12px;
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--muted);
+    font: 700 0.7rem "Cascadia Code", Consolas, monospace;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+  }
+
+  .panel-tab.active {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #141511;
+  }
+
+  .panel-tab.add-tab {
+    color: var(--accent-bright);
   }
 
   .panel-list {
@@ -1604,13 +1766,13 @@
     gap: 12px;
   }
 
-  /* The phone page takes the whole middle column, but never gets taller than the window
+  /* The page takes the whole middle column, but never gets taller than the window
      (the page is 2.2 times wider than tall; about 300px go to the panel's header and tools). */
-  .layout-view .panel-list {
+  .editing .panel-list {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .layout-view .panel-list > :global(*) {
+  .editing .panel-list > :global(*) {
     max-width: max(480px, calc((100vh - 300px) * 2.2));
   }
 
@@ -1619,10 +1781,6 @@
     justify-self: start;
     width: auto;
     margin-top: 8px;
-  }
-
-  .view-switch {
-    margin-left: 8px;
   }
 
   .control-panel {
@@ -1645,19 +1803,6 @@
     border-bottom: 1px solid var(--edge-soft);
   }
 
-  .control-panel h2 {
-    margin: 0;
-    color: var(--accent-bright);
-    font: 700 0.82rem "Cascadia Code", Consolas, monospace;
-    letter-spacing: 0.1em;
-  }
-
-  .control-panel header > span {
-    color: var(--muted);
-    font: 600 0.62rem "Cascadia Code", Consolas, monospace;
-    letter-spacing: 0.08em;
-  }
-
   .panel-title-input {
     min-width: 0;
     flex: 1 1 120px;
@@ -1671,48 +1816,6 @@
   .panel-tools .icon-button {
     width: 28px;
     height: 28px;
-  }
-
-  .button-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-    gap: 10px;
-  }
-
-  /* The widget fills its tile; the tile gives it the definite height its size container needs. */
-  .tile {
-    height: 112px;
-    min-width: 0;
-  }
-
-  /* A DASHBOARD card takes a whole row; it scales itself to fit (CardFace). */
-  .tile.card-tile {
-    grid-column: 1 / -1;
-    height: 200px;
-  }
-
-  .control-button {
-    display: grid;
-    min-height: 112px;
-    border: 1px solid #45443b;
-    border-radius: 8px;
-    color: var(--text);
-    cursor: pointer;
-  }
-
-  .control-button:hover {
-    border-color: #8a7959;
-  }
-
-  .control-button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  .control-label {
-    color: var(--text);
-    font: 700 0.95rem "Bahnschrift", "Segoe UI", sans-serif;
-    letter-spacing: 0.04em;
   }
 
   .keycap {
@@ -1736,20 +1839,6 @@
     border-color: var(--warning);
     color: var(--warning);
     animation: lamp-blink 1s steps(2, jump-none) infinite;
-  }
-
-  .add-button {
-    place-content: center;
-    border-style: dashed;
-    background: transparent;
-    box-shadow: none;
-    text-align: center;
-  }
-
-  .add-button .control-label {
-    padding: 0;
-    color: var(--accent);
-    font-size: 0.8rem;
   }
 
   /*
@@ -1877,11 +1966,6 @@
 
   .template-row .button {
     flex: none;
-  }
-
-  /* A hidden widget, shown faintly while editing. */
-  .tile.hidden-layer {
-    opacity: 0.35;
   }
 
   .zone-list {
@@ -2139,18 +2223,6 @@
   /* Paired phone: thumb-sized buttons, two per row, no double-tap zoom. */
   .remote .panel-list {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .remote .button-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(140px, 42vw), 1fr));
-  }
-
-  .remote .tile {
-    height: 96px;
-  }
-
-  .remote .tile.card-tile {
-    height: 180px;
   }
 
   .remote .cockpit-message {

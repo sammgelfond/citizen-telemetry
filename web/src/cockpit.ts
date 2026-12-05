@@ -726,6 +726,53 @@ export function decorPlace(panel: { grid?: GridName }, size: Size, page = 0): Wi
   return { page: pagesFrom(page)[0], x: 0, y: 0, ...cellsOn(size, gridOf(panel)) };
 }
 
+/**
+ * Where a widget dragged in from the INSERT gallery lands: centred on the pointer (`at`, in
+ * cells from the page's top left corner) and kept inside the page. When its size does not fit
+ * there, it moves one cell (the closest to the pointer first), then shrinks toward `min` where it
+ * was dropped, keeping its top left corner, the biggest size first. `valid`
+ * is false when even the smallest size covers a widget. A decoration always fits: it sits on its
+ * own layer.
+ */
+export function dropPlace(
+  placed: PlacedWidget[],
+  at: { x: number; y: number },
+  size: Size,
+  min: Size,
+  grid: Grid,
+  page: number,
+  decor = false
+): { pos: WidgetPos; valid: boolean } {
+  const w = Math.min(grid.columns, Math.max(min.w, size.w));
+  const h = Math.min(grid.rows, Math.max(min.h, size.h));
+  const clamp = (value: number, span: number, cells: number) => Math.min(cells - span, Math.max(0, value));
+  const x = clamp(Math.round(at.x - w / 2), w, grid.columns);
+  const y = clamp(Math.round(at.y - h / 2), h, grid.rows);
+  const full: WidgetPos = { page, x, y, w, h };
+  if (canPlace(placed, "", full, grid, decor)) return { pos: full, valid: true };
+  const centre = { x: at.x - w / 2, y: at.y - h / 2 };
+  const nearby: WidgetPos[] = [];
+  for (const dy of [-1, 0, 1]) {
+    for (const dx of [-1, 0, 1]) {
+      const pos = { ...full, x: x + dx, y: y + dy };
+      if ((dx || dy) && inside(grid, pos)) nearby.push(pos);
+    }
+  }
+  const distance = (pos: WidgetPos) => Math.hypot(pos.x - centre.x, pos.y - centre.y);
+  nearby.sort((a, b) => distance(a) - distance(b));
+  for (const pos of nearby) if (canPlace(placed, "", pos, grid, decor)) return { pos, valid: true };
+  const sizes: Size[] = [];
+  for (let width = w; width >= Math.min(w, min.w); width--) {
+    for (let height = h; height >= Math.min(h, min.h); height--) sizes.push({ w: width, h: height });
+  }
+  sizes.sort((a, b) => b.w * b.h - a.w * a.h);
+  for (const smaller of sizes) {
+    const pos = { page, x, y, ...smaller };
+    if (canPlace(placed, "", pos, grid, decor)) return { pos, valid: true };
+  }
+  return { pos: full, valid: false };
+}
+
 export function newPanel(taken: Iterable<string>): CockpitPanel {
   return { id: newId("panel", taken), title: "NEW PANEL", grid: DEFAULT_GRID, theme: DEFAULT_THEME, buttons: [] };
 }
