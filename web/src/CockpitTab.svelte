@@ -52,6 +52,9 @@
     captureKey,
     clampDelay,
     clampHold,
+    isModifierCode,
+    DEFAULT_HOLD_MS,
+    pickedHold,
     keyText,
     MAX_SEQUENCE_MS,
     MAX_STEP_DELAY_MS,
@@ -838,10 +841,18 @@
   function startCapture(target: CaptureTarget = { kind: "main" }) {
     captureTarget = target;
     capturing = true;
-    captureHint = "Press the key (with Ctrl / Shift / Alt if needed)…";
+    captureHint = "Press the key (with Ctrl / Shift / Alt, left or right, if needed)…";
+  }
+
+  // Modifier keys held down, by code: the only way to tell Right Alt from Left Alt.
+  const heldModifiers = new Set<string>();
+
+  function onWindowKeyup(event: KeyboardEvent) {
+    heldModifiers.delete(event.code);
   }
 
   function onWindowKeydown(event: KeyboardEvent) {
+    if (isModifierCode(event.code)) heldModifiers.add(event.code);
     // Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) in the editor; text fields keep their own undo.
     if (editing && active && !capturing && (event.ctrlKey || event.metaKey) && !event.altKey) {
       const letter = event.key.toLowerCase();
@@ -856,7 +867,7 @@
     if (!capturing || !active || !selectedButton) return;
     event.preventDefault();
     event.stopPropagation();
-    const result = captureKey(event);
+    const result = captureKey(event, heldModifiers);
     if (result.kind === "waiting") return;
     if (result.kind === "unsupported") {
       captureHint = `${event.code || "This key"} cannot be sent. Try another key.`;
@@ -917,7 +928,9 @@
 
   function applyZoneBind(bind: GameBind) {
     if (!bind.key || captureTarget.kind !== "zone") return;
-    changeZone(captureTarget.id, { key: bind.key, press: bind.press === "hold" ? "hold" : "tap" });
+    const id = captureTarget.id;
+    const zone = selectedButton?.actions.find((action) => action.id === id);
+    changeZone(id, { key: bind.key, press: bind.press, holdMs: pickedHold(bind, zone?.holdMs ?? DEFAULT_HOLD_MS) });
     capturing = false;
   }
 
@@ -926,6 +939,7 @@
     if (!selectedButton || !bind.key) return;
     selectedButton.key = { ...bind.key };
     selectedButton.press = bind.press;
+    selectedButton.holdMs = pickedHold(bind, selectedButton.holdMs);
     if (selectedButton.label === "NEW BUTTON") selectedButton.label = bind.label.toUpperCase().slice(0, MAX_LABEL_LENGTH);
     capturing = false;
   }
@@ -935,6 +949,7 @@
     if (!step || !bind.key) return;
     step.key = { ...bind.key };
     step.press = bind.press;
+    step.holdMs = pickedHold(bind, step.holdMs);
     capturing = false;
   }
 
@@ -1070,7 +1085,7 @@
   }
 </script>
 
-<svelte:window onkeydowncapture={onWindowKeydown} />
+<svelte:window onkeydowncapture={onWindowKeydown} onkeyupcapture={onWindowKeyup} onblur={() => heldModifiers.clear()} />
 
 {#if fullscreen && !editing && active}
   <CockpitPager

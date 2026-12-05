@@ -69,6 +69,10 @@ MODIFIER_CODES: dict[str, tuple[int, bool]] = {
     "ctrl": (0x1D, False),
     "shift": (0x2A, False),
     "alt": (0x38, False),
+    # The right-hand ones: Right Ctrl and Right Alt are "extended" keys, Right Shift has its own code.
+    "right_ctrl": (0x1D, True),
+    "right_shift": (0x36, False),
+    "right_alt": (0x38, True),
 }
 
 
@@ -110,13 +114,24 @@ class InputBackend(Protocol):
     def send(self, event: KeyEvent) -> bool: ...
 
 
-def key_sequence(code: str, ctrl: bool, shift: bool, alt: bool) -> tuple[list[KeyEvent], KeyEvent, KeyEvent]:
-    """Return (modifiers down, key down, key up); modifiers are released in reverse."""
+def key_sequence(
+    code: str,
+    ctrl: bool,
+    shift: bool,
+    alt: bool,
+    right_ctrl: bool = False,
+    right_shift: bool = False,
+    right_alt: bool = False,
+) -> tuple[list[KeyEvent], KeyEvent, KeyEvent]:
+    """Return (modifiers down, key down, key up); modifiers are released in reverse.
+
+    right_*: press the right-hand modifier instead of the left one (only with the modifier itself).
+    """
     if code not in SCAN_CODES:
         raise GameInputError(f"Unsupported key: {code}")
     modifiers = [
-        KeyEvent(*MODIFIER_CODES[name], key_up=False)
-        for name, enabled in (("ctrl", ctrl), ("shift", shift), ("alt", alt))
+        KeyEvent(*MODIFIER_CODES[f"right_{name}" if right else name], key_up=False)
+        for name, enabled, right in (("ctrl", ctrl, right_ctrl), ("shift", shift, right_shift), ("alt", alt, right_alt))
         if enabled
     ]
     scan, extended = SCAN_CODES[code]
@@ -139,6 +154,9 @@ class GameKeySender:
         alt: bool = False,
         hold_ms: int | None = None,
         require_foreground: bool = False,
+        right_ctrl: bool = False,
+        right_shift: bool = False,
+        right_alt: bool = False,
     ) -> None:
         """Press a key in the game.
 
@@ -146,7 +164,7 @@ class GameKeySender:
         is only sent when the game is already the active window; focus is never taken from
         whatever the player is using.
         """
-        modifiers, key_down, key_up = key_sequence(code, ctrl, shift, alt)
+        modifiers, key_down, key_up = key_sequence(code, ctrl, shift, alt, right_ctrl, right_shift, right_alt)
         hold = TAP_HOLD_SECONDS if hold_ms is None else max(MIN_HOLD_MS, min(MAX_HOLD_MS, hold_ms)) / 1000
         if not self._lock.acquire(blocking=False):
             raise GameBusyError("Another key press is still running.")

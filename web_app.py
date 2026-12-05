@@ -17,7 +17,7 @@ from aiohttp import WSMsgType, web
 
 from cockpit_images import CockpitImages, cockpit_images_directory
 from controls import MAIN_ACTION, DEFAULT_CONTROLS, controls_path, find_action, find_button, validate_controls
-from sc_keybinds import load_keybinds
+from sc_keybinds import game_data_dir, load_keybinds
 from ship_profiles import DEFAULT_PROFILE, active_profile, get_profile, load_profiles, save_profile, ship_key
 from dashboard import DEFAULT_CARD_LAYOUT, card_layout_path, load_card_layout, save_card_layout
 from detached_windows import TAB_TITLES, DetachedWindows, windows_path
@@ -153,6 +153,9 @@ class TelemetryWebApp:
         # Missions read from the game's Game.log (read only); the watcher starts with the server.
         self.game_log = GameLogReader()
         self.game_log_watcher: GameLogWatcher | None = None
+        # Where to look for the game (None: every drive) and where its default keys are cached.
+        self.game_folders: list[Path] | None = None
+        self.game_data_dir = game_data_dir()
         self.missions: dict[str, Any] = self.game_log.snapshot()
         self.ready = threading.Event()
         self.start_error: BaseException | None = None
@@ -587,7 +590,7 @@ class TelemetryWebApp:
     async def _get_keybinds(self, request: web.Request) -> web.Response:
         """The player's Star Citizen keybinds (read only), for the cockpit editor on the PC."""
         branch = request.query.get("branch")
-        return web.json_response(await asyncio.to_thread(load_keybinds, branch))
+        return web.json_response(await asyncio.to_thread(load_keybinds, branch, self.game_folders, self.game_data_dir))
 
     async def _get_controls(self, request: web.Request) -> web.Response:
         return await self._get_profile("controls", request)
@@ -668,6 +671,9 @@ class TelemetryWebApp:
             alt=key["alt"],
             hold_ms=hold_ms,
             require_foreground=require_foreground,
+            right_ctrl=key.get("rightCtrl", False),
+            right_shift=key.get("rightShift", False),
+            right_alt=key.get("rightAlt", False),
         )
 
     async def _run_sequence(self, button: dict[str, Any], from_phone: bool) -> web.Response:

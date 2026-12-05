@@ -1,18 +1,21 @@
 """Star Citizen keybinds, so a COCKPIT button can use the key an action is bound to in the game.
 
 The game only saves the binds the player changed (``actionmaps.xml``); its own defaults live in
-``Data.p4k``, which this app does not read. Defaults for common ship actions therefore come from a
-small table below, then the player's keyboard rebinds replace them. The file is only read, never
-written.
+``Data.p4k``, read by game_data.py and cached in the app's settings folder. When the archive
+cannot be read, defaults for common ship actions come from a small table below instead. The
+player's keyboard rebinds then replace the defaults. Game files are only read, never written.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import string
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from typing import Any
+
+from game_data import GameDataError, load_game_defaults
 
 GAME_DEFAULTS_VERSION = "4.10"
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -20,12 +23,12 @@ BRANCHES = ("LIVE", "PTU", "EPTU", "TECH-PREVIEW")
 PROFILE_PATH = Path("user") / "client" / "0" / "Profiles" / "default" / "actionmaps.xml"
 ACTION_PATTERN = re.compile(r"^[A-Za-z0-9_]{1,100}$")
 
-# (action, label, key, press). Keys from the community wiki (starcitizen.tools Guide:Controls,
-# July 2026); check them in Options → Keybindings, CIG changes defaults between patches.
+# (action, label, key, press): only used when Data.p4k cannot be read. Checked against the game's
+# own defaultProfile.xml for 4.10; CIG changes defaults between patches.
 DEFAULT_BINDS: list[tuple[str, str, str, str]] = [
-    ("v_flightready", "Flight ready", "r", "tap"),
+    ("v_flightready", "Flight ready", "ralt+r", "tap"),
     ("v_toggle_landing_system", "Landing mode / gear", "n", "tap"),
-    ("v_toggle_vtol", "VTOL", "k", "tap"),
+    ("v_vtol_toggle", "VTOL", "k", "tap"),
     ("v_lights", "Lights", "l", "tap"),
     ("v_power_toggle", "Power · all", "u", "tap"),
     ("v_power_toggle_thrusters", "Power · thrusters", "i", "tap"),
@@ -33,15 +36,19 @@ DEFAULT_BINDS: list[tuple[str, str, str, str]] = [
     ("v_power_toggle_weapons", "Power · weapons", "p", "tap"),
     ("v_weapon_countermeasure_decoy_launch", "Launch decoy", "h", "tap"),
     ("v_weapon_countermeasure_noise_launch", "Launch noise", "j", "tap"),
-    ("v_ifcs_vector_decoupling_toggle", "Decoupled mode", "lalt+c", "tap"),
-    ("v_toggle_quantum_mode", "Quantum travel mode", "b", "tap"),
-    ("v_toggle_mining_mode", "Mining mode", "m", "tap"),
+    ("v_ifcs_vector_decoupling_toggle", "Decoupled mode", "c", "tap"),
     ("v_toggle_scan_mode", "Scanning mode", "v", "tap"),
+    ("v_cycle_industrial_mode", "Industrial modes", "m", "tap"),
+    ("v_master_mode_cycle_long", "NAV / SCM mode (long press)", "b", "hold"),
     ("v_atc_request", "Request landing / takeoff", "lalt+n", "tap"),
 ]
 
+# How long a long press of the table is held (the game's delayed press needs 0.25 s).
+TABLE_HOLD_MS = 500
+
 _MODIFIERS = {"lalt": "alt", "lctrl": "ctrl", "lshift": "shift"}
-_RIGHT_MODIFIERS = {"ralt": "Right Alt", "rctrl": "Right Ctrl", "rshift": "Right Shift"}
+# The right-hand modifiers: sent as themselves (rightAlt…), never as the left ones.
+_RIGHT_MODIFIERS = {"ralt": "alt", "rctrl": "ctrl", "rshift": "shift"}
 _NAMED_KEYS = {
     "space": ("Space", "SPACE"), "enter": ("Enter", "ENTER"), "backspace": ("Backspace", "BKSP"),
     "tab": ("Tab", "TAB"), "escape": ("Escape", "ESC"), "insert": ("Insert", "INS"),
@@ -84,19 +91,23 @@ def parse_input(text: str) -> tuple[dict[str, Any] | None, str | None]:
     if main.startswith("mouse") or any(name.startswith("mouse") for name in modifier_names):
         return None, "Mouse button: cannot be sent."
     modifiers = {"ctrl": False, "shift": False, "alt": False}
+    right: dict[str, bool] = {}
     for name in modifier_names:
         if name in _RIGHT_MODIFIERS:
-            return None, f"Uses {_RIGHT_MODIFIERS[name]}: only the left one can be sent."
-        if name not in _MODIFIERS:
+            modifier = _RIGHT_MODIFIERS[name]
+            modifiers[modifier] = True
+            right[f"right{modifier.capitalize()}"] = True
+        elif name in _MODIFIERS:
+            modifiers[_MODIFIERS[name]] = True
+        else:
             return None, f"Unknown key '{name}'."
-        modifiers[_MODIFIERS[name]] = True
     if main in _RIGHT_MODIFIERS or main in _MODIFIERS:
         return None, "A modifier alone cannot be sent."
     found = _key_code(main)
     if found is None:
         return None, f"Unknown key '{main}'."
     code, label = found
-    return {"code": code, "label": label, **modifiers}, None
+    return {"code": code, "label": label, **modifiers, **right}, None
 
 
 def readable_action(action: str) -> str:
@@ -128,24 +139,76 @@ def read_rebinds(path: Path) -> dict[str, dict[str, Any]]:
     return found
 
 
-def _entry(action: str, label: str, text: str, press: str, source: str, multi_tap: str | None = None) -> dict[str, Any]:
+def _entry(
+    action: str,
+    label: str,
+    text: str,
+    press: str,
+    source: str,
+    multi_tap: str | None = None,
+    group: str | None = None,
+    hold_ms: int | None = None,
+) -> dict[str, Any]:
     key, problem = parse_input(text)
     if key is not None and multi_tap not in (None, "", "1"):
         key, problem = None, "Double tap: cannot be sent as one press."
-    return {"action": action, "label": label, "key": key, "press": press, "source": source, "problem": problem}
+    return {
+        "action": action,
+        "label": label,
+        "key": key,
+        "press": press,
+        "holdMs": hold_ms if press == "hold" else None,
+        "group": group,
+        "source": source,
+        "problem": problem,
+    }
 
 
-def keybind_list(rebinds: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
-    """The default table with the player's rebinds applied, then the player's other rebinds."""
+Default = tuple[str, str, str, str, str | None, int | None, bool]
+
+
+def _game_defaults(actions: list[dict[str, Any]]) -> dict[str, Default]:
+    """{action: (action, label, key, press, group, holdMs, double tap)} for every game action, in the
+    game's order; key is "" when the game binds none. An action in several action maps keeps its
+    first entry that has a key (else its first)."""
+    chosen: dict[str, Default] = {}
+    for item in actions:
+        action, keyboard = item.get("action"), item.get("keyboard")
+        if not isinstance(action, str) or not ACTION_PATTERN.match(action) or not isinstance(keyboard, str):
+            continue
+        if action in chosen and (chosen[action][2] or not keyboard.strip()):
+            continue
+        label = item.get("label") if isinstance(item.get("label"), str) else readable_action(action)
+        group = item.get("group") if isinstance(item.get("group"), str) else readable_action(str(item.get("map", "")))
+        hold = item.get("holdMs") if isinstance(item.get("holdMs"), int) else None
+        press = "hold" if item.get("press") == "hold" and hold is not None else "tap"
+        chosen[action] = (action, label, keyboard.strip(), press, group or None, hold, item.get("doubleTap") is True)
+    return chosen
+
+
+def keybind_list(rebinds: dict[str, dict[str, Any]], game_defaults: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """The defaults (the game's own, else the app's table) with the player's rebinds applied, then
+    the player's other rebinds. A rebind replaces the default, even one that unbinds the action."""
+    if game_defaults is not None:
+        every = _game_defaults(game_defaults)
+    else:
+        every = {
+            action: (action, label, key, press, None, TABLE_HOLD_MS if press == "hold" else None, False)
+            for action, label, key, press in DEFAULT_BINDS
+        }
     entries = []
     known = set()
-    for action, label, default, press in DEFAULT_BINDS:
-        known.add(action)
+    for action, label, default, press, group, hold_ms, double_tap in every.values():
         rebind = rebinds.get(action)
+        if not default and rebind is None:
+            continue  # no key in the game and none of the player's: nothing to pick
+        known.add(action)
         if rebind is None:
-            entries.append(_entry(action, label, f"kb1_{default}", press, "default"))
+            entries.append(_entry(action, label, f"kb1_{default}", press, "default", "2" if double_tap else None, group, hold_ms))
         else:
-            entries.append(_entry(action, label, rebind["input"], press, "yours", rebind["multiTap"]))
+            # The press (tap, long press, double tap) belongs to the action, whatever its key.
+            taps = rebind["multiTap"] or ("2" if double_tap else None)
+            entries.append(_entry(action, label, rebind["input"], press, "yours", taps, group, hold_ms))
     for action in sorted(set(rebinds) - known):
         rebind = rebinds[action]
         entries.append(_entry(action, readable_action(action), rebind["input"], "tap", "yours", rebind["multiTap"]))
@@ -180,7 +243,13 @@ def find_profiles(folders: list[Path] | None = None) -> dict[str, Path]:
     return profiles
 
 
-def load_keybinds(branch: str | None, folders: list[Path] | None = None) -> dict[str, Any]:
+def game_data_dir() -> Path:
+    """Where the game's default keys are cached (never the game folder)."""
+    base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    return base / "CitizenTelemetry" / "game-data"
+
+
+def load_keybinds(branch: str | None, folders: list[Path] | None = None, cache_dir: Path | None = None) -> dict[str, Any]:
     profiles = find_profiles(folders)
     chosen = branch if branch in profiles else next(iter(profiles), None)
     result: dict[str, Any] = {
@@ -188,19 +257,33 @@ def load_keybinds(branch: str | None, folders: list[Path] | None = None) -> dict
         "branch": chosen,
         "file": None,
         "defaultsVersion": GAME_DEFAULTS_VERSION,
+        "defaultsSource": "table",
         "error": None,
     }
     rebinds: dict[str, dict[str, Any]] = {}
+    game_defaults: list[dict[str, Any]] | None = None
     if chosen is None:
         result["error"] = "Star Citizen was not found: showing the default keys only."
     else:
         path = profiles[chosen]
         result["file"] = str(path)
+        branch_folder = path
+        for _ in PROFILE_PATH.parts:
+            branch_folder = branch_folder.parent
+        try:
+            defaults = load_game_defaults(branch_folder, cache_dir or game_data_dir())
+        except GameDataError as error:
+            result["error"] = f"Could not read the game's default keys ({error}): showing the app's own list."
+        else:
+            if defaults is not None:
+                game_defaults = defaults["actions"]
+                result["defaultsSource"] = "game"
+                result["defaultsVersion"] = defaults.get("version") or chosen
         try:
             rebinds = read_rebinds(path)
         except FileNotFoundError:
             pass  # nothing changed in the game yet: the defaults apply
         except (OSError, ValueError, ElementTree.ParseError) as error:
             result["error"] = f"Could not read your keybinds: {error}"
-    result["actions"] = keybind_list(rebinds)
+    result["actions"] = keybind_list(rebinds, game_defaults)
     return result

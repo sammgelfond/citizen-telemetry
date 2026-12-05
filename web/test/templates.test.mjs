@@ -104,8 +104,8 @@ test("templates: ready widgets use the game's default keys and real fields", asy
   const table = python.slice(python.indexOf("DEFAULT_BINDS"), python.indexOf("_MODIFIERS"));
   // "lalt+c" -> "ALT + C", as keyText writes it.
   const defaults = new Set(
-    [...table.matchAll(/\("v_[a-z_]+", "[^"]+", "([^"]+)", "tap"\)/g)].map((match) =>
-      match[1].split("+").map((part) => (part === "lalt" ? "ALT" : part === "lctrl" ? "CTRL" : part === "lshift" ? "SHIFT" : part.toUpperCase())).join(" + ")
+    [...table.matchAll(/\("v_[a-z_]+", "[^"]+", "([^"]+)", "(?:tap|hold)"\)/g)].map((match) =>
+      match[1].split("+").map((part) => (part === "lalt" ? "ALT" : part === "lctrl" ? "CTRL" : part === "lshift" ? "SHIFT" : part === "ralt" ? "R ALT" : part.toUpperCase())).join(" + ")
     )
   );
   assert.ok(defaults.size >= 10);
@@ -234,4 +234,12 @@ test("rotary, selector and keypad templates: no key of their own, at least their
     const min = minSize(made);
     assert.ok(template.size.w >= min.w && template.size.h >= min.h, `${id}: ${JSON.stringify(template.size)}`);
   }
+});
+
+test("templates: 4.10 keys, checked against the game's own defaults", () => {
+  const widget = (id) => fromTemplate(TEMPLATES.find((template) => template.id === id).widget, []);
+  const nav = widget("quantum");
+  assert.deepEqual([nav.key.code, nav.press, nav.holdMs], ["KeyB", "hold", 500], "B does nothing on a short press");
+  assert.deepEqual([widget("flight-ready").key.code, widget("flight-ready").key.alt, widget("flight-ready").key.rightAlt], ["KeyR", true, true], "Right Alt + R");
+  assert.deepEqual([widget("coupled").key.code, widget("coupled").key.alt], ["KeyC", false]);
 });

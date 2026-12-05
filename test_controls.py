@@ -54,6 +54,15 @@ class KeySequenceTests(unittest.TestCase):
         with self.assertRaises(GameInputError):
             key_sequence("MediaPlayPause", False, False, False)
 
+    def test_right_hand_modifiers_have_their_own_codes(self) -> None:
+        mods, _down, _up = key_sequence("KeyR", True, True, True, right_ctrl=True, right_shift=True, right_alt=True)
+        self.assertEqual([(m.scan_code, m.extended) for m in mods], [(0x1D, True), (0x36, False), (0x38, True)])
+        mods, _down, _up = key_sequence("KeyR", False, False, True, right_alt=True)
+        self.assertEqual([(m.scan_code, m.extended) for m in mods], [(0x38, True)])
+        # A right flag without its modifier presses nothing more.
+        mods, _down, _up = key_sequence("KeyR", False, False, False, right_alt=True)
+        self.assertEqual(mods, [])
+
 
 class GameKeySenderTests(unittest.TestCase):
     def test_tap_focuses_game_then_presses_and_releases_modifiers_in_order(self) -> None:
@@ -121,6 +130,7 @@ class ControlsStorageTests(unittest.TestCase):
         invalid = [
             variant(lambda d: button(d)["key"].update(code="NotAKey")),
             variant(lambda d: button(d)["key"].update(ctrl="yes")),
+            variant(lambda d: button(d)["key"].update(rightAlt="yes")),
             variant(lambda d: button(d).update(holdMs=10)),
             variant(lambda d: button(d).update(holdMs=True)),
             variant(lambda d: button(d).update(press="double")),
@@ -162,6 +172,20 @@ class ControlsApiTests(unittest.IsolatedAsyncioTestCase):
 
         response = await self.client.post("/api/controls", json={"controls": {"panels": [{"id": "x"}]}})
         self.assertEqual(response.status, 400)
+
+    async def test_a_right_alt_key_is_saved_and_sent_as_right_alt(self) -> None:
+        controls = copy.deepcopy(DEFAULT_CONTROLS)
+        controls["panels"][0]["buttons"][0]["key"] = {"code": "KeyR", "label": "R", "ctrl": False, "shift": False, "alt": True, "rightAlt": True, "rightCtrl": True}
+        response = await self.client.post("/api/controls", json={"controls": controls})
+        self.assertEqual(response.status, 200)
+        saved = (await response.json())["controls"]["panels"][0]["buttons"][0]["key"]
+        self.assertEqual(saved, {"code": "KeyR", "label": "R", "ctrl": False, "shift": False, "alt": True, "rightAlt": True})
+        response = await self.client.post("/api/controls/press", json={"buttonId": controls["panels"][0]["buttons"][0]["id"]})
+        self.assertEqual(response.status, 200)
+        self.assertEqual(
+            [(e.scan_code, e.extended, e.key_up) for e in self.backend.events],
+            [(0x38, True, False), (0x13, False, False), (0x13, False, True), (0x38, True, True)],
+        )
 
     async def test_press_sends_the_saved_key_only(self) -> None:
         response = await self.client.post("/api/controls/press", json={"buttonId": "gear"})

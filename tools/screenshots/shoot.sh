@@ -4,7 +4,8 @@
 #   tools/screenshots/shoot.sh WORK_DIR [NAME...]
 #
 # NAME: dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared (default: all),
-# or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open),
+# or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open;
+# cockpit-binds: the FROM GAME KEYBINDS list open; REALGAME=1 reads the installed game's binds, for a local check only),
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…e: the DASHBOARD tab's own cards, e has MISSIONS; cockpit-cards-list: three of them saved; cockpit-edit / cockpit-edit-folded: the editor, with its side columns open or folded;
 # cockpit-presets: the + PANEL menu; cockpit-preset-flight|combat|systems (add -2 for page 2): a ready-made panel added;
 # cockpit-panel-export / cockpit-panel-import: a panel written to a file, a panel file imported;
@@ -74,6 +75,7 @@ for name in "${NAMES[@]}"; do
     cockpit-widgets) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-widgets 900 cockpit NOCLICK ;;
     cockpit-widgets-edit) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-widgets-edit 1000 cockpit "EDIT%20PANELS" "SHIELDS" ;;
     cockpit-picker) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-picker 1000 cockpit "EDIT%20PANELS" "SHIELDS,Value shown" ;;
+    cockpit-binds) DEMO_ENV+=(WIDGETS=1); shot cockpit-binds 1000 cockpit "EDIT%20PANELS" "LIGHTS,FROM GAME KEYBINDS…" ;;
     cockpit-looks) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks 900 cockpit NOCLICK ;;
     cockpit-looks-edit) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks-edit 1700 cockpit "EDIT%20PANELS" "LIGHTS" ;;
     cockpit-looks-active) DEMO_ENV+=(WIDGETS=1 LOOKS=1 SHIELD=0.72); shot cockpit-looks-active 1700 cockpit "EDIT%20PANELS" "LIGHTS,ACTIVE" ;;

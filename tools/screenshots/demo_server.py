@@ -3,10 +3,11 @@
 Usage: python demo_server.py REPO WORK_DIR [SECONDS]
 Every file it writes lives in WORK_DIR; it never sends keys to a game. Options are
 environment variables, read below: SHIPCLASS, SHIELD, GEARSTATE ("DEPLOYED,DEPLOYED,1"),
-MACRO (1 or "running"), WIDGETS, THEME, SHIPPROFILE, DETACH ("cockpit,alerts"), PHONE. See shoot.sh.
+MACRO (1 or "running"), WIDGETS, THEME, SHIPPROFILE, DETACH ("cockpit,alerts"), PHONE, REALGAME. See shoot.sh.
 """
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -101,6 +102,10 @@ def demo_game_log(folder: Path) -> Path:
 from mission_log import GameLogReader  # noqa: E402
 
 app.game_log = GameLogReader([demo_game_log(demo / "game")])
+# The game's keybinds: none (the app's own short list), unless REALGAME=1 for a local check of the
+# picker against the installed game. Never use REALGAME for README screenshots.
+app.game_folders = None if os.environ.get("REALGAME") else []
+app.game_data_dir = demo / "game-data"
 nominal = "ANNUNCIATOR_STATE_NOMINAL"
 app.latest_values = {
     "vehicle.state.class_name": "Heavy Fighter",

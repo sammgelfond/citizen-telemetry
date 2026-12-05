@@ -887,3 +887,17 @@ test("panel files: same format and limits as the server, a first look, new ids o
   assert.equal(panel.buttons[1].id, "button-b", "the panel given is not changed");
   assert.deepEqual(withFreshIds(panel, []), panel);
 });
+
+test("captures Right Alt, Ctrl and Shift as themselves, and drops the Ctrl that AltGr adds", () => {
+  const altGr = captureKey({ code: "KeyR", key: "r", ctrlKey: true, shiftKey: false, altKey: true }, new Set(["ControlLeft", "AltRight"]));
+  assert.deepEqual(altGr.key, { code: "KeyR", label: "R", ctrl: false, shift: false, alt: true, rightAlt: true });
+  assert.equal(keyText(altGr.key), "R ALT + R");
+  // AltGr types another character (€): the key's own name is shown.
+  assert.equal(captureKey({ code: "KeyE", key: "€", ctrlKey: true, shiftKey: false, altKey: true }, new Set(["ControlLeft", "AltRight"])).key.label, "E");
+  const both = captureKey({ code: "F1", key: "F1", ctrlKey: true, shiftKey: true, altKey: false }, new Set(["ControlRight", "ShiftRight"]));
+  assert.deepEqual(both.key, { code: "F1", label: "F1", ctrl: true, shift: true, alt: false, rightCtrl: true, rightShift: true });
+  assert.equal(keyText(both.key), "R CTRL + R SHIFT + F1");
+  // Without knowing the held keys, or with the left ones, modifiers stay the left ones.
+  assert.deepEqual(captureKey({ code: "KeyN", key: "n", ctrlKey: false, shiftKey: false, altKey: true }).key, { code: "KeyN", label: "N", ctrl: false, shift: false, alt: true });
+  assert.equal(captureKey({ code: "KeyN", key: "n", ctrlKey: false, shiftKey: false, altKey: true }, new Set(["AltLeft"])).key.rightAlt, undefined);
+});

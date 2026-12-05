@@ -1,15 +1,31 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { bindOption, parseGameBinds, type GameBind, type GameBinds } from "./cockpit";
+  import SearchSelect, { type SearchGroup } from "./SearchSelect.svelte";
+  import { bindGroups, bindOption, keyText, parseGameBinds, type GameBind, type GameBinds } from "./cockpit";
 
   let { onpick }: { onpick: (bind: GameBind) => void } = $props();
 
   let binds = $state<GameBinds | null>(null);
   let loading = $state(false);
   let failed = $state("");
+  /** Why the bind just picked cannot be used (mouse, Right Alt, double tap…). */
+  let refused = $state("");
 
-  const yours = $derived(binds?.actions.filter((bind) => bind.source === "yours") ?? []);
-  const defaults = $derived(binds?.actions.filter((bind) => bind.source === "default") ?? []);
+  // A searchable list: the first line is the prompt, then the player's binds, then the game's
+  // groups. The search also reads the action's name, its group and its key.
+  const groups = $derived.by((): SearchGroup[] => [
+    { label: "", options: [{ value: "", label: loading ? "READING THE GAME KEYBINDS…" : "FROM GAME KEYBINDS…" }] },
+    ...(binds
+      ? bindGroups(binds).map((group) => ({
+          label: group.label,
+          options: group.binds.map((bind) => ({
+            value: bind.action,
+            label: bindOption(bind),
+            search: `${bind.action} ${bind.group ?? ""} ${bind.key ? keyText(bind.key) : ""}`
+          }))
+        }))
+      : [])
+  ]);
 
   // Read the file again each time the picker appears: binds changed in the game show up.
   onMount(() => {
@@ -30,40 +46,31 @@
     }
   }
 
-  function pick(event: Event & { currentTarget: HTMLSelectElement }) {
-    const bind = binds?.actions.find((item) => item.action === event.currentTarget.value);
-    event.currentTarget.value = "";
-    if (bind?.key) onpick(bind);
+  function pick(action: string) {
+    const bind = binds?.actions.find((item) => item.action === action);
+    if (!bind) return;
+    refused = bind.key ? "" : `${bind.label}: ${bind.problem ?? "cannot be sent."}`;
+    if (bind.key) onpick(bind);
   }
 </script>
 
 <div class="game-binds">
   <div class="game-binds-row">
-    <select aria-label="Use a key bound in Star Citizen" onchange={pick} disabled={loading || !binds}>
-      <option value="">{loading ? "READING THE GAME KEYBINDS…" : "FROM GAME KEYBINDS…"}</option>
-      {#if yours.length}
-        <optgroup label="YOUR BINDS">
-          {#each yours as bind (bind.action)}
-            <option value={bind.action} disabled={!bind.key}>{bindOption(bind)}</option>
-          {/each}
-        </optgroup>
-      {/if}
-      {#if defaults.length}
-        <optgroup label={`GAME DEFAULTS · ${binds?.defaultsVersion} · CHECK IN GAME`}>
-          {#each defaults as bind (bind.action)}
-            <option value={bind.action} disabled={!bind.key}>{bindOption(bind)}</option>
-          {/each}
-        </optgroup>
-      {/if}
-    </select>
+    <div class="picker">
+      <SearchSelect {groups} value="" onchange={pick} label="Use a key bound in Star Citizen" placeholder="Search actions, groups, keys…" />
+    </div>
     {#if binds && binds.branches.length > 1}
       <select class="branch" aria-label="Game version" value={binds.branch} onchange={(event) => load(event.currentTarget.value)}>
         {#each binds.branches as branch (branch)}<option value={branch}>{branch}</option>{/each}
       </select>
     {/if}
   </div>
-  {#if failed || binds?.error}
+  {#if refused}
+    <small class="problem">{refused}</small>
+  {:else if failed || binds?.error}
     <small class="problem">{failed || binds?.error}</small>
+  {:else if binds?.file && binds.defaultsSource === "game"}
+    <small title={binds.file}>Your {binds.branch} keybinds, with the game's own defaults ({binds.defaultsVersion}).</small>
   {:else if binds?.file}
     <small title={binds.file}>Read from your {binds.branch} keybinds. Defaults may change with patches: check in Options → Keybindings.</small>
   {/if}
@@ -79,6 +86,11 @@
   .game-binds-row {
     display: flex;
     gap: 6px;
+    min-width: 0;
+  }
+
+  .picker {
+    flex: 1 1 auto;
     min-width: 0;
   }
 

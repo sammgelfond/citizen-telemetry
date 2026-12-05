@@ -37,13 +37,19 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(parse_input("kb1_up")[0]["code"], "ArrowUp")
         self.assertEqual(parse_input("kb1_f12")[0]["code"], "F12")
         self.assertEqual(parse_input("kb1_ "), (None, "Unbound in the game."))
-        self.assertIn("Right Alt", parse_input("kb1_ralt+y")[1])  # never sent as Left Alt
+        # Right Alt stays Right Alt (never sent as the left one); alone it is no key.
+        self.assertEqual(
+            parse_input("kb1_ralt+y"),
+            ({"code": "KeyY", "label": "Y", "ctrl": False, "shift": False, "alt": True, "rightAlt": True}, None),
+        )
+        self.assertEqual(parse_input("kb1_rctrl+lshift+f1")[0], {"code": "F1", "label": "F1", "ctrl": True, "shift": True, "alt": False, "rightCtrl": True})
+        self.assertIn("modifier alone", parse_input("kb1_ralt")[1])
         self.assertIn("Mouse", parse_input("kb1_mouse4")[1])
         self.assertIn("Unknown", parse_input("kb1_zz")[1])
         self.assertIn("Unknown", parse_input("kb1_hyper+n")[1])
         self.assertIsNone(parse_input("js1_button3")[0])
 
-    def test_every_default_is_a_key_the_app_can_send(self) -> None:
+    def test_every_fallback_default_is_a_key_the_app_can_send(self) -> None:
         for action, _label, default, _press in DEFAULT_BINDS:
             with self.subTest(action=action):
                 key, problem = parse_input(f"kb1_{default}")
@@ -75,7 +81,7 @@ class OverlayTests(unittest.TestCase):
         self.assertEqual((entries["v_power_toggle"]["key"]["code"], entries["v_power_toggle"]["source"]), ("KeyU", "default"))
         self.assertIn("Double tap", entries["v_ifcs_vector_decoupling_toggle"]["problem"])
         self.assertIn("Mouse", entries["v_ifcs_speed_limiter_up"]["problem"])
-        self.assertIn("Right Alt", entries["v_eject"]["problem"])
+        self.assertEqual((entries["v_eject"]["key"]["code"], entries["v_eject"]["key"]["rightAlt"]), ("KeyY", True))
         turret = entries["v_enter_remote_turret_2"]
         self.assertEqual((turret["label"], turret["key"]["code"], turret["key"]["shift"]), ("Enter remote turret 2", "F2", True))
 
@@ -97,6 +103,7 @@ class OverlayTests(unittest.TestCase):
 class RouteTests(unittest.IsolatedAsyncioTestCase):
     async def test_only_the_pc_app_serves_keybinds(self) -> None:
         app = TelemetryWebApp()
+        app.game_folders = []  # never the player's own game files
         local = TestClient(TestServer(app._create_http_app()))
         remote = TestClient(TestServer(app._create_remote_app()))
         await local.start_server()

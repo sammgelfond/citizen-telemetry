@@ -166,6 +166,9 @@ def _identifier(value: object, what: str) -> str:
     return value
 
 
+RIGHT_MODIFIER_FIELDS = {"ctrl": "rightCtrl", "shift": "rightShift", "alt": "rightAlt"}
+
+
 def _validate_key(key: object) -> dict[str, Any] | None:
     if key is None:
         return None
@@ -180,8 +183,17 @@ def _validate_key(key: object) -> dict[str, Any] | None:
         if not isinstance(flag, bool):
             raise ValueError("Key modifiers must be true or false.")
         modifiers[name] = flag
+    # rightCtrl / rightShift / rightAlt: the right-hand modifier, kept only when set (and with the
+    # modifier itself), so keys without them stay as before. 0.1.10 drops them and uses the left one.
+    sides = {}
+    for name, field in RIGHT_MODIFIER_FIELDS.items():
+        side = key.get(field, False)
+        if not isinstance(side, bool):
+            raise ValueError("Key modifiers must be true or false.")
+        if side and modifiers[name]:
+            sides[field] = True
     label = _text(key.get("label", code), "Key label")
-    return {"code": code, "label": label, **modifiers}
+    return {"code": code, "label": label, **modifiers, **sides}
 
 
 def _validate_state(state: object) -> dict[str, Any]:

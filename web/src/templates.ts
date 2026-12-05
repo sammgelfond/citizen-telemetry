@@ -33,12 +33,13 @@ const ROUND = { accent: null, backlight: null, textSize: "normal" as const, shap
 const BIG = { accent: null, backlight: null, textSize: "large" as const, shape: "rounded" as const };
 
 /** A key as the game binds it by default (sc_keybinds.py, DEFAULT_BINDS). */
-const key = (code: string, label: string, mods: { ctrl?: boolean; shift?: boolean; alt?: boolean } = {}) => ({
+const key = (code: string, label: string, mods: { ctrl?: boolean; shift?: boolean; alt?: boolean; rightAlt?: boolean } = {}) => ({
   code,
   label,
   ctrl: mods.ctrl ?? false,
   shift: mods.shift ?? false,
-  alt: mods.alt ?? false
+  alt: (mods.alt || mods.rightAlt) ?? false,
+  ...(mods.rightAlt ? { rightAlt: true } : {})
 });
 const watch = (field: string, activeValue: string | null = null) => ({ field, activeValue });
 const show = (
@@ -116,8 +117,10 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
   { id: "screen-lamp", tab: "screens", name: "Lamp", size: { w: 1, h: 1 }, widget: { label: "LAMP", type: "display", key: null, display: { ...NO_DISPLAY, style: "lamp" } } },
 
   // Ready to use: the game's default key and the matching state.
-  { id: "flight-ready", tab: "buttons", name: "Flight ready", size: { w: 2, h: 1 }, widget: { label: "FLIGHT READY", key: key("KeyR", "R") } },
-  { id: "quantum", tab: "buttons", name: "Quantum mode", size: { w: 2, h: 1 }, widget: { label: "QUANTUM", key: key("KeyB", "B") } },
+  // Right Alt + R in the game (AltGr + R on AZERTY).
+  { id: "flight-ready", tab: "buttons", name: "Flight ready", size: { w: 2, h: 1 }, widget: { label: "FLIGHT READY", key: key("KeyR", "R", { rightAlt: true }) } },
+  // A long press on B switches between NAV (quantum) and SCM; a short one does nothing by default.
+  { id: "quantum", tab: "buttons", name: "NAV / SCM mode", size: { w: 2, h: 1 }, widget: { label: "NAV / SCM", key: key("KeyB", "B"), press: "hold", holdMs: 500 } },
   { id: "atc", tab: "buttons", name: "Request landing", size: { w: 2, h: 1 }, widget: { label: "REQUEST LANDING", key: key("KeyN", "N", { alt: true }) } },
   { id: "decoy", tab: "buttons", name: "Decoy", size: { w: 1, h: 1 }, widget: { label: "DECOY", key: key("KeyH", "H"), style: ROUND } },
   { id: "noise", tab: "buttons", name: "Noise", size: { w: 1, h: 1 }, widget: { label: "NOISE", key: key("KeyJ", "J"), style: ROUND } },
@@ -126,7 +129,7 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
   { id: "lights", tab: "switches", name: "Lights", size: { w: 2, h: 2 }, widget: { label: "LIGHTS", type: "toggle", key: key("KeyL", "L"), state: watch("vehicle.state.lights_enabled") } },
   // The game has no default key for the doors: pick yours with FROM GAME.
   { id: "doors", tab: "switches", name: "Doors", size: { w: 2, h: 2 }, widget: { label: "DOORS", type: "toggle", key: null, state: watch("vehicle.state.doors.open_state", "DOOR_OPEN_STATE_OPENED") } },
-  { id: "coupled", tab: "switches", name: "Coupled mode", size: { w: 2, h: 2 }, widget: { label: "COUPLED", type: "toggle", key: key("KeyC", "C", { alt: true }), state: watch(`${FLIGHT}.settings.ifcs_coupled.enabled`) } },
+  { id: "coupled", tab: "switches", name: "Coupled mode", size: { w: 2, h: 2 }, widget: { label: "COUPLED", type: "toggle", key: key("KeyC", "C"), state: watch(`${FLIGHT}.settings.ifcs_coupled.enabled`) } },
   { id: "power-hold", tab: "switches", name: "Main power (hold)", size: { w: 2, h: 2 }, widget: { label: "POWER", control: "hold-ring", key: key("KeyU", "U"), state: watch("vehicle.state.power.powerplants") } },
   { id: "power", tab: "switches", name: "Main power", size: { w: 2, h: 2 }, widget: { label: "POWER", type: "guarded", key: key("KeyU", "U"), state: watch("vehicle.state.power.powerplants") } },
   { id: "shields-bar", tab: "screens", name: "Shields", size: { w: 4, h: 1 }, widget: { label: "SHIELDS", ...show("vehicle.state.shields.level", "bar", 0, 1, "%", { thresholds: LEVEL }) } },
@@ -153,7 +156,7 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
         { id: "wpn", label: "WEAPONS", key: key("KeyP", "P"), press: "tap", holdMs: 500 },
         { id: "thr", label: "THRUST", key: key("KeyI", "I"), press: "tap", holdMs: 500 },
         { id: "shld", label: "SHIELDS", key: key("KeyO", "O"), press: "tap", holdMs: 500 },
-        { id: "qdrv", label: "QUANTUM", key: key("KeyB", "B"), press: "tap", holdMs: 500 }
+        { id: "qdrv", label: "QUANTUM", key: key("KeyB", "B"), press: "hold", holdMs: 500 }
       ]
     }
   },
@@ -195,7 +198,7 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
     size: { w: 3, h: 2 },
     // G-safe and cruise have no default key the app knows: set theirs in ZONES.
     widget: card("flight-settings", "FLIGHT SETTINGS", [
-      zone("coupled", "FLIGHT MODE", key("KeyC", "C", { alt: true })),
+      zone("coupled", "FLIGHT MODE", key("KeyC", "C")),
       zone("g-safe", "G-SAFE", null),
       zone("cruise", "CRUISE", null)
     ])
@@ -229,7 +232,7 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
   { id: "shields-power", tab: "switches", name: "Shields power", size: { w: 2, h: 2 }, widget: { label: "SHIELDS", type: "toggle", key: key("KeyO", "O"), state: watch("vehicle.state.power.shield_generators") } },
   { id: "weapons-power", tab: "switches", name: "Weapons power", size: { w: 2, h: 2 }, widget: { label: "WEAPONS", type: "toggle", key: key("KeyP", "P"), state: watch("vehicle.state.power.weapons") } },
   // The game does not report these modes: the switch has no state light.
-  { id: "mining-mode", tab: "switches", name: "Mining mode", size: { w: 2, h: 2 }, widget: { label: "MINING", type: "toggle", key: key("KeyM", "M") } },
+  { id: "mining-mode", tab: "switches", name: "Industrial modes", size: { w: 2, h: 2 }, widget: { label: "INDUSTRIAL", type: "toggle", key: key("KeyM", "M") } },
   { id: "scan-mode", tab: "switches", name: "Scanning mode", size: { w: 2, h: 2 }, widget: { label: "SCAN", type: "toggle", key: key("KeyV", "V") } },
   { id: "missile-mode", tab: "switches", name: "Missile mode", size: { w: 2, h: 2 }, widget: { label: "MISSILES", type: "toggle", key: null } },
   { id: "salvage-mode", tab: "switches", name: "Salvage mode", size: { w: 2, h: 2 }, widget: { label: "SALVAGE", type: "toggle", key: null } },

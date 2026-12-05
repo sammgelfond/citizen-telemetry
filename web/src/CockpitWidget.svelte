@@ -433,19 +433,22 @@
     color: var(--warning);
   }
 
-  /* Small widgets keep the essentials: the name, then the light. */
+  /* Small widgets keep the essentials: the name, the key (or NO KEY), then the light. */
   @container (max-height: 70px) {
-    .widget :global(.state),
-    .widget :global(.keycap) {
+    .widget :global(.state) {
       display: none;
     }
   }
 
-  /* Very short widgets (fine grid): one line of name, cut with an ellipsis. */
+  /* Very short widgets (fine grid): one line of name, cut with an ellipsis, and no key. */
   @container (max-height: 44px) {
     .widget :global(.label) {
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    .widget :global(.keycap) {
+      display: none;
     }
   }
 

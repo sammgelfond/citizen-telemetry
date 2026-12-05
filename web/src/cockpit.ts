@@ -2,7 +2,17 @@
 import type { CardName } from "./cards";
 import type { PanelPreset } from "./presets";
 
-export type BoundKey = { code: string; label: string; ctrl: boolean; shift: boolean; alt: boolean };
+/** A key and its modifiers. right*: the right-hand modifier (only set when true, with the modifier). */
+export type BoundKey = {
+  code: string;
+  label: string;
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+  rightCtrl?: boolean;
+  rightShift?: boolean;
+  rightAlt?: boolean;
+};
 export type StateSource = { field: string | null; activeValue: string | null };
 /** One key of a sequence, then a wait before the next one. */
 export type MacroStep = { key: BoundKey | null; press: "tap" | "hold"; holdMs: number; delayMs: number };
@@ -501,6 +511,9 @@ const MODIFIER_CODES = new Set([
   "ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight"
 ]);
 
+/** A modifier key (Ctrl, Shift, Alt, Windows), either side. */
+export const isModifierCode = (code: string) => MODIFIER_CODES.has(code);
+
 const NAMED_KEYS: Record<string, string> = {
   ArrowUp: "↑",
   ArrowDown: "↓",
@@ -537,31 +550,46 @@ export type KeyCapture =
   | { kind: "waiting" }
   | { kind: "unsupported"; code: string };
 
-/** Turn a keydown into a binding. A lone modifier keeps waiting for the main key. */
-export function captureKey(event: {
-  code: string;
-  key: string;
-  ctrlKey: boolean;
-  shiftKey: boolean;
-  altKey: boolean;
-}): KeyCapture {
+/**
+ * Turn a keydown into a binding. A lone modifier keeps waiting for the main key.
+ * `held`: the modifier keys held down (their codes), which tells the left one from the right one;
+ * without it every modifier is the left one.
+ */
+export function captureKey(
+  event: { code: string; key: string; ctrlKey: boolean; shiftKey: boolean; altKey: boolean },
+  held: ReadonlySet<string> = new Set()
+): KeyCapture {
   if (MODIFIER_CODES.has(event.code)) return { kind: "waiting" };
   if (!SUPPORTED_KEY_CODES.has(event.code)) return { kind: "unsupported", code: event.code };
-  return {
-    kind: "key",
-    key: {
-      code: event.code,
-      label: keyCapLabel(event.code, event.key),
-      ctrl: event.ctrlKey,
-      shift: event.shiftKey,
-      alt: event.altKey
-    }
+  const right = (pressed: boolean, side: string, other: string) => pressed && held.has(side) && !held.has(other);
+  const rightAlt = right(event.altKey, "AltRight", "AltLeft");
+  // AltGr (Right Alt on many layouts, AZERTY among them): Windows adds a Left Ctrl the player never pressed.
+  const ctrl = event.ctrlKey && !(rightAlt && !held.has("ControlRight"));
+  const key: BoundKey = {
+    code: event.code,
+    // With AltGr the character typed is another one (€…): name the key itself then.
+    label: keyCapLabel(event.code, rightAlt && !/^[a-z0-9]$/i.test(event.key) ? "" : event.key),
+    ctrl,
+    shift: event.shiftKey,
+    alt: event.altKey
   };
+  if (right(ctrl, "ControlRight", "ControlLeft")) key.rightCtrl = true;
+  if (right(event.shiftKey, "ShiftRight", "ShiftLeft")) key.rightShift = true;
+  if (rightAlt) key.rightAlt = true;
+  return { kind: "key", key };
 }
 
 export function keyText(key: BoundKey | null): string {
   if (!key) return "NO KEY";
-  return [key.ctrl && "CTRL", key.shift && "SHIFT", key.alt && "ALT", key.label].filter(Boolean).join(" + ");
+  const side = (on: boolean | undefined, name: string) => (on ? `R ${name}` : name);
+  return [
+    key.ctrl && side(key.rightCtrl, "CTRL"),
+    key.shift && side(key.rightShift, "SHIFT"),
+    key.alt && side(key.rightAlt, "ALT"),
+    key.label
+  ]
+    .filter(Boolean)
+    .join(" + ");
 }
 
 const DEPLOYMENT_PREFIX = "VEHICLE_COMPONENT_DEPLOYMENT_STATE_";
@@ -1056,14 +1084,19 @@ export function moveItem<T>(items: T[], index: number, step: -1 | 1): T[] {
   return next;
 }
 
-// --- Star Citizen keybinds, read by the app from the game's actionmaps.xml (see sc_keybinds.py) ---
+// --- Star Citizen keybinds: the game's defaults (read from Data.p4k, see game_data.py) with the
+// player's rebinds from actionmaps.xml applied (see sc_keybinds.py) ---
 
 export type GameBind = {
   action: string;
   label: string;
   key: BoundKey | null;
   press: "tap" | "hold";
-  /** "yours": changed in the game; "default": from the app's table of game defaults. */
+  /** How long to hold, for an action the game fires only after a long press; null otherwise. */
+  holdMs: number | null;
+  /** The game's group (Options → Keybindings), e.g. "Vehicles - Cockpit"; null when unknown. */
+  group: string | null;
+  /** "yours": changed in the game; "default": the game's default (or the app's own list). */
   source: "yours" | "default";
   /** Why the bind cannot be sent (mouse, double tap, unbound…), or null. */
   problem: string | null;
@@ -1074,6 +1107,8 @@ export type GameBinds = {
   branch: string | null;
   file: string | null;
   defaultsVersion: string;
+  /** "game": read from the game's own files; "table": the app's short list. */
+  defaultsSource: "game" | "table";
   error: string | null;
   actions: GameBind[];
 };
@@ -1082,7 +1117,11 @@ function parseKey(raw: unknown): BoundKey | null {
   if (typeof raw !== "object" || raw === null) return null;
   const key = raw as Record<string, unknown>;
   if (typeof key.code !== "string" || !SUPPORTED_KEY_CODES.has(key.code) || typeof key.label !== "string") return null;
-  return { code: key.code, label: key.label, ctrl: key.ctrl === true, shift: key.shift === true, alt: key.alt === true };
+  const bound: BoundKey = { code: key.code, label: key.label, ctrl: key.ctrl === true, shift: key.shift === true, alt: key.alt === true };
+  if (bound.ctrl && key.rightCtrl === true) bound.rightCtrl = true;
+  if (bound.shift && key.rightShift === true) bound.rightShift = true;
+  if (bound.alt && key.rightAlt === true) bound.rightAlt = true;
+  return bound;
 }
 
 export function parseGameBinds(raw: unknown): GameBinds {
@@ -1094,18 +1133,22 @@ export function parseGameBinds(raw: unknown): GameBinds {
     branch: text(data.branch),
     file: text(data.file),
     defaultsVersion: text(data.defaultsVersion) ?? "",
+    defaultsSource: data.defaultsSource === "game" ? "game" : "table",
     error: text(data.error),
     actions: actions.flatMap((item): GameBind[] => {
       if (typeof item !== "object" || item === null) return [];
       const entry = item as Record<string, unknown>;
       if (typeof entry.action !== "string" || typeof entry.label !== "string") return [];
       const key = parseKey(entry.key);
+      const hold = entry.press === "hold" && typeof entry.holdMs === "number";
       return [
         {
           action: entry.action,
           label: entry.label,
           key,
-          press: entry.press === "hold" ? "hold" : "tap",
+          press: hold ? "hold" : "tap",
+          holdMs: hold ? clampHold(entry.holdMs as number) : null,
+          group: text(entry.group),
           source: entry.source === "yours" ? "yours" : "default",
           problem: key ? null : text(entry.problem) ?? "Cannot be sent."
         }
@@ -1116,7 +1159,34 @@ export function parseGameBinds(raw: unknown): GameBinds {
 
 /** One line of the picker, e.g. "Landing mode / gear · N" or "Pitch up · Unbound in the game." */
 export function bindOption(bind: GameBind): string {
-  return `${bind.label} · ${bind.key ? keyText(bind.key) : bind.problem}`;
+  if (!bind.key) return `${bind.label} · ${bind.problem}`;
+  const hold = bind.press === "hold" && bind.holdMs !== null ? ` · HOLD ${Number((bind.holdMs / 1000).toFixed(2))} S` : "";
+  return `${bind.label} · ${keyText(bind.key)}${hold}`;
+}
+
+/**
+ * The picker's groups: the player's own binds first, then the defaults by the game's groups, in
+ * the game's order. Defaults from the app's short list share one group.
+ */
+export function bindGroups(binds: GameBinds): { label: string; binds: GameBind[] }[] {
+  const groups: { label: string; binds: GameBind[] }[] = [];
+  const yours = binds.actions.filter((bind) => bind.source === "yours");
+  if (yours.length) groups.push({ label: "YOUR BINDS", binds: yours });
+  const fallback = binds.defaultsSource === "game" ? `GAME DEFAULTS · ${binds.defaultsVersion}` : `GAME DEFAULTS · ${binds.defaultsVersion} · CHECK IN GAME`;
+  const byName = new Map<string, GameBind[]>();
+  for (const bind of binds.actions) {
+    if (bind.source !== "default") continue;
+    const name = bind.group ? bind.group.toUpperCase() : fallback;
+    if (!byName.has(name)) byName.set(name, []);
+    byName.get(name)!.push(bind);
+  }
+  for (const [label, list] of byName) groups.push({ label, binds: list });
+  return groups;
+}
+
+/** The hold time a picked bind gives a press: the game's long press, else what was set before. */
+export function pickedHold(bind: GameBind, current: number): number {
+  return bind.press === "hold" && bind.holdMs !== null ? bind.holdMs : current;
 }
 
 export type PlacedWidget = { button: CockpitButton; pos: WidgetPos };
