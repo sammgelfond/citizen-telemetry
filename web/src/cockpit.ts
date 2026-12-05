@@ -800,6 +800,46 @@ export function panelFromPreset(
   return panel;
 }
 
+/** Most panels in a cockpit: same as controls.py. */
+export const MAX_PANELS = 24;
+/** Panel files (EXPORT, then + PANEL → IMPORT FROM FILE): same as panel_packs.py. */
+export const PANEL_PACK_FORMAT = "citizen-telemetry-cockpit-panel";
+export const MAX_PANEL_FILE_BYTES = 48 * 1024 * 1024;
+
+/**
+ * The pack in a panel file's text, or the reason it is not one. Only a first look, so a wrong
+ * file gets a clear message at once: the server checks the panel itself.
+ */
+export function readPanelPack(text: string): { pack: Record<string, unknown> } | { error: string } {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { error: "This file is not a Citizen Telemetry panel (it is not JSON)." };
+  }
+  if (typeof data !== "object" || data === null) return { error: "This file is not a Citizen Telemetry panel." };
+  const format = (data as { format?: unknown }).format;
+  if (format === "citizen-telemetry-cockpit-templates") {
+    return { error: "This file is a template pack: import it in INSERT → MINE." };
+  }
+  if (format !== PANEL_PACK_FORMAT) return { error: "This file is not a Citizen Telemetry panel." };
+  const panel = (data as { panel?: unknown }).panel;
+  if (typeof panel !== "object" || panel === null) return { error: "This panel file is damaged." };
+  return { pack: data as Record<string, unknown> };
+}
+
+/** The panel, with a new id for itself and each widget whose id is already taken. */
+export function withFreshIds(panel: CockpitPanel, taken: Iterable<string>): CockpitPanel {
+  const used = new Set(taken);
+  const fresh = (id: string, prefix: string) => {
+    const next = used.has(id) ? newId(prefix, used) : id;
+    used.add(next);
+    return next;
+  };
+  const id = fresh(panel.id, "panel");
+  return { ...panel, id, buttons: panel.buttons.map((button) => ({ ...button, id: fresh(button.id, "button") })) };
+}
+
 export function newPanel(taken: Iterable<string>): CockpitPanel {
   return { id: newId("panel", taken), title: "NEW PANEL", grid: DEFAULT_GRID, theme: DEFAULT_THEME, buttons: [] };
 }

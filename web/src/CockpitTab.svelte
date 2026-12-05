@@ -87,6 +87,10 @@
     type DecorKind,
     frozenPlaces,
     panelFromPreset,
+    MAX_PANELS,
+    MAX_PANEL_FILE_BYTES,
+    readPanelPack,
+    withFreshIds,
     isDecor,
     gridOf,
     pageLayout,
@@ -581,7 +585,76 @@
     say("Edit mode: pick a button to change it, then press DONE to save.");
   }
 
+  /** A cockpit holds at most MAX_PANELS panels (controls.py refuses more). */
+  function roomForPanel(): boolean {
+    if (controls.panels.length < MAX_PANELS) return true;
+    say(`A cockpit holds at most ${MAX_PANELS} panels: delete one first.`, "error");
+    return false;
+  }
+
+  /** A panel file is being written or read. */
+  let panelBusy = $state(false);
+
+  /** EXPORT: the panel as shown (saved or not), with its pictures, in a file to share. */
+  async function exportPanel(panel: CockpitPanel) {
+    if (panel.buttons.length === 0) {
+      say("This panel is empty: add widgets before exporting it.", "error");
+      return;
+    }
+    panelBusy = true;
+    try {
+      const response = await fetch("/api/panels/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ panel: $state.snapshot(panel) })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Could not export the panel.");
+      say(`${panel.title || "The panel"} exported to ${body.file}. Send that file to share it; + PANEL → IMPORT FROM FILE adds it on another PC.`, "good");
+    } catch (error) {
+      say(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      panelBusy = false;
+    }
+  }
+
+  /** IMPORT FROM FILE: a panel someone exported, added as a new panel (DONE saves it). */
+  async function importPanel(file: File) {
+    presetMenu = false;
+    if (!roomForPanel()) return;
+    if (file.size > MAX_PANEL_FILE_BYTES) {
+      say("This file is too big for a panel.", "error");
+      return;
+    }
+    const read = readPanelPack(await file.text());
+    if ("error" in read) {
+      say(read.error, "error");
+      return;
+    }
+    panelBusy = true;
+    try {
+      const response = await fetch("/api/panels/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pack: read.pack })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? "Could not import the panel.");
+      const panel = withFreshIds(body.panel as CockpitPanel, [...controls.panels.map((item) => item.id), ...allButtonIds(controls)]);
+      controls.panels.push(panel);
+      editPanelId = panel.id;
+      selected = null;
+      capturing = false;
+      say(`${panel.title || "Panel"} imported: ${panel.buttons.length} widgets. Press DONE to keep it. Check the keys: they are the ones of the PC it came from.`, "good");
+    } catch (error) {
+      say(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      panelBusy = false;
+    }
+  }
+
   function addPanel() {
+    if (!roomForPanel()) return;
     const panel = newPanel(controls.panels.map((item) => item.id));
     controls.panels.push(panel);
     editPanelId = panel.id;
@@ -604,6 +677,7 @@
 
   function addPreset(preset: PanelPreset) {
     presetMenu = false;
+    if (!roomForPanel()) return;
     const panel = panelFromPreset(preset, TEMPLATES, [...controls.panels.map((item) => item.id), ...allButtonIds(controls)]);
     controls.panels.push(panel);
     editPanelId = panel.id;
@@ -1105,6 +1179,23 @@
                     <em>{presetWidgets(preset)} WIDGETS · {preset.pages.length} PAGES · {preset.theme.toUpperCase()}</em>
                   </button>
                 {/each}
+                <span class="preset-group">SHARED</span>
+                <label class="preset-file" class:disabled={panelBusy}>
+                  <strong>IMPORT FROM FILE…</strong>
+                  <small>A panel someone exported (its EXPORT button), with its pictures.</small>
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    aria-label="Import a panel file"
+                    disabled={panelBusy}
+                    onchange={(event) => {
+                      const input = event.currentTarget;
+                      const file = input.files?.[0];
+                      input.value = "";
+                      if (file) void importPanel(file);
+                    }}
+                  />
+                </label>
               </div>
             {/if}
           </div>
@@ -1215,6 +1306,8 @@
                 {#each THEMES as theme (theme)}<option value={theme}>{theme.toUpperCase()}</option>{/each}
               </select>
               <div class="panel-tools">
+                <button class="button export-panel" disabled={panelBusy} onclick={() => exportPanel(panel)}
+                  title="Write this panel, with its pictures, in a file to share it">EXPORT</button>
                 <button class="icon-button" title="Move panel up" aria-label="Move panel up" disabled={panelIndex === 0} onclick={() => movePanel(panelIndex, -1)}>↑</button>
                 <button class="icon-button" title="Move panel down" aria-label="Move panel down" disabled={panelIndex === controls.panels.length - 1} onclick={() => movePanel(panelIndex, 1)}>↓</button>
                 <button class="icon-button danger" title="Delete panel" aria-label="Delete panel" onclick={() => removePanel(panel.id)}>✕</button>
@@ -1841,6 +1934,31 @@
     cursor: pointer;
   }
 
+  .preset-file {
+    position: relative;
+    display: grid;
+    gap: 3px;
+    padding: 8px 10px;
+    border: 1px dashed var(--edge);
+    border-radius: 6px;
+    background: var(--panel-deep);
+    cursor: pointer;
+  }
+
+  .preset-file input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+
+  .preset-file.disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .preset-file:hover,
+  .preset-file:focus-within,
   .preset-menu button:hover,
   .preset-menu button:focus-visible {
     border-color: var(--accent);
@@ -1926,7 +2044,13 @@
 
   .panel-tools {
     display: flex;
+    align-items: center;
     gap: 4px;
+  }
+
+  .export-panel {
+    width: auto;
+    margin-right: 6px;
   }
 
   .panel-tools .icon-button {

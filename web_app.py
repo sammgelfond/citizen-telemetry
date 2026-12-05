@@ -45,6 +45,7 @@ from grid_layout import (
     save_grid_layout,
 )
 from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore
+from panel_packs import export_panel, import_panel
 from user_templates import TemplateStore, export_pack, import_pack, templates_path
 from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
 
@@ -54,6 +55,8 @@ WEB_DIST = ROOT / "web" / "dist"
 SOUND_PROFILE_DIR = ROOT / "config" / "saves"
 # Template packs go in a folder of their own: the sound profile list reads every file in saves.
 TEMPLATE_EXPORT_DIR = SOUND_PROFILE_DIR / "templates"
+# Exported cockpit panels: a folder of their own, so the sound profile list never reads them.
+PANEL_EXPORT_DIR = SOUND_PROFILE_DIR / "panels"
 DEFAULT_ADDRESS = "127.0.0.1:2942"
 NO_FRAMES_HINT_SECONDS = 15
 CLIENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,64}$")
@@ -132,6 +135,7 @@ class TelemetryWebApp:
         self.cockpit_images = CockpitImages(cockpit_images_directory())
         self.templates = TemplateStore(templates_path())
         self.template_export_dir = TEMPLATE_EXPORT_DIR
+        self.panel_export_dir = PANEL_EXPORT_DIR
         self.remote_port = REMOTE_PORT
         self.remote_bind = "0.0.0.0"  # every interface; the guard still only answers home-network devices
         self.remote_hosts: set[str] | None = None  # LAN addresses the phone may use as Host
@@ -257,6 +261,9 @@ class TelemetryWebApp:
         app.router.add_post("/api/templates", self._save_templates)
         app.router.add_post("/api/templates/export", self._export_templates)
         app.router.add_post("/api/templates/import", self._import_templates)
+        # Whole panels in a file, to share them (PC only, like templates).
+        app.router.add_post("/api/panels/export", self._export_panel)
+        app.router.add_post("/api/panels/import", self._import_panel)
         app.router.add_get("/{path:.*}", self._serve_file)
         return app
 
@@ -947,6 +954,36 @@ class TelemetryWebApp:
         except OSError as error:
             return web.json_response({"error": f"Could not import the templates: {error}"}, status=500)
         return web.json_response({"templates": templates, "added": added})
+
+    async def _export_panel(self, request: web.Request) -> web.Response:
+        """Write the panel in "panel" (as shown in the editor, saved or not) to config/saves/panels."""
+        payload = await self._json_object(request)
+        if payload is None:
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        try:
+            path = await asyncio.to_thread(export_panel, payload.get("panel"), self.cockpit_images, self.panel_export_dir)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not export the panel: {error}"}, status=500)
+        try:
+            shown = str(path.relative_to(ROOT))
+        except ValueError:
+            shown = str(path)
+        return web.json_response({"file": shown})
+
+    async def _import_panel(self, request: web.Request) -> web.Response:
+        """The panel of a panel file, checked, with new identifiers; the editor adds it, DONE saves it."""
+        payload = await self._json_object(request)
+        if payload is None:
+            return web.json_response({"error": "This file is not a Citizen Telemetry panel."}, status=400)
+        try:
+            panel = await asyncio.to_thread(import_panel, payload.get("pack"), self.cockpit_images)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not import the panel: {error}"}, status=500)
+        return web.json_response({"panel": panel})
 
     async def _websocket(self, request: web.Request) -> web.WebSocketResponse:
         client = web.WebSocketResponse(heartbeat=25, max_msg_size=16 * 1024)

@@ -862,3 +862,28 @@ test("a held key reads in seconds, short enough for a key chip", async () => {
   assert.equal(pressText({ ...make([]), key, press: "hold", holdMs: 1250 }, null), "Y · HOLD 1.25 S");
   assert.equal(pressText({ ...make([]), key, press: "tap" }, null), "Y");
 });
+
+test("panel files: same format and limits as the server, a first look, new ids on import", async () => {
+  const { PANEL_PACK_FORMAT, MAX_PANELS, readPanelPack, withFreshIds, newButton: make } = await import("../src/cockpit.ts");
+  const packs = readFileSync(new URL("../../panel_packs.py", import.meta.url), "utf-8");
+  assert.equal(packs.match(/^PANEL_PACK_FORMAT = "([^"]+)"/m)[1], PANEL_PACK_FORMAT);
+  const controls = readFileSync(new URL("../../controls.py", import.meta.url), "utf-8");
+  assert.equal(Number(controls.match(/^MAX_PANELS = (\d+)/m)[1]), MAX_PANELS);
+
+  const panel = { id: "panel-a", title: "DECK", grid: "8x5", theme: "standard", buttons: [{ ...make([]), id: "button-a" }, { ...make([]), id: "button-b" }] };
+  assert.ok("pack" in readPanelPack(JSON.stringify({ format: PANEL_PACK_FORMAT, version: 1, panel, pictures: {} })));
+  assert.match(readPanelPack("not json").error, /not JSON/);
+  assert.match(readPanelPack(JSON.stringify({ format: "citizen-telemetry-cockpit-templates", templates: [] })).error, /INSERT → MINE/);
+  assert.match(readPanelPack(JSON.stringify({ format: "other" })).error, /not a Citizen Telemetry panel/);
+  assert.match(readPanelPack(JSON.stringify({ format: PANEL_PACK_FORMAT })).error, /damaged/);
+  assert.match(readPanelPack("null").error, /not a Citizen Telemetry panel/);
+
+  // Only the ids already taken change; the rest stays as it was.
+  const fresh = withFreshIds(panel, ["panel-a", "button-b"]);
+  assert.notEqual(fresh.id, "panel-a");
+  assert.deepEqual(fresh.buttons.map((button) => button.id).slice(0, 1), ["button-a"]);
+  assert.ok(!["button-a", "button-b"].includes(fresh.buttons[1].id));
+  assert.equal(fresh.title, "DECK");
+  assert.equal(panel.buttons[1].id, "button-b", "the panel given is not changed");
+  assert.deepEqual(withFreshIds(panel, []), panel);
+});

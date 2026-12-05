@@ -127,10 +127,10 @@ class TemplateStore:
         return cleaned
 
 
-def _pack_file_name(name: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")[:48].rstrip("-") or "templates"
+def _pack_file_name(name: str, fallback: str = "templates") -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")[:48].rstrip("-") or fallback
     if slug.split(".", 1)[0].upper() in WINDOWS_RESERVED_NAMES:
-        slug = f"templates-{slug}"
+        slug = f"{fallback}-{slug}"
     return f"{slug}--{uuid.uuid4().hex[:8]}.json"
 
 
