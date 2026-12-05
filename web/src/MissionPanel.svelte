@@ -1,0 +1,103 @@
+<script lang="ts">
+  import {
+    END_LABELS,
+    missionFocus,
+    missionKind,
+    missionTitle,
+    recentEnd,
+    type MissionInfo,
+    type MissionsState
+  } from "./missions";
+
+  /**
+   * The MISSIONS card: the tracked mission in big with its objective, the other active missions,
+   * and the last ended ones. Read from the game's Game.log by the server, not from the telemetry
+   * stream, so it works even with the stream off.
+   */
+  let { missions }: { missions: MissionsState } = $props();
+
+  // The end banner shows for a while after a mission ends: the clock moves it on.
+  let now = $state(Date.now());
+  $effect(() => {
+    const timer = setInterval(() => (now = Date.now()), 5000);
+    return () => clearInterval(timer);
+  });
+
+  const view = $derived(missionFocus(missions));
+  const ended = $derived(recentEnd(missions, now));
+  // The mission in the banner is not listed again under it.
+  const recent = $derived(view.recent.filter((mission) => mission.id !== ended?.id));
+
+  const MARKS: Record<string, string> = { completed: "✓", failed: "✗", abandoned: "–", ended: "–", active: "›" };
+  const mark = (state: string) => MARKS[state] ?? "›";
+  const endLabel = (mission: MissionInfo) => (mission.state === "active" ? "" : END_LABELS[mission.state]);
+  // The objectives worth showing under the big title: the last few, the one in progress last.
+  const steps = (mission: MissionInfo) => mission.objectives.slice(-4);
+</script>
+
+<div class="mission-card" class:closed={missions.gameClosed}>
+  {#if !missions.available}
+    <div class="activity-empty">
+      <span class="activity-pulse"></span>
+      <strong>NO GAME LOG</strong>
+      <small>Star Citizen's Game.log was not found.</small>
+    </div>
+  {:else}
+    {#if ended}
+      <div class={`mission-banner ${ended.state}`} role="status">
+        <strong>{endLabel(ended)}</strong>
+        <span>{missionTitle(ended)}</span>
+      </div>
+    {/if}
+
+    {#if view.focus}
+      {@const focus = view.focus}
+      <section class="mission-focus" aria-label="Tracked mission">
+        <small class="mission-tag">{focus.tracked ? "TRACKED" : "ACTIVE"}{missionKind(focus) ? ` · ${missionKind(focus)}` : ""}</small>
+        <h3>{missionTitle(focus)}</h3>
+        {#if steps(focus).length}
+          <ol class="mission-steps">
+            {#each steps(focus) as step, index (index)}
+              <li class={step.state}><i>{mark(step.state)}</i><span>{step.text}</span></li>
+            {/each}
+          </ol>
+        {/if}
+        {#if !focus.objective}
+          <p class="mission-waiting">No objective shown yet{focus.tracked ? "." : ": track it in the mobiGlas."}</p>
+        {/if}
+      </section>
+    {:else if !ended}
+      <div class="activity-empty">
+        <span class="activity-pulse"></span>
+        <strong>{missions.gameClosed ? "GAME CLOSED" : "NO ACTIVE MISSION"}</strong>
+        <small>{missions.gameClosed ? "Missions end when you quit." : "Accept a contract in the mobiGlas."}</small>
+      </div>
+    {/if}
+
+    {#if view.others.length}
+      <ul class="mission-list" aria-label="Other active missions">
+        {#each view.others as mission (mission.id)}
+          <li>
+            <i>›</i>
+            <div><strong>{missionTitle(mission)}</strong><small>{mission.objective ?? missionKind(mission)}</small></div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    {#if recent.length}
+      <ul class="mission-list ended" aria-label="Last ended missions">
+        {#each recent as mission (mission.id)}
+          <li class={mission.state}>
+            <i>{mark(mission.state)}</i>
+            <div><strong>{missionTitle(mission)}</strong><small>{endLabel(mission)}</small></div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    {#if missions.gameClosed && view.focus}
+      <p class="mission-waiting">GAME CLOSED · these missions may be gone.</p>
+    {/if}
+  {/if}
+</div>

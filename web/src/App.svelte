@@ -72,6 +72,8 @@
   import FuelPanel from "./FuelPanel.svelte";
   import PowerPanel from "./PowerPanel.svelte";
   import ActivityPanel from "./ActivityPanel.svelte";
+  import MissionPanel from "./MissionPanel.svelte";
+  import { NO_MISSIONS, parseMissions, type MissionsState } from "./missions";
   import { SYSTEM_INDICATORS } from "./cards";
   import VitalsPanel from "./VitalsPanel.svelte";
   import EnvironmentPanel from "./EnvironmentPanel.svelte";
@@ -113,6 +115,7 @@
     environment: { title: "ENVIRONMENT", minW: 2, minH: 3 },
     flight_settings: { title: "FLIGHT SETTINGS", minW: 3, minH: 3 },
     events: { title: "ACTIVITY", minW: 2, minH: 4 },
+    missions: { title: "MISSIONS", minW: 3, minH: 5 },
     force_feedback: { title: "FORCE FEEDBACK", minW: 2, minH: 3 },
     turret: { title: "TURRET", minW: 2, minH: 3 },
     other: { title: "OTHER DATA", minW: 2, minH: 3 }
@@ -137,14 +140,16 @@
     { id: "events", x: 6, y: 30, w: 3, h: 10 },
     { id: "force_feedback", x: 9, y: 30, w: 3, h: 10 },
     { id: "turret", x: 0, y: 38, w: 3, h: 8 },
-    { id: "other", x: 3, y: 40, w: 9, h: 8 }
+    { id: "other", x: 3, y: 40, w: 9, h: 8 },
+    { id: "missions", x: 0, y: 48, w: 6, h: 10 }
   ];
 
   /** ON FOOT: only what matters out of a seat (FOOT_CARDS). */
   const DEFAULT_FOOT_GRID: GridItem[] = [
     { id: "vitals", x: 0, y: 0, w: 6, h: 8 },
     { id: "environment", x: 6, y: 0, w: 6, h: 8 },
-    { id: "events", x: 0, y: 8, w: 12, h: 7 }
+    { id: "missions", x: 0, y: 8, w: 6, h: 10 },
+    { id: "events", x: 6, y: 8, w: 6, h: 10 }
   ];
 
   function defaultGrid(view: DashboardView): GridItem[] {
@@ -467,6 +472,8 @@
   let showSettings = false;
   let shipProfile: ShipProfileState = parseShipProfile(null);
   let runningMacro: RunningMacro | null = null;
+  /** Missions from the game's Game.log (server side), for the MISSIONS card. */
+  let missions: MissionsState = NO_MISSIONS;
   let detachedTabs: Tab[] = [];
   let knownRevisions: Partial<Record<RevisionKey, number>> = {};
   let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0 };
@@ -686,6 +693,7 @@
         shipImagesCleared = typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0;
         shipProfile = parseShipProfile(message.shipProfile);
         runningMacro = parseRunningMacro(message.macro);
+        missions = parseMissions(message.missions);
         const nextPhoneAccess = parsePhoneAccess(message.phoneAccess);
         if (JSON.stringify(nextPhoneAccess) !== JSON.stringify(phoneAccess)) {
           phoneAccess = nextPhoneAccess;
@@ -2136,6 +2144,8 @@
                 <WeaponsPanel {values} ship={shipProfile.ship} />
               {:else if cardId === "events"}
                 <ActivityPanel {values} format={formatValue} />
+              {:else if cardId === "missions"}
+                <MissionPanel {missions} />
               {:else if cardId === "vitals"}
                 <VitalsPanel {values} />
               {:else if cardId === "environment"}
@@ -2144,7 +2154,7 @@
                 <FlightSettingsPanel {values} />
               {/if}
 
-              {#if !["weapons", "ship", "power", "events", "fuel", "flight", "vitals", "environment", "flight_settings"].includes(cardId)}
+              {#if !["weapons", "ship", "power", "events", "missions", "fuel", "flight", "vitals", "environment", "flight_settings"].includes(cardId)}
                 {@const rows = cardValues(cardId, values)}
                 {#if rows.length || !VISUAL_CARDS.has(cardId)}
                   <div class="value-list">
@@ -2553,7 +2563,7 @@
       remote={isPhone}
       {shipProfile}
       macro={runningMacro}
-      cardData={{ live: statusTone === "good", fuelEstimate, shipImages: shipImagesEnabled, shipImagesCleared }}
+      cardData={{ live: statusTone === "good", fuelEstimate, shipImages: shipImagesEnabled, shipImagesCleared, missions }}
     />
   </div>
   {/if}

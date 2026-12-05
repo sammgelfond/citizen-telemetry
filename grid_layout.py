@@ -20,7 +20,7 @@ GRID_MAX_HEIGHT = 60
 GRID_FORMAT_VERSION = 1
 GRID_VIEWS = ("ship", "foot")
 # Keep in step with FOOT_CARDS in web/src/dashboardViews.ts.
-FOOT_CARDS = ("vitals", "environment", "events")
+FOOT_CARDS = ("vitals", "environment", "events", "missions")
 
 
 def grid_layout_path() -> Path:

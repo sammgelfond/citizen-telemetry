@@ -5,7 +5,7 @@
 #
 # NAME: dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared (default: all),
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open),
-# cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…d: the DASHBOARD tab's own cards; cockpit-cards-list: three of them saved; cockpit-edit / cockpit-edit-folded: the editor, with its side columns open or folded;
+# cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…e: the DASHBOARD tab's own cards, e has MISSIONS; cockpit-cards-list: three of them saved; cockpit-edit / cockpit-edit-folded: the editor, with its side columns open or folded;
 # cockpit-presets: the + PANEL menu; cockpit-preset-flight|combat|systems (add -2 for page 2): a ready-made panel added;
 # cockpit-panel-export / cockpit-panel-import: a panel written to a file, a panel file imported;
 # cockpit-trash / cockpit-trash-done: the HORN widget dragged over INSERT to delete it, then let go;
@@ -103,6 +103,7 @@ for name in "${NAMES[@]}"; do
     cockpit-cards-b) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-b 1300 cockpit "EDIT%20PANELS" "DASHBOARD widgets,PLATFORM,Pilot status,PAGE 3" ;;
     cockpit-cards-c) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-c 1300 cockpit "EDIT%20PANELS" "DASHBOARD widgets,Shield quadrants,Power,Environment,Fuel,PAGE 3" ;;
     cockpit-cards-d) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-d 1300 cockpit "EDIT%20PANELS" "DASHBOARD widgets,Flight settings,Events" ;;
+    cockpit-cards-e) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-e 1300 cockpit "EDIT%20PANELS" "DASHBOARD widgets,Missions,Events" ;;
     cockpit-cards-list) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-cards-list 1900 cockpit "EDIT%20PANELS" "DASHBOARD widgets,Flight %26 instruments,Weapons %26 countermeasures,Shield quadrants,DONE" ;;
     cockpit-edit) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-edit 1000 cockpit "EDIT%20PANELS" ;;
     cockpit-drop) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-drop 1000 cockpit "EDIT%20PANELS" "SWITCHES widgets,DRAG ${DROP_AT:-rotary@0.5@0.8}" ;;

@@ -1867,6 +1867,171 @@ button {
   box-shadow: 0 0 0 4px #d3b77f13;
 }
 
+/* MISSIONS card (MissionPanel.svelte). */
+.mission-card {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-height: 110px;
+}
+
+.mission-card.closed {
+  opacity: 0.6;
+}
+
+.mission-banner {
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--edge);
+  border-left: 3px solid var(--muted);
+  border-radius: 3px;
+  background: var(--panel-raised);
+}
+
+.mission-banner strong {
+  color: var(--muted);
+  font: 700 0.62rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.12em;
+}
+
+.mission-banner span {
+  overflow: hidden;
+  color: var(--text);
+  font: 0.62rem "Cascadia Code", Consolas, monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mission-banner.completed {
+  border-left-color: var(--signal);
+}
+
+.mission-banner.completed strong {
+  color: var(--signal);
+}
+
+.mission-banner.failed {
+  border-left-color: var(--error);
+}
+
+.mission-banner.failed strong {
+  color: var(--error);
+}
+
+.mission-focus {
+  display: grid;
+  gap: 5px;
+  padding: 7px 8px;
+  border: 1px solid var(--edge-soft);
+  border-left: 2px solid var(--accent);
+  border-radius: 3px;
+  background: #20211d;
+}
+
+.mission-tag {
+  color: var(--accent);
+  font: 700 0.54rem "Cascadia Code", Consolas, monospace;
+  letter-spacing: 0.1em;
+}
+
+.mission-focus h3 {
+  margin: 0;
+  color: var(--text);
+  font: 600 0.82rem "Cascadia Code", Consolas, monospace;
+  line-height: 1.25;
+}
+
+.mission-steps,
+.mission-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mission-steps {
+  gap: 3px;
+}
+
+.mission-list {
+  gap: 4px;
+}
+
+.mission-steps li,
+.mission-list li {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 5px;
+  font: 0.64rem "Cascadia Code", Consolas, monospace;
+}
+
+.mission-steps i,
+.mission-list i {
+  color: var(--accent);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.mission-steps li.active span {
+  color: var(--accent-bright);
+}
+
+.mission-steps li.completed span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.mission-steps li.completed i,
+.mission-list li.completed i {
+  color: var(--signal);
+}
+
+.mission-steps li.failed i,
+.mission-list li.failed i {
+  color: var(--error);
+}
+
+.mission-waiting {
+  margin: 0;
+  color: var(--muted);
+  font: 0.58rem "Cascadia Code", Consolas, monospace;
+}
+
+.mission-list li {
+  padding: 4px 7px;
+  border: 1px solid var(--edge-soft);
+  border-radius: 3px;
+}
+
+.mission-list div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.mission-list strong,
+.mission-list small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mission-list strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.mission-list small {
+  color: var(--muted);
+  font-size: 0.56rem;
+}
+
+.mission-list.ended li {
+  opacity: 0.75;
+}
+
 .telemetry-footer {
   display: flex;
   min-height: 19px;

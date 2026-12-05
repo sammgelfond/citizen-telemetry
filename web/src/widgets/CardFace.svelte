@@ -5,6 +5,7 @@
   import FlightPanel from "../FlightPanel.svelte";
   import FlightSettingsPanel from "../FlightSettingsPanel.svelte";
   import FuelPanel from "../FuelPanel.svelte";
+  import MissionPanel from "../MissionPanel.svelte";
   import PowerPanel from "../PowerPanel.svelte";
   import ShipPanel from "../ShipPanel.svelte";
   import VitalsPanel from "../VitalsPanel.svelte";
@@ -103,6 +104,8 @@
           <FlightSettingsPanel {values} {zones} onzone={(id) => press(id)} />
         {:else if button.card === "events"}
           <ActivityPanel values={shown} format={formatShown} />
+        {:else if button.card === "missions"}
+          <MissionPanel missions={data.missions} />
         {/if}
       </div>
     </div>

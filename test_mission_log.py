@@ -8,6 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
+from grid_layout import allowed_cards, validate_grid
 from web_app import TelemetryWebApp
 from mission_log import GameLogReader, MissionTracker, newest_game_log, previous_log
 
@@ -270,6 +271,13 @@ class GameLogReaderTests(unittest.TestCase):
         self.write([at(0, "live")])
         os.utime(self.log, (old, old))
         self.assertEqual(newest_game_log([self.game]), ("PTU", ptu / "Game.log"))
+
+
+class MissionsCardTests(unittest.TestCase):
+    def test_both_dashboard_views_accept_the_missions_card(self) -> None:
+        card = [{"id": "missions", "x": 0, "y": 0, "w": 6, "h": 10}]
+        self.assertEqual(validate_grid(card, allowed_cards("foot")), card)
+        self.assertEqual(validate_grid(card, allowed_cards("ship")), card)
 
 
 class WebAppMissionTests(unittest.IsolatedAsyncioTestCase):

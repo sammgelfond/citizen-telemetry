@@ -54,6 +54,53 @@ app.foot_grid_path = demo / "grid-foot.json"
 app.dashboard_views_path = demo / "dashboard-views.json"
 app.dashboard_auto_switch = True  # not the player's own choice
 app.layout_path = demo / "layout.json"
+
+
+def demo_game_log(folder: Path) -> Path:
+    """A made-up Game.log with three missions (never the player's own log): the MISSIONS card."""
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+
+    def at(seconds_ago: float, body: str) -> str:
+        stamp = (now - timedelta(seconds=seconds_ago)).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
+        return f"<{stamp}Z> [Notice] {body}"
+
+    def accept(ago, mid, tags, contract, objective, title):
+        return [
+            at(ago, f"<CommsNotifications> SendCommsNotification +{tags},Missions.CommsNotifications.MissionAccept - [c] - Mission: [{mid}], Player: Demo[1] [Team]"),
+            at(ago, f"<CLocalMissionPhaseMarker::CreateMarker> Creating objective marker: missionId [{mid}], generator name [Demo], contract [{contract}], "
+                    f"contractDefinitionId[dddddddd-0000-0000-0000-000000000000], objectiveId [{objective}], markerEntityId [1] [Team]"),
+            at(ago, f'<SHUDEvent_OnNotification> Added notification "Contract Accepted:  {title}: " [1] to queue. New queue size: 1, MissionId: [{mid}], ObjectiveId: [] [Team]'),
+        ]
+
+    def objective(ago, label, text, mid, oid):
+        return at(ago, f'<SHUDEvent_OnNotification> Added notification "{label}: {text}: " [2] to queue. New queue size: 1, MissionId: [{mid}], ObjectiveId: [{oid}] [Team]')
+
+    a, b, c = (f"{n}{n}{n}{n}{n}{n}{n}{n}-0000-0000-0000-000000000000" for n in "abc")
+    lines = [
+        at(900, "Log started (demo)"),
+        *accept(900, c, "Missions.Organization.Hurston.Security,Missions.MissionType.Patrol", "Hurston_Patrol_0", f"{c[:8]}-0000-0000-0000-000000000001", "Patrol: Aberdeen Orbit"),
+        *accept(800, a, "Missions.Organization.Northrock.Security,Missions.MissionType.WaveAttack.Priority", "Northrock_WaveDefense_0",
+                f"{a[:8]}-0000-0000-0000-000000000001", "Outpost Under Siege: Wave Defense"),
+        objective(800, "New Objective", "Fly to the outpost near Daymar", a, f"{a[:8]}-0000-0000-0000-000000000001"),
+        at(790, f"<CObjectiveMarkerComponent::AddToPlayerDataBank> MissionObjectiveMarker_1[1] - Added to DataBank of Player: Demo[1], missionId[{a}], objectiveId[x] [Team]"),
+        *accept(700, b, "Missions.Organization.Covalex,Missions.MissionType.Delivery", "Covalex_Delivery_0", f"{b[:8]}-0000-0000-0000-000000000001", "Medical Supplies to Lorville"),
+        objective(700, "New Objective", "Pick up the cargo at Port Tressler", b, f"{b[:8]}-0000-0000-0000-000000000001"),
+        objective(300, "Objective Complete", "Fly to the outpost near Daymar", a, f"{a[:8]}-0000-0000-0000-000000000001"),
+        objective(280, "New Objective", "Defeat Hostile Ships", a, f"{a[:8]}-0000-0000-0000-000000000002"),
+        at(40, f"<MissionEnded> Received MissionEnded push message for: mission_id {c} - mission_state MISSION_STATE_COMPLETED [Team]"),
+        at(40, f"<EndMission> Ending mission for player. MissionId[{c}] Player[Demo] PlayerId[1] CompletionType[Complete] Reason[Mission Ended] [Team]"),
+    ]
+    log = folder / "LIVE" / "Game.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return folder
+
+
+from mission_log import GameLogReader  # noqa: E402
+
+app.game_log = GameLogReader([demo_game_log(demo / "game")])
 nominal = "ANNUNCIATOR_STATE_NOMINAL"
 app.latest_values = {
     "vehicle.state.class_name": "Heavy Fighter",

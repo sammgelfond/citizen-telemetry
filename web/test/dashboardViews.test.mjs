@@ -23,5 +23,5 @@ test("only a clear sideways swipe changes the view", () => {
 });
 
 test("the ON FOOT view only offers cards that matter on foot", () => {
-  assert.deepEqual([...FOOT_CARDS], ["vitals", "environment", "events"]);
+  assert.deepEqual([...FOOT_CARDS], ["vitals", "environment", "events", "missions"]);
 });

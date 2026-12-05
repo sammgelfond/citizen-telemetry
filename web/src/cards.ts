@@ -3,6 +3,8 @@
  * DASHBOARD tab and the cockpit, so both draw the same thing.
  */
 
+import type { MissionsState } from "./missions";
+
 /** Same list as CARDS in controls.py (checked by the tests). */
 export type CardName =
   | "ship-systems"
@@ -16,7 +18,8 @@ export type CardName =
   | "vitals"
   | "environment"
   | "flight-settings"
-  | "events";
+  | "events"
+  | "missions";
 export const CARDS: readonly CardName[] = [
   "ship-systems",
   "gear-vtol",
@@ -29,7 +32,8 @@ export const CARDS: readonly CardName[] = [
   "vitals",
   "environment",
   "flight-settings",
-  "events"
+  "events",
+  "missions"
 ];
 
 /**
@@ -47,13 +51,17 @@ export type CardData = {
   shipImagesCleared: number;
   /** Ship flown now (class name), for the countermeasure peaks of the WEAPONS card. */
   ship: string | null;
+  /** Missions read from the game's Game.log, for the MISSIONS card. */
+  missions: MissionsState;
 };
 export const NO_CARD_DATA: CardData = {
   live: false,
   fuelEstimate: { hydrogenMinutes: null, quantumJumps: null, lastJumpUse: null },
   shipImages: false,
   shipImagesCleared: 0,
-  ship: null
+  ship: null,
+  // Same as NO_MISSIONS in missions.ts (a .ts module here may only import types).
+  missions: { available: false, branch: null, gameClosed: false, trackedId: null, missions: [] }
 };
 
 /**
@@ -72,7 +80,8 @@ export const CARD_LAYOUT_WIDTH: Partial<Record<CardName, number>> = {
   vitals: 300,
   environment: 240,
   "flight-settings": 340,
-  events: 240
+  events: 240,
+  missions: 280
 };
 
 /**
@@ -129,7 +138,8 @@ export const CARD_ZONE_LIST: Record<CardName, readonly { id: string; label: stri
   vitals: [],
   environment: [],
   "flight-settings": FLIGHT_SETTINGS_ZONES.map(({ id, label }) => ({ id, label })),
-  events: []
+  events: [],
+  missions: []
 };
 
 /** Zone ids each card can have (an action with another id is never drawn). */

@@ -45,6 +45,7 @@ CARDS = (
     "environment",
     "flight-settings",
     "events",
+    "missions",
 )
 # A "button" drawn as another control (web/src/widgets/); None is a plain button. Older versions
 # ignore the field and show a plain button. "hold-ring" is kept pressed until its ring is full

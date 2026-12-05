@@ -201,6 +201,7 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
     ])
   },
   { id: "card-events", tab: "dashboard", name: "Events", size: { w: 3, h: 2 }, widget: card("events", "EVENTS") },
+  { id: "card-missions", tab: "dashboard", name: "Missions", size: { w: 3, h: 3 }, widget: card("missions", "MISSIONS") },
   { id: "decor-frame", tab: "decor", name: "Frame with title", size: { w: 4, h: 3 }, widget: decor("frame", "FLIGHT") },
   { id: "decor-divider", tab: "decor", name: "Divider", size: { w: 4, h: 1 }, widget: decor("divider", "") },
   { id: "decor-divider-title", tab: "decor", name: "Titled divider", size: { w: 4, h: 1 }, widget: decor("divider", "SYSTEMS") },
