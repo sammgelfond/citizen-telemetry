@@ -1,6 +1,8 @@
 <script lang="ts">
   import { numberValue, percent } from "./dashboard";
   import { shipDisplayName, shipImageUrl } from "./visuals";
+  import { gameName, type ItemNames } from "./weapons";
+  import { roleLine, specsFor, specsLine, type ShipSpecs } from "./shipSpecs";
   import ShipSystems from "./cards/ShipSystems.svelte";
   import VehicleSilhouette from "./visuals/VehicleSilhouette.svelte";
 
@@ -10,6 +12,8 @@
     live,
     shipImages,
     shipImagesCleared = 0,
+    names = {},
+    specs = null,
     format
   }: {
     values: Record<string, string | number | boolean | null>;
@@ -19,6 +23,10 @@
     shipImages: boolean;
     /** When the picture cache was last cleared (a new picture URL after a clear). */
     shipImagesCleared?: number;
+    /** The game's own ship names, when the PC app has read them. */
+    names?: ItemNames;
+    /** The ship's own specs (crew, size, speeds), when the PC app has read them. */
+    specs?: ShipSpecs | null;
     format: (value: string | number | boolean | null | undefined) => string;
   } = $props();
 
@@ -37,6 +45,9 @@
     const raw = values["vehicle.state.flight.state.gear"];
     return raw === undefined || raw === null ? "—" : format(raw);
   });
+  const shipSpecs = $derived(specsFor(specs, shipClass));
+  const role = $derived(roleLine(shipSpecs));
+  const facts = $derived(specsLine(shipSpecs));
   const powerPlants = $derived(values["vehicle.state.power.powerplants"] === true);
   const engines = $derived(values["vehicle.state.power.engines"] === true);
   const lights = $derived(values["vehicle.state.lights_enabled"] === true);
@@ -45,14 +56,16 @@
 <div class="ship-overview">
   <div class="ship-identity">
     <VehicleSilhouette type={values["vehicle.state.type"]} {live} shipImage={shipImageUrl(shipClass, shipImages, shipImagesCleared)} />
-    <span>{shipDisplayName(shipClass) ?? "UNKNOWN SHIP"}</span>
+    <span title={typeof shipClass === "string" ? shipClass : undefined}>{gameName(names, shipClass)?.short ?? shipDisplayName(shipClass) ?? "UNKNOWN SHIP"}</span>
     <small title="Identification">{live ? "LIVE STREAM" : "STANDBY"}</small>
   </div>
   <div class="ship-detail">
     <div class="ship-name">
       <small>PLATFORM</small>
-      <strong>{shipDisplayName(shipName) ?? "NAME NOT TRANSMITTED"}</strong>
+      <strong>{gameName(names, shipName)?.name ?? shipDisplayName(shipName) ?? "NAME NOT TRANSMITTED"}</strong>
       <span>{maker}</span>
+      {#if role}<span class="ship-role" title={role}>{role}</span>{/if}
+      {#if facts}<span class="ship-facts" title={`${facts} · from the game's files (the ship as sold)`}>{facts}</span>{/if}
     </div>
     <div class="ship-bars">
       <div class="ship-bar-row">

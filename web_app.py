@@ -34,7 +34,9 @@ from remote_access import (
 )
 from game_input import GameBusyError, GameInputError, GameKeySender
 from mission_log import GameLogReader, GameLogWatcher
-from mission_texts import MissionTexts, game_data_summary, reload_game_data
+from item_names import item_name, load_item_names
+from ship_specs import load_ship_specs, specs_for
+from mission_texts import GameTable, game_data_summary, reload_game_data
 from grid_layout import (
     GRID_VIEWS,
     allowed_cards,
@@ -102,6 +104,10 @@ async def same_origin_only(request: web.Request, handler: Any) -> web.StreamResp
     return await handler(request)
 
 
+# Telemetry fields naming the ship by its class; weapons are "weapons.weapons.<n>.name".
+ITEM_NAME_PATHS = frozenset({"vehicle.state.class_name", "vehicle.state.name"})
+
+
 class TelemetryWebApp:
     def __init__(self, address: str = DEFAULT_ADDRESS) -> None:
         self.address = address
@@ -156,7 +162,11 @@ class TelemetryWebApp:
         # briefs are cached.
         self.game_folders: list[Path] | None = None
         self.game_data_dir = game_data_dir()
-        self.mission_texts = MissionTexts(self.game_data_dir)
+        self.mission_texts = GameTable(self.game_data_dir)
+        # The names the game shows for ships and weapons, read from the followed Game.log's branch.
+        self.item_names = GameTable(self.game_data_dir, load_item_names, "item names")
+        # The flown ship's own specs (crew, size, speeds, tanks), from the same branch.
+        self.ship_specs = GameTable(self.game_data_dir, load_ship_specs, "ship specs")
         self.game_log = GameLogReader(texts=self.mission_texts)
         self._reloading_game_data = False
         self.game_log_watcher: GameLogWatcher | None = None
@@ -854,13 +864,14 @@ class TelemetryWebApp:
         return web.json_response({"branches": await asyncio.to_thread(game_data_summary, self.game_data_dir)})
 
     async def _reload_game_data(self, _request: web.Request) -> web.Response:
-        """SETTINGS → RELOAD GAME DATA: read the default keys and mission briefs from Data.p4k again."""
+        """SETTINGS → RELOAD GAME DATA: read the default keys, mission briefs, item names and ship specs from Data.p4k again."""
         if self._reloading_game_data:
             return web.json_response({"error": "Already reading the game data."}, status=409)
         self._reloading_game_data = True
         try:
             folders = self.game_folders if self.game_folders is not None else await asyncio.to_thread(game_folders)
-            results = await asyncio.to_thread(reload_game_data, folders, self.game_data_dir, self.mission_texts)
+            tables = {"missions": self.mission_texts, "names": self.item_names, "specs": self.ship_specs}
+            results = await asyncio.to_thread(reload_game_data, folders, self.game_data_dir, tables)
         finally:
             self._reloading_game_data = False
         if not results:
@@ -1211,6 +1222,8 @@ class TelemetryWebApp:
             "shipProfile": {"ship": self.ship, **self.active_profiles},
             "macro": self.macro,
             "missions": self.missions,
+            "itemNames": self._item_names(),
+            "shipSpecs": self._ship_specs(),
             "phoneAccess": {
                 "enabled": self.remote.enabled,
                 "listening": self._remote_runner is not None,
@@ -1220,6 +1233,33 @@ class TelemetryWebApp:
                 "error": self.remote_error,
             },
         }
+
+    def _item_names(self) -> dict[str, dict[str, str]]:
+        """{class name as telemetry sends it: {"name", "short"}} for the ship and weapons on
+        screen now, from the game's own names; empty until they are read (never waits)."""
+        values = self.latest_values
+        raws = {
+            value for path, value in values.items()
+            if isinstance(value, str) and value
+            and (path in ITEM_NAME_PATHS or (path.startswith("weapons.weapons.") and path.endswith(".name")))
+        }
+        log = self.game_log.path
+        if not raws or log is None:
+            return {}
+        names = self.item_names(log.parent)
+        if not names:
+            return {}
+        return {raw: found for raw in sorted(raws) if (found := item_name(names, raw))}
+
+    def _ship_specs(self) -> dict[str, Any] | None:
+        """The flown ship's own specs, with the class they are for; None until they are read."""
+        raw = self.latest_values.get("vehicle.state.class_name")
+        log = self.game_log.path
+        if not isinstance(raw, str) or not raw or log is None:
+            return None
+        ships = self.ship_specs(log.parent)
+        found = specs_for(ships, raw) if ships else None
+        return {"ship": raw, **found} if found else None
 
     async def _broadcast_state(self) -> None:
         state = self._state()

@@ -5,7 +5,8 @@
     groupWeapons,
     nextPeak,
     recordsAt,
-    summarizeWeapons
+    summarizeWeapons,
+    type ItemNames
   } from "./weapons";
 
   /**
@@ -16,17 +17,20 @@
   let {
     values,
     ship,
+    names = {},
     zones = null,
     onzone = () => {}
   }: {
     values: Record<string, unknown>;
     ship: string | null;
+    /** The game's own weapon names, when the PC app has read them. */
+    names?: ItemNames;
     zones?: Record<string, Zone> | null;
     onzone?: (id: string) => void;
   } = $props();
 
   const weapons = $derived(recordsAt("weapons.weapons.", values));
-  const groups = $derived(groupWeapons(weapons));
+  const groups = $derived(groupWeapons(weapons, names));
   const summary = $derived(summarizeWeapons(weapons));
   const counters = $derived(recordsAt("weapons.countermeasures.", values));
   const decoys = $derived(countermeasureAmount(counters, "COUNTERMEASURE_TYPE_DECOY"));
@@ -106,7 +110,7 @@
             <span class="light"></span>
             <span class="count">{group.count}×</span>
             <span class="name">
-              <b>{group.name?.model ?? group.label}</b>
+              <b title={group.label}>{group.name?.model ?? group.label}</b>
               {#if group.name?.size}<i>{group.name.size}</i>{/if}
               {#if group.name?.maker}<em>{group.name.maker}</em>{/if}
             </span>

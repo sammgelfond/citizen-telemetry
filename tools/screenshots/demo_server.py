@@ -110,6 +110,17 @@ DEMO_BRIEFS = {
     },
 }
 app.game_log = GameLogReader([demo_game_log(demo / "game")], texts=lambda _branch: DEMO_BRIEFS)
+# Ship and weapon names: none from the game (the guessed names), never the player's Data.p4k.
+from mission_texts import GameTable  # noqa: E402
+
+app.item_names = GameTable(demo / "game-data", lambda *_args, **_kwargs: {}, "item names")
+# Made-up specs for the demo ship, so the SHIP, FLIGHT and FUEL cards show them.
+_DEMO_SHIP = {
+    "crew": 2, "size": [31.5, 24.0, 8.5], "scm": 205, "boost": 450, "max": 1120,
+    "hydrogen": 6.4, "quantum": 3.2, "career": "Combat", "role": "Heavy Fighter",
+}
+DEMO_SPECS = {"heavy fighter": _DEMO_SHIP, "drak_marauder": _DEMO_SHIP}  # SHIPCLASS in shoot.sh
+app.ship_specs = GameTable(demo / "game-data", lambda *_args, **_kwargs: DEMO_SPECS, "ship specs")
 # The game's keybinds: none (the app's own short list), unless REALGAME=1 for a local check of the
 # picker against the installed game. Never use REALGAME for README screenshots.
 app.game_folders = None if os.environ.get("REALGAME") else []

@@ -1,13 +1,22 @@
 <script lang="ts">
   import { centeredBar, gaugePercent, headingTicks, inSpace, isUnsetFloat, modeLabel, num, speedScale } from "./instruments";
 
-  let { values }: { values: Record<string, unknown> } = $props();
+  import type { ShipSpecs } from "./shipSpecs";
+
+  let {
+    values,
+    specs = null
+  }: {
+    values: Record<string, unknown>;
+    /** The flown ship's own specs (speeds), when the PC app has read them. */
+    specs?: ShipSpecs | null;
+  } = $props();
 
   const I = "vehicle.state.flight.instruments.";
   const speed = $derived(num(values[`${I}speed`]));
   const mode = $derived(values["vehicle.state.master_mode.mode"]);
   const spooled = $derived(values["vehicle.state.master_mode.spooled"]);
-  const scale = $derived(speedScale(mode, speed));
+  const scale = $derived(speedScale(mode, speed, specs));
   const speedFill = $derived(speed === null ? 0 : Math.min(100, (Math.abs(speed) / scale) * 100));
   const vertical = $derived(num(values[`${I}vertical_speed_indicator`]));
   const verticalBar = $derived(centeredBar(vertical, 50));

@@ -74,3 +74,12 @@ test("the game's no-value float (in space) counts as unset", async () => {
   const altitude = { ...withType(newButton([]), "display"), state: { field: "alt", activeValue: null } };
   assert.deepEqual([displayReading(altitude, { alt: FLT_MAX }).text, displayReading(altitude, { alt: FLT_MAX }).missing], ["—", true]);
 });
+
+test("the speed dial uses the ship's own speeds when known", () => {
+  const limits = { boost: 465, max: 1150 };
+  assert.equal(speedScale("VEHICLE_MASTER_MODE_SCM", 100, limits), 500);
+  assert.equal(speedScale("VEHICLE_MASTER_MODE_NAVIGATION", 100, limits), 1500);
+  assert.equal(speedScale("VEHICLE_MASTER_MODE_NAVIGATION", 100, { boost: 300, max: 760 }), 1000);
+  assert.equal(speedScale("VEHICLE_MASTER_MODE_SCM", 100, { boost: null, max: null }), 400);
+  assert.equal(speedScale("VEHICLE_MASTER_MODE_SCM", 600, limits), 750);
+});

@@ -1385,6 +1385,15 @@ button {
   white-space: nowrap;
 }
 
+.ship-name .ship-role {
+  color: var(--text);
+}
+
+.ship-name .ship-facts {
+  color: var(--accent);
+  font-size: 0.56rem;
+}
+
 .ship-bars {
   display: grid;
   gap: 5px;
@@ -1665,6 +1674,22 @@ button {
   font: 600 0.57rem "Cascadia Code", Consolas, monospace;
   letter-spacing: 0.06em;
   text-align: center;
+}
+
+.fuel-column > span {
+  max-width: 100%;
+}
+
+.fuel-column > span .fuel-amount {
+  display: block;
+  max-width: 100%;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text);
+  font: inherit;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fuel-estimate {

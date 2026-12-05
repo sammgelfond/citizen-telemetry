@@ -49,9 +49,13 @@ const MODE_SCALES: Record<string, number> = {
 };
 const NICE_SCALES = [100, 200, 300, 400, 500, 750, 1000, 1500, 2000, 3000, 5000, 7500, 10000, 15000, 20000, 30000, 50000];
 
-/** Full scale of the speed dial: a usual top speed for the mode, raised when the ship goes faster. */
-export function speedScale(mode: unknown, speed: number | null): number {
-  const base = (typeof mode === "string" && MODE_SCALES[mode]) || 1000;
+/**
+ * Full scale of the speed dial: the ship's own top speed for the mode when the game's files gave
+ * it (SCM: its boost speed; NAV: its top speed), else a usual one; raised when the ship goes faster.
+ */
+export function speedScale(mode: unknown, speed: number | null, limits: { boost: number | null; max: number | null } | null = null): number {
+  const own = mode === "VEHICLE_MASTER_MODE_SCM" ? limits?.boost : mode === "VEHICLE_MASTER_MODE_NAVIGATION" ? limits?.max : null;
+  const base = own || (typeof mode === "string" && MODE_SCALES[mode]) || 1000;
   const needed = Math.max(base, Math.abs(speed ?? 0));
   return NICE_SCALES.find((scale) => scale >= needed) ?? Math.ceil(needed / 10000) * 10000;
 }

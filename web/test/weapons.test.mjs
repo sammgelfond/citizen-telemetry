@@ -3,8 +3,10 @@ import test from "node:test";
 
 import {
   countermeasureAmount,
+  gameName,
   groupWeapons,
   nextPeak,
+  parseItemNames,
   parseWeaponName,
   summarizeWeapons,
   weaponLabel
@@ -65,4 +67,48 @@ test("countermeasures add up and remember the highest amount", () => {
   assert.equal(nextPeak(48, 30), 48);
   assert.equal(nextPeak(48, null), 48);
   assert.equal(nextPeak(48, 60), 60);
+});
+
+test("the game's own names replace the guessed model, groups stay by class", () => {
+  const names = parseItemNames({
+    KLWE_LaserRepeater_S3_200000305710: { name: "Test Panther Repeater", short: "Panther" },
+    KLWE_LaserRepeater_S3_200000305711: { name: "Test Panther Repeater", short: "Panther" },
+    broken: { short: "no name" },
+    empty: { name: "  " }
+  });
+  assert.deepEqual(Object.keys(names), ["KLWE_LaserRepeater_S3_200000305710", "KLWE_LaserRepeater_S3_200000305711"]);
+  const groups = groupWeapons(
+    [
+      { name: "KLWE_LaserRepeater_S3_200000305710", ready_to_fire: true },
+      { name: "KLWE_LaserRepeater_S3_200000305711", ready_to_fire: true },
+      { name: "BEHR_BallisticCannon_S2_200000305712", ready_to_fire: true }
+    ],
+    names
+  );
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].count, 2);
+  assert.equal(groups[0].name.model, "Test Panther Repeater");
+  assert.equal(groups[0].name.size, "S3");
+  assert.equal(groups[0].name.maker, "Klaus & Werner");
+  assert.equal(groups[0].label, "Test Panther Repeater S3");
+  assert.equal(groups[0].key, groupWeapons([{ name: "KLWE_LaserRepeater_S3_200000305710" }])[0].key);
+  assert.equal(groups[1].name.model, "Ballistic Cannon");
+});
+
+test("a game name that already says the size drops the size badge", () => {
+  const names = { GLSN_LaserRepeater_S3_1: { name: "Test S3 Repeater", short: null }, GLSN_LaserRepeater_S2_2: { name: "Test Mk2 Repeater", short: null } };
+  const groups = groupWeapons([{ name: "GLSN_LaserRepeater_S3_1" }, { name: "GLSN_LaserRepeater_S2_2" }], names);
+  assert.equal(groups[0].name.size, null);
+  assert.equal(groups[0].label, "Test S3 Repeater");
+  assert.equal(groups[1].name.size, "S2");
+  assert.notEqual(groups[0].key, groups[1].key);
+});
+
+test("item names from the state are checked", () => {
+  assert.deepEqual(parseItemNames(null), {});
+  assert.deepEqual(parseItemNames(["x"]), {});
+  assert.deepEqual(parseItemNames({ A: { name: " Ship ", short: "" } }), { A: { name: "Ship", short: null } });
+  assert.equal(gameName({ A: { name: "Ship", short: null } }, "A").name, "Ship");
+  assert.equal(gameName({}, "toString"), null);
+  assert.equal(gameName({}, 7), null);
 });

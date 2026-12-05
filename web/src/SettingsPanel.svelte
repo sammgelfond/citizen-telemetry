@@ -66,7 +66,7 @@
   }
 
   // GAME DATA: the default keys and mission briefs read from each branch's Data.p4k.
-  type GameBranch = { branch: string; version: string | null; keys: number | null; missions: number | null; error?: string | null };
+  type GameBranch = { branch: string; version: string | null; keys: number | null; missions: number | null; names: number | null; specs: number | null; error?: string | null };
   let gameData = $state<GameBranch[] | null>(null);
   let reloading = $state(false);
   let gameMessage = $state("");
@@ -84,6 +84,8 @@
         version: typeof entry.version === "string" ? entry.version : null,
         keys: count(entry.keys),
         missions: count(entry.missions),
+        names: count(entry.names),
+        specs: count(entry.specs),
         error: typeof entry.error === "string" ? entry.error : null
       }];
     });
@@ -93,7 +95,9 @@
     [
       entry.version ?? "version unknown",
       entry.keys !== null ? `${entry.keys.toLocaleString("en-US")} default keys` : null,
-      entry.missions !== null ? `${entry.missions.toLocaleString("en-US")} mission briefs` : null
+      entry.missions !== null ? `${entry.missions.toLocaleString("en-US")} mission briefs` : null,
+      entry.names !== null ? `${entry.names.toLocaleString("en-US")} ship and item names` : null,
+      entry.specs !== null ? `${entry.specs.toLocaleString("en-US")} ship specs` : null
     ].filter(Boolean).join(" · ");
 
   async function loadGameData() {
@@ -162,7 +166,7 @@
 
     <section>
       <h3>GAME DATA</h3>
-      <p class="muted">The game's default keys and mission briefs, read from Star Citizen's Data.p4k on this PC:</p>
+      <p class="muted">The game's default keys, mission briefs, ship and weapon names and ship specs, read from Star Citizen's Data.p4k on this PC:</p>
       {#if gameData === null}
         <p class="muted"><b>…</b></p>
       {:else if gameData.length === 0}
@@ -178,7 +182,7 @@
         <button class="button" disabled={reloading} onclick={reloadGameData}>{reloading ? "READING…" : "RELOAD GAME DATA"}</button>
         {#if gameMessage}<span class={`message tone-${gameTone}`} role="status">{gameMessage}</span>{/if}
       </div>
-      <p class="muted">This is read again on its own after each game patch. Use it when a mission brief or a default key looks wrong: it reads the game's files now (up to half a minute). Nothing is downloaded, and your settings are not touched.</p>
+      <p class="muted">This is read again on its own after each game patch. Use it when a mission brief, a name or a default key looks wrong: it reads the game's files now (up to half a minute). Nothing is downloaded, and your settings are not touched.</p>
     </section>
   </div>
 </div>

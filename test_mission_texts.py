@@ -15,9 +15,10 @@ import mission_texts
 from game_data import GameDataError
 from mission_texts import (
     BOOLEAN, CLASS, ENUM, GUID_TYPE, LOCALE, STRING,
-    DataForge, MissionTexts, branch_folders, clean_text, contract_keys, game_data_summary, guid_text,
+    DataForge, GameTable, branch_folders, clean_text, contract_keys, game_data_summary, guid_text,
     load_mission_texts, mission_texts as texts_of, reload_game_data,
 )
+from item_names import load_item_names
 from test_game_data import INI_NAME, PROFILE, PROFILE_NAME, cryxml, packed, write_p4k
 import xml.etree.ElementTree as ElementTree
 
@@ -228,7 +229,7 @@ class CacheTests(unittest.TestCase):
 
 
 class MissionTextsTests(unittest.TestCase):
-    def wait(self, texts: MissionTexts, folder: Path) -> dict:
+    def wait(self, texts: GameTable, folder: Path) -> dict:
         for _ in range(200):
             table = texts(folder)
             if table is not None:
@@ -245,7 +246,7 @@ class MissionTextsTests(unittest.TestCase):
             release.wait(5)
             return {CONTRACT_A: {"description": "Brief"}}
 
-        texts = MissionTexts(Path("cache"), loader)
+        texts = GameTable(Path("cache"), loader)
         self.assertIsNone(texts(Path("LIVE")))
         self.assertIsNone(texts(Path("LIVE")))  # still reading
         release.set()
@@ -256,7 +257,7 @@ class MissionTextsTests(unittest.TestCase):
         def loader(folder: Path, cache: Path) -> dict:
             raise GameDataError("Unknown game database version 9.")
 
-        texts = MissionTexts(Path("cache"), loader)
+        texts = GameTable(Path("cache"), loader)
         texts(Path("LIVE"))
         self.assertEqual(self.wait(texts, Path("LIVE")), {})
         self.assertIn("version 9", texts.error)
@@ -287,27 +288,27 @@ class ReloadTests(unittest.TestCase):
         self.assertEqual(branch_folders([self.game, self.game / "missing"]), [self.live])
 
     def test_reload_reads_the_archive_again_even_with_a_cache(self) -> None:
-        texts = MissionTexts(self.cache)
-        first = reload_game_data([self.game], self.cache, texts)
+        texts = GameTable(self.cache)
+        first = reload_game_data([self.game], self.cache, {"missions": texts})
         self.assertEqual(first, [{"branch": "LIVE", "version": "9.9.1.2", "keys": first[0]["keys"], "missions": 2, "error": None}])
         self.assertGreater(first[0]["keys"], 0)
         self.assertEqual(texts(self.live)[SUB_A]["title"], "Patrol: Second Leg")  # handed out at once
         with mock.patch.object(mission_texts, "read_mission_texts", return_value={}) as read:
-            again = reload_game_data([self.game], self.cache, texts)
+            again = reload_game_data([self.game], self.cache, {"missions": texts})
         read.assert_called_once()
         self.assertEqual(again[0]["missions"], 0)
         self.assertEqual(texts(self.live), {})
 
     def test_a_reload_that_fails_says_why_per_branch(self) -> None:
-        texts = MissionTexts(self.cache)
+        texts = GameTable(self.cache)
         with mock.patch.object(mission_texts, "read_mission_texts", side_effect=GameDataError("Unknown game database version 9.")):
-            result = reload_game_data([self.game], self.cache, texts)
+            result = reload_game_data([self.game], self.cache, {"missions": texts})
         self.assertEqual(result[0]["missions"], None)
         self.assertIn("version 9", result[0]["error"])
 
     def test_the_summary_tells_what_each_branch_cache_holds(self) -> None:
         self.assertEqual(game_data_summary(self.cache), [])
-        reload_game_data([self.game], self.cache, MissionTexts(self.cache))
+        reload_game_data([self.game], self.cache, {"missions": GameTable(self.cache)})
         (self.cache / "mission-texts-PTU.json").write_text("not json", encoding="utf-8")
         summary = game_data_summary(self.cache)
         self.assertEqual(len(summary), 1)
@@ -327,7 +328,8 @@ class GameDataRouteTests(unittest.IsolatedAsyncioTestCase):
         self.app = TelemetryWebApp()
         self.app.game_folders = [root / "StarCitizen"]
         self.app.game_data_dir = root / "cache"
-        self.app.mission_texts = MissionTexts(self.app.game_data_dir)
+        self.app.mission_texts = GameTable(self.app.game_data_dir)
+        self.app.item_names = GameTable(self.app.game_data_dir, load_item_names, "item names")
         live = root / "StarCitizen" / "LIVE"
         live.mkdir(parents=True)
         write_p4k(live / "Data.p4k", [

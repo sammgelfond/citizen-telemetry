@@ -13,6 +13,11 @@ export type WeaponName = {
   maker: string | null;
 };
 
+/** The game's own name for a class, read from its files by the PC app ("itemNames" in the state). */
+export type ItemName = { name: string; short: string | null };
+/** Keyed by the value exactly as telemetry sends it ("KLWE_LaserRepeater_S3_200000305711"). */
+export type ItemNames = Record<string, ItemName>;
+
 export type Tone = "good" | "warn" | "muted";
 
 export type WeaponStatus = { text: string; tone: Tone };
@@ -96,6 +101,30 @@ export function parseWeaponName(raw: unknown): WeaponName | null {
   return { model, size, makerCode, maker: makerCode ? (MAKERS[makerCode] ?? makerCode) : null };
 }
 
+/** The state's "itemNames", checked: only entries with a name. */
+export function parseItemNames(raw: unknown): ItemNames {
+  const names: ItemNames = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return names;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const entry = value as Record<string, unknown> | null;
+    if (!entry || typeof entry !== "object" || typeof entry.name !== "string" || !entry.name.trim()) continue;
+    names[key] = { name: entry.name.trim(), short: typeof entry.short === "string" && entry.short.trim() ? entry.short.trim() : null };
+  }
+  return names;
+}
+
+/** A parsed weapon name shown with the game's own model name; the size badge goes when the name already says it. */
+function withGameName(parsed: WeaponName | null, model: string): WeaponName {
+  const base = parsed ?? { model, size: null, makerCode: null, maker: null };
+  const saysSize = base.size !== null && new RegExp(`(^|[^A-Za-z0-9])${base.size}([^A-Za-z0-9]|$)`, "i").test(model);
+  return { ...base, model, size: saysSize ? null : base.size };
+}
+
+/** The game's name for a telemetry value, if the PC app read it. */
+export function gameName(names: ItemNames, raw: unknown): ItemName | null {
+  return typeof raw === "string" && Object.hasOwn(names, raw) ? names[raw] : null;
+}
+
 export function weaponLabel(name: WeaponName | null, fallback: string): string {
   return name ? [name.model, name.size].filter(Boolean).join(" ") : fallback;
 }
@@ -120,14 +149,19 @@ function groupStatus(group: Omit<WeaponGroup, "status">): WeaponStatus {
   return { text: "NOT READY", tone: "warn" };
 }
 
-/** Same model and size together, in the order the game lists them. */
-export function groupWeapons(records: WeaponRecord[]): WeaponGroup[] {
+/**
+ * Same model and size together, in the order the game lists them. With the game's own names the
+ * model reads as the game shows it ("CF-337 Panther Repeater"); groups stay keyed on the class.
+ */
+export function groupWeapons(records: WeaponRecord[], names: ItemNames = {}): WeaponGroup[] {
   const groups = new Map<string, Omit<WeaponGroup, "status">>();
   records.forEach((record, index) => {
     const raw = typeof record.name === "string" ? record.name : "";
-    const name = parseWeaponName(raw);
+    const parsed = parseWeaponName(raw);
+    const key = parsed ? `${parsed.makerCode ?? ""}|${weaponLabel(parsed, "")}` : `#${index}`;
+    const game = gameName(names, raw);
+    const name = game ? withGameName(parsed, game.name) : parsed;
     const label = weaponLabel(name, `WEAPON ${index + 1}`);
-    const key = name ? `${name.makerCode ?? ""}|${label}` : `#${index}`;
     const group = groups.get(key) ?? { key, name, label, count: 0, active: 0, ready: 0, weapons: [] };
     const status = weaponStatus(record);
     group.count += 1;

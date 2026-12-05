@@ -14,6 +14,7 @@
   import Shields from "../cards/Shields.svelte";
   import ShipSystems from "../cards/ShipSystems.svelte";
   import { CARD_DATA, CARD_LAYOUT_WIDTH, NO_CARD_DATA, type CardData } from "../cards";
+  import { specsFor } from "../shipSpecs";
   import { keyText, type CockpitButton } from "../cockpit";
 
   /**
@@ -85,17 +86,17 @@
     <div class="card-panel" bind:clientWidth={boxWidth} bind:clientHeight={boxHeight}>
       <div class="card-scaled" style={scaledStyle} bind:offsetHeight={contentHeight}>
         {#if button.card === "flight"}
-          <FlightPanel {values} />
+          <FlightPanel {values} specs={specsFor(data.shipSpecs, values["vehicle.state.class_name"])} />
         {:else if button.card === "ship"}
-          <ShipPanel values={shown} live={data.live} shipImages={data.shipImages} shipImagesCleared={data.shipImagesCleared} format={formatShown} />
+          <ShipPanel values={shown} live={data.live} shipImages={data.shipImages} shipImagesCleared={data.shipImagesCleared} names={data.itemNames} specs={data.shipSpecs} format={formatShown} />
         {:else if button.card === "shields"}
           <Shields {values} shipImages={data.shipImages} shipImagesCleared={data.shipImagesCleared} />
         {:else if button.card === "fuel"}
-          <FuelPanel {values} live={data.live} estimate={data.fuelEstimate} />
+          <FuelPanel {values} live={data.live} estimate={data.fuelEstimate} specs={specsFor(data.shipSpecs, values["vehicle.state.class_name"])} />
         {:else if button.card === "power"}
           <PowerPanel values={shown} />
         {:else if button.card === "weapons"}
-          <WeaponsPanel {values} ship={data.ship} {zones} onzone={(id) => press(id)} />
+          <WeaponsPanel {values} ship={data.ship} names={data.itemNames} {zones} onzone={(id) => press(id)} />
         {:else if button.card === "vitals"}
           <VitalsPanel {values} />
         {:else if button.card === "environment"}

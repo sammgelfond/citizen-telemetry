@@ -74,6 +74,8 @@
   import ActivityPanel from "./ActivityPanel.svelte";
   import MissionPanel from "./MissionPanel.svelte";
   import { NO_MISSIONS, parseMissions, type MissionsState } from "./missions";
+  import { parseItemNames, type ItemNames } from "./weapons";
+  import { parseShipSpecs, specsFor, type ShipSpecs } from "./shipSpecs";
   import { SYSTEM_INDICATORS } from "./cards";
   import VitalsPanel from "./VitalsPanel.svelte";
   import EnvironmentPanel from "./EnvironmentPanel.svelte";
@@ -474,6 +476,10 @@
   let runningMacro: RunningMacro | null = null;
   /** Missions from the game's Game.log (server side), for the MISSIONS card. */
   let missions: MissionsState = NO_MISSIONS;
+  /** The game's own ship and weapon names, read from its files by the PC app. */
+  let itemNames: ItemNames = {};
+  /** The flown ship's own specs, read from the game's files by the PC app. */
+  let shipSpecs: ShipSpecs | null = null;
   let detachedTabs: Tab[] = [];
   let knownRevisions: Partial<Record<RevisionKey, number>> = {};
   let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0 };
@@ -694,6 +700,8 @@
         shipProfile = parseShipProfile(message.shipProfile);
         runningMacro = parseRunningMacro(message.macro);
         missions = parseMissions(message.missions);
+        itemNames = parseItemNames(message.itemNames);
+        shipSpecs = parseShipSpecs(message.shipSpecs);
         const nextPhoneAccess = parsePhoneAccess(message.phoneAccess);
         if (JSON.stringify(nextPhoneAccess) !== JSON.stringify(phoneAccess)) {
           phoneAccess = nextPhoneAccess;
@@ -2119,9 +2127,9 @@
 
             <div class="card-body">
               {#if cardId === "ship"}
-                <ShipPanel {values} live={statusTone === "good"} shipImages={shipImagesEnabled} {shipImagesCleared} format={formatValue} />
+                <ShipPanel {values} live={statusTone === "good"} shipImages={shipImagesEnabled} {shipImagesCleared} names={itemNames} specs={shipSpecs} format={formatValue} />
               {:else if cardId === "flight"}
-                <FlightPanel {values} />
+                <FlightPanel {values} specs={specsFor(shipSpecs, values["vehicle.state.class_name"])} />
               {:else if cardId === "shields"}
                 {@const shieldLevel = shieldPercent(value("vehicle.state.shields.level", values))}
                 <div class="shield-graphic" role="img" aria-label={`Shields ${shieldLevel === null ? "unknown" : `${Math.round(shieldLevel)} percent`}`}>
@@ -2137,11 +2145,11 @@
                   />
                 </div>
               {:else if cardId === "fuel"}
-                <FuelPanel {values} live={statusTone === "good"} estimate={fuelEstimate} />
+                <FuelPanel {values} live={statusTone === "good"} estimate={fuelEstimate} specs={specsFor(shipSpecs, values["vehicle.state.class_name"])} />
               {:else if cardId === "power"}
                 <PowerPanel {values} />
               {:else if cardId === "weapons"}
-                <WeaponsPanel {values} ship={shipProfile.ship} />
+                <WeaponsPanel {values} ship={shipProfile.ship} names={itemNames} />
               {:else if cardId === "events"}
                 <ActivityPanel {values} format={formatValue} />
               {:else if cardId === "missions"}
@@ -2563,7 +2571,7 @@
       remote={isPhone}
       {shipProfile}
       macro={runningMacro}
-      cardData={{ live: statusTone === "good", fuelEstimate, shipImages: shipImagesEnabled, shipImagesCleared, missions }}
+      cardData={{ live: statusTone === "good", fuelEstimate, shipImages: shipImagesEnabled, shipImagesCleared, missions, itemNames, shipSpecs }}
     />
   </div>
   {/if}

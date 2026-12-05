@@ -4,6 +4,8 @@
  */
 
 import type { MissionsState } from "./missions";
+import type { ItemNames } from "./weapons";
+import type { ShipSpecs } from "./shipSpecs";
 
 /** Same list as CARDS in controls.py (checked by the tests). */
 export type CardName =
@@ -53,6 +55,10 @@ export type CardData = {
   ship: string | null;
   /** Missions read from the game's Game.log, for the MISSIONS card. */
   missions: MissionsState;
+  /** The game's own ship and weapon names (SHIP and WEAPONS cards). */
+  itemNames: ItemNames;
+  /** The flown ship's own specs (SHIP, FLIGHT and FUEL cards). */
+  shipSpecs: ShipSpecs | null;
 };
 export const NO_CARD_DATA: CardData = {
   live: false,
@@ -61,7 +67,9 @@ export const NO_CARD_DATA: CardData = {
   shipImagesCleared: 0,
   ship: null,
   // Same as NO_MISSIONS in missions.ts (a .ts module here may only import types).
-  missions: { available: false, branch: null, gameClosed: false, trackedId: null, missions: [] }
+  missions: { available: false, branch: null, gameClosed: false, trackedId: null, missions: [] },
+  itemNames: {},
+  shipSpecs: null
 };
 
 /**
