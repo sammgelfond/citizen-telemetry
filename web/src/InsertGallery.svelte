@@ -166,15 +166,15 @@
     max-height: calc(100vh - 16px);
     overflow-y: auto;
     padding: 12px;
-    border: 1px solid #5a503b;
-    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--background));
+    border-radius: calc(7px * var(--round));
     background: var(--panel);
   }
 
   h3 {
     margin: 0;
     color: var(--accent-bright);
-    font: 700 0.78rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.78rem var(--font-mono);
     letter-spacing: 0.1em;
   }
 
@@ -183,22 +183,22 @@
     grid-template-columns: 1fr 1fr;
     overflow: hidden;
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
   }
 
   .tabs button {
     min-height: 28px;
     padding: 0 4px;
     border: 0;
-    background: #272823;
+    background: color-mix(in srgb, var(--background) 46%, var(--edge));
     color: var(--muted);
     cursor: pointer;
-    font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.6rem var(--font-mono);
     letter-spacing: 0.05em;
   }
 
   .tabs button.active {
-    background: #3a3324;
+    background: color-mix(in srgb, var(--accent) 20%, var(--background));
     color: var(--accent-bright);
   }
 
@@ -212,7 +212,7 @@
   h4 {
     margin: 4px 0 -2px;
     color: var(--accent);
-    font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.6rem var(--font-mono);
     letter-spacing: 0.1em;
   }
 
@@ -226,8 +226,8 @@
     gap: 5px;
     padding: 6px;
     border: 1px solid var(--edge);
-    border-radius: 5px;
-    background: #1b1c18;
+    border-radius: calc(5px * var(--round));
+    background: color-mix(in srgb, var(--background) 44%, var(--panel-raised));
     color: var(--text);
     cursor: pointer;
     text-align: left;
@@ -268,11 +268,11 @@
     min-height: 28px;
     padding: 0 4px;
     border: 1px solid var(--edge);
-    border-radius: 4px;
-    background: #272823;
+    border-radius: calc(4px * var(--round));
+    background: color-mix(in srgb, var(--background) 46%, var(--edge));
     color: var(--accent-bright);
     cursor: pointer;
-    font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.6rem var(--font-mono);
     letter-spacing: 0.05em;
   }
 
@@ -304,17 +304,17 @@
     width: 24px;
     height: 24px;
     padding: 0;
-    border: 1px solid #7a4142;
-    border-radius: 3px;
-    background: #1b1c18;
-    color: #ee9b9c;
+    border: 1px solid color-mix(in srgb, var(--error) 49%, var(--panel));
+    border-radius: calc(3px * var(--round));
+    background: color-mix(in srgb, var(--background) 44%, var(--panel-raised));
+    color: var(--ink-error);
     cursor: pointer;
     font-size: 0.72rem;
   }
 
   .name {
     color: var(--muted);
-    font: 700 0.62rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.62rem var(--font-mono);
     letter-spacing: 0.06em;
   }
 </style>

@@ -193,8 +193,8 @@
     width: min(620px, 100%);
     gap: 14px;
     padding: 18px;
-    border: 1px solid #4c4a3e;
-    background: #15150f;
+    border: 1px solid color-mix(in srgb, var(--accent) 12%, var(--edge));
+    background: color-mix(in srgb, var(--background) 82%, var(--panel));
     box-shadow: 0 18px 48px rgb(0 0 0 / 55%);
   }
 
@@ -221,13 +221,13 @@
   }
 
   h3 span {
-    color: #8d8b7d;
+    color: color-mix(in srgb, var(--background) 41%, color-mix(in srgb, var(--accent) 16%, var(--text)));
   }
 
   header p,
   .muted {
     margin: 4px 0 0;
-    color: #a5a394;
+    color: color-mix(in srgb, var(--background) 31%, color-mix(in srgb, var(--accent-bright) 16%, var(--text)));
     font-size: 0.85rem;
   }
 
@@ -239,21 +239,21 @@
   }
 
   .state {
-    color: #8d8b7d;
-    font: 600 0.72rem "Cascadia Code", Consolas, monospace;
+    color: color-mix(in srgb, var(--background) 41%, color-mix(in srgb, var(--accent) 16%, var(--text)));
+    font: 600 0.72rem var(--font-mono);
     letter-spacing: 0.06em;
   }
 
   .state.on {
-    color: var(--good, #8fd18a);
+    color: var(--ink-ok);
   }
 
   .problem {
     margin: 0;
     padding: 8px 10px;
-    border-left: 3px solid #c9686a;
-    background: rgb(201 104 106 / 10%);
-    color: #ee9b9c;
+    border-left: 3px solid color-mix(in srgb, var(--background) 11%, color-mix(in srgb, var(--error) 92%, var(--text)));
+    background: color-mix(in srgb, var(--error) 10%, transparent);
+    color: var(--ink-error);
     font-size: 0.85rem;
   }
 
@@ -263,7 +263,7 @@
   }
 
   .address-pick span {
-    color: #8d8b7d;
+    color: color-mix(in srgb, var(--background) 41%, color-mix(in srgb, var(--accent) 16%, var(--text)));
     font-size: 0.7rem;
     letter-spacing: 0.1em;
   }
@@ -273,7 +273,7 @@
   }
 
   .address-pick small {
-    color: #8d8b7d;
+    color: color-mix(in srgb, var(--background) 41%, color-mix(in srgb, var(--accent) 16%, var(--text)));
   }
 
   .pairing {
@@ -282,8 +282,8 @@
     align-items: center;
     gap: 18px;
     padding: 14px;
-    border: 1px solid #36352c;
-    background: #1b1b14;
+    border: 1px solid color-mix(in srgb, var(--background) 36%, color-mix(in srgb, var(--accent) 11%, var(--edge)));
+    background: color-mix(in srgb, var(--panel) 71%, var(--panel-deep));
   }
 
   .qr {
@@ -303,7 +303,7 @@
   .pairing-text p,
   ol {
     margin: 0;
-    color: #c9c7b8;
+    color: color-mix(in srgb, var(--edge) 16%, color-mix(in srgb, var(--accent) 9%, var(--text)));
     font-size: 0.86rem;
   }
 
@@ -314,19 +314,19 @@
   }
 
   .url {
-    color: #f0eee2;
-    font-family: "Cascadia Code", Consolas, monospace;
+    color: var(--ink-bright);
+    font-family: var(--font-mono);
     overflow-wrap: anywhere;
   }
 
   .code {
     color: var(--accent, #e7c75f);
-    font: 700 2rem "Cascadia Code", Consolas, monospace;
+    font: 700 2rem var(--font-mono);
     letter-spacing: 0.12em;
   }
 
   .pairing-text small {
-    color: #8d8b7d;
+    color: color-mix(in srgb, var(--background) 41%, color-mix(in srgb, var(--accent) 16%, var(--text)));
   }
 
   .devices {
@@ -347,7 +347,7 @@
     align-items: center;
     gap: 10px;
     padding: 6px 8px;
-    border: 1px solid #36352c;
+    border: 1px solid color-mix(in srgb, var(--background) 36%, color-mix(in srgb, var(--accent) 11%, var(--edge)));
   }
 
   .devices li span {
@@ -359,22 +359,22 @@
   }
 
   .devices li small {
-    color: #8d8b7d;
+    color: color-mix(in srgb, var(--background) 41%, color-mix(in srgb, var(--accent) 16%, var(--text)));
   }
 
   .danger-button {
-    border-color: #7a4142;
-    color: #ee9b9c;
+    border-color: color-mix(in srgb, var(--error) 49%, var(--panel));
+    color: var(--ink-error);
   }
 
   .help {
-    color: #a5a394;
+    color: color-mix(in srgb, var(--background) 31%, color-mix(in srgb, var(--accent-bright) 16%, var(--text)));
     font-size: 0.84rem;
   }
 
   .help summary {
     cursor: pointer;
-    color: #c9c7b8;
+    color: color-mix(in srgb, var(--edge) 16%, color-mix(in srgb, var(--accent) 9%, var(--text)));
   }
 
   .help ul {

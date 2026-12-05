@@ -142,7 +142,7 @@
   }
 
   .zone-cover:active:not(:disabled) {
-    background: #ffffff14;
+    background: color-mix(in srgb, var(--text) 8%, transparent);
   }
 
   .zone-cover:disabled {
@@ -158,7 +158,7 @@
     display: grid;
     align-content: start;
     gap: 10px;
-    font-family: "Cascadia Code", Consolas, monospace;
+    font-family: var(--font-mono);
   }
 
   .featured {
@@ -176,8 +176,8 @@
     min-height: 62px;
     padding: 7px 4px;
     border: 1px solid var(--edge);
-    border-radius: 4px;
-    background: #121310;
+    border-radius: calc(4px * var(--round));
+    background: color-mix(in srgb, var(--background) 94%, var(--panel));
     box-shadow: inset 0 2px 6px #0009;
     --tone: var(--muted);
   }
@@ -220,7 +220,7 @@
   .tag {
     padding: 0 5px;
     border: 1px solid color-mix(in srgb, var(--signal) 50%, transparent);
-    border-radius: 2px;
+    border-radius: calc(2px * var(--round));
     color: var(--signal);
     font-size: 0.5rem;
     font-style: normal;
@@ -268,7 +268,7 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #33342e;
+    background: color-mix(in srgb, var(--background) 16%, var(--edge));
     box-shadow: inset 0 1px 2px #000a;
   }
 
@@ -289,7 +289,7 @@
 
   /* Not reported for this ship. */
   .lamp.none i {
-    background: repeating-linear-gradient(45deg, #3a3b34 0 2px, transparent 2px 4px);
+    background: repeating-linear-gradient(45deg, var(--edge) 0 2px, transparent 2px 4px);
     box-shadow: none;
   }
 

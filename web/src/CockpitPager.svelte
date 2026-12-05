@@ -198,7 +198,7 @@
     z-index: 1000;
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
-    background: #121310;
+    background: color-mix(in srgb, var(--background) 94%, var(--panel));
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     user-select: none;
     -webkit-user-select: none;
@@ -236,7 +236,7 @@
     aspect-ratio: 2.2;
     border: 1px solid var(--edge);
     border-radius: 14px;
-    background: #0f100d;
+    background: var(--background);
   }
 
   /* A phone, or a small window: the page takes the whole width, at most a screen high once
@@ -268,10 +268,10 @@
   .tab {
     padding: 7px 12px;
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
     background: transparent;
     color: var(--muted);
-    font: 700 0.7rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.7rem var(--font-mono);
     letter-spacing: 0.06em;
     cursor: pointer;
   }
@@ -279,7 +279,7 @@
   .tab.active {
     border-color: var(--accent);
     background: var(--accent);
-    color: #141511;
+    color: color-mix(in srgb, var(--background) 26%, var(--panel-deep));
   }
 
   .arrow {
@@ -287,10 +287,10 @@
     height: 120px;
     flex: 0 0 auto;
     border: 1px solid var(--edge);
-    border-radius: 8px;
-    background: #1d1e19;
+    border-radius: calc(8px * var(--round));
+    background: color-mix(in srgb, var(--panel-deep) 78%, var(--edge));
     color: var(--accent-bright);
-    font: 700 1.4rem "Bahnschrift", sans-serif;
+    font: 700 1.4rem var(--font-ui);
     cursor: pointer;
   }
 
@@ -318,16 +318,16 @@
     width: 30px;
     height: 26px;
     border: 1px solid var(--edge);
-    border-radius: 4px;
-    background: #272823;
+    border-radius: calc(4px * var(--round));
+    background: color-mix(in srgb, var(--background) 46%, var(--edge));
     color: var(--muted);
-    font: 700 0.8rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.8rem var(--font-mono);
   }
 
   header strong {
     overflow: hidden;
     color: var(--accent-bright);
-    font: 700 0.75rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.75rem var(--font-mono);
     letter-spacing: 0.08em;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -343,7 +343,7 @@
     height: 22px;
     padding: 0;
     border: 0;
-    background: radial-gradient(circle, #5a5850 3px, transparent 4px);
+    background: radial-gradient(circle, color-mix(in srgb, var(--background) 65%, color-mix(in srgb, var(--accent) 22%, var(--text))) 3px, transparent 4px);
   }
 
   .dot.active {
@@ -355,7 +355,7 @@
     min-width: 0;
     margin: 0;
     overflow: hidden;
-    font: 600 0.66rem "Cascadia Code", Consolas, monospace;
+    font: 600 0.66rem var(--font-mono);
     text-align: right;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -366,15 +366,15 @@
     height: 26px;
     flex: 0 0 auto;
     border: 1px solid var(--edge);
-    border-radius: 4px;
-    background: #272823;
+    border-radius: calc(4px * var(--round));
+    background: color-mix(in srgb, var(--background) 46%, var(--edge));
     color: var(--muted);
     font-size: 0.85rem;
   }
 
   .night-toggle.active {
-    border-color: #6f8fd0;
-    color: #a9c3ff;
+    border-color: var(--ink-night-edge);
+    color: var(--ink-night);
   }
 
   .pages.night {
@@ -452,10 +452,10 @@
       margin: 0;
       padding: 6px;
       border: 1px solid var(--edge);
-      border-radius: 4px;
-      background: #1a1b18ee;
+      border-radius: calc(4px * var(--round));
+      background: color-mix(in srgb, var(--panel) 93%, transparent);
       color: var(--muted);
-      font: 600 0.7rem "Cascadia Code", Consolas, monospace;
+      font: 600 0.7rem var(--font-mono);
       text-align: center;
       pointer-events: none;
     }

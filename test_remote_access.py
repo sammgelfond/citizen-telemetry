@@ -91,6 +91,7 @@ class PhoneServerTests(unittest.IsolatedAsyncioTestCase):
         self.app.foot_grid_path = base / "grid-foot.json"
         self.app.dashboard_views_path = base / "dashboard-views.json"
         self.app.dashboard_auto_switch = True
+        self.app.app_theme_path = base / "app-theme.json"
         # The test client connects from 127.0.0.1; treat it as a phone on the home network.
         self.app.remote_client_allowed = lambda address: address == "127.0.0.1"
         self.app.remote_hosts = {"127.0.0.1"}
@@ -137,7 +138,7 @@ class PhoneServerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_phone_cannot_change_settings_or_run_commands(self) -> None:
         await self.pair()
-        for path in ("/api/controls", "/api/grid", "/api/grid?view=foot", "/api/dashboard-views",
+        for path in ("/api/controls", "/api/grid", "/api/grid?view=foot", "/api/dashboard-views", "/api/app-theme",
                      "/api/ship-images/cache/clear", "/api/windows/open", "/api/remote/enable", "/api/remote/code", "/api/sound-alerts"):
             response = await self.phone.post(path, json={})
             self.assertIn(response.status, (404, 405), path)

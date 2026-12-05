@@ -127,7 +127,7 @@
   }
 
   text {
-    font-family: "Cascadia Code", Consolas, monospace;
+    font-family: var(--font-mono);
     font-weight: 700;
   }
 
@@ -150,7 +150,7 @@
   }
 
   .landed-badge rect {
-    fill: #73c9a41f;
+    fill: color-mix(in srgb, var(--signal) 12%, transparent);
     stroke: var(--signal);
     stroke-width: 0.8;
   }
@@ -164,7 +164,7 @@
 
   /* Gear lever: a wheel-shaped knob, up or down in its slot. */
   .slot {
-    fill: #10110e;
+    fill: var(--background);
     stroke: var(--edge);
     stroke-width: 1.2;
   }
@@ -179,7 +179,7 @@
   }
 
   .knob {
-    fill: #2a2a24;
+    fill: color-mix(in srgb, var(--background) 41%, var(--edge));
     stroke: var(--accent);
     stroke-width: 2;
   }
@@ -222,14 +222,14 @@
 
   /* Indicator lamps: three greens when down, amber while moving, dark when up. */
   .lamp-bezel {
-    fill: #10110e;
-    stroke: #4a473d;
+    fill: var(--background);
+    stroke: color-mix(in srgb, var(--background) 72%, color-mix(in srgb, var(--accent) 46%, var(--text)));
     stroke-width: 1.4;
   }
 
   .lamp-lens {
-    fill: #23241f;
-    stroke: #3a3b34;
+    fill: color-mix(in srgb, var(--background) 57%, var(--edge));
+    stroke: var(--edge);
     stroke-width: 1;
     transition: fill 0.3s ease;
   }
@@ -253,7 +253,7 @@
   }
 
   .gear-deployed .lamp-glow {
-    fill: #73c9a440;
+    fill: color-mix(in srgb, var(--signal) 25%, transparent);
     opacity: 1;
   }
 
@@ -296,13 +296,13 @@
   /* VTOL tilt gauge: the needle and nacelle turn from cruise (flat) to hover (up). */
   .arc-track {
     fill: none;
-    stroke: #3a3b34;
+    stroke: var(--edge);
     stroke-width: 6;
     stroke-linecap: round;
   }
 
   .tick {
-    stroke: #6d6656;
+    stroke: color-mix(in srgb, var(--background) 55%, color-mix(in srgb, var(--accent) 51%, var(--text)));
     stroke-width: 1;
   }
 
@@ -334,7 +334,7 @@
   }
 
   .nacelle {
-    fill: #2a2a24;
+    fill: color-mix(in srgb, var(--background) 41%, var(--edge));
     stroke: var(--accent);
     stroke-width: 1.6;
   }
@@ -349,7 +349,7 @@
   }
 
   .pivot {
-    fill: #10110e;
+    fill: var(--background);
     stroke: var(--accent-bright);
     stroke-width: 1.6;
   }

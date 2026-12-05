@@ -101,10 +101,10 @@
     min-height: 30px;
     padding: 0 8px;
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
     background: var(--panel-deep);
     color: var(--text);
-    font: 600 0.7rem "Cascadia Code", Consolas, monospace;
+    font: 600 0.7rem var(--font-mono);
     text-overflow: ellipsis;
   }
 

@@ -106,7 +106,7 @@
     grid-template-columns: minmax(150px, 0.9fr) minmax(0, 1.4fr);
     grid-template-rows: auto auto auto;
     gap: 8px 12px;
-    font-family: "Cascadia Code", Consolas, monospace;
+    font-family: var(--font-mono);
   }
 
   span,
@@ -136,15 +136,15 @@
   .mode {
     padding: 1px 8px;
     border: 1px solid var(--accent);
-    border-radius: 3px;
+    border-radius: calc(3px * var(--round));
     color: var(--accent-bright);
     font-weight: 700;
   }
 
   .spooled {
     padding: 1px 6px;
-    border: 1px solid #3a765e;
-    border-radius: 3px;
+    border: 1px solid color-mix(in srgb, var(--signal) 56%, black);
+    border-radius: calc(3px * var(--round));
     color: var(--signal);
     font-weight: 700;
   }
@@ -162,7 +162,7 @@
   }
 
   path.track {
-    stroke: #33342e;
+    stroke: color-mix(in srgb, var(--background) 16%, var(--edge));
   }
 
   .fill {
@@ -182,7 +182,7 @@
 
   .number {
     fill: var(--text);
-    font: 700 21px "Bahnschrift", "Segoe UI", sans-serif;
+    font: 700 21px var(--font-ui);
     text-anchor: middle;
   }
 
@@ -215,22 +215,22 @@
     gap: 4px;
     min-width: 0;
     padding: 7px 8px;
-    border: 1px solid #ffffff10;
-    border-radius: 6px;
-    background: #ffffff05;
+    border: 1px solid color-mix(in srgb, var(--text) 6%, transparent);
+    border-radius: calc(6px * var(--round));
+    background: color-mix(in srgb, var(--text) 2%, transparent);
   }
 
   .readout strong {
     overflow: hidden;
     color: var(--text);
-    font: 700 1.05rem "Bahnschrift", "Segoe UI", sans-serif;
+    font: 700 1.05rem var(--font-ui);
     font-variant-numeric: tabular-nums;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .readout strong small {
-    font-family: "Cascadia Code", Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.7rem;
     font-weight: 400;
     letter-spacing: 0;
@@ -238,7 +238,7 @@
 
   .readout em {
     margin-left: 4px;
-    color: #8d8a7c;
+    color: color-mix(in srgb, var(--panel) 12%, color-mix(in srgb, var(--accent) 12%, var(--muted)));
   }
 
   .sub b {
@@ -252,8 +252,8 @@
     position: relative;
     height: 5px;
     overflow: hidden;
-    border-radius: 3px;
-    background: #33342e;
+    border-radius: calc(3px * var(--round));
+    background: color-mix(in srgb, var(--background) 16%, var(--edge));
   }
 
   div.track b {
@@ -261,7 +261,7 @@
     top: 0;
     bottom: 0;
     left: 0;
-    border-radius: 3px;
+    border-radius: calc(3px * var(--round));
     background: var(--accent);
     transition: width 0.3s ease, left 0.3s ease;
   }
@@ -296,9 +296,9 @@
     flex: 1 1 auto;
     height: 30px;
     overflow: hidden;
-    border: 1px solid #ffffff10;
-    border-radius: 6px;
-    background: linear-gradient(90deg, #111210, transparent 18%, transparent 82%, #111210), #ffffff05;
+    border: 1px solid color-mix(in srgb, var(--text) 6%, transparent);
+    border-radius: calc(6px * var(--round));
+    background: linear-gradient(90deg, var(--background), transparent 18%, transparent 82%, var(--background)), color-mix(in srgb, var(--text) 2%, transparent);
   }
 
   .tick {
@@ -306,12 +306,12 @@
     bottom: 0;
     width: 1px;
     height: 6px;
-    background: #5a5850;
+    background: color-mix(in srgb, var(--background) 65%, color-mix(in srgb, var(--accent) 22%, var(--text)));
   }
 
   .tick.major {
     height: 10px;
-    background: #8d8a7c;
+    background: color-mix(in srgb, var(--panel) 12%, color-mix(in srgb, var(--accent) 12%, var(--muted)));
   }
 
   .tick em {
@@ -319,7 +319,7 @@
     bottom: 12px;
     left: 0;
     transform: translateX(-50%);
-    color: #8d8a7c;
+    color: color-mix(in srgb, var(--panel) 12%, color-mix(in srgb, var(--accent) 12%, var(--muted)));
     font-size: 0.56rem;
   }
 
@@ -335,13 +335,13 @@
     left: calc(50% - 1px);
     width: 2px;
     background: var(--signal);
-    box-shadow: 0 0 6px #73c9a477;
+    box-shadow: 0 0 6px color-mix(in srgb, var(--signal) 47%, transparent);
   }
 
   .heading strong {
     min-width: 46px;
     color: var(--text);
-    font: 700 1.05rem "Bahnschrift", "Segoe UI", sans-serif;
+    font: 700 1.05rem var(--font-ui);
     text-align: right;
   }
 
@@ -363,8 +363,8 @@
   .boost em {
     min-width: 62px;
     padding: 1px 6px;
-    border: 1px solid #ffffff12;
-    border-radius: 3px;
+    border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+    border-radius: calc(3px * var(--round));
     font-weight: 700;
     text-align: center;
   }

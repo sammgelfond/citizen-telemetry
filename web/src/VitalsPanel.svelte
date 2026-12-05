@@ -58,7 +58,7 @@
     display: grid;
     align-content: start;
     gap: 10px;
-    font-family: "Cascadia Code", Consolas, monospace;
+    font-family: var(--font-mono);
   }
 
   small {
@@ -75,7 +75,7 @@
     overflow: hidden;
     padding: 2px 8px;
     border: 1px solid var(--edge);
-    border-radius: 3px;
+    border-radius: calc(3px * var(--round));
     color: var(--accent-bright);
     font-size: 0.6rem;
     font-weight: 700;
@@ -117,7 +117,7 @@
     border-radius: 50%;
     background:
       radial-gradient(closest-side, var(--panel) 78%, transparent 80% 100%),
-      conic-gradient(var(--tone) var(--fill), #33342e 0);
+      conic-gradient(var(--tone) var(--fill), color-mix(in srgb, var(--background) 16%, var(--edge)) 0);
     transition: background 0.3s ease;
   }
 

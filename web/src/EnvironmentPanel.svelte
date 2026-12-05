@@ -60,7 +60,7 @@
     display: grid;
     align-content: start;
     gap: 10px;
-    font-family: "Cascadia Code", Consolas, monospace;
+    font-family: var(--font-mono);
   }
 
   small,
@@ -84,8 +84,8 @@
     gap: 2px;
     padding: 8px;
     border: 1px solid var(--edge);
-    border-radius: 6px;
-    background: #ffffff05;
+    border-radius: calc(6px * var(--round));
+    background: color-mix(in srgb, var(--text) 2%, transparent);
   }
 
   .air strong {
@@ -94,8 +94,8 @@
   }
 
   .air.ok {
-    border-color: #3a765e;
-    background: #73c9a412;
+    border-color: color-mix(in srgb, var(--signal) 56%, black);
+    background: color-mix(in srgb, var(--signal) 7%, transparent);
   }
 
   .air.ok strong {
@@ -103,8 +103,8 @@
   }
 
   .air.bad {
-    border-color: #773f40;
-    background: #df696c14;
+    border-color: color-mix(in srgb, var(--error) 47%, var(--panel));
+    background: color-mix(in srgb, var(--error) 8%, transparent);
   }
 
   .air.bad strong {
@@ -119,7 +119,7 @@
   }
 
   .cold strong {
-    color: #8fc3e8;
+    color: var(--ink-cold);
   }
 
   .hot strong {
@@ -130,16 +130,16 @@
     position: relative;
     height: 8px;
     margin-top: 6px;
-    border-radius: 4px;
-    background: linear-gradient(90deg, #5a8fc0, #33342e 35%, #33342e 65%, #c0784a);
+    border-radius: calc(4px * var(--round));
+    background: linear-gradient(90deg, #5a8fc0, color-mix(in srgb, var(--background) 16%, var(--edge)) 35%, color-mix(in srgb, var(--background) 16%, var(--edge)) 65%, #c0784a);
   }
 
   .comfort {
     position: absolute;
     top: 0;
     bottom: 0;
-    border-radius: 4px;
-    background: #73c9a455;
+    border-radius: calc(4px * var(--round));
+    background: color-mix(in srgb, var(--signal) 33%, transparent);
   }
 
   .scale b {
@@ -148,7 +148,7 @@
     width: 4px;
     height: 14px;
     margin-left: -2px;
-    border-radius: 2px;
+    border-radius: calc(2px * var(--round));
     background: var(--text);
     box-shadow: 0 0 6px #0008;
     transition: left 0.4s ease;
@@ -170,9 +170,9 @@
     display: grid;
     gap: 3px;
     padding: 7px 8px;
-    border: 1px solid #ffffff10;
-    border-radius: 6px;
-    background: #ffffff05;
+    border: 1px solid color-mix(in srgb, var(--text) 6%, transparent);
+    border-radius: calc(6px * var(--round));
+    background: color-mix(in srgb, var(--text) 2%, transparent);
   }
 
   .grid > div.warn strong {

@@ -64,7 +64,7 @@
 
   .zone {
     border: 1px solid transparent;
-    border-radius: 5px;
+    border-radius: calc(5px * var(--round));
     background: transparent;
     cursor: pointer;
     touch-action: manipulation;
@@ -76,7 +76,7 @@
   }
 
   .zone:active:not(:disabled) {
-    background: #ffffff14;
+    background: color-mix(in srgb, var(--text) 8%, transparent);
   }
 
   .zone:disabled {

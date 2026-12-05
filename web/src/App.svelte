@@ -36,6 +36,7 @@
   import CockpitTab from "./CockpitTab.svelte";
   import PhoneAccessPanel from "./PhoneAccessPanel.svelte";
   import SettingsPanel from "./SettingsPanel.svelte";
+  import { applyAppTheme, appTheme, DEFAULT_APP_THEME } from "./appThemes";
   import PhonePairing from "./PhonePairing.svelte";
   import { parseShipProfile, type ShipProfileState } from "./profiles";
   import { parseRunningMacro, type RunningMacro } from "./cockpit";
@@ -437,6 +438,11 @@
   let grids: Record<DashboardView, GridItem[]> = { ship: defaultGrid("ship"), foot: defaultGrid("foot") };
   /** AUTO: ON FOOT when the player leaves a seat, SHIP when they sit down (saved on the PC). */
   let dashboardAutoSwitch = true;
+  /** The whole app's theme, chosen in SETTINGS on the PC and sent to every window and phone. */
+  let appThemeId = storedAppTheme();
+  /** Saving a choice: state messages sent before the save still carry the old theme. */
+  let appThemeSaving = 0;
+  $: applyAppTheme(document.documentElement, appThemeId);
   let seenLocomotionView: DashboardView | null = null;
   let pendingAutoView: DashboardView | null = null;
   /** Which side the new view slides in from. */
@@ -618,6 +624,43 @@
     }
   }
 
+  /** The last theme seen, to start in it on the next visit (phones keep it; the PC app may not). */
+  function storedAppTheme(): string {
+    try {
+      return appTheme(localStorage.getItem("app-theme")).id;
+    } catch {
+      return DEFAULT_APP_THEME;
+    }
+  }
+
+  function showAppTheme(id: string): void {
+    appThemeId = appTheme(id).id;
+    try {
+      localStorage.setItem("app-theme", appThemeId);
+    } catch {
+      // Storage refused: the theme still comes with each state message.
+    }
+  }
+
+  async function setAppTheme(id: string): Promise<void> {
+    const previous = appThemeId;
+    showAppTheme(id);
+    appThemeSaving += 1;
+    try {
+      const response = await fetch("/api/app-theme", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ theme: appThemeId })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (error) {
+      showAppTheme(previous);
+      notice = `THEME · ${String(error instanceof Error ? error.message : error)}`;
+    } finally {
+      appThemeSaving -= 1;
+    }
+  }
+
   async function setShipImages(enabled: boolean): Promise<void> {
     shipImagesEnabled = enabled;
     try {
@@ -696,6 +739,7 @@
         detachedTabs = parseTabs(message.detachedTabs);
         shipImagesEnabled = message.shipImages !== false;
         dashboardAutoSwitch = message.dashboardAutoSwitch !== false;
+        if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
         shipImagesCleared = typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0;
         shipProfile = parseShipProfile(message.shipProfile);
         runningMacro = parseRunningMacro(message.macro);
@@ -1837,7 +1881,13 @@
 {/if}
 
 {#if showSettings && clientMode === "pc"}
-  <SettingsPanel shipImages={shipImagesEnabled} onshipimages={(enabled) => void setShipImages(enabled)} onclose={() => (showSettings = false)} />
+  <SettingsPanel
+    {appThemeId}
+    onapptheme={(id) => void setAppTheme(id)}
+    shipImages={shipImagesEnabled}
+    onshipimages={(enabled) => void setShipImages(enabled)}
+    onclose={() => (showSettings = false)}
+  />
 {/if}
 
 {#snippet viewSwitch()}

@@ -72,7 +72,7 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
-    box-shadow: inset 0 0 0 1px #ffffff1f, 0 2px 0 #0a0a09;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent), 0 2px 0 color-mix(in srgb, var(--background) 56%, black);
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }

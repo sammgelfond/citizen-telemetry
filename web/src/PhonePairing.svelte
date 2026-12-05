@@ -72,8 +72,8 @@
     gap: 14px;
     margin: 24px auto;
     padding: 20px;
-    border: 1px solid #4c4a3e;
-    background: #15150f;
+    border: 1px solid color-mix(in srgb, var(--accent) 12%, var(--edge));
+    background: color-mix(in srgb, var(--background) 82%, var(--panel));
   }
 
   h2 {
@@ -85,7 +85,7 @@
 
   p {
     margin: 0;
-    color: #c9c7b8;
+    color: color-mix(in srgb, var(--edge) 16%, color-mix(in srgb, var(--accent) 9%, var(--text)));
   }
 
   form {
@@ -98,19 +98,19 @@
     min-width: 0;
     flex: 1;
     padding: 10px 12px;
-    font: 700 1.6rem "Cascadia Code", Consolas, monospace;
+    font: 700 1.6rem var(--font-mono);
     letter-spacing: 0.16em;
     text-align: center;
   }
 
   .problem {
     padding: 8px 10px;
-    border-left: 3px solid #c9686a;
-    background: rgb(201 104 106 / 10%);
-    color: #ee9b9c;
+    border-left: 3px solid color-mix(in srgb, var(--background) 11%, color-mix(in srgb, var(--error) 92%, var(--text)));
+    background: color-mix(in srgb, var(--error) 10%, transparent);
+    color: var(--ink-error);
   }
 
   small {
-    color: #8d8b7d;
+    color: color-mix(in srgb, var(--background) 41%, color-mix(in srgb, var(--accent) 16%, var(--text)));
   }
 </style>

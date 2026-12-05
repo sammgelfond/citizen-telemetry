@@ -224,11 +224,11 @@
     gap: 6px;
     padding: 5px 7px;
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
     background: var(--panel-deep);
     color: var(--text);
     cursor: pointer;
-    font: 0.57rem "Cascadia Code", Consolas, monospace;
+    font: 0.57rem var(--font-mono);
     text-align: left;
   }
 
@@ -256,8 +256,8 @@
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
     border: 1px solid var(--edge);
-    border-radius: 6px;
-    background: #1b1c19;
+    border-radius: calc(6px * var(--round));
+    background: color-mix(in srgb, var(--background) 39%, var(--panel-raised));
     box-shadow: 0 12px 30px #000c;
   }
 
@@ -276,10 +276,10 @@
     margin: 0;
     padding: 7px 8px;
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
     background: var(--panel-deep);
     color: var(--text);
-    font: 0.68rem "Cascadia Code", Consolas, monospace;
+    font: 0.68rem var(--font-mono);
   }
 
   input:focus-visible {
@@ -292,7 +292,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 0 4px 6px;
-    scrollbar-color: #4a4a40 transparent;
+    scrollbar-color: color-mix(in srgb, var(--edge) 90%, color-mix(in srgb, var(--accent) 45%, var(--text))) transparent;
     scrollbar-width: thin;
   }
 
@@ -300,9 +300,9 @@
     position: sticky;
     top: 0;
     padding: 7px 6px 4px;
-    background: #1b1c19;
+    background: color-mix(in srgb, var(--background) 39%, var(--panel-raised));
     color: var(--accent);
-    font: 700 0.62rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.62rem var(--font-mono);
     letter-spacing: 0.1em;
     text-transform: uppercase;
   }
@@ -311,15 +311,15 @@
     display: flex;
     min-width: 0;
     padding: 5px 6px;
-    border-radius: 3px;
+    border-radius: calc(3px * var(--round));
     color: var(--text);
     cursor: pointer;
-    font: 0.7rem "Cascadia Code", Consolas, monospace;
+    font: 0.7rem var(--font-mono);
     overflow-wrap: anywhere;
   }
 
   .option.active {
-    background: #343128;
+    background: color-mix(in srgb, var(--background) 57%, color-mix(in srgb, var(--accent) 26%, var(--edge)));
     color: var(--accent-bright);
   }
 
@@ -336,6 +336,6 @@
     margin: 0;
     padding: 10px 6px;
     color: var(--muted);
-    font: 0.66rem "Cascadia Code", Consolas, monospace;
+    font: 0.66rem var(--font-mono);
   }
 </style>

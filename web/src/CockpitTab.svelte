@@ -1751,7 +1751,7 @@
   .cockpit-message {
     overflow: hidden;
     margin: 0 0 0 auto;
-    font: 600 0.72rem "Cascadia Code", Consolas, monospace;
+    font: 600 0.72rem var(--font-mono);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -1763,7 +1763,7 @@
     padding: 3px 8px;
     border: 1px solid var(--signal);
     color: var(--signal);
-    font: 700 0.62rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.62rem var(--font-mono);
     letter-spacing: 0.08em;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1790,7 +1790,7 @@
     gap: 10px;
     padding: 40px;
     border: 1px dashed var(--edge);
-    border-radius: 7px;
+    border-radius: calc(7px * var(--round));
     color: var(--muted);
   }
 
@@ -1825,10 +1825,10 @@
     height: 26px;
     padding: 0;
     border: 1px solid var(--edge);
-    border-radius: 4px;
-    background: #23241e;
+    border-radius: calc(4px * var(--round));
+    background: var(--panel-raised);
     color: var(--accent-bright);
-    font: 700 0.85rem "Bahnschrift", sans-serif;
+    font: 700 0.85rem var(--font-ui);
     cursor: pointer;
   }
 
@@ -1843,10 +1843,10 @@
     gap: 8px;
     padding-top: 120px;
     border: 2px dashed var(--error);
-    border-radius: 8px;
-    background: #141511f7;
+    border-radius: calc(8px * var(--round));
+    background: color-mix(in srgb, var(--background) 25%, var(--panel-deep) 72%);
     color: var(--error);
-    font: 700 0.78rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.78rem var(--font-mono);
     letter-spacing: 0.1em;
     text-align: center;
     pointer-events: none;
@@ -1857,7 +1857,7 @@
   }
 
   .trash-over .trash-zone {
-    background: #2e1717f7;
+    background: color-mix(in srgb, var(--error) 12%, var(--background) 85%);
   }
 
   .fold-strip.trash-ready {
@@ -1866,7 +1866,7 @@
   }
 
   .fold-strip.trash-over {
-    background: #3a1c1c;
+    background: color-mix(in srgb, var(--error) 17%, var(--background));
   }
 
   .fold-strip {
@@ -1874,10 +1874,10 @@
     min-height: 160px;
     padding: 10px 0;
     border: 1px solid var(--edge);
-    border-radius: 8px;
-    background: #1d1e19;
+    border-radius: calc(8px * var(--round));
+    background: color-mix(in srgb, var(--panel-deep) 78%, var(--edge));
     color: var(--accent-bright);
-    font: 700 0.68rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.68rem var(--font-mono);
     letter-spacing: 0.12em;
     writing-mode: vertical-rl;
     cursor: pointer;
@@ -1900,10 +1900,10 @@
   .panel-tab {
     padding: 7px 12px;
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
     background: transparent;
     color: var(--muted);
-    font: 700 0.7rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.7rem var(--font-mono);
     letter-spacing: 0.06em;
     cursor: pointer;
   }
@@ -1911,7 +1911,7 @@
   .panel-tab.active {
     border-color: var(--accent);
     background: var(--accent);
-    color: #141511;
+    color: color-mix(in srgb, var(--background) 26%, var(--panel-deep));
   }
 
   .panel-tab.add-tab {
@@ -1932,7 +1932,7 @@
     width: 320px;
     padding: 8px;
     border: 1px solid var(--edge);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     background: var(--panel);
     box-shadow: 0 12px 28px #000a;
   }
@@ -1942,7 +1942,7 @@
     gap: 3px;
     padding: 8px 10px;
     border: 1px solid var(--edge-soft);
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     background: var(--panel-deep);
     color: var(--text);
     text-align: left;
@@ -1955,7 +1955,7 @@
     gap: 3px;
     padding: 8px 10px;
     border: 1px dashed var(--edge);
-    border-radius: 6px;
+    border-radius: calc(6px * var(--round));
     background: var(--panel-deep);
     cursor: pointer;
   }
@@ -1982,7 +1982,7 @@
 
   .preset-menu strong {
     color: var(--accent-bright);
-    font: 700 0.74rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.74rem var(--font-mono);
     letter-spacing: 0.08em;
   }
 
@@ -1995,7 +1995,7 @@
 
   .preset-menu em {
     color: var(--signal);
-    font: 600 0.6rem "Cascadia Code", Consolas, monospace;
+    font: 600 0.6rem var(--font-mono);
     font-style: normal;
     letter-spacing: 0.08em;
   }
@@ -2003,7 +2003,7 @@
   .preset-group {
     margin: 6px 2px 0;
     color: var(--muted);
-    font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.6rem var(--font-mono);
     letter-spacing: 0.12em;
   }
 
@@ -2037,8 +2037,8 @@
     flex-direction: column;
     gap: 12px;
     padding: 12px;
-    border: 1px solid #3b3b34;
-    border-radius: 7px;
+    border: 1px solid var(--edge);
+    border-radius: calc(7px * var(--round));
     background: linear-gradient(180deg, var(--panel-raised), var(--panel));
   }
 
@@ -2077,11 +2077,11 @@
     justify-self: start;
     margin-top: auto;
     padding: 3px 7px;
-    border: 1px solid #4b4a40;
-    border-radius: 4px;
-    background: #151612;
+    border: 1px solid color-mix(in srgb, var(--panel-raised) 71%, color-mix(in srgb, var(--accent-bright) 29%, var(--muted)));
+    border-radius: calc(4px * var(--round));
+    background: var(--panel-deep);
     color: var(--accent);
-    font: 700 0.66rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.66rem var(--font-mono);
     letter-spacing: 0.05em;
   }
 
@@ -2112,15 +2112,15 @@
     overscroll-behavior: contain;
     gap: 14px;
     padding: 14px;
-    border: 1px solid #5a503b;
-    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--background));
+    border-radius: calc(7px * var(--round));
     background: var(--panel);
   }
 
   .button-editor h3 {
     margin: 0;
     color: var(--accent-bright);
-    font: 700 0.78rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.78rem var(--font-mono);
     letter-spacing: 0.1em;
   }
 
@@ -2133,7 +2133,7 @@
   .button-editor label > span,
   .editor-field > span {
     color: var(--muted);
-    font: 700 0.64rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.64rem var(--font-mono);
     letter-spacing: 0.08em;
   }
 
@@ -2143,10 +2143,10 @@
     min-height: 34px;
     padding: 0 10px;
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
     background: var(--panel-deep);
     color: var(--text);
-    font: 600 0.88rem "Bahnschrift", "Segoe UI", sans-serif;
+    font: 600 0.88rem var(--font-ui);
   }
 
   .button-editor > *,
@@ -2165,7 +2165,7 @@
   .button-editor :global(.search-select > button) {
     min-height: 34px;
     padding: 0 10px;
-    font: 600 0.88rem "Bahnschrift", "Segoe UI", sans-serif;
+    font: 600 0.88rem var(--font-ui);
   }
 
   .button-editor label.inline {
@@ -2185,10 +2185,10 @@
     min-height: 30px;
     padding: 0 6px;
     border: 1px solid var(--edge);
-    border-radius: 4px;
-    background: #1d1e1a;
+    border-radius: calc(4px * var(--round));
+    background: color-mix(in srgb, var(--background) 30%, var(--panel-raised));
     color: var(--accent-bright);
-    font: 700 0.64rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.64rem var(--font-mono);
     letter-spacing: 0.06em;
   }
 
@@ -2197,7 +2197,7 @@
     height: 104px;
     padding: 8px;
     border: 1px solid var(--edge);
-    border-radius: 5px;
+    border-radius: calc(5px * var(--round));
     background: var(--p-bg, #151612);
     pointer-events: none;
   }
@@ -2233,7 +2233,7 @@
 
   .zone-name {
     min-width: 92px;
-    font: 600 0.72rem "Cascadia Code", Consolas, monospace;
+    font: 600 0.72rem var(--font-mono);
   }
 
   .button-editor input.zone-name-input {
@@ -2264,7 +2264,7 @@
     height: 26px;
     padding: 0;
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
     background: transparent;
     cursor: pointer;
   }
@@ -2294,7 +2294,7 @@
 
   .threshold-head span {
     color: var(--muted);
-    font: 600 0.6rem "Cascadia Code", Consolas, monospace;
+    font: 600 0.6rem var(--font-mono);
     letter-spacing: 0.08em;
   }
 
@@ -2303,7 +2303,7 @@
     height: 26px;
     padding: 0;
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
     background: transparent;
     cursor: pointer;
   }
@@ -2326,7 +2326,7 @@
     justify-self: start;
     overflow: hidden;
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
   }
 
   .segmented button {
@@ -2334,14 +2334,14 @@
     padding: 0 6px;
     min-height: 30px;
     border: 0;
-    background: #272823;
+    background: color-mix(in srgb, var(--background) 46%, var(--edge));
     color: var(--muted);
     cursor: pointer;
-    font: 700 0.66rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.66rem var(--font-mono);
   }
 
   .segmented button.active {
-    background: #3a3324;
+    background: color-mix(in srgb, var(--accent) 20%, var(--background));
     color: var(--accent-bright);
   }
 
@@ -2358,8 +2358,8 @@
   .field-path {
     margin-top: -8px;
     overflow: hidden;
-    color: #6f6e66;
-    font: 600 0.66rem "Cascadia Code", Consolas, monospace;
+    color: color-mix(in srgb, var(--background) 30%, var(--muted));
+    font: 600 0.66rem var(--font-mono);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -2372,8 +2372,8 @@
 
   .danger-button,
   .icon-button.danger {
-    border-color: #7a4142;
-    color: #ee9b9c;
+    border-color: color-mix(in srgb, var(--error) 49%, var(--panel));
+    color: var(--ink-error);
   }
 
   .unsaved {
@@ -2398,8 +2398,8 @@
     min-width: 0;
     padding: 6px 8px;
     border: 1px solid var(--edge-soft);
-    border-radius: 4px;
-    background: #00000026;
+    border-radius: calc(4px * var(--round));
+    background: color-mix(in srgb, var(--shade) 15%, transparent);
   }
 
   /* A sequence step: key, TAP/HOLD and its hold time on the first line, the wait on the second,
@@ -2427,7 +2427,7 @@
   .step-number {
     min-width: 14px;
     color: var(--accent);
-    font: 700 0.72rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.72rem var(--font-mono);
   }
 
   .button-editor .step-key {

@@ -475,9 +475,9 @@
   /* A phone held sideways. */
   .phone {
     padding: 10px 14px;
-    border: 2px solid #3a3b35;
+    border: 2px solid color-mix(in srgb, var(--panel-deep) 71%, var(--muted));
     border-radius: 18px;
-    background: #0d0e0c;
+    background: var(--background);
     box-shadow: inset 0 0 0 1px #000;
   }
 
@@ -502,8 +502,8 @@
   .canvas.fine {
     gap: 0;
     background-image:
-      linear-gradient(90deg, #ffffff0d 1px, transparent 1px),
-      linear-gradient(180deg, #ffffff0d 1px, transparent 1px);
+      linear-gradient(90deg, color-mix(in srgb, var(--text) 5%, transparent) 1px, transparent 1px),
+      linear-gradient(180deg, color-mix(in srgb, var(--text) 5%, transparent) 1px, transparent 1px);
     background-size: calc(100% / var(--columns)) calc(100% / var(--rows));
   }
 
@@ -542,8 +542,8 @@
     gap: 5px;
     padding: 8px 10px;
     border: 1px solid var(--edge);
-    border-radius: 6px;
-    background: #00000026;
+    border-radius: calc(6px * var(--round));
+    background: color-mix(in srgb, var(--shade) 15%, transparent);
   }
 
   .layers-hint {
@@ -555,13 +555,13 @@
   .layers h4 {
     margin: 0;
     color: var(--accent);
-    font: 700 0.7rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.7rem var(--font-mono);
     letter-spacing: 0.1em;
   }
 
   .layer-group {
     color: var(--muted);
-    font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.6rem var(--font-mono);
     letter-spacing: 0.08em;
   }
 
@@ -579,7 +579,7 @@
     gap: 4px;
     padding: 2px 4px;
     border: 1px solid var(--edge-soft);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
   }
 
   .layers li.selected {
@@ -602,7 +602,7 @@
     background: transparent;
     color: var(--text);
     cursor: pointer;
-    font: 600 0.74rem "Bahnschrift", "Segoe UI", sans-serif;
+    font: 600 0.74rem var(--font-ui);
     text-align: left;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -611,7 +611,7 @@
   .layer-name small {
     min-width: 54px;
     color: var(--muted);
-    font: 700 0.58rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.58rem var(--font-mono);
     text-transform: uppercase;
   }
 
@@ -620,11 +620,11 @@
     min-height: 24px;
     padding: 0 6px;
     border: 1px solid var(--edge);
-    border-radius: 3px;
+    border-radius: calc(3px * var(--round));
     background: var(--panel-deep);
     color: var(--text);
     cursor: pointer;
-    font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.6rem var(--font-mono);
   }
 
   .layer-tool:disabled {
@@ -663,8 +663,8 @@
   }
 
   .slot {
-    border: 1px dashed #ffffff0d;
-    border-radius: 4px;
+    border: 1px dashed color-mix(in srgb, var(--text) 5%, transparent);
+    border-radius: calc(4px * var(--round));
   }
 
   .cell {
@@ -703,7 +703,7 @@
   .grip:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
   }
 
   .cell.dragging .grip {
@@ -726,8 +726,8 @@
   .ghost {
     z-index: 2;
     border: 2px solid var(--signal);
-    border-radius: 8px;
-    background: #73c9a422;
+    border-radius: calc(8px * var(--round));
+    background: color-mix(in srgb, var(--signal) 13%, transparent);
     pointer-events: none;
   }
 
@@ -740,7 +740,7 @@
     min-width: 0;
     overflow: hidden;
     border: 2px dashed var(--accent);
-    border-radius: 8px;
+    border-radius: calc(8px * var(--round));
     background: color-mix(in srgb, var(--accent) 14%, transparent);
     color: var(--accent);
     font-weight: 700;
@@ -757,7 +757,7 @@
 
   .drop-preview.invalid {
     border-color: var(--error);
-    background: #df696c22;
+    background: color-mix(in srgb, var(--error) 13%, transparent);
     color: var(--error);
   }
 
@@ -768,7 +768,7 @@
 
   .ghost.invalid {
     border-color: var(--error);
-    background: #df696c22;
+    background: color-mix(in srgb, var(--error) 13%, transparent);
   }
 
   .layout-tools {
@@ -799,7 +799,7 @@
   .move-page span,
   .grid-choice span {
     color: var(--muted);
-    font: 700 0.62rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.62rem var(--font-mono);
     letter-spacing: 0.08em;
   }
 
@@ -824,18 +824,18 @@
     min-height: 26px;
     padding: 0 9px;
     border: 1px solid var(--edge);
-    border-radius: 4px;
-    background: #272823;
+    border-radius: calc(4px * var(--round));
+    background: color-mix(in srgb, var(--background) 46%, var(--edge));
     color: var(--muted);
     cursor: pointer;
-    font: 700 0.64rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.64rem var(--font-mono);
     letter-spacing: 0.06em;
   }
 
   .pages button.active,
   .grid-choice button.active {
     border-color: var(--accent);
-    background: #3a3324;
+    background: color-mix(in srgb, var(--accent) 20%, var(--background));
     color: var(--accent-bright);
   }
 

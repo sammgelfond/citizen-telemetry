@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  import { HOLO_TINTS, type HoloTone } from "../visuals";
+  import { HOLO_GREY, HOLO_TINTS, type HoloTone } from "../visuals";
 
   let {
     src,
@@ -34,7 +34,9 @@
 
 <defs>
   <filter id={`${id}-tint`} color-interpolation-filters="sRGB">
-    <feColorMatrix type="matrix" values={tint.matrix} />
+    <feColorMatrix type="matrix" values={HOLO_GREY} result="grey" />
+    <feFlood style={`flood-color: ${tint.color}`} result="tone" />
+    <feComposite in="grey" in2="tone" operator="arithmetic" k1="1" k2="0" k3="0" k4="0" />
   </filter>
   <pattern id={`${id}-scan`} width="3" height="3" patternUnits="userSpaceOnUse">
     <rect width="3" height="1" fill="rgb(0 0 0 / 32%)" />
@@ -52,7 +54,7 @@
   height={size}
   transform={turn}
   preserveAspectRatio="xMidYMid meet"
-  style={`filter: url(#${id}-tint) drop-shadow(0 0 3px ${tint.glow})`}
+  style={`filter: url(#${id}-tint) drop-shadow(0 0 3px color-mix(in srgb, ${tint.color} ${tint.glow}%, transparent))`}
   onerror={onfail}
 />
 <rect {x} {y} width={size} height={size} fill={`url(#${id}-scan)`} mask={`url(#${id}-shape)`} pointer-events="none" />

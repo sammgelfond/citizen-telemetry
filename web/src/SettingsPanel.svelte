@@ -1,12 +1,18 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { APP_THEMES, type AppTheme } from "./appThemes";
 
-  /** SETTINGS (PC only): ship pictures, the FleetYards cache, and the game data read from Data.p4k. */
+  /** SETTINGS (PC only): the app theme, ship pictures, the FleetYards cache, and the game data read from Data.p4k. */
   let {
+    appThemeId,
+    onapptheme,
     shipImages,
     onshipimages,
     onclose
   }: {
+    /** The app theme in use (appThemes.ts). */
+    appThemeId: string;
+    onapptheme: (id: string) => void;
     /** The player allows ship pictures. */
     shipImages: boolean;
     onshipimages: (enabled: boolean) => void;
@@ -14,6 +20,24 @@
   } = $props();
 
   type CacheInfo = { images: number; bytes: number };
+
+  /** A theme's own colours and title font, for its tile (values from appThemes.ts only). */
+  function tileStyle(theme: AppTheme): string {
+    const { colors } = theme;
+    return [
+      `--t-background: ${colors.background}`,
+      `--t-panel: ${colors.panel}`,
+      `--t-edge: ${colors.edge}`,
+      `--t-accent: ${colors.accent}`,
+      `--t-signal: ${colors.signal}`,
+      `--t-warning: ${colors.warning}`,
+      `--t-error: ${colors.error}`,
+      `--t-text: ${colors.text}`,
+      `--t-muted: ${colors.muted}`,
+      `--t-font: ${theme.fontDisplay}`,
+      `--t-round: ${theme.round}`
+    ].join("; ");
+  }
 
   let cache = $state<CacheInfo | null>(null);
   let busy = $state(false);
@@ -143,6 +167,27 @@
     </header>
 
     <section>
+      <h3>THEME</h3>
+      <div class="themes" role="radiogroup" aria-label="App theme">
+        {#each APP_THEMES as theme (theme.id)}
+          <button
+            class="theme"
+            class:chosen={theme.id === appThemeId}
+            role="radio"
+            aria-checked={theme.id === appThemeId}
+            style={tileStyle(theme)}
+            onclick={() => onapptheme(theme.id)}
+          >
+            <span class="theme-chips" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="theme-name">{theme.id === appThemeId ? "✓ " : ""}{theme.label}</span>
+            <span class="theme-description">{theme.description}</span>
+          </button>
+        {/each}
+      </div>
+      <p class="muted">For the whole app, on this PC and on a paired phone. Cockpit panels keep their own panel theme.</p>
+    </section>
+
+    <section>
       <h3>SHIP IMAGES</h3>
       <label class="toggle">
         <input type="checkbox" checked={shipImages} onchange={(event) => onshipimages(event.currentTarget.checked)} />
@@ -204,8 +249,8 @@
     width: min(560px, 100%);
     gap: 16px;
     padding: 18px;
-    border: 1px solid #4c4a3e;
-    background: #15150f;
+    border: 1px solid color-mix(in srgb, var(--accent) 12%, var(--edge));
+    background: color-mix(in srgb, var(--background) 82%, var(--panel));
     box-shadow: 0 18px 48px rgb(0 0 0 / 55%);
   }
 
@@ -235,18 +280,18 @@
     display: grid;
     gap: 8px;
     padding-top: 12px;
-    border-top: 1px solid #36352c;
+    border-top: 1px solid color-mix(in srgb, var(--background) 36%, color-mix(in srgb, var(--accent) 11%, var(--edge)));
   }
 
   .muted {
     margin: 0;
-    color: #a5a394;
+    color: color-mix(in srgb, var(--background) 31%, color-mix(in srgb, var(--accent-bright) 16%, var(--text)));
     font-size: 0.85rem;
   }
 
   .muted b {
     color: var(--text);
-    font-family: "Cascadia Code", Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.8rem;
   }
 
@@ -254,7 +299,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    color: #c9c7b8;
+    color: color-mix(in srgb, var(--edge) 16%, color-mix(in srgb, var(--accent) 9%, var(--text)));
     cursor: pointer;
     font-size: 0.88rem;
   }
@@ -263,13 +308,70 @@
     accent-color: var(--accent);
   }
 
+  .themes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 8px;
+  }
+
+  .theme {
+    display: grid;
+    align-content: start;
+    gap: 5px;
+    min-width: 0;
+    padding: 9px 10px 10px;
+    border: 1px solid var(--t-edge);
+    border-radius: calc(5px * var(--t-round));
+    background: linear-gradient(180deg, var(--t-panel), var(--t-background));
+    color: var(--t-text);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .theme:hover {
+    border-color: var(--t-accent);
+  }
+
+  .theme.chosen {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .theme-chips {
+    display: flex;
+    gap: 4px;
+  }
+
+  .theme-chips i {
+    width: 18px;
+    height: 5px;
+    border-radius: calc(2px * var(--t-round));
+    background: var(--t-accent);
+  }
+
+  .theme-chips i:nth-child(2) { background: var(--t-signal); }
+  .theme-chips i:nth-child(3) { background: var(--t-warning); }
+  .theme-chips i:nth-child(4) { background: var(--t-error); }
+
+  .theme-name {
+    color: var(--t-accent);
+    font: 700 0.92rem/1.1 var(--t-font);
+    letter-spacing: 0.08em;
+  }
+
+  .theme-description {
+    color: var(--t-muted);
+    font-size: 0.74rem;
+    line-height: 1.3;
+  }
+
   .branches {
     display: grid;
     gap: 4px;
     margin: 0;
     padding: 0;
     list-style: none;
-    font: 0.78rem "Cascadia Code", Consolas, monospace;
+    font: 0.78rem var(--font-mono);
   }
 
   .branches b {
@@ -288,7 +390,7 @@
   }
 
   .message {
-    font: 600 0.72rem "Cascadia Code", Consolas, monospace;
+    font: 600 0.72rem var(--font-mono);
     letter-spacing: 0.06em;
   }
 

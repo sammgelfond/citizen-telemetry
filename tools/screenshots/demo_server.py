@@ -53,6 +53,11 @@ app.sound_profiles = SoundProfileStore(profiles_dir)
 app.grid_path = demo / "grid.json"
 app.foot_grid_path = demo / "grid-foot.json"
 app.dashboard_views_path = demo / "dashboard-views.json"
+# The app theme: BRASS, or APPTHEME=salvage etc. (never the player's own choice).
+from app_themes import APP_THEMES  # noqa: E402
+
+app.app_theme_path = demo / "app-theme.json"
+app.app_theme = os.environ.get("APPTHEME", "brass") if os.environ.get("APPTHEME", "brass") in APP_THEMES else "brass"
 app.dashboard_auto_switch = True  # not the player's own choice
 app.layout_path = demo / "layout.json"
 
@@ -271,6 +276,10 @@ app.controls_path = demo / "controls.json"
 from cockpit_images import CockpitImages as _DemoImages
 from user_templates import TemplateStore as _DemoTemplates
 app.cockpit_images = _DemoImages(demo / "images")
+# Nor the player's paired phones (device names and dates): an empty list, phone access off.
+from remote_access import RemoteAccess as _DemoRemote  # noqa: E402
+
+app.remote = _DemoRemote(demo / "phone.json")
 app.templates = _DemoTemplates(demo / "templates.json")
 app.template_export_dir = demo / "saves" / "templates"
 app.panel_export_dir = demo / "saves" / "panels"

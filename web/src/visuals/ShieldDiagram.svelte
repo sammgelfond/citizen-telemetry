@@ -87,7 +87,7 @@
   }
 
   .shield-ship {
-    fill: #2d2c25;
+    fill: color-mix(in srgb, var(--background) 52%, color-mix(in srgb, var(--accent) 11%, var(--edge)));
     stroke: var(--accent);
     stroke-linejoin: round;
     stroke-width: 1.5;
@@ -101,11 +101,11 @@
   }
 
   .arc-track {
-    stroke: #2b2c26;
+    stroke: color-mix(in srgb, var(--panel-deep) 40%, var(--edge));
   }
 
   .arc-track.missing {
-    stroke: #3a3b34;
+    stroke: var(--edge);
     stroke-width: 2;
   }
 
@@ -139,20 +139,20 @@
 
   text {
     stroke: none;
-    font-family: "Cascadia Code", Consolas, monospace;
+    font-family: var(--font-mono);
     text-anchor: middle;
   }
 
   /* Readable on top of the ship image. */
   .over-ship {
     paint-order: stroke;
-    stroke: #1a1b18;
+    stroke: var(--panel);
     stroke-width: 3.5px;
     stroke-linejoin: round;
   }
 
   .credit {
-    fill: #77766d;
+    fill: color-mix(in srgb, var(--background) 24%, var(--muted));
     font-size: 5.5px;
     letter-spacing: 0.08em;
     text-anchor: end;

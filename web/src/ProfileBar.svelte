@@ -70,7 +70,7 @@
     min-width: 0;
     padding: 7px 10px;
     border: 1px solid var(--edge-soft);
-    background: rgb(0 0 0 / 18%);
+    background: color-mix(in srgb, var(--shade) 18%, transparent);
   }
 
   label {
@@ -83,7 +83,7 @@
   label span,
   .profile-status {
     color: var(--muted);
-    font: 600 0.62rem "Cascadia Code", Consolas, monospace;
+    font: 600 0.62rem var(--font-mono);
     letter-spacing: 0.08em;
   }
 
@@ -94,10 +94,10 @@
     min-height: 29px;
     padding: 5px 7px;
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
     background: var(--panel-deep);
     color: var(--text);
-    font: 600 0.62rem "Cascadia Code", Consolas, monospace;
+    font: 600 0.62rem var(--font-mono);
     letter-spacing: 0.06em;
     text-overflow: ellipsis;
   }

@@ -151,7 +151,7 @@
     gap: 8px;
     height: 100%;
     min-height: 0;
-    font-family: "Cascadia Code", Consolas, monospace;
+    font-family: var(--font-mono);
   }
 
   small {
@@ -183,7 +183,7 @@
   }
 
   .zone-cover:active:not(:disabled) {
-    background: #ffffff14;
+    background: color-mix(in srgb, var(--text) 8%, transparent);
   }
 
   .zone-cover:disabled {
@@ -210,14 +210,14 @@
     gap: 3px;
     min-width: 0;
     padding: 6px 8px;
-    border: 1px solid #ffffff10;
-    border-radius: 6px;
-    background: #ffffff05;
+    border: 1px solid color-mix(in srgb, var(--text) 6%, transparent);
+    border-radius: calc(6px * var(--round));
+    background: color-mix(in srgb, var(--text) 2%, transparent);
   }
 
   .ready strong {
     color: var(--muted);
-    font: 700 1.45rem "Bahnschrift", "Segoe UI", sans-serif;
+    font: 700 1.45rem var(--font-ui);
     font-variant-numeric: tabular-nums;
     line-height: 1;
   }
@@ -231,7 +231,7 @@
   }
 
   .ready .sub {
-    color: #8d8a7c;
+    color: color-mix(in srgb, var(--panel) 12%, color-mix(in srgb, var(--accent) 12%, var(--muted)));
     font-weight: 400;
   }
 
@@ -248,14 +248,14 @@
     display: block;
     height: 4px;
     overflow: hidden;
-    border-radius: 2px;
-    background: #3a3b34;
+    border-radius: calc(2px * var(--round));
+    background: var(--edge);
   }
 
   .bar > span {
     display: block;
     height: 100%;
-    border-radius: 2px;
+    border-radius: calc(2px * var(--round));
     background: var(--accent);
     transition: width 0.4s ease;
   }
@@ -278,8 +278,8 @@
   }
 
   .gimbals.locked {
-    border-color: #3a765e;
-    background: #73c9a412;
+    border-color: color-mix(in srgb, var(--signal) 56%, black);
+    background: color-mix(in srgb, var(--signal) 7%, transparent);
   }
 
   .gimbals.locked strong {
@@ -287,8 +287,8 @@
   }
 
   .gimbals.free {
-    border-color: #806442;
-    background: #d9a24a0f;
+    border-color: color-mix(in srgb, var(--warning) 51%, var(--panel-raised));
+    background: color-mix(in srgb, var(--warning) 6%, transparent);
   }
 
   .gimbals.free strong {
@@ -313,15 +313,15 @@
     flex: 0 1 auto;
     min-height: 0;
     overflow: auto;
-    scrollbar-color: #555449 transparent;
+    scrollbar-color: color-mix(in srgb, var(--panel-deep) 56%, color-mix(in srgb, var(--accent-bright) 19%, var(--muted))) transparent;
     scrollbar-width: thin;
   }
 
   .group {
-    border: 1px solid #ffffff0d;
-    border-left: 3px solid #4a473d;
-    border-radius: 4px;
-    background: #ffffff04;
+    border: 1px solid color-mix(in srgb, var(--text) 5%, transparent);
+    border-left: 3px solid color-mix(in srgb, var(--background) 72%, color-mix(in srgb, var(--accent) 46%, var(--text)));
+    border-radius: calc(4px * var(--round));
+    background: color-mix(in srgb, var(--text) 2%, transparent);
   }
 
   .group.good {
@@ -352,7 +352,7 @@
   }
 
   .row:not(:disabled):hover {
-    background: #ffffff08;
+    background: color-mix(in srgb, var(--text) 3%, transparent);
   }
 
   .light {
@@ -365,7 +365,7 @@
 
   .good .light {
     background: var(--signal);
-    box-shadow: 0 0 6px #73c9a477;
+    box-shadow: 0 0 6px color-mix(in srgb, var(--signal) 47%, transparent);
   }
 
   .warn .light {
@@ -401,7 +401,7 @@
     flex: 0 0 auto;
     padding: 0 4px;
     border: 1px solid var(--edge);
-    border-radius: 3px;
+    border-radius: calc(3px * var(--round));
     color: var(--accent);
     font-size: 0.6rem;
     font-style: normal;
@@ -427,8 +427,8 @@
   .pips span {
     width: 8px;
     height: 8px;
-    border-radius: 2px;
-    background: #4a473d;
+    border-radius: calc(2px * var(--round));
+    background: color-mix(in srgb, var(--background) 72%, color-mix(in srgb, var(--accent) 46%, var(--text)));
   }
 
   .pips span.good {
@@ -512,17 +512,17 @@
 
   .hud span {
     padding: 1px 6px;
-    border: 1px solid #ffffff12;
-    border-radius: 3px;
-    color: #77756a;
+    border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+    border-radius: calc(3px * var(--round));
+    color: color-mix(in srgb, var(--background) 27%, color-mix(in srgb, var(--accent) 11%, var(--muted)));
     font-size: 0.56rem;
     letter-spacing: 0.04em;
     white-space: nowrap;
   }
 
   .hud span.on {
-    border-color: #3a765e;
-    background: #73c9a412;
+    border-color: color-mix(in srgb, var(--signal) 56%, black);
+    background: color-mix(in srgb, var(--signal) 7%, transparent);
     color: var(--signal);
   }
 

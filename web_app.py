@@ -15,6 +15,7 @@ from typing import Any
 
 from aiohttp import WSMsgType, web
 
+from app_themes import app_theme_path, load_app_theme, save_app_theme, APP_THEMES
 from cockpit_images import CockpitImages, cockpit_images_directory
 from controls import MAIN_ACTION, DEFAULT_CONTROLS, controls_path, find_action, find_button, validate_controls
 from sc_keybinds import game_data_dir, game_folders, load_keybinds
@@ -128,6 +129,8 @@ class TelemetryWebApp:
         self.foot_grid_path = foot_grid_layout_path()
         self.dashboard_views_path = dashboard_views_path()
         self.dashboard_auto_switch = load_auto_switch(self.dashboard_views_path)
+        self.app_theme_path = app_theme_path()
+        self.app_theme = load_app_theme(self.app_theme_path)
         self.controls_path = controls_path()
         self.key_sender: GameKeySender | None = None
         # Ship flown last (profile key); kept while the game reports no class name.
@@ -272,6 +275,7 @@ class TelemetryWebApp:
         app.router.add_get("/api/grid", self._get_grid)
         app.router.add_post("/api/grid", self._save_grid)
         app.router.add_post("/api/dashboard-views", self._set_dashboard_views)
+        app.router.add_post("/api/app-theme", self._set_app_theme)
         app.router.add_get("/api/controls", self._get_controls)
         app.router.add_post("/api/controls", self._save_controls)
         app.router.add_post("/api/controls/press", self._press_control)
@@ -535,6 +539,23 @@ class TelemetryWebApp:
         self.dashboard_auto_switch = enabled
         await self._broadcast_state()
         return web.json_response({"autoSwitch": enabled})
+
+    async def _set_app_theme(self, request: web.Request) -> web.Response:
+        """PC only (not routed on the phone's server): the whole app's theme, for every window."""
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        theme = payload.get("theme") if isinstance(payload, dict) else None
+        if theme not in APP_THEMES:
+            return web.json_response({"error": "Unknown app theme."}, status=400)
+        try:
+            await asyncio.to_thread(save_app_theme, self.app_theme_path, theme)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the setting: {error}"}, status=500)
+        self.app_theme = theme
+        await self._broadcast_state()
+        return web.json_response({"theme": theme})
 
     # --- per-ship profiles -------------------------------------------------------------------
 
@@ -1219,6 +1240,7 @@ class TelemetryWebApp:
             "shipImages": self.ship_images.enabled,
             "shipImagesCleared": self.ship_images.cleared,
             "dashboardAutoSwitch": self.dashboard_auto_switch,
+            "appTheme": self.app_theme,
             "shipProfile": {"ship": self.ship, **self.active_profiles},
             "macro": self.macro,
             "missions": self.missions,

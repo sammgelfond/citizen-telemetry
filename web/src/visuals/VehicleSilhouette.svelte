@@ -55,21 +55,21 @@
   }
 
   .credit {
-    fill: #77766d;
-    font: 5.5px "Cascadia Code", Consolas, monospace;
+    fill: color-mix(in srgb, var(--background) 24%, var(--muted));
+    font: 5.5px var(--font-mono);
     letter-spacing: 0.08em;
     text-anchor: middle;
   }
 
   .orbit {
     fill: none;
-    stroke: #77705e;
+    stroke: color-mix(in srgb, var(--background) 50%, color-mix(in srgb, var(--accent) 51%, var(--text)));
     stroke-dasharray: 4 5;
     stroke-width: 1;
   }
 
   .hull {
-    fill: #34342c;
+    fill: color-mix(in srgb, var(--panel-raised) 31%, var(--edge));
     stroke: var(--accent);
     stroke-linejoin: round;
     stroke-width: 1.7;
@@ -84,7 +84,7 @@
   }
 
   .wheel {
-    fill: #1a1b18;
+    fill: var(--panel);
     stroke: var(--accent-bright);
     stroke-width: 2;
   }
@@ -113,7 +113,7 @@
   }
 
   .status-light {
-    fill: #4a4a40;
+    fill: color-mix(in srgb, var(--edge) 90%, color-mix(in srgb, var(--accent) 45%, var(--text)));
   }
 
   .status-light.live {

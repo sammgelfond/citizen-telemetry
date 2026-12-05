@@ -229,7 +229,7 @@
     grid-template-columns: 1fr 1fr;
     overflow: hidden;
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
   }
 
   .tabs button,
@@ -239,17 +239,17 @@
     min-height: 28px;
     padding: 0 8px;
     border: 0;
-    background: #272823;
+    background: color-mix(in srgb, var(--background) 46%, var(--edge));
     color: var(--muted);
     cursor: pointer;
-    font: 700 0.64rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.64rem var(--font-mono);
     letter-spacing: 0.06em;
   }
 
   .tabs button.active,
   .segmented button.active,
   .chip.active {
-    background: #3a3324;
+    background: color-mix(in srgb, var(--accent) 20%, var(--background));
     color: var(--accent-bright);
   }
 
@@ -260,13 +260,13 @@
     margin: 0;
     padding: 10px;
     border: 1px solid var(--edge);
-    border-radius: 5px;
+    border-radius: calc(5px * var(--round));
   }
 
   legend {
     padding: 0 4px;
     color: var(--accent);
-    font: 700 0.64rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.64rem var(--font-mono);
     letter-spacing: 0.1em;
   }
 
@@ -281,7 +281,7 @@
   .name {
     flex: 0 0 64px;
     color: var(--muted);
-    font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+    font: 700 0.6rem var(--font-mono);
     letter-spacing: 0.06em;
   }
 
@@ -293,10 +293,10 @@
     min-height: 30px;
     padding: 0 8px;
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
     background: var(--panel-deep);
     color: var(--text);
-    font: 600 0.84rem "Bahnschrift", "Segoe UI", sans-serif;
+    font: 600 0.84rem var(--font-ui);
   }
 
   input[type="color"] {
@@ -304,7 +304,7 @@
     height: 26px;
     padding: 0;
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
     background: transparent;
     cursor: pointer;
   }
@@ -323,7 +323,7 @@
   .amount {
     flex: 0 0 42px;
     color: var(--text);
-    font: 600 0.7rem "Cascadia Code", Consolas, monospace;
+    font: 600 0.7rem var(--font-mono);
     text-align: right;
   }
 
@@ -333,7 +333,7 @@
     min-width: 0;
     overflow: hidden;
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
   }
 
   .segmented button {
@@ -348,7 +348,7 @@
   .chip,
   .button-like {
     border: 1px solid var(--edge);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--round));
   }
 
   .button-like {
@@ -368,7 +368,7 @@
     width: 44px;
     height: 28px;
     border: 1px solid var(--edge);
-    border-radius: 3px;
+    border-radius: calc(3px * var(--round));
     object-fit: cover;
   }
 
@@ -378,8 +378,8 @@
     height: 26px;
     margin-left: auto;
     border: 1px solid var(--edge);
-    border-radius: 4px;
-    background: #272823;
+    border-radius: calc(4px * var(--round));
+    background: color-mix(in srgb, var(--background) 46%, var(--edge));
     color: var(--muted);
     cursor: pointer;
   }
@@ -391,8 +391,8 @@
   .inherit {
     flex: 0 0 auto;
     margin-left: auto;
-    color: #77756a;
-    font: 700 0.56rem "Cascadia Code", Consolas, monospace;
+    color: color-mix(in srgb, var(--background) 27%, color-mix(in srgb, var(--accent) 11%, var(--muted)));
+    font: 700 0.56rem var(--font-mono);
     letter-spacing: 0.05em;
     white-space: nowrap;
   }

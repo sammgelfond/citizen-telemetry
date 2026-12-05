@@ -1,6 +1,6 @@
 :root {
   color-scheme: dark;
-  font-family: "Bahnschrift", "Segoe UI", sans-serif;
+  font-family: var(--font-ui);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   font-optical-sizing: auto;
@@ -18,6 +18,35 @@
   --error: #df696c;
   --text: #e8e4da;
   --muted: #96958c;
+  /* Theme tokens beyond colours (the app themes in appThemes.ts set them all). */
+  --font-ui: "Bahnschrift", "Segoe UI", sans-serif;
+  --font-mono: "Cascadia Code", Consolas, monospace;
+  --font-display: var(--font-ui);
+  --display-weight: 700;
+  /* Corner radii are multiplied by this (0: square corners). */
+  --round: 1;
+  /* Background layers drawn over --background. */
+  --pattern:
+    radial-gradient(ellipse at 18% -25%, color-mix(in srgb, var(--accent) 3%, var(--panel) 10%) 0, transparent 48%),
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--text) 1%, transparent) 0, color-mix(in srgb, var(--text) 1%, transparent) 1px, transparent 1px, transparent 4px);
+  /* The band under the header. */
+  --stripe: none;
+  /*
+   * Fixed inks drawn on dark panels: pale red, green, blue and near-white text. The light themes
+   * darken them (the data-app-scheme block below); every dark theme keeps these.
+   */
+  --ink-error: #ee9b9c;
+  --ink-hot: #ee9b7a;
+  --ink-hot-edge: #9c684d;
+  --ink-good: #a8e0b2;
+  --ink-good-edge: #5f8f6a;
+  --ink-ok: #8fd18a;
+  --ink-night: #a9c3ff;
+  --ink-night-edge: #6f8fd0;
+  --ink-cold: #8fc3e8;
+  --ink-bright: #f0eee2;
+  /* Darkening wash for bands and wells: black here, the softened text colour in light themes. */
+  --shade: #000000;
   background: var(--background);
   color: var(--text);
 }
@@ -26,14 +55,43 @@
   box-sizing: border-box;
 }
 
+/* Fonts of the other themes may lack a weight: let the browser thicken them then. */
+:root[data-app-theme] {
+  font-synthesis: weight;
+}
+
+/* Light themes: native controls (scroll bars, check boxes, pickers) drawn light too, darker inks. */
+:root[data-app-scheme="light"] {
+  color-scheme: light;
+  --ink-error: var(--error);
+  --ink-hot: color-mix(in srgb, var(--error) 70%, var(--warning));
+  --ink-hot-edge: color-mix(in srgb, var(--error) 55%, var(--edge));
+  --ink-good: var(--signal);
+  --ink-good-edge: color-mix(in srgb, var(--signal) 55%, var(--edge));
+  --ink-ok: var(--signal);
+  --ink-night: #2f55a6;
+  --ink-night-edge: #6f8fd0;
+  --ink-cold: #2f6fa3;
+  --ink-bright: var(--text);
+  --shade: color-mix(in srgb, var(--text) 35%, transparent);
+}
+
+/*
+ * The cockpit's STANDARD panel theme borrows the app's text colours, but its faces stay dark: in a
+ * light theme, give its widgets light text and lightened accents (themes.css stays as it is).
+ */
+:root[data-app-scheme="light"] .theme-standard {
+  --w-text: #ece8de;
+  --w-muted: #a39f94;
+  --w-accent: color-mix(in srgb, var(--accent) 50%, #ffffff);
+  --w-light: color-mix(in srgb, var(--signal) 55%, #ffffff);
+}
+
 body {
   min-width: 360px;
   min-height: 100vh;
   margin: 0;
-  background:
-    radial-gradient(ellipse at 18% -25%, #4a453422 0, transparent 48%),
-    repeating-linear-gradient(0deg, #ffffff03 0, #ffffff03 1px, transparent 1px, transparent 4px),
-    var(--background);
+  background: var(--pattern), var(--background);
 }
 
 button,
@@ -84,7 +142,7 @@ button {
       margin-block: 2px;
       padding: 3px;
       border: 1px solid var(--edge);
-      border-radius: 4px;
+      border-radius: calc(4px * var(--round));
       background: var(--panel-deep);
       color: var(--text);
       box-shadow: 0 10px 28px #000c;
@@ -93,7 +151,7 @@ button {
     select option {
       gap: 6px;
       padding: 5px 8px;
-      border-radius: 3px;
+      border-radius: calc(3px * var(--round));
       color: var(--text);
       cursor: pointer;
     }
@@ -143,6 +201,7 @@ button {
 }
 
 .masthead {
+  position: relative;
   display: flex;
   min-height: 48px;
   align-items: center;
@@ -150,6 +209,17 @@ button {
   gap: 16px;
   padding: 0 2px 6px;
   border-bottom: 1px solid var(--edge-soft);
+}
+
+.masthead::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 3px;
+  background: var(--stripe);
+  content: "";
+  pointer-events: none;
 }
 
 .brand-lockup {
@@ -173,7 +243,7 @@ button {
 .brand-lockup h1 {
   margin: 0;
   color: var(--text);
-  font: 700 1.04rem/1.1 "Bahnschrift", "Segoe UI", sans-serif;
+  font: var(--display-weight) 1.04rem/1.1 var(--font-display);
   letter-spacing: 0.13em;
 }
 
@@ -185,7 +255,7 @@ button {
 .brand-lockup p {
   margin: 4px 0 0;
   color: var(--muted);
-  font: 600 0.58rem/1.2 "Cascadia Code", Consolas, monospace;
+  font: 600 0.58rem/1.2 var(--font-mono);
   letter-spacing: 0.12em;
 }
 
@@ -213,7 +283,7 @@ button {
 .header-readout small,
 .frame-readout small {
   color: var(--muted);
-  font: 600 0.53rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.53rem var(--font-mono);
   letter-spacing: 0.12em;
 }
 
@@ -222,7 +292,7 @@ button {
   max-width: 220px;
   overflow: hidden;
   color: var(--accent-bright);
-  font: 700 0.7rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.7rem var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -238,11 +308,11 @@ button {
   align-items: center;
   gap: 7px;
   padding: 7px 10px;
-  border: 1px solid #735b39;
+  border: 1px solid color-mix(in srgb, var(--warning) 47%, var(--panel));
   border-radius: 999px;
-  background: #d7a65e12;
+  background: color-mix(in srgb, var(--warning) 7%, transparent);
   color: var(--warning);
-  font: 700 0.57rem/1.15 "Cascadia Code", Consolas, monospace;
+  font: 700 0.57rem/1.15 var(--font-mono);
   letter-spacing: 0.06em;
 }
 
@@ -253,8 +323,8 @@ button {
 }
 
 .live-status.good {
-  border-color: #3a755e;
-  background: #73c9a412;
+  border-color: color-mix(in srgb, var(--signal) 55%, black);
+  background: color-mix(in srgb, var(--signal) 7%, transparent);
   color: var(--signal);
 }
 
@@ -275,8 +345,8 @@ button {
   gap: 7px;
   padding: 5px 8px;
   border: 1px solid var(--edge-soft);
-  border-radius: 6px;
-  background: linear-gradient(180deg, #20211e, #191a17);
+  border-radius: calc(6px * var(--round));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--background) 9%, var(--panel-raised)), color-mix(in srgb, var(--background) 7%, var(--panel)));
 }
 
 .connection-bar label,
@@ -285,7 +355,7 @@ button {
 .notice,
 .layout-bar,
 .telemetry-footer {
-  font: 600 0.57rem/1.3 "Cascadia Code", Consolas, monospace;
+  font: 600 0.57rem/1.3 var(--font-mono);
 }
 
 .connection-bar label {
@@ -299,11 +369,11 @@ button {
   min-width: 120px;
   padding: 7px 8px;
   border: 1px solid var(--edge);
-  border-radius: 4px;
+  border-radius: calc(4px * var(--round));
   outline: none;
   background: var(--panel-deep);
   color: var(--text);
-  font: 0.66rem "Cascadia Code", Consolas, monospace;
+  font: 0.66rem var(--font-mono);
 }
 
 .connection-bar input:focus {
@@ -329,11 +399,11 @@ button {
   padding: 0 14px;
   border: 1px solid transparent;
   border-bottom: 0;
-  border-radius: 5px 5px 0 0;
+  border-radius: calc(5px * var(--round)) calc(5px * var(--round)) 0 0;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  font: 700 0.62rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.62rem var(--font-mono);
   letter-spacing: 0.08em;
 }
 
@@ -353,7 +423,7 @@ button {
   height: 17px;
   place-items: center;
   border-radius: 999px;
-  background: #73c9a41c;
+  background: color-mix(in srgb, var(--signal) 11%, transparent);
   color: var(--signal);
   font-size: 0.55rem;
 }
@@ -411,7 +481,7 @@ button {
   flex: 0 0 auto;
   overflow: hidden;
   border: 1px solid var(--edge);
-  border-radius: 4px;
+  border-radius: calc(4px * var(--round));
 }
 
 .view-switch button {
@@ -419,10 +489,10 @@ button {
   min-height: 28px;
   padding: 0 8px;
   border: 0;
-  background: #272823;
+  background: color-mix(in srgb, var(--background) 46%, var(--edge));
   color: var(--muted);
   cursor: pointer;
-  font: 700 0.62rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.62rem var(--font-mono);
   letter-spacing: 0.08em;
 }
 
@@ -431,7 +501,7 @@ button {
 }
 
 .view-switch button.active {
-  background: #3a3324;
+  background: color-mix(in srgb, var(--accent) 20%, var(--background));
   color: var(--accent-bright);
 }
 
@@ -442,7 +512,7 @@ button {
 
 .view-auto {
   color: var(--signal);
-  font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.6rem var(--font-mono);
   letter-spacing: 0.1em;
 }
 
@@ -460,7 +530,7 @@ button {
   height: 22px;
   padding: 0;
   border: 0;
-  background: radial-gradient(circle, #5a5850 3px, transparent 4px);
+  background: radial-gradient(circle, color-mix(in srgb, var(--background) 65%, color-mix(in srgb, var(--accent) 22%, var(--text))) 3px, transparent 4px);
   cursor: pointer;
 }
 
@@ -504,7 +574,7 @@ button {
   gap: 10px;
   padding: 4px 8px;
   border-bottom: 1px solid var(--edge);
-  font: 700 0.7rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.7rem var(--font-mono);
   letter-spacing: 0.08em;
 }
 
@@ -545,16 +615,16 @@ button {
   height: 26px;
   flex: 0 0 auto;
   border: 1px solid var(--edge);
-  border-radius: 4px;
-  background: #272823;
+  border-radius: calc(4px * var(--round));
+  background: color-mix(in srgb, var(--background) 46%, var(--edge));
   color: var(--muted);
   cursor: pointer;
-  font: 700 0.8rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.8rem var(--font-mono);
 }
 
 .full-view-night.active {
-  border-color: #6f8fd0;
-  color: #a9c3ff;
+  border-color: var(--ink-night-edge);
+  color: var(--ink-night);
 }
 
 /* Narrow phones: the status text gives way to the ship name. */
@@ -571,9 +641,9 @@ button {
   gap: 12px;
   padding: 14px;
   border: 1px solid var(--edge-soft);
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   background:
-    linear-gradient(135deg, #ffffff04, transparent 38%),
+    linear-gradient(135deg, color-mix(in srgb, var(--text) 2%, transparent), transparent 38%),
     var(--panel);
 }
 
@@ -598,25 +668,25 @@ button {
 
 .sound-alerts-heading p {
   color: var(--accent);
-  font: 600 0.58rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.58rem var(--font-mono);
   letter-spacing: 0.1em;
 }
 
 .sound-alerts-heading h2 {
   color: var(--text);
-  font: 700 1rem "Bahnschrift", "Segoe UI", sans-serif;
+  font: 700 1rem var(--font-ui);
   letter-spacing: 0.12em;
 }
 
 .sound-alerts-heading span {
   color: var(--muted);
-  font: 0.64rem "Cascadia Code", Consolas, monospace;
+  font: 0.64rem var(--font-mono);
 }
 
 .sound-alerts-status {
   max-width: 42%;
   color: var(--signal);
-  font: 600 0.58rem/1.5 "Cascadia Code", Consolas, monospace;
+  font: 600 0.58rem/1.5 var(--font-mono);
   text-align: right;
   overflow-wrap: anywhere;
 }
@@ -632,8 +702,8 @@ button {
   gap: 8px;
   padding: 9px;
   border: 1px solid var(--edge-soft);
-  border-radius: 5px;
-  background: #171815;
+  border-radius: calc(5px * var(--round));
+  background: color-mix(in srgb, var(--background) 32%, var(--panel));
 }
 
 .sound-profile-bar > label:first-child {
@@ -642,7 +712,7 @@ button {
   flex: 1 1 230px;
   gap: 5px;
   color: var(--muted);
-  font: 600 0.53rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.53rem var(--font-mono);
 }
 
 .sound-profile-bar input[type="text"] {
@@ -650,10 +720,10 @@ button {
   min-height: 29px;
   padding: 5px 7px;
   border: 1px solid var(--edge);
-  border-radius: 4px;
+  border-radius: calc(4px * var(--round));
   background: var(--panel-deep);
   color: var(--text);
-  font: 0.57rem "Cascadia Code", Consolas, monospace;
+  font: 0.57rem var(--font-mono);
 }
 
 .sound-profile-select {
@@ -665,7 +735,7 @@ button {
 
 .sound-profile-select label {
   color: var(--muted);
-  font: 600 0.53rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.53rem var(--font-mono);
 }
 
 .sound-profile-select select {
@@ -673,10 +743,10 @@ button {
   min-height: 29px;
   padding: 5px 7px;
   border: 1px solid var(--edge);
-  border-radius: 4px;
+  border-radius: calc(4px * var(--round));
   background: var(--panel-deep);
   color: var(--text);
-  font: 0.57rem "Cascadia Code", Consolas, monospace;
+  font: 0.57rem var(--font-mono);
 }
 
 .sound-profile-actions {
@@ -693,16 +763,16 @@ button {
 .sound-profile-bar > span {
   flex: 1 1 100%;
   color: var(--muted);
-  font: 0.53rem "Cascadia Code", Consolas, monospace;
+  font: 0.53rem var(--font-mono);
 }
 
 .sound-rule-builder {
   display: grid;
   gap: 10px;
   padding: 11px;
-  border: 1px solid #62563d;
-  border-radius: 5px;
-  background: #201f1a;
+  border: 1px solid color-mix(in srgb, var(--accent) 41%, var(--background));
+  border-radius: calc(5px * var(--round));
+  background: color-mix(in srgb, var(--panel-deep) 73%, var(--edge));
 }
 
 .sound-rule-builder-heading {
@@ -713,13 +783,13 @@ button {
 .sound-rule-builder-heading h3 {
   margin: 0;
   color: var(--accent-bright);
-  font: 700 0.62rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.62rem var(--font-mono);
   letter-spacing: 0.08em;
 }
 
 .sound-rule-builder-heading span {
   color: var(--muted);
-  font: 0.58rem/1.5 "Cascadia Code", Consolas, monospace;
+  font: 0.58rem/1.5 var(--font-mono);
 }
 
 .sound-rule-builder-fields {
@@ -737,7 +807,7 @@ button {
   min-width: 0;
   gap: 5px;
   color: var(--muted);
-  font: 600 0.53rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.53rem var(--font-mono);
 }
 
 .sound-rule-builder-fields input:not([type="range"]),
@@ -751,10 +821,10 @@ button {
   min-height: 29px;
   padding: 5px 7px;
   border: 1px solid var(--edge);
-  border-radius: 4px;
+  border-radius: calc(4px * var(--round));
   background: var(--panel-deep);
   color: var(--text);
-  font: 0.57rem "Cascadia Code", Consolas, monospace;
+  font: 0.57rem var(--font-mono);
 }
 
 .sound-rule-builder-fields select,
@@ -772,13 +842,13 @@ button {
   min-width: 0;
   padding: 7px 8px;
   border: 1px solid var(--edge-soft);
-  border-radius: 4px;
-  background: #121310;
+  border-radius: calc(4px * var(--round));
+  background: color-mix(in srgb, var(--background) 94%, var(--panel));
 }
 
 .sound-rule-threshold label {
   color: var(--muted);
-  font: 600 0.53rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.53rem var(--font-mono);
   white-space: nowrap;
 }
 
@@ -798,10 +868,10 @@ button {
   min-height: 27px;
   padding: 4px 6px;
   border: 1px solid var(--edge);
-  border-radius: 4px;
+  border-radius: calc(4px * var(--round));
   background: var(--panel-deep);
   color: var(--text);
-  font: 0.58rem "Cascadia Code", Consolas, monospace;
+  font: 0.58rem var(--font-mono);
 }
 
 .sound-rule-builder-fields .add-alert-button {
@@ -818,9 +888,9 @@ button {
   margin: 0;
   padding: 18px 10px;
   border: 1px dashed var(--edge);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--round));
   color: var(--muted);
-  font: 0.6rem/1.5 "Cascadia Code", Consolas, monospace;
+  font: 0.6rem/1.5 var(--font-mono);
   text-align: center;
 }
 
@@ -832,8 +902,8 @@ button {
   gap: 8px;
   padding: 8px;
   border: 1px solid var(--edge-soft);
-  border-radius: 5px;
-  background: #171815;
+  border-radius: calc(5px * var(--round));
+  background: color-mix(in srgb, var(--background) 32%, var(--panel));
 }
 
 .sound-volume-control {
@@ -843,7 +913,7 @@ button {
   align-items: center;
   gap: 10px;
   color: var(--muted);
-  font: 600 0.53rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.53rem var(--font-mono);
 }
 
 .sound-volume-control strong {
@@ -874,7 +944,7 @@ button {
   flex-wrap: wrap;
   gap: 9px;
   color: var(--muted);
-  font: 600 0.53rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.53rem var(--font-mono);
 }
 
 .custom-rule-repeat-toggle,
@@ -915,8 +985,8 @@ button {
   height: 30px;
   flex: 0 0 auto;
   place-items: center;
-  border: 1px solid #806f4c;
-  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 59%, var(--panel-deep));
+  border-radius: calc(4px * var(--round));
   color: var(--accent-bright);
   font-size: 1rem;
 }
@@ -928,13 +998,13 @@ button {
 
 .sound-alert-description h3 {
   color: var(--text);
-  font: 700 0.67rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.67rem var(--font-mono);
 }
 
 .sound-alert-description p {
   margin-top: 3px;
   color: var(--muted);
-  font: 0.57rem "Cascadia Code", Consolas, monospace;
+  font: 0.57rem var(--font-mono);
 }
 
 .sound-alert-toggle {
@@ -943,7 +1013,7 @@ button {
   gap: 5px;
   color: var(--muted);
   cursor: pointer;
-  font: 600 0.54rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.54rem var(--font-mono);
   white-space: nowrap;
 }
 
@@ -966,18 +1036,18 @@ button {
   overflow: hidden;
   padding: 7px 9px;
   border: 1px solid var(--edge);
-  border-radius: 4px;
+  border-radius: calc(4px * var(--round));
   background: var(--panel-deep);
   color: var(--muted);
   cursor: pointer;
-  font: 600 0.55rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.55rem var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .sound-file-picker:hover,
 .sound-file-picker:focus-within {
-  border-color: #8a7959;
+  border-color: color-mix(in srgb, var(--accent) 59%, var(--panel-raised));
   color: var(--accent-bright);
 }
 
@@ -1000,8 +1070,8 @@ button {
 }
 
 .sound-alert-rule .remove-sound-button:hover:not(:disabled) {
-  border-color: #773f40;
-  background: #432324;
+  border-color: color-mix(in srgb, var(--error) 47%, var(--panel));
+  background: color-mix(in srgb, var(--error) 23%, var(--background));
   color: var(--error);
 }
 
@@ -1010,17 +1080,17 @@ button {
   padding-top: 9px;
   border-top: 1px solid var(--edge-soft);
   color: var(--muted);
-  font: 0.58rem/1.5 "Cascadia Code", Consolas, monospace;
+  font: 0.58rem/1.5 var(--font-mono);
 }
 
 .button,
 .icon-button {
   border: 1px solid var(--edge);
-  border-radius: 4px;
-  background: #272823;
+  border-radius: calc(4px * var(--round));
+  background: color-mix(in srgb, var(--background) 46%, var(--edge));
   color: var(--text);
   cursor: pointer;
-  font: 700 0.56rem/1 "Cascadia Code", Consolas, monospace;
+  font: 700 0.56rem/1 var(--font-mono);
   transition: background 130ms ease, border-color 130ms ease, color 130ms ease, transform 130ms ease;
 }
 
@@ -1031,8 +1101,8 @@ button {
 
 .button:hover:not(:disabled),
 .icon-button:hover {
-  border-color: #8a7959;
-  background: #32312a;
+  border-color: color-mix(in srgb, var(--accent) 59%, var(--panel-raised));
+  background: color-mix(in srgb, var(--background) 40%, color-mix(in srgb, var(--accent) 9%, var(--edge)));
   color: var(--accent-bright);
 }
 
@@ -1047,13 +1117,13 @@ button {
 }
 
 .button.active {
-  border-color: #9c684d;
-  background: #442d27;
-  color: #ee9b7a;
+  border-color: var(--ink-hot-edge);
+  background: color-mix(in srgb, var(--error) 20%, var(--panel));
+  color: var(--ink-hot);
 }
 
 .accent-button {
-  border-color: #816f4e;
+  border-color: color-mix(in srgb, var(--accent) 57%, var(--background));
   color: var(--accent-bright);
 }
 
@@ -1070,7 +1140,7 @@ button {
   min-height: 34px;
   justify-content: space-between;
   gap: 12px;
-  background: #171815;
+  background: color-mix(in srgb, var(--background) 32%, var(--panel));
 }
 
 .layout-actions {
@@ -1104,8 +1174,8 @@ button {
   overflow: auto;
   padding: 5px;
   border: 1px solid var(--edge);
-  border-radius: 6px;
-  background: #20211e;
+  border-radius: calc(6px * var(--round));
+  background: color-mix(in srgb, var(--background) 9%, var(--panel-raised));
   box-shadow: 0 12px 30px #000b;
 }
 
@@ -1113,16 +1183,16 @@ button {
 .add-menu span {
   padding: 9px;
   border: 0;
-  border-radius: 3px;
+  border-radius: calc(3px * var(--round));
   background: transparent;
   color: var(--text);
   cursor: pointer;
-  font: 600 0.64rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.64rem var(--font-mono);
   text-align: left;
 }
 
 .add-menu button:hover {
-  background: #343128;
+  background: color-mix(in srgb, var(--background) 57%, color-mix(in srgb, var(--accent) 26%, var(--edge)));
   color: var(--accent-bright);
 }
 
@@ -1149,13 +1219,32 @@ button {
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid #3b3b34;
-  border-radius: 7px;
+  border: 1px solid var(--edge);
+  border-radius: calc(7px * var(--round));
   background:
-    linear-gradient(135deg, #ffffff04, transparent 38%),
+    linear-gradient(135deg, color-mix(in srgb, var(--text) 2%, transparent), transparent 38%),
     var(--panel);
-  box-shadow: inset 0 1px 0 #ffffff08, 0 5px 15px #0004;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 3%, transparent), 0 5px 15px #0004;
   transition: opacity 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+/*
+ * FRONTLINE: two cut corners. Drawn in the card's own background (the border is made clear and the
+ * outline is the lower layer showing through it), never with clip-path, which would cut what
+ * overflows the card. The padding box starts 1px in, so its cut lies √2 px further along the
+ * diagonal than the outer one: the outline starts 0.4px past the cut to stay 1px wide.
+ */
+:root[data-app-theme="frontline"] .card {
+  --cut: 10px;
+  border-color: transparent;
+  background:
+    linear-gradient(135deg, transparent var(--cut), var(--panel) var(--cut), var(--panel) calc(100% - var(--cut)), transparent calc(100% - var(--cut))) padding-box,
+    linear-gradient(135deg, transparent calc(var(--cut) + 0.4px), var(--cut-edge, var(--edge)) calc(var(--cut) + 0.4px), var(--cut-edge, var(--edge)) calc(100% - var(--cut) - 0.4px), transparent calc(100% - var(--cut) - 0.4px)) border-box;
+}
+
+/* The header starts where the padding box does: same cut as the panel layer. */
+:root[data-app-theme="frontline"] .card-header {
+  mask-image: linear-gradient(135deg, transparent var(--cut), #000 var(--cut));
 }
 
 .card-resize-handle {
@@ -1166,11 +1255,11 @@ button {
   width: 18px;
   height: 18px;
   padding: 0;
-  border: 1px solid #62563d;
-  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--accent) 41%, var(--background));
+  border-radius: calc(3px * var(--round));
   background:
     linear-gradient(135deg, transparent 56%, var(--accent) 59% 64%, transparent 67% 75%, var(--accent) 78% 83%, transparent 86%),
-    #161713;
+    color-mix(in srgb, var(--panel) 11%, var(--panel-deep));
   cursor: nwse-resize;
   opacity: 0.72;
   touch-action: none;
@@ -1190,7 +1279,7 @@ button {
   gap: 6px;
   padding: 0 7px;
   border-bottom: 1px solid var(--edge-soft);
-  background: linear-gradient(90deg, #292a25, #20211e 70%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--background) 41%, var(--edge)), color-mix(in srgb, var(--background) 9%, var(--panel-raised)) 70%);
   cursor: default;
   user-select: none;
 }
@@ -1209,9 +1298,9 @@ button {
 .drag-grip {
   padding: 2px 3px;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: calc(3px * var(--round));
   background: transparent;
-  color: #77766d;
+  color: color-mix(in srgb, var(--background) 24%, var(--muted));
   cursor: grab;
   font-size: 0.82rem;
   line-height: 1;
@@ -1219,7 +1308,7 @@ button {
 
 .drag-grip:hover,
 .drag-grip:focus-visible {
-  border-color: #62563d;
+  border-color: color-mix(in srgb, var(--accent) 41%, var(--background));
   color: var(--accent-bright);
 }
 
@@ -1228,7 +1317,7 @@ button {
   overflow: hidden;
   margin: 0;
   color: var(--accent);
-  font: 700 0.59rem/1.2 "Cascadia Code", Consolas, monospace;
+  font: 700 0.59rem/1.2 var(--font-mono);
   letter-spacing: 0.1em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1245,8 +1334,8 @@ button {
 }
 
 .remove-button:hover {
-  border-color: #773f40;
-  background: #432324;
+  border-color: color-mix(in srgb, var(--error) 47%, var(--panel));
+  background: color-mix(in srgb, var(--error) 23%, var(--background));
   color: var(--error);
 }
 
@@ -1255,7 +1344,7 @@ button {
   flex: 1 1 auto;
   overflow: auto;
   padding: 8px 9px 9px;
-  scrollbar-color: #4a4a40 transparent;
+  scrollbar-color: color-mix(in srgb, var(--edge) 90%, color-mix(in srgb, var(--accent) 45%, var(--text))) transparent;
   scrollbar-width: thin;
 }
 
@@ -1264,7 +1353,7 @@ button {
   max-height: 126px;
   gap: 1px;
   overflow: auto;
-  scrollbar-color: #555449 transparent;
+  scrollbar-color: color-mix(in srgb, var(--panel-deep) 56%, color-mix(in srgb, var(--accent-bright) 19%, var(--muted))) transparent;
   scrollbar-width: thin;
 }
 
@@ -1274,9 +1363,9 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid #ffffff0b;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 4%, transparent);
   color: var(--muted);
-  font: 0.61rem/1.25 "Cascadia Code", Consolas, monospace;
+  font: 0.61rem/1.25 var(--font-mono);
 }
 
 .value-row:last-child {
@@ -1301,14 +1390,14 @@ button {
 .empty-state {
   margin: 8px 0 3px;
   color: var(--muted);
-  font: 0.6rem "Cascadia Code", Consolas, monospace;
+  font: 0.6rem var(--font-mono);
 }
 
 .empty-state {
   flex: 1;
   padding: 38px 10px;
   border: 1px dashed var(--edge);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--round));
   text-align: center;
 }
 
@@ -1335,14 +1424,14 @@ button {
   max-width: 100%;
   overflow: hidden;
   color: var(--accent-bright);
-  font: 700 0.57rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.57rem var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .ship-identity > small {
   color: var(--muted);
-  font: 0.6rem "Cascadia Code", Consolas, monospace;
+  font: 0.6rem var(--font-mono);
   letter-spacing: 0.08em;
 }
 
@@ -1362,14 +1451,14 @@ button {
 .ship-name small,
 .ship-bar-row > span {
   color: var(--muted);
-  font: 600 0.57rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.57rem var(--font-mono);
   letter-spacing: 0.1em;
 }
 
 .ship-name strong {
   overflow: hidden;
   color: var(--text);
-  font: 700 1.05rem "Bahnschrift", "Segoe UI", sans-serif;
+  font: var(--display-weight) 1.05rem var(--font-display);
   letter-spacing: 0.03em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1378,7 +1467,7 @@ button {
 .ship-name span {
   overflow: hidden;
   color: var(--muted);
-  font: 600 0.62rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.62rem var(--font-mono);
   letter-spacing: 0.08em;
   text-overflow: ellipsis;
   text-transform: uppercase;
@@ -1408,7 +1497,7 @@ button {
 
 .ship-bar-row strong {
   color: var(--text);
-  font: 700 0.57rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.57rem var(--font-mono);
   text-align: right;
 }
 
@@ -1417,19 +1506,19 @@ button {
   overflow: hidden;
   border: 1px solid var(--edge);
   border-radius: 999px;
-  background: #10110f;
+  background: var(--background);
 }
 
 .ship-bar span {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #8b714c, var(--accent-bright));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 59%, var(--panel-deep)), var(--accent-bright));
   transition: width 180ms ease;
 }
 
 .ship-bar span.unknown {
-  background: repeating-linear-gradient(135deg, #66645b 0 2px, transparent 2px 5px);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--background) 39%, color-mix(in srgb, var(--accent) 10%, var(--muted))) 0 2px, transparent 2px 5px);
 }
 
 .ship-tags {
@@ -1444,14 +1533,14 @@ button {
   gap: 4px;
   padding: 4px 6px;
   border: 1px solid var(--edge);
-  border-radius: 3px;
+  border-radius: calc(3px * var(--round));
   color: var(--muted);
-  font: 600 0.51rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.51rem var(--font-mono);
 }
 
 .ship-tags span.good {
-  border-color: #3a765e;
-  background: #73c9a411;
+  border-color: color-mix(in srgb, var(--signal) 56%, black);
+  background: color-mix(in srgb, var(--signal) 7%, transparent);
   color: var(--signal);
 }
 
@@ -1480,8 +1569,8 @@ button {
   gap: 1px 6px;
   padding: 3px 6px;
   border: 1px solid var(--edge);
-  border-radius: 3px;
-  background: #191a17;
+  border-radius: calc(3px * var(--round));
+  background: color-mix(in srgb, var(--background) 7%, var(--panel));
   color: var(--muted);
 }
 
@@ -1519,19 +1608,19 @@ button {
 .system-tile strong {
   grid-column: 2;
   color: var(--text);
-  font: 700 0.61rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.61rem var(--font-mono);
 }
 
 .system-tile span {
   grid-column: 2;
   grid-row: 2;
-  font: 0.58rem "Cascadia Code", Consolas, monospace;
+  font: 0.58rem var(--font-mono);
 }
 
 .system-tile small {
   grid-column: 3;
   grid-row: 1 / span 2;
-  font: 600 0.53rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.53rem var(--font-mono);
   text-align: right;
 }
 
@@ -1572,26 +1661,26 @@ button {
 }
 
 .system-tile.nominal {
-  border-color: #3a765e;
-  background: #193027;
+  border-color: color-mix(in srgb, var(--signal) 56%, black);
+  background: color-mix(in srgb, var(--signal) 13%, var(--background));
   color: var(--signal);
 }
 
 .system-tile.warning {
-  border-color: #806442;
-  background: #33291c;
+  border-color: color-mix(in srgb, var(--warning) 51%, var(--panel-raised));
+  background: color-mix(in srgb, var(--warning) 16%, var(--background));
   color: var(--warning);
 }
 
 .system-tile.critical {
-  border-color: #8d4547;
-  background: #402426;
+  border-color: color-mix(in srgb, var(--error) 60%, var(--background));
+  background: color-mix(in srgb, var(--error) 22%, var(--background));
   color: var(--error);
 }
 
 .system-tile.off,
 .system-tile.off strong {
-  color: #77776f;
+  color: color-mix(in srgb, var(--background) 23%, var(--muted));
 }
 
 .shield-graphic {
@@ -1641,37 +1730,37 @@ button {
   align-items: flex-end;
   overflow: hidden;
   padding: 2px;
-  border: 1px solid #676457;
-  border-radius: 4px 4px 2px 2px;
-  background: repeating-linear-gradient(180deg, #ffffff08 0 1px, transparent 1px 8px), #141512;
+  border: 1px solid color-mix(in srgb, var(--background) 46%, color-mix(in srgb, var(--accent-bright) 30%, var(--muted)));
+  border-radius: calc(4px * var(--round)) calc(4px * var(--round)) calc(2px * var(--round)) calc(2px * var(--round));
+  background: repeating-linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, transparent) 0 1px, transparent 1px 8px), color-mix(in srgb, var(--background) 69%, var(--panel));
 }
 
 .fuel-tube span {
   width: 100%;
   min-height: 2px;
-  border-radius: 2px;
-  background: linear-gradient(0deg, #8a7150, var(--accent-bright));
-  box-shadow: 0 0 7px #d3b77f55;
+  border-radius: calc(2px * var(--round));
+  background: linear-gradient(0deg, color-mix(in srgb, var(--accent) 61%, var(--background)), var(--accent-bright));
+  box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 33%, transparent);
   transition: height 180ms ease;
 }
 
 .fuel-column:nth-child(2) .fuel-tube span {
-  background: linear-gradient(0deg, #507b71, var(--signal));
+  background: linear-gradient(0deg, color-mix(in srgb, var(--signal) 49%, var(--edge)), var(--signal));
 }
 
 .fuel-column:nth-child(3) .fuel-tube span {
-  background: linear-gradient(0deg, #8a7149, #d2c49f);
+  background: linear-gradient(0deg, color-mix(in srgb, var(--warning) 51%, var(--edge)), color-mix(in srgb, var(--background) 12%, color-mix(in srgb, var(--accent-bright) 67%, var(--text))));
 }
 
 .fuel-column strong {
   color: var(--text);
-  font: 700 0.72rem "Bahnschrift", "Segoe UI", sans-serif;
+  font: 700 0.72rem var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
 .fuel-column > span {
   color: var(--muted);
-  font: 600 0.57rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.57rem var(--font-mono);
   letter-spacing: 0.06em;
   text-align: center;
 }
@@ -1696,7 +1785,7 @@ button {
   max-width: 100%;
   overflow: hidden;
   color: var(--signal);
-  font: 600 0.55rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.55rem var(--font-mono);
   font-style: normal;
   letter-spacing: 0.04em;
   text-overflow: ellipsis;
@@ -1710,7 +1799,7 @@ button {
   padding: 5px 2px 0;
   border-top: 1px solid var(--edge-soft);
   color: var(--muted);
-  font: 0.6rem "Cascadia Code", Consolas, monospace;
+  font: 0.6rem var(--font-mono);
 }
 
 .fuel-footer i {
@@ -1733,17 +1822,17 @@ button {
 
 .power-overview > strong {
   color: var(--text);
-  font: 700 1.35rem "Bahnschrift", "Segoe UI", sans-serif;
+  font: 700 1.35rem var(--font-ui);
 }
 
 .power-overview > strong small {
   color: var(--muted);
-  font: 600 0.74rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.74rem var(--font-mono);
 }
 
 .power-overview > span {
   color: var(--muted);
-  font: 600 0.56rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.56rem var(--font-mono);
   letter-spacing: 0.08em;
 }
 
@@ -1767,8 +1856,8 @@ button {
   gap: 5px;
   padding: 6px 5px;
   border: 1px solid var(--edge);
-  border-radius: 3px;
-  background: #1b1c19;
+  border-radius: calc(3px * var(--round));
+  background: color-mix(in srgb, var(--background) 39%, var(--panel-raised));
   color: var(--muted);
 }
 
@@ -1776,30 +1865,30 @@ button {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #67675f;
+  background: color-mix(in srgb, var(--edge) 74%, var(--text));
 }
 
 .power-node > span {
   overflow: hidden;
-  font: 0.61rem "Cascadia Code", Consolas, monospace;
+  font: 0.61rem var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .power-node > strong {
   color: var(--muted);
-  font: 700 0.57rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.57rem var(--font-mono);
 }
 
 .power-node.enabled {
-  border-color: #3c725d;
-  background: #1c2a23;
+  border-color: color-mix(in srgb, var(--signal) 49%, var(--background));
+  background: color-mix(in srgb, var(--signal) 12%, var(--background));
   color: var(--signal);
 }
 
 .power-node.enabled > i {
   background: var(--signal);
-  box-shadow: 0 0 6px #73c9a477;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--signal) 47%, transparent);
 }
 
 .power-node.enabled > strong {
@@ -1807,7 +1896,7 @@ button {
 }
 
 .power-node.disabled > strong {
-  color: #88877d;
+  color: color-mix(in srgb, var(--background) 11%, var(--muted));
 }
 
 .activity-feed {
@@ -1826,13 +1915,13 @@ button {
   padding: 5px 7px;
   border: 1px solid var(--edge-soft);
   border-left: 2px solid var(--accent);
-  border-radius: 3px;
-  background: #20211d;
+  border-radius: calc(3px * var(--round));
+  background: color-mix(in srgb, var(--background) 11%, var(--panel-raised));
 }
 
 .activity-index {
   color: var(--accent);
-  font: 700 0.6rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.6rem var(--font-mono);
 }
 
 .activity-item div {
@@ -1844,14 +1933,14 @@ button {
 .activity-item strong {
   overflow: hidden;
   color: var(--text);
-  font: 600 0.66rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.66rem var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .activity-item small {
   color: var(--muted);
-  font: 0.53rem "Cascadia Code", Consolas, monospace;
+  font: 0.53rem var(--font-mono);
   letter-spacing: 0.08em;
 }
 
@@ -1860,7 +1949,7 @@ button {
   height: 6px;
   border-radius: 50%;
   background: var(--signal);
-  box-shadow: 0 0 6px #73c9a477;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--signal) 47%, transparent);
 }
 
 .activity-empty {
@@ -1870,18 +1959,18 @@ button {
   justify-items: center;
   gap: 7px;
   border: 1px dashed var(--edge);
-  border-radius: 4px;
+  border-radius: calc(4px * var(--round));
   color: var(--muted);
 }
 
 .activity-empty strong {
   color: var(--accent);
-  font: 700 0.59rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.59rem var(--font-mono);
   letter-spacing: 0.12em;
 }
 
 .activity-empty small {
-  font: 0.6rem "Cascadia Code", Consolas, monospace;
+  font: 0.6rem var(--font-mono);
 }
 
 .activity-pulse {
@@ -1889,7 +1978,7 @@ button {
   height: 8px;
   border: 1px solid var(--accent);
   border-radius: 50%;
-  box-shadow: 0 0 0 4px #d3b77f13;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 7%, transparent);
 }
 
 /* MISSIONS card (MissionPanel.svelte). */
@@ -1910,20 +1999,20 @@ button {
   padding: 6px 8px;
   border: 1px solid var(--edge);
   border-left: 3px solid var(--muted);
-  border-radius: 3px;
+  border-radius: calc(3px * var(--round));
   background: var(--panel-raised);
 }
 
 .mission-banner strong {
   color: var(--muted);
-  font: 700 0.62rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.62rem var(--font-mono);
   letter-spacing: 0.12em;
 }
 
 .mission-banner span {
   overflow: hidden;
   color: var(--text);
-  font: 0.62rem "Cascadia Code", Consolas, monospace;
+  font: 0.62rem var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1950,20 +2039,20 @@ button {
   padding: 7px 8px;
   border: 1px solid var(--edge-soft);
   border-left: 2px solid var(--accent);
-  border-radius: 3px;
-  background: #20211d;
+  border-radius: calc(3px * var(--round));
+  background: color-mix(in srgb, var(--background) 11%, var(--panel-raised));
 }
 
 .mission-tag {
   color: var(--accent);
-  font: 700 0.54rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.54rem var(--font-mono);
   letter-spacing: 0.1em;
 }
 
 .mission-focus h3 {
   margin: 0;
   color: var(--text);
-  font: 600 0.82rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.82rem var(--font-mono);
   line-height: 1.25;
 }
 
@@ -1989,7 +2078,7 @@ button {
   grid-template-columns: 12px minmax(0, 1fr);
   align-items: baseline;
   gap: 5px;
-  font: 0.64rem "Cascadia Code", Consolas, monospace;
+  font: 0.64rem var(--font-mono);
 }
 
 .mission-steps i,
@@ -2021,7 +2110,7 @@ button {
 .mission-waiting {
   margin: 0;
   color: var(--muted);
-  font: 0.58rem "Cascadia Code", Consolas, monospace;
+  font: 0.58rem var(--font-mono);
 }
 
 /* The contract's brief, whole: when it is longer than the card, the card itself scrolls
@@ -2033,7 +2122,7 @@ button {
   padding-top: 6px;
   border-top: 1px solid var(--edge-soft);
   color: var(--text);
-  font: 0.76rem/1.45 "Cascadia Code", Consolas, monospace;
+  font: 0.76rem/1.45 var(--font-mono);
   overflow-wrap: anywhere;
 }
 
@@ -2045,7 +2134,7 @@ button {
 .mission-list li {
   padding: 4px 7px;
   border: 1px solid var(--edge-soft);
-  border-radius: 3px;
+  border-radius: calc(3px * var(--round));
 }
 
 .mission-list div {
@@ -2089,7 +2178,7 @@ button {
 }
 
 .telemetry-footer i {
-  color: #5d5c53;
+  color: color-mix(in srgb, var(--background) 47%, color-mix(in srgb, var(--accent-bright) 12%, var(--muted)));
   font-style: normal;
 }
 
@@ -2326,8 +2415,8 @@ input:focus-visible {
 /* ---------- Alerts page: readable sizes ---------- */
 
 .sound-alerts-panel {
-  --alerts-label: 600 0.72rem "Cascadia Code", Consolas, monospace;
-  --alerts-input: 0.86rem "Cascadia Code", Consolas, monospace;
+  --alerts-label: 600 0.72rem var(--font-mono);
+  --alerts-input: 0.86rem var(--font-mono);
 }
 
 .sound-alerts-panel .sound-alerts-heading h2 {
@@ -2412,7 +2501,7 @@ input:focus-visible {
 .rule-hint {
   overflow: hidden;
   color: var(--muted);
-  font: 0.68rem "Cascadia Code", Consolas, monospace;
+  font: 0.68rem var(--font-mono);
   letter-spacing: 0.02em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2453,7 +2542,7 @@ input:focus-visible {
 .rule-field > span,
 .rule-field > label {
   color: var(--muted);
-  font: 600 0.72rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.72rem var(--font-mono);
   letter-spacing: 0.06em;
 }
 
@@ -2463,7 +2552,7 @@ input:focus-visible {
   height: 18px;
   margin-right: 6px;
   place-items: center;
-  border: 1px solid #806f4c;
+  border: 1px solid color-mix(in srgb, var(--accent) 59%, var(--panel-deep));
   border-radius: 50%;
   color: var(--accent-bright);
   font-size: 0.62rem;
@@ -2543,25 +2632,37 @@ input:focus-visible {
 
 .grid-guides span {
   grid-row: 1;
-  border-right: 1px dashed #d3b77f22;
-  border-left: 1px dashed #d3b77f22;
+  border-right: 1px dashed color-mix(in srgb, var(--accent) 13%, transparent);
+  border-left: 1px dashed color-mix(in srgb, var(--accent) 13%, transparent);
   background: repeating-linear-gradient(
     180deg,
-    #d3b77f0d 0 var(--grid-row-height, 24px),
+    color-mix(in srgb, var(--accent) 5%, transparent) 0 var(--grid-row-height, 24px),
     transparent var(--grid-row-height, 24px) calc(var(--grid-row-height, 24px) + var(--grid-gap, 8px))
   );
 }
 
 .dashboard-grid.editing .card {
   border-style: dashed;
-  border-color: #62563d;
+  border-color: color-mix(in srgb, var(--accent) 41%, var(--background));
 }
 
 .dashboard-grid .card.active-card {
   z-index: 2;
   border-style: solid;
   border-color: var(--accent-bright);
-  box-shadow: 0 0 0 2px #d3b77f55, 0 12px 30px #000a;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 33%, transparent), 0 12px 30px #000a;
+}
+
+/* FRONTLINE while editing: the outline layer takes the edit colours (the border stays clear). */
+:root[data-app-theme="frontline"] .dashboard-grid.editing .card {
+  --cut-edge: color-mix(in srgb, var(--accent) 41%, var(--background));
+  border-color: transparent;
+}
+
+:root[data-app-theme="frontline"] .dashboard-grid .card.active-card {
+  --cut-edge: var(--accent-bright);
+  border-color: transparent;
+  box-shadow: 0 12px 30px #000a;
 }
 
 .card-size-badge {
@@ -2569,22 +2670,22 @@ input:focus-visible {
   border: 1px solid var(--edge);
   border-radius: 999px;
   color: var(--muted);
-  font: 600 0.55rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.55rem var(--font-mono);
 }
 
 .active-card .card-size-badge {
-  border-color: #816f4e;
+  border-color: color-mix(in srgb, var(--accent) 57%, var(--background));
   color: var(--accent-bright);
 }
 
 .layout-bar.editing {
-  border-color: #62563d;
-  background: #201f1a;
+  border-color: color-mix(in srgb, var(--accent) 41%, var(--background));
+  background: color-mix(in srgb, var(--panel-deep) 73%, var(--edge));
 }
 
 .button.edit-done {
-  border-color: #3f7a60;
-  background: #1f3a2e;
+  border-color: color-mix(in srgb, var(--signal) 58%, black);
+  background: color-mix(in srgb, var(--signal) 19%, var(--background));
   color: var(--signal);
 }
 
@@ -2623,7 +2724,7 @@ input:focus-visible {
 
 .window-error {
   color: var(--error);
-  font: 600 0.62rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.62rem var(--font-mono);
 }
 
 .section-tabs button.detach-button {
@@ -2631,13 +2732,13 @@ input:focus-visible {
   min-height: 26px;
   padding: 0 10px;
   border: 1px solid var(--edge);
-  border-radius: 4px;
-  background: #272823;
+  border-radius: calc(4px * var(--round));
+  background: color-mix(in srgb, var(--background) 46%, var(--edge));
   color: var(--accent);
 }
 
 .section-tabs button.detach-button:hover:not(:disabled) {
-  border-color: #8a7959;
+  border-color: color-mix(in srgb, var(--accent) 59%, var(--panel-raised));
   color: var(--accent-bright);
 }
 
@@ -2653,7 +2754,7 @@ input:focus-visible {
   gap: 10px;
   padding: 60px 40px;
   border: 1px dashed var(--edge);
-  border-radius: 7px;
+  border-radius: calc(7px * var(--round));
   color: var(--muted);
   text-align: center;
 }
@@ -2661,7 +2762,7 @@ input:focus-visible {
 .detached-placeholder h2 {
   margin: 0;
   color: var(--accent-bright);
-  font: 700 0.9rem "Cascadia Code", Consolas, monospace;
+  font: 700 0.9rem var(--font-mono);
   letter-spacing: 0.1em;
 }
 
@@ -2689,10 +2790,10 @@ input:focus-visible {
 .phone-badge {
   margin-left: 8px;
   padding: 1px 8px;
-  border: 1px solid #5f8f6a;
+  border: 1px solid var(--ink-good-edge);
   border-radius: 999px;
-  background: #1d2e22;
-  color: #a8e0b2;
+  background: color-mix(in srgb, var(--signal) 14%, var(--background));
+  color: var(--ink-good);
   cursor: pointer;
   font: inherit;
   font-weight: 700;
@@ -2709,8 +2810,8 @@ input:focus-visible {
 }
 
 .connection-bar .phone-button.active {
-  border-color: #5f8f6a;
-  color: #a8e0b2;
+  border-color: var(--ink-good-edge);
+  color: var(--ink-good);
 }
 
 .phone-loading {
@@ -2785,7 +2886,7 @@ input:focus-visible {
   gap: 6px;
   color: var(--muted);
   cursor: pointer;
-  font: 600 0.62rem "Cascadia Code", Consolas, monospace;
+  font: 600 0.62rem var(--font-mono);
   letter-spacing: 0.08em;
   white-space: nowrap;
 }
