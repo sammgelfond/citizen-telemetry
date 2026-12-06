@@ -57,7 +57,7 @@
 </script>
 
 <svg
-  class={`gear-panel gear-${gearLook} vtol-${vtolLook}`}
+  class={`gear-panel gear-${gearLook} vtol-${vtolLook} gear-${gearPhase} vtol-${vtolPhase}`}
   viewBox="0 0 240 132"
   role="img"
   aria-label={summary}
@@ -207,8 +207,19 @@
     fill: var(--signal);
   }
 
-  .gear-moving .handle {
-    animation: lever-travel 1.4s ease-in-out infinite alternate;
+  /*
+   * While moving, the lever goes once toward where the gear is heading and waits there: down
+   * when deploying, up when retracting. Its resting transform is already the target, so nothing
+   * jumps when the game reports the end.
+   */
+  .gear-deploying .handle {
+    transform: translateY(62px);
+    animation: lever-down 2.5s ease-in-out both;
+  }
+
+  .gear-retracting .handle {
+    transform: none;
+    animation: lever-up 2.5s ease-in-out both;
   }
 
   .gear-moving .knob,
@@ -371,8 +382,15 @@
     fill: var(--signal);
   }
 
-  .vtol-moving .needle {
-    animation: nacelle-tilt 1.4s ease-in-out infinite alternate;
+  /* Same for the nacelles: once toward hover when deploying, toward cruise when retracting. */
+  .vtol-deploying .needle {
+    transform: rotate(-90deg);
+    animation: tilt-to-hover 2.5s ease-in-out both;
+  }
+
+  .vtol-retracting .needle {
+    transform: none;
+    animation: tilt-to-cruise 2.5s ease-in-out both;
   }
 
   .vtol-moving .nacelle,
@@ -380,14 +398,24 @@
     stroke: var(--warning);
   }
 
-  @keyframes lever-travel {
-    from { transform: translateY(8px); }
-    to { transform: translateY(54px); }
+  @keyframes lever-down {
+    from { transform: none; }
+    to { transform: translateY(62px); }
   }
 
-  @keyframes nacelle-tilt {
-    from { transform: rotate(-12deg); }
-    to { transform: rotate(-78deg); }
+  @keyframes lever-up {
+    from { transform: translateY(62px); }
+    to { transform: none; }
+  }
+
+  @keyframes tilt-to-hover {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(-90deg); }
+  }
+
+  @keyframes tilt-to-cruise {
+    from { transform: rotate(-90deg); }
+    to { transform: rotate(0deg); }
   }
 
   @keyframes lamp-blink {
@@ -400,14 +428,9 @@
       transition: none;
     }
 
-    .gear-moving .handle {
-      animation: none;
-      transform: translateY(31px);
-    }
-
+    .gear-moving .handle,
     .vtol-moving .needle {
       animation: none;
-      transform: rotate(-45deg);
     }
 
     .gear-moving .lamp-lens {
