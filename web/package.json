@@ -1,7 +1,7 @@
 {
   "name": "citizen-telemetry-ui",
   "private": true,
-  "version": "0.1.12-alpha",
+  "version": "1.0.0-rc.1",
   "type": "module",
   "scripts": {
     "build": "vite build",

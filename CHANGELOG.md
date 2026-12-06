@@ -5,6 +5,8 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+## 1.0.0-rc.1 (2026-12-06)
+
 - **Lighter page.** Bars, dials and needles no longer animate toward each new value: values
   arrive up to 20 times a second, so the easing never ended and kept the page busy. The page
   now does about a seventh of the work on the DASHBOARD and a fifth on the COCKPIT, which
