@@ -1,14 +1,12 @@
 <img src="assets/logo.svg" width="88" alt="Logo de Citizen Telemetry : un cadran laiton">
 
-
-https://github.com/user-attachments/assets/d4108955-4509-4c8d-be7f-8c3f2d3e6972
-
-
 # Citizen Telemetry
 
 **Tableau de bord en direct et panneaux de cockpit pour Star Citizen, sur votre PC et votre téléphone.**
 
 [English](README.md) · [Français](README.fr.md) · [![Me soutenir sur Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
+
+https://github.com/user-attachments/assets/d4108955-4509-4c8d-be7f-8c3f2d3e6972
 
 Consultez les données de votre vaisseau, les instruments de vol, les boucliers, les systèmes, les armes et plus encore dans une application de bureau locale. Le serveur Python reçoit la télémétrie en gRPC ; le tableau de bord Svelte s’affiche dans une fenêtre native.
 

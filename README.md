@@ -1,14 +1,12 @@
 <img src="assets/logo.svg" width="88" alt="Citizen Telemetry logo: a brass dial">
 
-
-https://github.com/user-attachments/assets/35ad87e8-4510-4528-97db-61b1f9aa054d
-
-
 # Citizen Telemetry
 
 **Live dashboard and cockpit panels for Star Citizen, on your PC and your phone.**
 
 [English](README.md) · [Français](README.fr.md) · [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
+
+https://github.com/user-attachments/assets/35ad87e8-4510-4528-97db-61b1f9aa054d
 
 View your ship, flight instruments, shields, systems, weapons, and more in a local desktop app. The Python backend receives telemetry over gRPC; the Svelte dashboard runs inside a native window.
 
