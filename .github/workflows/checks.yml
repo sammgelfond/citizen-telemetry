@@ -1,0 +1,63 @@
+name: Checks
+
+# The four checks of CLAUDE.md on every push and pull request, on Windows like the app.
+# Nothing here touches a game or sends keys: the tests use fakes.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Python packages
+        run: python -m pip install -r requirements.txt
+
+      - name: Python tests
+        run: python -m unittest
+
+      - name: Web packages
+        working-directory: web
+        run: npm ci
+
+      - name: Types and Svelte checks
+        working-directory: web
+        run: npm run check
+
+      - name: Web tests
+        working-directory: web
+        run: npm test
+
+      - name: Build
+        working-directory: web
+        run: npm run build
+
+      # web/dist is committed and is what ships: it must match the sources.
+      - name: web/dist is up to date
+        shell: bash
+        run: |
+          git add -A web/dist
+          if ! git diff --cached --quiet -- web/dist; then
+            git diff --cached --stat -- web/dist
+            echo "::error::web/dist does not match web/src: run npm run build and commit web/dist."
+            exit 1
+          fi

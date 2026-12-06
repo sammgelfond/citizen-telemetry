@@ -1,0 +1,103 @@
+# Changelog
+
+What changed in each version of Citizen Telemetry. The full notes, with install steps and known
+limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
+
+## Unreleased
+
+- **Lighter page.** Bars, dials and needles no longer animate toward each new value: values
+  arrive up to 20 times a second, so the easing never ended and kept the page busy. The page
+  now does about a seventh of the work on the DASHBOARD and a fifth on the COCKPIT, which
+  matters most on a phone. The hidden COCKPIT tab no longer follows the stream until you open it.
+- **Fix: gear lever and VTOL.** While the gear or the nacelles move, the lever and the nacelles
+  now go once toward where they are heading and wait there, instead of swinging back and forth.
+- **Fix: version order.** Updates compare versions such as `1.0.0-rc.10` and `1.0.0-rc.9`
+  correctly.
+- Bug report and idea forms on GitHub; checks run on every change.
+
+## 0.1.12-alpha (2026-12-06)
+
+- **A real Windows app:** `CitizenTelemetry.exe`, no Python needed, with its own icon and a
+  message when it cannot start (details in `logs\app.log`).
+- **Updates:** the app finds a new version on GitHub, downloads and checks it, and installs it
+  only when you click INSTALL & RESTART. SETTINGS → UPDATES turns the check off.
+- **Real full screen:** F11 or ⛶ F11 for any window; FULL SCREEN fills the monitor. Windows
+  reopen where you left them, full screen if they were.
+
+## 0.1.11-alpha (2026-12-05)
+
+- **MISSIONS card:** the tracked mission, its objectives and the game's brief, read from
+  `Game.log` (read only).
+- **The game's own data** from `Data.p4k` (read only): default keys, mission briefs, real ship
+  and weapon names, ship specs (role, crew, size, speeds, fuel tanks).
+- **Right Alt, Ctrl and Shift** are sent as such.
+- **App themes:** BRASS and seven ship-inspired looks, two of them light.
+
+## 0.1.10-alpha (2026-12-05)
+
+- **One grid for the cockpit:** the PC shows the panels as the phone does; the BUTTON LIST is
+  gone.
+- **New editor:** INSERT on the left, WIDGET SETTINGS on the right; drag widgets onto the grid,
+  or onto INSERT to delete them.
+- **Every DASHBOARD card in the cockpit**, down to 2×2 cells; 55 more templates.
+- **Ready-made panels** (FLIGHT, COMBAT, SYSTEMS) and **panel files** to share a panel.
+
+## 0.1.9-alpha (2026-12-04)
+
+- **ON FOOT dashboard** with its own layout, and AUTO switching when you stand up or sit down.
+- **Dashboard FULL SCREEN** with a night mode.
+- **Search** in the value lists of ALERTS & SOUNDS and the COCKPIT editor.
+- **SETTINGS:** ship images switch and CLEAR CACHE.
+- Fix: missing ship pictures (Idris-M, replaced FleetYards pictures).
+
+## 0.1.8-alpha (2026-12-04)
+
+- **INSERT gallery** of ready-made widgets, and your own templates (SAVE AS TEMPLATE, export,
+  import).
+- **New controls:** hold ring, rocker, rotary, 3-position selector, keypad; one key per press.
+- **Screens:** colour thresholds, SHOW AS STATUS, SEGMENTS.
+- **Dashboard cards, decorations and pictures** on cockpit panels.
+- **LOOK editor**, a finer 48×27 grid with snapping, and LAYERS (hide, lock, reorder).
+- Fix: "no value" in space showed as 340,282,350,…
+
+## 0.1.7-alpha (2026-12-03)
+
+- **Cockpit panel editor:** SWITCH, GUARDED and DISPLAY widgets; drag and resize; up to 6
+  pages per panel.
+- **Phone FULL SCREEN** with swipes between pages, night mode and vibration.
+- **Five panel themes** and per-widget colours, text size and shape.
+- UNDO / REDO, DUPLICATE, COPY LOOK / PASTE LOOK.
+
+## 0.1.6-alpha (2026-12-03)
+
+- Redesigned **WEAPONS**, **FLIGHT & INSTRUMENTS**, **PILOT STATUS** and **ENVIRONMENT** cards.
+
+## 0.1.5-alpha (2026-12-02)
+
+- **Sequences:** a cockpit button can press up to 10 keys in a row, started by your press.
+- **FROM GAME keybinds**, **per-ship profiles**, **fuel estimates**, **GEAR & VTOL** card.
+- **Removed:** automations that pressed keys from game state (Star Citizen's Terms of Service
+  forbid automated inputs). Sound alerts stay.
+
+## 0.1.4-alpha (2026-12-02)
+
+- **Any tab in its own window**, reopened where you left it; windows stay in sync.
+
+## 0.1.3-alpha (2026-12-02)
+
+- **COCKPIT tab:** buttons that press your keybinds, with lights that follow the game.
+- AUTOMATIONS tab (removed in 0.1.5).
+- Redrawn dashboard visuals: gear and VTOL, shield ring, ship silhouettes, system icons.
+
+## 0.1.2-alpha (2026-12-02)
+
+- **Free dashboard layout**, sound alerts kept between launches, a clearer alert builder.
+- The local server refuses requests from other websites.
+
+## 0.1.1-alpha (2026-12-02)
+
+- Windows installer script and the README in English and French.
+
+## 0.1.0-alpha (2026-12-01)
+
+- First release: resizable telemetry dashboard, custom sound alerts, named profiles.

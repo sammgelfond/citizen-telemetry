@@ -1,6 +1,6 @@
 # Citizen Telemetry
 
-**A real-time Star Citizen telemetry dashboard and button panel for Windows.**
+**Live dashboard and cockpit panels for Star Citizen, on your PC and your phone.**
 
 [English](README.md) · [Français](README.fr.md)
 

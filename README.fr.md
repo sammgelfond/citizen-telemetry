@@ -1,6 +1,6 @@
 # Citizen Telemetry
 
-**Un tableau de bord Windows en temps réel pour la télémétrie de Star Citizen, avec panneaux de boutons.**
+**Tableau de bord en direct et panneaux de cockpit pour Star Citizen, sur votre PC et votre téléphone.**
 
 [English](README.md) · [Français](README.fr.md)
 

@@ -58,7 +58,7 @@ if _test_api.startswith("http://127.0.0.1:"):
     API_URL = _test_api
     DOWNLOAD_PREFIX = _test_api.rsplit("/", 1)[0] + "/"
 
-Version = tuple[tuple[int, int, int], int, str]
+Version = tuple[tuple[int, int, int], int, tuple[tuple[int, int, str], ...]]
 FetchJson = Callable[[str], Awaitable[Any]]
 Download = Callable[[str, Path, int], Awaitable[None]]
 
@@ -76,7 +76,10 @@ def parse_version(text: object) -> Version | None:
         return None
     numbers = (int(match.group(1)), int(match.group(2)), int(match.group(3)))
     suffix = match.group(4) or ""
-    return numbers, 0 if suffix else 1, suffix
+    # Each dot-separated part of the suffix: numbers compare as numbers (rc.9 < rc.10) and
+    # rank below words, as in semantic versioning.
+    parts = tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in suffix.split(".")) if suffix else ()
+    return numbers, 0 if suffix else 1, parts
 
 
 def current_version() -> str:

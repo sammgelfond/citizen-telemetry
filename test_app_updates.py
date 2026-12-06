@@ -57,6 +57,10 @@ class VersionTests(unittest.TestCase):
         self.assertLess(parse_version("0.1.12-alpha"), parse_version("0.1.12"))
         self.assertLess(parse_version("0.1.9"), parse_version("0.1.10-alpha"))
         self.assertLess(parse_version("0.1.12-alpha"), parse_version("0.1.12-beta"))
+        self.assertLess(parse_version("1.0.0-rc.9"), parse_version("1.0.0-rc.10"))
+        self.assertLess(parse_version("1.0.0-beta"), parse_version("1.0.0-rc.1"))
+        self.assertLess(parse_version("1.0.0-rc.2"), parse_version("1.0.0"))
+        self.assertLess(parse_version("0.1.13-alpha"), parse_version("1.0.0-rc.1"))
         for bad in ("", "1.2", "v1.2.3.4", "latest", None, 3):
             self.assertIsNone(parse_version(bad))
 
