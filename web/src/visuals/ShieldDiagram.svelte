@@ -97,7 +97,7 @@
     fill: none;
     stroke-linecap: butt;
     stroke-width: 9;
-    transition: stroke-dasharray 0.5s ease, stroke 0.3s ease;
+    transition: stroke 0.3s ease;
   }
 
   .arc-track {

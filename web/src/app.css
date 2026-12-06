@@ -1543,7 +1543,6 @@ button {
   height: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 59%, var(--panel-deep)), var(--accent-bright));
-  transition: width 180ms ease;
 }
 
 .ship-bar span.unknown {
@@ -1588,6 +1587,7 @@ button {
 }
 
 .system-tile {
+  position: relative;
   container-type: inline-size;
   display: grid;
   min-width: 0;
@@ -1607,21 +1607,31 @@ button {
   grid-row: 1 / span 2;
 }
 
-.system-tile.flashing {
-  animation: annunciator-flash 1s steps(2, jump-none) infinite;
+/* The flash is a layer that only changes its opacity: the browser can run it without redrawing the tile. */
+.system-tile.flashing::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px currentColor;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+  animation: annunciator-flash 1s step-end infinite;
 }
 
 @keyframes annunciator-flash {
   50% {
-    filter: brightness(1.7);
-    box-shadow: 0 0 0 1px currentColor;
+    opacity: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .system-tile.flashing {
+  .system-tile.flashing::after {
     animation: none;
-    box-shadow: 0 0 0 1px currentColor;
+    opacity: 1;
+    background: none;
   }
 }
 
@@ -1770,7 +1780,6 @@ button {
   border-radius: calc(2px * var(--round));
   background: linear-gradient(0deg, color-mix(in srgb, var(--accent) 61%, var(--background)), var(--accent-bright));
   box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 33%, transparent);
-  transition: height 180ms ease;
 }
 
 .fuel-column:nth-child(2) .fuel-tube span {

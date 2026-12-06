@@ -257,7 +257,6 @@
     height: 100%;
     border-radius: calc(2px * var(--round));
     background: var(--accent);
-    transition: width 0.4s ease;
   }
 
   .counter.low strong {

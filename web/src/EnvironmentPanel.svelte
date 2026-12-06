@@ -151,7 +151,6 @@
     border-radius: calc(2px * var(--round));
     background: var(--text);
     box-shadow: 0 0 6px #0008;
-    transition: left 0.4s ease;
   }
 
   .ends {

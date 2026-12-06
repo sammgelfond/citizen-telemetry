@@ -220,7 +220,6 @@
     inset: 0 auto 0 0;
     background: var(--tint);
     box-shadow: 0 0 8px var(--tint);
-    transition: width 0.3s ease;
   }
 
   .bar::after {
@@ -251,7 +250,6 @@
     stroke: var(--tint);
     stroke-width: 4;
     opacity: 0.85;
-    transition: stroke-dasharray 0.4s ease;
   }
 
   .tick {
@@ -270,11 +268,10 @@
     text-anchor: middle;
   }
 
-  /* The needle swings past the value and settles. */
+  /* No transition: values arrive up to 20 times a second, so an easing never settles and keeps redrawing. */
   .needle {
     transform-box: view-box;
     transform-origin: 60px 58px;
-    transition: transform 0.7s cubic-bezier(0.3, 1.45, 0.5, 1);
   }
 
   .needle path {
@@ -314,12 +311,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .needle,
-    .arc-fill,
-    .bar b {
-      transition: none;
-    }
-
     /* No pulse: the threshold's colour is enough. */
     .blink :is(.reading, .bar, .segments, .arc-fill, .needle, .big-lamp) {
       animation: none;

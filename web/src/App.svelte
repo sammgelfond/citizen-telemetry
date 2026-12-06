@@ -104,7 +104,6 @@
     label: string;
     unit: string;
     kind: TelemetryValueKind;
-    value: Scalar | undefined;
   };
   type AlertSourceOption =
     | { id: string; label: string; kind: "field"; field: TelemetryField }
@@ -541,18 +540,27 @@
   $: customSoundRules = Object.values(savedSounds).filter(
     (sound): sound is StoredSoundAlert & { custom: true } => sound.custom === true
   );
-  $: telemetryFields = getTelemetryFields(values, customSoundRules);
+  // The field list changes only when a field appears or changes kind, not with every value:
+  // the alert pickers and the cockpit's pickers are built from it.
+  let telemetryFields: TelemetryField[] = [];
+  let telemetryFieldsKey = "";
+  $: refreshTelemetryFields(values, customSoundRules);
   $: alertSourceOptions = getAlertSourceOptions(telemetryFields);
   $: selectedRuleSource = alertSourceOptions.find((source) => source.id === customRuleSourceId);
   // Same categories as the cockpit picker: warnings, gear, shields, ship, flight, weapons, pilot…
-  // The search box matches the name and the field path.
-  $: alertSourceGroups = [
-    ...groupFields(telemetryFields).map((group) => ({
-      label: group.label,
-      options: group.fields.map((field) => ({ value: `field:${field.path}`, label: fieldOptionLabel(field), search: field.path }))
-    })),
-    { label: "Game events", options: EVENT_ALERT_SOURCES.map((source) => ({ value: source.id, label: source.label })) }
-  ] satisfies SearchGroup[];
+  // The search box matches the name and the field path. The labels show the live values,
+  // so the groups are built only while the ALERTS tab is shown.
+  $: alertsShown = activeTab === "alerts" && !shownTabDetached;
+  $: alertSourceGroups = alertsShown ? getAlertSourceGroups(telemetryFields, values) : [];
+  // The hidden cockpit stays mounted (unsaved edits) but does not follow the stream.
+  $: cockpitShown = activeTab === "cockpit" && !shownTabDetached;
+  let cockpitValues: TelemetryValues = {};
+  $: if (cockpitShown) cockpitValues = values;
+  let cockpitCardData = cardDataNow();
+  $: if (cockpitShown) {
+    void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, itemNames, shipSpecs];
+    cockpitCardData = cardDataNow();
+  }
   $: legacySoundAlerts = SOUND_ALERTS.filter((alert) => Boolean(savedSounds[alert.id]?.audio));
 
   async function detectClientMode(): Promise<ClientMode> {
@@ -823,18 +831,26 @@
         logActive = message.logActive === true;
         connectionActive = message.connectionActive === true;
         windowsAvailable = message.windowsAvailable === true;
-        detachedTabs = parseTabs(message.detachedTabs);
+        const nextDetachedTabs = parseTabs(message.detachedTabs);
+        if (differs(detachedTabs, nextDetachedTabs)) detachedTabs = nextDetachedTabs;
         windowFullscreen = isWindowFullscreen(message.fullscreenWindows, detachedView);
-        update = parseUpdate(message.update);
+        const nextUpdate = parseUpdate(message.update);
+        if (differs(update, nextUpdate)) update = nextUpdate;
         shipImagesEnabled = message.shipImages !== false;
         dashboardAutoSwitch = message.dashboardAutoSwitch !== false;
         if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
         shipImagesCleared = typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0;
-        shipProfile = parseShipProfile(message.shipProfile);
-        runningMacro = parseRunningMacro(message.macro);
-        missions = parseMissions(message.missions);
-        itemNames = parseItemNames(message.itemNames);
-        shipSpecs = parseShipSpecs(message.shipSpecs);
+        // Unchanged objects are kept, so what depends on them is not redrawn 20 times a second.
+        const nextShipProfile = parseShipProfile(message.shipProfile);
+        if (differs(shipProfile, nextShipProfile)) shipProfile = nextShipProfile;
+        const nextRunningMacro = parseRunningMacro(message.macro);
+        if (differs(runningMacro, nextRunningMacro)) runningMacro = nextRunningMacro;
+        const nextMissions = parseMissions(message.missions);
+        if (differs(missions, nextMissions)) missions = nextMissions;
+        const nextItemNames = parseItemNames(message.itemNames);
+        if (differs(itemNames, nextItemNames)) itemNames = nextItemNames;
+        const nextShipSpecs = parseShipSpecs(message.shipSpecs);
+        if (differs(shipSpecs, nextShipSpecs)) shipSpecs = nextShipSpecs;
         const nextPhoneAccess = parsePhoneAccess(message.phoneAccess);
         if (JSON.stringify(nextPhoneAccess) !== JSON.stringify(phoneAccess)) {
           phoneAccess = nextPhoneAccess;
@@ -1282,7 +1298,8 @@
       return;
     }
     customRuleOperator = "changes";
-    customRuleExpectedValue = typeof source.field.value === "boolean" ? String(source.field.value) : String(source.field.value ?? "");
+    const current = values[source.field.path];
+    customRuleExpectedValue = typeof current === "boolean" ? String(current) : String(current ?? "");
   }
 
   function updateCustomRule(
@@ -1461,10 +1478,31 @@
       .catch((error: unknown) => setSoundStatus(`COULD NOT REMOVE ALERT · ${String(error)}`, true));
   }
 
-  function getTelemetryFields(
+  /** What the cockpit's dashboard cards need besides the values. */
+  function cardDataNow() {
+    return { live: statusTone === "good", fuelEstimate, shipImages: shipImagesEnabled, shipImagesCleared, missions, itemNames, shipSpecs };
+  }
+
+  /** Assigning an equal object would still redraw what depends on it (legacy reactivity). */
+  function differs(current: unknown, next: unknown): boolean {
+    return JSON.stringify(current) !== JSON.stringify(next);
+  }
+
+  function refreshTelemetryFields(currentValues: TelemetryValues, savedRules: readonly StoredSoundAlert[]): void {
+    const kinds = telemetryKinds(currentValues, savedRules);
+    let key = "";
+    for (const [path, kind] of kinds) key += `${path}=${kind};`;
+    if (key === telemetryFieldsKey) return;
+    telemetryFieldsKey = key;
+    telemetryFields = [...kinds.entries()]
+      .map(([path, kind]) => ({ path, label: fieldLabel(path), unit: telemetryUnit(path), kind }))
+      .sort((left, right) => left.label.localeCompare(right.label) || left.path.localeCompare(right.path));
+  }
+
+  function telemetryKinds(
     currentValues: TelemetryValues,
     savedRules: readonly StoredSoundAlert[]
-  ): TelemetryField[] {
+  ): Map<string, TelemetryValueKind> {
     const kinds = new Map<string, TelemetryValueKind>();
     for (const path of KNOWN_NUMERIC_FIELDS) kinds.set(path, "number");
     for (const path of KNOWN_BOOLEAN_FIELDS) kinds.set(path, "boolean");
@@ -1482,15 +1520,19 @@
       }
     }
 
-    return [...kinds.entries()]
-      .map(([path, kind]) => ({
-        path,
-        label: fieldLabel(path),
-        unit: telemetryUnit(path),
-        kind,
-        value: currentValues[path]
-      }))
-      .sort((left, right) => left.label.localeCompare(right.label) || left.path.localeCompare(right.path));
+    return kinds;
+  }
+
+  // `currentValues` is passed so the labels follow the stream while the ALERTS tab is shown.
+  function getAlertSourceGroups(fields: TelemetryField[], currentValues: TelemetryValues): SearchGroup[] {
+    void currentValues;
+    return [
+      ...groupFields(fields).map((group) => ({
+        label: group.label,
+        options: group.fields.map((field) => ({ value: `field:${field.path}`, label: fieldOptionLabel(field), search: field.path }))
+      })),
+      { label: "Game events", options: EVENT_ALERT_SOURCES.map((source) => ({ value: source.id, label: source.label })) }
+    ];
   }
 
   function getAlertSourceOptions(fields: TelemetryField[]): AlertSourceOption[] {
@@ -2735,18 +2777,18 @@
     tabindex="0"
   >
     <CockpitTab
-      active={activeTab === "cockpit" && !shownTabDetached}
+      active={cockpitShown}
       {clientId}
       externalRevision={externalRevisions.controls}
       ondirty={(dirty) => (cockpitDirty = dirty)}
-      {values}
+      values={cockpitValues}
       fields={telemetryFields}
       enumLabels={ENUM_LABELS}
       format={(value) => formatValue(value as Scalar | undefined)}
       remote={isPhone}
       {shipProfile}
       macro={runningMacro}
-      cardData={{ live: statusTone === "good", fuelEstimate, shipImages: shipImagesEnabled, shipImagesCleared, missions, itemNames, shipSpecs }}
+      cardData={cockpitCardData}
     />
   </div>
   {/if}

@@ -165,19 +165,15 @@
     stroke: color-mix(in srgb, var(--background) 16%, var(--edge));
   }
 
+  /* No transitions on the dials: values arrive up to 20 times a second. */
   .fill {
     stroke: var(--accent);
-    transition: stroke-dasharray 0.3s ease;
   }
 
   .needle {
     stroke: var(--text);
     stroke-linecap: round;
     stroke-width: 3;
-  }
-
-  g {
-    transition: transform 0.3s ease;
   }
 
   .number {
@@ -263,7 +259,6 @@
     left: 0;
     border-radius: calc(3px * var(--round));
     background: var(--accent);
-    transition: width 0.3s ease, left 0.3s ease;
   }
 
   div.track b.down {

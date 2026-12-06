@@ -169,7 +169,10 @@
     color: var(--warning);
   }
 
+  /* A transform on its own layer: the beat runs without redrawing the card. */
   .heart.beating {
+    display: inline-block;
+    will-change: transform;
     animation: beat 1s ease-in-out infinite;
   }
 
