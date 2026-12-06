@@ -4,7 +4,7 @@
 
 **Live dashboard and cockpit panels for Star Citizen, on your PC and your phone.**
 
-[English](README.md) · [Français](README.fr.md)
+[English](README.md) · [Français](README.fr.md) · [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
 
 View your ship, flight instruments, shields, systems, weapons, and more in a local desktop app. The Python backend receives telemetry over gRPC; the Svelte dashboard runs inside a native window.
 
@@ -149,6 +149,8 @@ GitHub runs these checks on every push. `tools/perf` measures the page's work an
 ## Support the project
 
 Citizen Telemetry is free and will stay free, with no paid features. If it makes your flights better, you can [buy me a coffee on Ko-fi](https://ko-fi.com/sammgelfond): it helps keep the app working after every patch.
+
+[![Buy me a coffee on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/sammgelfond)
 
 ## License
 

@@ -4,7 +4,7 @@
 
 **Tableau de bord en direct et panneaux de cockpit pour Star Citizen, sur votre PC et votre téléphone.**
 
-[English](README.md) · [Français](README.fr.md)
+[English](README.md) · [Français](README.fr.md) · [![Me soutenir sur Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
 
 Consultez les données de votre vaisseau, les instruments de vol, les boucliers, les systèmes, les armes et plus encore dans une application de bureau locale. Le serveur Python reçoit la télémétrie en gRPC ; le tableau de bord Svelte s’affiche dans une fenêtre native.
 
@@ -149,6 +149,8 @@ GitHub lance ces vérifications à chaque push. `tools/perf` mesure le travail d
 ## Soutenir le projet
 
 Citizen Telemetry est gratuit et le restera, sans fonctions payantes. Si l’application rend vos vols meilleurs, vous pouvez [m’offrir un café sur Ko-fi](https://ko-fi.com/sammgelfond) : ça aide à la maintenir après chaque patch.
+
+[![M’offrir un café sur Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/sammgelfond)
 
 ## Licence
 
