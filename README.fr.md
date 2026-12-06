@@ -29,7 +29,8 @@ Les captures montrent des données de démonstration.
 - Consultez l’état du vaisseau, les données de vol, les boucliers, le train d’atterrissage, les armes et d’autres données télémétriques.
 - Cliquez sur **EDIT LAYOUT** pour placer les cartes où vous voulez sur une grille de 12 colonnes, les redimensionner librement, en ajouter ou en retirer ; la disposition est enregistrée sur votre ordinateur.
 - Passez le tableau de bord de **SHIP** à **ON FOOT**. La vue ON FOOT n’affiche que ce qui sert hors d’un siège (vos constantes vitales, l’environnement et l’activité récente), avec sa propre disposition. Avec **AUTO** coché, elle bascule toute seule quand vous vous levez ou vous asseyez. Sur un écran tactile, vous pouvez aussi glisser le doigt de côté.
-- Cliquez sur **⛶ FULL SCREEN** pour afficher le tableau de bord seul sur toute la fenêtre ou tout l’écran du téléphone, comme les pages du COCKPIT.
+- Cliquez sur **⛶ FULL SCREEN** pour afficher le tableau de bord seul sur tout l’écran, comme les pages du COCKPIT.
+- Appuyez sur **F11** (ou cliquez sur **⛶ F11** en haut à droite) pour mettre n’importe quelle fenêtre de l’application en plein écran, sans barre de titre ; **F11** ou **Échap** la remet comme avant. Chaque fenêtre se rouvre là où vous l’aviez laissée, en plein écran si elle l’était.
 - Créez des alertes sonores à partir des valeurs télémétriques et des événements du jeu, avec répétition et volume par alerte. Tapez dans le champ de recherche de la liste pour trouver une valeur rapidement.
 - Enregistrez et rechargez des profils d’alertes.
 - Cliquez sur **⧉ OPEN … IN NEW WINDOW** pour ouvrir un onglet dans sa propre fenêtre, par exemple le COCKPIT sur un second écran. Seule la fenêtre principale s’ouvre au lancement ; une fenêtre détachée se rouvre là où vous l’aviez laissée.
@@ -56,22 +57,23 @@ L’API de télémétrie est **en lecture seule**. L’onglet COCKPIT ne s’en 
 
 ## Installation et lancement
 
-**Prérequis :** Windows et Python 3.15 avec le lanceur Python (`py`). Node.js n’est pas nécessaire pour utiliser l’application.
+**Prérequis :** Windows 10 ou 11. Rien d’autre à installer.
 
-1. Téléchargez ou clonez ce dépôt.
-2. Double-cliquez sur `installer.bat` pour créer l’environnement virtuel et installer les dépendances Python.
-3. Double-cliquez sur `lancer.bat` pour démarrer le tableau de bord.
-4. Activez le serveur de télémétrie du jeu selon votre version, puis entrez dans le jeu. Les données sont généralement disponibles après l’apparition de votre personnage.
+1. Téléchargez `CitizenTelemetry-VERSION-windows.zip` dans les [releases](../../releases) et décompressez-le où vous voulez (pas dans `Program Files`).
+2. Double-cliquez sur `CitizenTelemetry.exe`. La première fois, Windows SmartScreen peut dire qu’il ne connaît pas l’application (elle n’est pas signée) : cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
+3. Activez le serveur de télémétrie du jeu selon votre version, puis entrez dans le jeu. Les données sont généralement disponibles après l’apparition de votre personnage.
+
+**Mises à jour :** l’application trouve toute seule les nouvelles versions, les télécharge en arrière-plan et les vérifie, puis affiche **INSTALL & RESTART** en haut. Rien n’est installé tant que vous ne cliquez pas ; l’application se ferme alors, met la nouvelle version en place et se rouvre. Vos réglages (gardés dans `%LOCALAPPDATA%\CitizenTelemetry`) et les fichiers de son dossier `config\saves` sont conservés. **⚙ SETTINGS → UPDATES** permet de couper la vérification automatique ou de vérifier tout de suite. Pour mettre à jour à la main, décompressez la nouvelle version et supprimez l’ancien dossier (gardez son `config\saves` si vous y avez exporté des profils d’alertes, des modèles ou des panneaux).
 
 Par défaut, l’application se connecte à `127.0.0.1:2942`. Vous pouvez saisir une autre adresse dans l’application ou la passer au lancement :
 
 ```powershell
-.\lancer.bat --address 127.0.0.1:2942
+.\CitizenTelemetry.exe --address 127.0.0.1:2942
 ```
 
-### Installation manuelle
+### Lancer depuis les fichiers sources
 
-Dans PowerShell, depuis le dossier du dépôt :
+Avec Python 3.15 et son lanceur (`py`) : téléchargez ou clonez ce dépôt, double-cliquez sur `installer.bat`, puis sur `lancer.bat`. Ou dans PowerShell, depuis le dossier du dépôt :
 
 ```powershell
 py -3.15 -m venv .venv
@@ -85,7 +87,7 @@ py -3.15 -m venv .venv
 2. Cliquez sur **PAIR A PHONE** et scannez le QR code avec l’appareil photo du téléphone, ou ouvrez l’adresse affichée dans Chrome sur le téléphone et tapez le code à 6 chiffres.
 3. Le téléphone reste appairé. Vous pouvez le retirer à tout moment depuis le même panneau.
 
-La première fois, Windows demande si Python peut utiliser le réseau : autorisez-le sur les **réseaux privés** uniquement. Le téléphone et le PC doivent être sur le même Wi-Fi, et le profil de ce réseau doit être **Privé** dans les paramètres de Windows. Si le PC a plusieurs adresses (par exemple avec un VPN), choisissez celle de votre Wi-Fi (en général `192.168…`).
+La première fois, Windows demande si Citizen Telemetry (Python, depuis les fichiers sources) peut utiliser le réseau : autorisez-le sur les **réseaux privés** uniquement. Le téléphone et le PC doivent être sur le même Wi-Fi, et le profil de ce réseau doit être **Privé** dans les paramètres de Windows. Si le PC a plusieurs adresses (par exemple avec un VPN), choisissez celle de votre Wi-Fi (en général `192.168…`).
 
 Depuis le téléphone, vous pouvez consulter la télémétrie et appuyer sur les boutons du COCKPIT. Les panneaux, les alertes et la connexion à la télémétrie ne se modifient que sur le PC. Un bouton du téléphone n’appuie sur sa touche que si Star Citizen est la fenêtre active sur le PC ; il ne met jamais le jeu au premier plan.
 
@@ -97,14 +99,17 @@ Depuis le téléphone, vous pouvez consulter la télémétrie et appuyer sur les
 - L’application lit certains fichiers de Star Citizen sans jamais les modifier : vos touches (`actionmaps.xml`), le journal du jeu (`Game.log`) pour les missions, et `Data.p4k` pour les touches par défaut, les descriptifs de mission, les noms et les caractéristiques des vaisseaux. Ce qu’elle lit reste sur votre PC (en cache dans `%LOCALAPPDATA%\CitizenTelemetry\game-data`).
 - L’accès depuis le téléphone est désactivé tant que vous ne l’activez pas. Il écoute alors sur le port 2950 de votre réseau local, ne répond qu’aux appareils qui ont une adresse privée (réseau local), et seulement aux téléphones appairés avec un code à usage unique qui expire au bout de 5 minutes ; seule une empreinte de la clé de chaque téléphone est enregistrée. La connexion se fait en HTTP simple sur votre Wi-Fi : utilisez-la sur un réseau de confiance, et désactivez-la quand vous n’en avez pas besoin.
 - Images des vaisseaux : l’application télécharge la liste publique des vaisseaux de FleetYards.net environ une fois par semaine, et la vue de dessus d’un vaisseau la première fois que vous le pilotez, puis les garde dans `%LOCALAPPDATA%\CitizenTelemetry\ship-images`. Ces requêtes ne contiennent rien sur vous. Pour rester entièrement hors ligne, cliquez sur **⚙ SETTINGS** et décochez **SHIP IMAGES**.
+- Mises à jour : l’application empaquetée demande à GitHub (`api.github.com`, puis les serveurs de téléchargement de GitHub) les versions de ce projet au lancement et toutes les 6 heures. Ces requêtes ne contiennent rien sur vous, et un téléchargement n’est installé que quand vous cliquez sur **INSTALL & RESTART**, après avoir vérifié que son empreinte SHA-256 est celle publiée par GitHub. Pour couper, cliquez sur **⚙ SETTINGS** et décochez-la sous **UPDATES**.
 - L’enregistrement est désactivé jusqu’à ce que vous choisissiez **START LOG**. Les journaux peuvent contenir votre solde aUEC, le nom du vaisseau et des identifiants fournis par le jeu ; gardez-les privés.
 
 ## Dépannage
 
-- **Python est introuvable :** installez Python 3.15 avec le lanceur Python, puis relancez `installer.bat`.
+- **L’application se ferme tout de suite ou affiche une fenêtre vide sous Windows 10 :** installez le **Microsoft Edge WebView2 Runtime**, gratuit, depuis le site de Microsoft (Windows 11 l’a déjà).
+- **Windows dit avoir protégé votre PC :** l’application n’est pas signée. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
+- **Python est introuvable** (fichiers sources seulement) : installez Python 3.15 avec le lanceur Python, puis relancez `installer.bat`.
 - **Aucune télémétrie ne s’affiche :** vérifiez que le serveur est activé pour votre version du jeu, contrôlez son adresse et son port, puis entrez dans l’univers de jeu.
-- **Le téléphone ne se connecte pas :** vérifiez que les deux appareils sont sur le même Wi-Fi (pas en données mobiles ni sur un réseau invité), que le profil Wi-Fi est Privé dans Windows, et que Python est autorisé sur les réseaux privés dans le pare-feu Windows. Mettez en pause tout VPN sur le téléphone.
-- **La fenêtre ne s’ouvre pas :** lancez `lancer.bat` depuis un terminal pour afficher le message d’erreur.
+- **Le téléphone ne se connecte pas :** vérifiez que les deux appareils sont sur le même Wi-Fi (pas en données mobiles ni sur un réseau invité), que le profil Wi-Fi est Privé dans Windows, et que Citizen Telemetry (ou Python) est autorisé sur les réseaux privés dans le pare-feu Windows. Mettez en pause tout VPN sur le téléphone.
+- **La fenêtre ne s’ouvre pas :** un message indique ce qui ne va pas, et le détail est dans `logs\app.log` à côté de `CitizenTelemetry.exe`. Depuis les fichiers sources, lancez `lancer.bat` depuis un terminal pour voir l’erreur.
 
 ## Développement
 
@@ -122,6 +127,12 @@ Lancez les tests Python avec :
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest
+```
+
+Construisez `CitizenTelemetry.exe` et son zip (il faut `requirements-dev.txt` dans `.venv`) depuis Git Bash :
+
+```bash
+tools/build_exe.sh OUT_DIR
 ```
 
 ## Licence

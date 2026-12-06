@@ -60,3 +60,24 @@ export function changedElsewhere(
 export function parseTabs(raw: unknown): Tab[] {
   return Array.isArray(raw) ? raw.filter(isTab) : [];
 }
+
+/** The server's name for this window: "main", or the tab a detached window shows. */
+export function windowId(view: Tab | null): string {
+  return view ?? "main";
+}
+
+/** Whether the state's `fullscreenWindows` lists this window (the real Windows full screen). */
+export function isWindowFullscreen(raw: unknown, view: Tab | null): boolean {
+  return Array.isArray(raw) && raw.includes(windowId(view));
+}
+
+/**
+ * What a key does to the window's full screen: F11 switches it, Esc leaves it when nothing
+ * else used that Esc (a menu, a picker, a full view). Null: leave the full screen as it is.
+ */
+export function fullscreenKey(key: string, usedElsewhere: boolean, fullscreen: boolean): boolean | null {
+  if (usedElsewhere) return null;
+  if (key === "F11") return !fullscreen;
+  if (key === "Escape" && fullscreen) return false;
+  return null;
+}

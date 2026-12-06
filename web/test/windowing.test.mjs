@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { changedElsewhere, newClientId, parseDetachedView, parseRevisions, parseTabs } from "../src/windowing.ts";
+import { changedElsewhere, fullscreenKey, isWindowFullscreen, newClientId, parseDetachedView, parseRevisions, parseTabs, windowId } from "../src/windowing.ts";
 
 test("detached view comes from ?window=", () => {
   assert.equal(parseDetachedView("?window=cockpit"), "cockpit");
@@ -29,4 +29,23 @@ test("parsing helpers", () => {
   assert.deepEqual(parseTabs(["cockpit", "nope", 3]), ["cockpit"]);
   assert.match(newClientId(), /^win-[A-Za-z0-9-]+$/);
   assert.ok(newClientId().length <= 64);
+});
+
+test("each window has its own full screen", () => {
+  assert.equal(windowId(null), "main");
+  assert.equal(windowId("cockpit"), "cockpit");
+  assert.equal(isWindowFullscreen(["main"], null), true);
+  assert.equal(isWindowFullscreen(["main"], "cockpit"), false);
+  assert.equal(isWindowFullscreen(["cockpit"], "cockpit"), true);
+  assert.equal(isWindowFullscreen(undefined, null), false);
+});
+
+test("F11 switches the full screen, Esc only leaves it, and only when nothing else used the key", () => {
+  assert.equal(fullscreenKey("F11", false, false), true);
+  assert.equal(fullscreenKey("F11", false, true), false);
+  assert.equal(fullscreenKey("Escape", false, true), false);
+  assert.equal(fullscreenKey("Escape", false, false), null);
+  assert.equal(fullscreenKey("Escape", true, true), null); // a menu or a picker took it
+  assert.equal(fullscreenKey("F11", true, false), null); // the key capture took it
+  assert.equal(fullscreenKey("a", false, true), null);
 });

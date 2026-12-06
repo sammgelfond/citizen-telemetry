@@ -29,7 +29,8 @@ The screenshots show illustrative preview data.
 - Monitor ship status, flight data, shields, landing gear, weapons, and other telemetry.
 - Click **EDIT LAYOUT** to place cards anywhere on a 12-column grid, resize them freely, add or remove them; your layout is saved on your computer.
 - Switch the DASHBOARD between **SHIP** and **ON FOOT**. ON FOOT shows only what matters out of a seat (your vitals, the environment and recent activity) with its own layout. With **AUTO** on, it switches by itself when you stand up or sit down. You can also swipe sideways on a touch screen.
-- Click **⛶ FULL SCREEN** to show the dashboard alone on the whole window or phone screen, like the COCKPIT pages.
+- Click **⛶ FULL SCREEN** to show the dashboard alone on the whole screen, like the COCKPIT pages.
+- Press **F11** (or click **⛶ F11** at the top right) to put any window of the app full screen, with no title bar; **F11** or **Esc** brings it back. Each window opens again where you left it, full screen if it was.
 - Create sound alerts for telemetry values and game events, with repeat intervals and per-alert volume. Type in the list's search box to find a value fast.
 - Save and load named sound profiles.
 - Click **⧉ OPEN … IN NEW WINDOW** to move any tab to its own window, for example the COCKPIT on a second screen. Only the main window opens at launch; a detached window reopens where you last left it.
@@ -56,22 +57,23 @@ The telemetry API is **read-only**. The COCKPIT tab does not use it to control t
 
 ## Get started
 
-**Requirements:** Windows and Python 3.15 with the Python Launcher (`py`). Node.js is not needed to run the app.
+**Requirements:** Windows 10 or 11. Nothing else to install.
 
-1. Download or clone this repository.
-2. Double-click `installer.bat` to create the virtual environment and install Python requirements.
-3. Double-click `lancer.bat` to start the dashboard.
-4. Enable the game's telemetry server for your game version and enter the game. Data normally becomes available after your character spawns.
+1. Download `CitizenTelemetry-VERSION-windows.zip` from the [releases](../../releases) and unzip it anywhere (not in `Program Files`).
+2. Double-click `CitizenTelemetry.exe`. The first time, Windows SmartScreen may say it does not know the app (it is not signed): click **More info**, then **Run anyway**.
+3. Enable the game's telemetry server for your game version and enter the game. Data normally becomes available after your character spawns.
+
+**Updates:** the app finds new versions by itself, downloads them in the background and checks them, then shows **INSTALL & RESTART** at the top. Nothing is installed until you click it; the app then closes, puts the new version in place and opens again. Your settings (kept in `%LOCALAPPDATA%\CitizenTelemetry`) and the files in its `config\saves` folder are kept. **⚙ SETTINGS → UPDATES** turns the automatic check off or checks now. To update by hand, unzip the new version and delete the old folder (keep its `config\saves` if you exported sound profiles, templates or panels there).
 
 The app connects to `127.0.0.1:2942` by default. You can enter another server address in the app or pass one when launching:
 
 ```powershell
-.\lancer.bat --address 127.0.0.1:2942
+.\CitizenTelemetry.exe --address 127.0.0.1:2942
 ```
 
-### Manual installation
+### Run from the source files
 
-From PowerShell in the repository folder:
+With Python 3.15 and its Python Launcher (`py`): download or clone this repository, double-click `installer.bat`, then `lancer.bat`. Or from PowerShell in the repository folder:
 
 ```powershell
 py -3.15 -m venv .venv
@@ -85,7 +87,7 @@ py -3.15 -m venv .venv
 2. Click **PAIR A PHONE** and scan the QR code with the phone's camera, or open the address shown in Chrome on the phone and type the 6-digit code.
 3. The phone stays paired. Remove it at any time from the same panel.
 
-The first time, Windows asks whether Python may use the network: allow it on **private networks** only. The phone and the PC must be on the same Wi-Fi, and that network's profile must be **Private** in Windows settings. If the PC has several addresses (for example with a VPN), pick the one of your home Wi-Fi (usually `192.168…`).
+The first time, Windows asks whether Citizen Telemetry (Python, when run from the source files) may use the network: allow it on **private networks** only. The phone and the PC must be on the same Wi-Fi, and that network's profile must be **Private** in Windows settings. If the PC has several addresses (for example with a VPN), pick the one of your home Wi-Fi (usually `192.168…`).
 
 From the phone you can view telemetry and press COCKPIT buttons. Panels, alerts and the telemetry connection are only changed on the PC. A phone button only presses its key while Star Citizen is the active window on the PC; it never brings the game to the front.
 
@@ -97,14 +99,17 @@ From the phone you can view telemetry and press COCKPIT buttons. Panels, alerts 
 - The app reads some of Star Citizen's own files and never changes them: your keybinds (`actionmaps.xml`), the game's log (`Game.log`) for missions, and `Data.p4k` for default keys, mission briefs, names and ship specs. What it reads stays on your PC (cached in `%LOCALAPPDATA%\CitizenTelemetry\game-data`).
 - Phone access is off until you turn it on. It then listens on port 2950 of your home network, answers only devices with a private (home-network) address, and only phones paired with a one-time code that expires after 5 minutes; only a hash of each phone's key is saved. The connection is plain HTTP on your Wi-Fi: use it on a network you trust, and turn it off when you do not need it.
 - Ship images: the app downloads the public FleetYards.net ship list about once a week and the top view of a ship the first time you fly it, then keeps them in `%LOCALAPPDATA%\CitizenTelemetry\ship-images`. These requests contain nothing about you. To stay fully offline, click **⚙ SETTINGS** and untick **SHIP IMAGES**.
+- Updates: the packaged app asks GitHub (`api.github.com`, then GitHub's download servers) for this project's releases at start and every 6 hours. These requests contain nothing about you, and a download is installed only when you click **INSTALL & RESTART**, after its SHA-256 checksum matched the one GitHub publishes. To turn it off, click **⚙ SETTINGS** and untick it under **UPDATES**.
 - Logging is off until you choose **START LOG**. Logs can contain your aUEC balance, ship name, and game-provided identifiers; treat them as private.
 
 ## Troubleshooting
 
-- **The installer cannot find Python:** install Python 3.15 and its Python Launcher, then run `installer.bat` again.
+- **The app closes at once or shows a blank window on Windows 10:** install the free **Microsoft Edge WebView2 Runtime** from Microsoft's website (Windows 11 already has it).
+- **Windows says it protected your PC:** the app is not signed. Click **More info**, then **Run anyway**.
+- **The installer cannot find Python** (source files only): install Python 3.15 and its Python Launcher, then run `installer.bat` again.
 - **The dashboard has no telemetry:** check that the telemetry server is enabled for your game version, confirm its address and port, and enter the game world.
-- **The phone cannot connect:** check that both are on the same Wi-Fi (not mobile data or a guest network), that the Wi-Fi profile is Private in Windows, and that Python is allowed on private networks in Windows Firewall. Pause any VPN on the phone.
-- **The window does not open:** run `lancer.bat` from a terminal to see any error message.
+- **The phone cannot connect:** check that both are on the same Wi-Fi (not mobile data or a guest network), that the Wi-Fi profile is Private in Windows, and that Citizen Telemetry (or Python) is allowed on private networks in Windows Firewall. Pause any VPN on the phone.
+- **The window does not open:** a message tells what went wrong, and the details are in `logs\app.log` beside `CitizenTelemetry.exe`. From the source files, run `lancer.bat` from a terminal to see the error.
 
 ## Development
 
@@ -122,6 +127,12 @@ Run the Python tests with:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest
+```
+
+Build `CitizenTelemetry.exe` and its zip (needs `requirements-dev.txt` in `.venv`) from Git Bash:
+
+```bash
+tools/build_exe.sh OUT_DIR
 ```
 
 ## License

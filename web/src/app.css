@@ -272,6 +272,35 @@ button {
   gap: 16px;
 }
 
+.update-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--signal) 45%, var(--edge));
+  background: color-mix(in srgb, var(--signal) 8%, var(--panel));
+}
+
+.update-strip strong {
+  flex: 1 1 auto;
+  color: var(--signal);
+  font: 700 0.72rem var(--font-mono);
+  letter-spacing: 0.08em;
+}
+
+.update-strip a.button {
+  text-decoration: none;
+}
+
+.window-full-button {
+  flex: none;
+  min-height: 30px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
 .header-readout,
 .frame-readout {
   display: grid;

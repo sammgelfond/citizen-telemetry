@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import queue
+import sys
 import threading
+import traceback
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
@@ -16,6 +18,7 @@ from google.protobuf.json_format import MessageToDict
 
 import sc_telemetry_v1_pb2 as pb
 import sc_telemetry_v1_pb2_grpc as pb_grpc
+from app_paths import data_dir, is_packaged
 from dashboard import DEFAULT_VALUE
 
 
@@ -52,7 +55,7 @@ class TelemetryLogWriter:
     """Write changed telemetry fields as timestamped JSON Lines records."""
 
     def __init__(self, directory: Path | None = None) -> None:
-        self.directory = directory or Path(__file__).resolve().parent / "logs"
+        self.directory = directory or data_dir() / "logs"
         self.file: TextIO | None = None
         self.path: Path | None = None
 
@@ -161,13 +164,62 @@ class TelemetryConnection:
             self.messages.put(("finished", None))
 
 
+def _packaged_output() -> Path | None:
+    """The packaged app has no console: what Python would print goes to logs/app.log instead."""
+    if not is_packaged() or sys.stderr is not None:
+        return None
+    path = data_dir() / "logs" / "app.log"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        stream = path.open("w", encoding="utf-8", buffering=1)
+    except OSError:
+        return None
+    sys.stdout = sys.stderr = stream
+    return path
+
+
+def _show_startup_error(error: BaseException, log: Path | None) -> None:
+    """Without a console, a failed start would vanish without a word: say it in a message box."""
+    import ctypes
+
+    where = f"\n\nDetails: {log}" if log is not None else ""
+    text = f"Citizen Telemetry could not start.\n\n{type(error).__name__}: {error}{where}"
+    ctypes.windll.user32.MessageBoxW(None, text, "Citizen Telemetry", 0x10)  # MB_ICONERROR
+
+
+def _apply_update(arguments: list[str]) -> None:
+    """Run by the new .exe from _update: swap the files in, then start the app again."""
+    from app_updates import run_apply_update
+
+    try:
+        run_apply_update(arguments)
+    except Exception as error:  # noqa: BLE001 - the old files are back; say what happened
+        traceback.print_exc()
+        import ctypes
+
+        text = f"The update could not be installed; the app was left as it was.\n\n{type(error).__name__}: {error}"
+        ctypes.windll.user32.MessageBoxW(None, text, "Citizen Telemetry", 0x10)
+        sys.exit(1)
+
+
 def main() -> None:
+    log = _packaged_output()
+    if len(sys.argv) == 4 and sys.argv[1] == "--apply-update":
+        _apply_update(sys.argv[2:])
+        return
     parser = argparse.ArgumentParser(description="Display local Star Citizen telemetry.")
     parser.add_argument("--address", default=DEFAULT_ADDRESS, help="gRPC address (default: %(default)s)")
     args = parser.parse_args()
-    from web_app import run_web_app
+    try:
+        from web_app import run_web_app
 
-    run_web_app(args.address)
+        run_web_app(args.address)
+    except Exception as error:
+        if not is_packaged():
+            raise
+        traceback.print_exc()
+        _show_startup_error(error, log)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,8 @@
 
 Only the main window opens at launch. A detached window opens when the player clicks the
 button, and comes back at the position and size it had last time, if that spot is still on
-a connected screen.
+a connected screen. Every window, the main one included, can go full screen (F11 in the
+page); the app remembers which ones were and opens them full screen again.
 """
 
 from __future__ import annotations
@@ -28,6 +29,12 @@ DEFAULT_SIZES = {
     "cockpit": (900, 640),
 }
 MIN_SIZE = (360, 240)
+MAIN_WINDOW = "main"
+MAIN_TITLE = "Star Citizen | Flight Telemetry"
+MAIN_SIZE = (1440, 920)
+MAIN_MIN_SIZE = (960, 640)
+# Every window the app opens: the main one and one per tab.
+WINDOW_IDS = (MAIN_WINDOW, *TAB_TITLES)
 MAX_COORDINATE = 100_000
 GEOMETRY_FORMAT_VERSION = 1
 
@@ -61,29 +68,45 @@ def clean_geometry(value: object) -> Geometry | None:
     return {"x": x, "y": y, "width": width, "height": height}
 
 
-def load_geometries(path: Path) -> dict[str, Geometry]:
+def _read(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
-    windows = data.get("windows") if isinstance(data, dict) else None
+    return data if isinstance(data, dict) else {}
+
+
+def load_geometries(path: Path) -> dict[str, Geometry]:
+    windows = _read(path).get("windows")
     if not isinstance(windows, dict):
         return {}
     cleaned = {}
-    for tab, geometry in windows.items():
+    for window, geometry in windows.items():
         rect = clean_geometry(geometry)
-        if tab in TAB_TITLES and rect is not None:
-            cleaned[tab] = rect
+        if window in WINDOW_IDS and rect is not None:
+            cleaned[window] = rect
     return cleaned
 
 
-def save_geometries(path: Path, geometries: dict[str, Geometry]) -> None:
-    _write_json_atomically(path, {"version": GEOMETRY_FORMAT_VERSION, "windows": geometries})
+def load_fullscreen(path: Path) -> set[str]:
+    """Windows that were full screen when last closed. 0.1.11 and older drop this list when they save."""
+    listed = _read(path).get("fullscreen")
+    if not isinstance(listed, list):
+        return set()
+    return {window for window in listed if isinstance(window, str) and window in WINDOW_IDS}
+
+
+def save_geometries(path: Path, geometries: dict[str, Geometry], fullscreen: set[str] | None = None) -> None:
+    data: dict[str, Any] = {"version": GEOMETRY_FORMAT_VERSION, "windows": geometries}
+    if fullscreen:
+        data["fullscreen"] = [window for window in WINDOW_IDS if window in fullscreen]
+    _write_json_atomically(path, data)
 
 
 class WindowHandle(Protocol):
     def bring_to_front(self) -> None: ...
     def close(self) -> None: ...
+    def toggle_fullscreen(self) -> None: ...
 
 
 class WindowBackend(Protocol):
@@ -96,13 +119,16 @@ class WindowBackend(Protocol):
         geometry: Geometry | None,
         on_geometry: Callable[[Geometry], None],
         on_closed: Callable[[], None],
+        *,
+        min_size: tuple[int, int] = MIN_SIZE,
+        fullscreen: bool = False,
     ) -> WindowHandle: ...
 
     def is_on_screen(self, geometry: Geometry) -> bool: ...
 
 
 class DetachedWindows:
-    """Thread-safe registry of detached tab windows."""
+    """Thread-safe registry of the app's windows: the main one and the detached tabs."""
 
     def __init__(self, path: Path, backend: WindowBackend | None = None) -> None:
         self.path = path
@@ -111,7 +137,12 @@ class DetachedWindows:
         self.on_change: Callable[[], None] = lambda: None
         self._lock = threading.Lock()
         self._open: dict[str, WindowHandle] = {}
+        self._main: WindowHandle | None = None
         self._geometries = load_geometries(path)
+        # Full screen now (only flipped through set_fullscreen: pywebview reports no change),
+        # and as saved: a window closed full screen opens full screen next time.
+        self._fullscreen: set[str] = set()
+        self._saved_fullscreen = load_fullscreen(path)
 
     @property
     def available(self) -> bool:
@@ -120,6 +151,65 @@ class DetachedWindows:
     def open_tabs(self) -> list[str]:
         with self._lock:
             return [tab for tab in TAB_TITLES if tab in self._open]
+
+    def fullscreen_windows(self) -> list[str]:
+        with self._lock:
+            return [window for window in WINDOW_IDS if window in self._fullscreen]
+
+    def open_main(self, url: str) -> WindowHandle:
+        """The main window, where the player left it last time (and full screen if it was)."""
+        if self.backend is None:
+            raise RuntimeError("Windows are only available in the desktop app.")
+        with self._lock:
+            saved = self._geometries.get(MAIN_WINDOW)
+            geometry = saved if saved is not None and self.backend.is_on_screen(saved) else None
+            fullscreen = MAIN_WINDOW in self._saved_fullscreen
+            self._main = self.backend.open(
+                MAIN_WINDOW,
+                MAIN_TITLE,
+                url,
+                MAIN_SIZE,
+                geometry,
+                lambda rect: self._remember(MAIN_WINDOW, rect),
+                self.close_all,  # closing the main window closes the detached ones too
+                min_size=MAIN_MIN_SIZE,
+                fullscreen=fullscreen,
+            )
+            if fullscreen:
+                self._fullscreen.add(MAIN_WINDOW)
+            return self._main
+
+    def set_fullscreen(self, window: str, on: bool) -> bool:
+        """Put a window full screen or back; returns whether it is full screen now."""
+        if window not in WINDOW_IDS:
+            raise ValueError("Unknown window.")
+        with self._lock:
+            handle = self._main if window == MAIN_WINDOW else self._open.get(window)
+            if handle is None:
+                raise LookupError("This window is not open.")
+            if (window in self._fullscreen) == on:
+                return on
+            # Marked before the change: the resize it causes must not become the saved position.
+            self._fullscreen.add(window)
+        try:
+            # Outside the lock: the window's own events (moved, resized) take it while it changes.
+            handle.toggle_fullscreen()
+        except Exception:
+            with self._lock:
+                if not on:
+                    self._fullscreen.add(window)
+                else:
+                    self._fullscreen.discard(window)
+            raise
+        with self._lock:
+            if on:
+                self._saved_fullscreen.add(window)
+            else:
+                self._fullscreen.discard(window)
+                self._saved_fullscreen.discard(window)
+            self._save_locked()
+        self.on_change()
+        return on
 
     def open(self, tab: str) -> None:
         if tab not in TAB_TITLES:
@@ -134,6 +224,7 @@ class DetachedWindows:
             saved = self._geometries.get(tab)
             geometry = saved if saved is not None and self.backend.is_on_screen(saved) else None
             url = f"{self.base_url}?window={tab}#{tab}"
+            fullscreen = tab in self._saved_fullscreen
             self._open[tab] = self.backend.open(
                 tab,
                 window_title(tab),
@@ -142,7 +233,10 @@ class DetachedWindows:
                 geometry,
                 lambda rect: self._remember(tab, rect),
                 lambda: self._closed(tab),
+                fullscreen=fullscreen,
             )
+            if fullscreen:
+                self._fullscreen.add(tab)
         self.on_change()
 
     def close(self, tab: str) -> None:
@@ -151,11 +245,22 @@ class DetachedWindows:
         if handle is not None:
             handle.close()  # _closed() runs from the window's closed event
 
+    def quit(self) -> None:
+        """Close the app as if the player closed the main window (INSTALL & RESTART)."""
+        with self._lock:
+            main = self._main
+        if main is not None:
+            main.close()  # its closed event runs close_all()
+        else:
+            self.close_all()
+
     def close_all(self) -> None:
         """Main window closed: save every position first, then close the windows."""
         with self._lock:
             handles = list(self._open.values())
             self._open.clear()
+            self._fullscreen.clear()
+            self._main = None
             self._save_locked()
         for handle in handles:
             try:
@@ -168,18 +273,21 @@ class DetachedWindows:
         if cleaned is None:
             return
         with self._lock:
+            if tab in self._fullscreen:
+                return  # keep the normal position, the one leaving full screen goes back to
             self._geometries[tab] = cleaned
 
     def _closed(self, tab: str) -> None:
         with self._lock:
             if self._open.pop(tab, None) is None:
                 return
+            self._fullscreen.discard(tab)  # still in _saved_fullscreen: it opens full screen again
             self._save_locked()
         self.on_change()
 
     def _save_locked(self) -> None:
         try:
-            save_geometries(self.path, dict(self._geometries))
+            save_geometries(self.path, dict(self._geometries), set(self._saved_fullscreen))
         except OSError:
             pass  # losing a window position is not worth an error dialog
 
@@ -210,6 +318,8 @@ class PyWebviewBackend:
         )
         self.user32.IsZoomed.argtypes = (wintypes.HWND,)
         self.user32.IsIconic.argtypes = (wintypes.HWND,)
+        self.user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
+        self.user32.GetWindowLongW.restype = wintypes.LONG
 
     def is_on_screen(self, geometry: Geometry) -> bool:
         # The title bar area must be on a monitor, otherwise the window cannot be grabbed.
@@ -242,13 +352,15 @@ class PyWebviewBackend:
     def read_rect(self, hwnd: int) -> Geometry | None:
         if self.user32.IsZoomed(hwnd) or self.user32.IsIconic(hwnd):
             return None  # keep the last normal position
+        if self.user32.GetWindowLongW(hwnd, -16) & 0x00C00000 != 0x00C00000:  # GWL_STYLE, WS_CAPTION
+            return None  # full screen: no title bar
         rect = self.wintypes.RECT()
         if not self.user32.GetWindowRect(hwnd, self.ctypes.byref(rect)):
             return None
         return {"x": rect.left, "y": rect.top, "width": rect.right - rect.left, "height": rect.bottom - rect.top}
 
-    def open(self, tab, title, url, size, geometry, on_geometry, on_closed):  # type: ignore[no-untyped-def]
-        window = self.webview.create_window(title, url, width=size[0], height=size[1], min_size=MIN_SIZE)
+    def open(self, tab, title, url, size, geometry, on_geometry, on_closed, *, min_size=MIN_SIZE, fullscreen=False):  # type: ignore[no-untyped-def]
+        window = self.webview.create_window(title, url, width=size[0], height=size[1], min_size=min_size)
         if window is None:
             raise RuntimeError("The window could not be created.")
         handle = _PyWebviewHandle(self, window, title)
@@ -260,6 +372,10 @@ class PyWebviewBackend:
                 self.user32.SetWindowPos(
                     hwnd, None, geometry["x"], geometry["y"], geometry["width"], geometry["height"], 0x0004 | 0x0010
                 )
+            if fullscreen:
+                # Only now, once on its own spot: full screen fills the screen the window is on,
+                # and leaving it brings the window back to that spot.
+                window.toggle_fullscreen()
 
         def changed() -> None:
             hwnd = handle.hwnd()
@@ -294,3 +410,6 @@ class _PyWebviewHandle:
 
     def close(self) -> None:
         self.window.destroy()
+
+    def toggle_fullscreen(self) -> None:
+        self.window.toggle_fullscreen()

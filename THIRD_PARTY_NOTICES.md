@@ -145,9 +145,35 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
+## Included in `CitizenTelemetry.exe`
+
+The packaged app (the `CitizenTelemetry-VERSION-windows.zip` download) bundles a Python runtime and the Python packages below, built with [PyInstaller](https://pyinstaller.org). The license files of Python and of each Python package are in the app's `licenses` folder (proxy_tools ships none: MIT, as listed). The other components are covered by the licenses named here.
+
+| Component | License | Copyright |
+| --- | --- | --- |
+| [Python](https://www.python.org) 3.15, with OpenSSL, libffi, zlib and zstd | PSF-2.0 (OpenSSL: Apache-2.0; libffi: MIT; zlib: Zlib; zstd: BSD-3-Clause) | Python Software Foundation and the respective authors |
+| [aiohttp](https://github.com/aio-libs/aiohttp), [aiosignal](https://github.com/aio-libs/aiosignal), [frozenlist](https://github.com/aio-libs/frozenlist), [multidict](https://github.com/aio-libs/multidict), [propcache](https://github.com/aio-libs/propcache), [yarl](https://github.com/aio-libs/yarl) | Apache-2.0 (aiohttp: Apache-2.0 AND MIT) | aio-libs contributors |
+| [aiohappyeyeballs](https://github.com/aio-libs/aiohappyeyeballs) | PSF-2.0 | aio-libs contributors |
+| [attrs](https://github.com/python-attrs/attrs) | MIT | Hynek Schlawack and the attrs contributors |
+| [idna](https://github.com/kjd/idna) | BSD-3-Clause | Kim Davies and contributors |
+| [pywebview](https://github.com/r0x0r/pywebview) | BSD-3-Clause | Roman Sirokov |
+| Microsoft WebView2 SDK DLLs (shipped inside pywebview) | BSD-3-Clause | Microsoft Corporation |
+| [bottle](https://github.com/bottlepy/bottle) | MIT | Marcel Hellkamp |
+| [proxy_tools](https://github.com/jtushman/proxy_tools) | MIT | Jonathan Tushman |
+| [pythonnet](https://github.com/pythonnet/pythonnet), [clr_loader](https://github.com/pythonnet/clr-loader) | MIT | the Python.NET developers |
+| [cffi](https://github.com/python-cffi/cffi) | MIT-0 | Armin Rigo, Maciej Fijalkowski |
+| [pycparser](https://github.com/eliben/pycparser) | BSD-3-Clause | Eli Bendersky |
+| [typing_extensions](https://github.com/python/typing_extensions) | PSF-2.0 | Python Software Foundation |
+| [grpcio](https://github.com/grpc/grpc) | Apache-2.0 | The gRPC Authors |
+| [protobuf](https://github.com/protocolbuffers/protobuf) | BSD-3-Clause | Google Inc. |
+| PyInstaller bootloader (the start of `CitizenTelemetry.exe`) | GPL-2.0 with the PyInstaller bootloader exception, which allows shipping it with any program | the PyInstaller Development Team |
+| Microsoft Visual C++ runtime (`VCRUNTIME140.dll`) | Microsoft Visual C++ Redistributable license | Microsoft Corporation |
+
+The WebView2 runtime itself is part of Windows 11 and is not shipped with the app.
+
 ## Installed by `installer.bat`
 
-These Python packages are not included in the app. `installer.bat` downloads them from PyPI, together with their own license files and the packages they depend on. Versions are those tested with this release.
+When the app is run from its source files instead, these Python packages are not included in it. `installer.bat` downloads them from PyPI, together with their own license files and the packages they depend on. Versions are those tested with this release.
 
 | Package | Version | License | Copyright |
 | --- | --- | --- | --- |

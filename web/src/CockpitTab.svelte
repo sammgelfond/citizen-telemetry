@@ -1181,7 +1181,7 @@
           <div class="add-panel" bind:this={presetBox}>
             <button class="panel-tab add-tab" aria-haspopup="menu" aria-expanded={presetMenu} onclick={() => (presetMenu = !presetMenu)}>+ PANEL</button>
             {#if presetMenu}
-              <div class="preset-menu" role="menu" aria-label="New panel" tabindex="-1" onkeydown={(event) => event.key === "Escape" && (presetMenu = false)}>
+              <div class="preset-menu" role="menu" aria-label="New panel" tabindex="-1" onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); presetMenu = false; } }}>
                 <button role="menuitem" onclick={() => { presetMenu = false; addPanel(); }}>
                   <strong>EMPTY PANEL</strong>
                   <small>Start from nothing and add widgets from INSERT.</small>

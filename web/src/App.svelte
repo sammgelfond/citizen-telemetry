@@ -41,7 +41,8 @@
   import { parseShipProfile, type ShipProfileState } from "./profiles";
   import { parseRunningMacro, type RunningMacro } from "./cockpit";
   import { FuelTracker, type FuelEstimate } from "./fuel";
-  import { openFullView } from "./fullView";
+  import { openFullView, useNativeWindow } from "./fullView";
+  import { parseUpdate, updateBanner, type UpdateState } from "./updates";
   import {
     DASHBOARD_VIEWS,
     FOOT_CARDS,
@@ -57,11 +58,14 @@
   import { clientModeFrom, isPcHost, parsePhoneAccess, type ClientMode, type PhoneAccessState } from "./phone";
   import {
     changedElsewhere,
+    fullscreenKey,
+    isWindowFullscreen,
     newClientId,
     parseDetachedView,
     parseRevisions,
     parseTabs,
     TAB_NAMES,
+    windowId,
     type RevisionKey,
     type Tab
   } from "./windowing";
@@ -469,6 +473,8 @@
   const clientId = newClientId();
   let activeTab: Tab = detachedView ?? "dashboard";
   let windowsAvailable = false;
+  // This window's real Windows full screen (F11), PC app only; the state message confirms it.
+  let windowFullscreen = false;
   // null while asking the server who we are; "phone" is a paired phone on the home Wi-Fi.
   let clientMode: ClientMode | null = null;
   let phoneAccess: PhoneAccessState = parsePhoneAccess(null);
@@ -490,6 +496,11 @@
   let knownRevisions: Partial<Record<RevisionKey, number>> = {};
   let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0 };
   let cockpitDirty = false;
+  // New versions (app_updates.py): LATER hides the strip for that version until the next start.
+  let update: UpdateState | null = null;
+  let updateDismissed: string | null = null;
+  let updateInstalling = false;
+  let updateError = "";
   let windowError = "";
   let savedSounds: Record<SoundAlertId, StoredSoundAlert> = {};
   let soundsReady = false;
@@ -610,6 +621,40 @@
     }
   }
 
+  async function setWindowFullscreen(on: boolean): Promise<void> {
+    windowError = "";
+    windowFullscreen = on; // at once; the next state message confirms
+    try {
+      const response = await fetch("/api/windows/fullscreen", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ window: windowId(detachedView), on })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (error) {
+      windowFullscreen = !on;
+      windowError = `FULL SCREEN FAILED · ${String(error instanceof Error ? error.message : error)}`;
+    }
+  }
+
+  // FULL SCREEN views use the window's own full screen in the PC app (not on the phone).
+  $: useNativeWindow(
+    clientMode === "pc" && windowsAvailable
+      ? { isFullscreen: () => windowFullscreen, setFullscreen: (on) => void setWindowFullscreen(on) }
+      : null
+  );
+
+  function onWindowFullscreenKey(event: KeyboardEvent): void {
+    if (clientMode !== "pc" || !windowsAvailable) return;
+    // An Esc that closes a menu, a drag or the full dashboard does only that.
+    const usedElsewhere =
+      event.defaultPrevented || (event.key === "Escape" && (dashboardFull || showAddMenu || showSettings || gridInteraction !== null));
+    const want = fullscreenKey(event.key, usedElsewhere, windowFullscreen);
+    if (want === null) return;
+    event.preventDefault();
+    void setWindowFullscreen(want);
+  }
+
   async function openTabWindow(tab: Tab): Promise<void> {
     windowError = "";
     try {
@@ -660,6 +705,48 @@
       appThemeSaving -= 1;
     }
   }
+
+  async function postUpdates(path: string, body: unknown = {}): Promise<void> {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    if (!response.ok) throw new Error(await responseErrorMessage(response));
+  }
+
+  /** INSTALL & RESTART: the app closes, the new version swaps itself in and opens again. */
+  async function installUpdate(): Promise<void> {
+    updateError = "";
+    updateInstalling = true;
+    try {
+      await postUpdates("/api/updates/install");
+    } catch (error) {
+      updateInstalling = false;
+      updateError = String(error instanceof Error ? error.message : error);
+    }
+  }
+
+  async function setUpdates(enabled: boolean): Promise<void> {
+    try {
+      await postUpdates("/api/updates", { enabled });
+    } catch (error) {
+      notice = `UPDATES · ${String(error instanceof Error ? error.message : error)}`;
+    }
+  }
+
+  async function checkUpdates(): Promise<void> {
+    updateDismissed = null;
+    try {
+      await postUpdates("/api/updates/check");
+    } catch (error) {
+      notice = `UPDATES · ${String(error instanceof Error ? error.message : error)}`;
+    }
+  }
+
+  $: updateNotice = clientMode === "pc" && !detachedView ? updateBanner(update, updateDismissed) : null;
+  // Installing closes every window: finish the edits on screen first.
+  $: updateBlocked = cockpitDirty || editLayout;
 
   async function setShipImages(enabled: boolean): Promise<void> {
     shipImagesEnabled = enabled;
@@ -737,6 +824,8 @@
         connectionActive = message.connectionActive === true;
         windowsAvailable = message.windowsAvailable === true;
         detachedTabs = parseTabs(message.detachedTabs);
+        windowFullscreen = isWindowFullscreen(message.fullscreenWindows, detachedView);
+        update = parseUpdate(message.update);
         shipImagesEnabled = message.shipImages !== false;
         dashboardAutoSwitch = message.dashboardAutoSwitch !== false;
         if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
@@ -1862,6 +1951,7 @@
 
 <svelte:window
   onkeydown={(event) => {
+    onWindowFullscreenKey(event);
     if (event.key === "Escape") {
       if (dashboardFull) closeDashboardFull();
       showAddMenu = false;
@@ -1886,6 +1976,13 @@
     onapptheme={(id) => void setAppTheme(id)}
     shipImages={shipImagesEnabled}
     onshipimages={(enabled) => void setShipImages(enabled)}
+    {update}
+    {updateBlocked}
+    {updateInstalling}
+    {updateError}
+    onupdates={(enabled) => void setUpdates(enabled)}
+    oncheckupdates={() => void checkUpdates()}
+    oninstallupdate={() => void installUpdate()}
     onclose={() => (showSettings = false)}
   />
 {/if}
@@ -1922,6 +2019,16 @@
       </div>
     </div>
     <div class="masthead-readouts">
+      {#if clientMode === "pc" && windowsAvailable}
+        <!-- The main window shows window errors beside its tabs; a detached one has no tabs. -->
+        {#if detachedView && windowError}<small class="window-error">{windowError}</small>{/if}
+        <button
+          class="button window-full-button"
+          class:active={windowFullscreen}
+          title={windowFullscreen ? "Back to a normal window (F11 or Esc)" : "Fill the whole screen with this window (F11)"}
+          onclick={() => void setWindowFullscreen(!windowFullscreen)}
+        >{windowFullscreen ? "✕ EXIT FULL SCREEN" : "⛶ F11"}</button>
+      {/if}
       <div class="header-readout">
         <small>SHIP</small>
         <strong>{shipDisplayName(value("vehicle.state.class_name", values)) ?? "NO SIGNAL"}</strong>
@@ -1981,8 +2088,26 @@
       title="Use a phone on the same Wi-Fi as a second screen"
       onclick={() => (showPhonePanel = true)}
     >PHONE{phoneAccess.listening ? " · ON" : ""}</button>
-    <button class="button settings-button" title="Ship pictures and cache" onclick={() => (showSettings = true)}>⚙ SETTINGS</button>
+    <button class="button settings-button" title="Theme, ship pictures, game data and updates" onclick={() => (showSettings = true)}>⚙ SETTINGS</button>
   </section>
+
+  {#if updateNotice && update}
+    <section class="update-strip" aria-live="polite">
+      <strong>⬆ {updateNotice.text}</strong>
+      {#if updateError}<small class="window-error">{updateError}</small>{/if}
+      {#if updateNotice.action === "install"}
+        <button
+          class="button accent-button"
+          disabled={updateInstalling || updateBlocked}
+          title={updateBlocked ? "Save or finish editing first" : "The app closes, installs the new version and opens again"}
+          onclick={() => void installUpdate()}
+        >{updateInstalling ? "INSTALLING…" : "INSTALL & RESTART"}</button>
+      {:else}
+        <a class="button" href={update.page} target="_blank" rel="noreferrer">RELEASE PAGE</a>
+      {/if}
+      <button class="button" disabled={updateInstalling} onclick={() => (updateDismissed = update?.latest ?? null)}>LATER</button>
+    </section>
+  {/if}
 
   <div class="section-tabs" role="tablist" aria-label="Dashboard sections" tabindex="0">
     <button

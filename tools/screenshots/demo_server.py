@@ -342,12 +342,14 @@ app._serve_file = serve
 class _H:
     def bring_to_front(self): pass
     def close(self): pass
+    def toggle_fullscreen(self): pass
 class FakeWindows:
-    def open(self, *args): return _H()
+    def open(self, *args, **kwargs): return _H()
     def is_on_screen(self, g): return True
 import os
 app.windows.path = demo / "windows.json"
 app.windows.backend = FakeWindows()
+app.updates.enabled = False  # never ask GitHub from the demo
 app.windows.base_url = "http://x/"
 if os.environ.get("DETACH"):
     for tab in os.environ["DETACH"].split(","):

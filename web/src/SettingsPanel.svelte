@@ -1,13 +1,21 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { APP_THEMES, type AppTheme } from "./appThemes";
+  import { updateStatusText, type UpdateState } from "./updates";
 
-  /** SETTINGS (PC only): the app theme, ship pictures, the FleetYards cache, and the game data read from Data.p4k. */
+  /** SETTINGS (PC only): the app theme, ship pictures, the FleetYards cache, the game data read from Data.p4k, and updates. */
   let {
     appThemeId,
     onapptheme,
     shipImages,
     onshipimages,
+    update,
+    updateBlocked,
+    updateInstalling,
+    updateError,
+    onupdates,
+    oncheckupdates,
+    oninstallupdate,
     onclose
   }: {
     /** The app theme in use (appThemes.ts). */
@@ -16,6 +24,15 @@
     /** The player allows ship pictures. */
     shipImages: boolean;
     onshipimages: (enabled: boolean) => void;
+    /** The state's `update` (app_updates.py). */
+    update: UpdateState | null;
+    /** Unsaved edits on screen: INSTALL waits for them. */
+    updateBlocked: boolean;
+    updateInstalling: boolean;
+    updateError: string;
+    onupdates: (enabled: boolean) => void;
+    oncheckupdates: () => void;
+    oninstallupdate: () => void;
     onclose: () => void;
   } = $props();
 
@@ -157,7 +174,7 @@
   });
 </script>
 
-<svelte:window onkeydown={(event) => { if (event.key === "Escape") onclose(); }} />
+<svelte:window onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); onclose(); } }} />
 
 <div class="settings-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) onclose(); }}>
   <div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
@@ -207,6 +224,32 @@
         {#if message}<span class={`message tone-${tone}`} role="status">{message}</span>{/if}
       </div>
       <p class="muted">Use it when a ship shows the wrong picture or none. Everything comes back on its own the next time you fly each ship. Your panels, layout, alerts and templates are not touched.</p>
+    </section>
+
+    <section>
+      <h3>UPDATES</h3>
+      <p class="muted">This is version <b>{update?.current ?? "…"}</b>. <span class="update-line" role="status">{updateStatusText(update)}</span></p>
+      <label class="toggle">
+        <input type="checkbox" checked={update?.enabled ?? true} onchange={(event) => onupdates(event.currentTarget.checked)} />
+        <span>Look for new versions and download them</span>
+      </label>
+      <div class="row">
+        <button class="button" disabled={update?.status === "checking" || update?.status === "downloading"} onclick={oncheckupdates}>CHECK NOW</button>
+        {#if update?.status === "ready"}
+          <button class="button accent-button" disabled={updateInstalling || updateBlocked} title={updateBlocked ? "Save or finish editing first" : ""} onclick={oninstallupdate}>{updateInstalling ? "INSTALLING…" : `INSTALL ${update.latest} & RESTART`}</button>
+        {:else if update?.status === "available"}
+          <a class="button" href={update.page} target="_blank" rel="noreferrer">RELEASE PAGE</a>
+        {/if}
+        {#if updateError}<span class="message tone-error" role="status">{updateError}</span>{/if}
+      </div>
+      <p class="muted">
+        {#if update && !update.packaged}
+          Run from the source files: new versions are only announced. Download them yourself.
+        {:else}
+          The new version is downloaded from the project's GitHub page and checked, then waits for you: it is installed only when you click INSTALL & RESTART. Your settings, panels and exported files are kept.
+        {/if}
+        Only GitHub is asked, with nothing about you.
+      </p>
     </section>
 
     <section>
@@ -387,6 +430,10 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 12px;
+  }
+
+  .row a.button {
+    text-decoration: none;
   }
 
   .message {

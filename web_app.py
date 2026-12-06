@@ -15,13 +15,16 @@ from typing import Any
 
 from aiohttp import WSMsgType, web
 
+from app_paths import data_dir, resource_dir
+from app_updates import AppUpdates, updates_settings_path
+
 from app_themes import app_theme_path, load_app_theme, save_app_theme, APP_THEMES
 from cockpit_images import CockpitImages, cockpit_images_directory
 from controls import MAIN_ACTION, DEFAULT_CONTROLS, controls_path, find_action, find_button, validate_controls
 from sc_keybinds import game_data_dir, game_folders, load_keybinds
 from ship_profiles import DEFAULT_PROFILE, active_profile, get_profile, load_profiles, save_profile, ship_key
 from dashboard import DEFAULT_CARD_LAYOUT, card_layout_path, load_card_layout, save_card_layout
-from detached_windows import TAB_TITLES, DetachedWindows, windows_path
+from detached_windows import TAB_TITLES, WINDOW_IDS, DetachedWindows, windows_path
 from ship_images import ShipImages, ship_images_directory
 from remote_access import (
     COOKIE_MAX_AGE,
@@ -55,9 +58,10 @@ from user_templates import TemplateStore, export_pack, import_pack, templates_pa
 from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
 
 
-ROOT = Path(__file__).resolve().parent
-WEB_DIST = ROOT / "web" / "dist"
-SOUND_PROFILE_DIR = ROOT / "config" / "saves"
+# The web interface ships with the app; exports go where the player finds them (beside the .exe).
+WEB_DIST = resource_dir() / "web" / "dist"
+DATA_ROOT = data_dir()
+SOUND_PROFILE_DIR = DATA_ROOT / "config" / "saves"
 # Template packs go in a folder of their own: the sound profile list reads every file in saves.
 TEMPLATE_EXPORT_DIR = SOUND_PROFILE_DIR / "templates"
 # Exported cockpit panels: a folder of their own, so the sound profile list never reads them.
@@ -143,6 +147,8 @@ class TelemetryWebApp:
         self.macro_stop_grace = MACRO_STOP_GRACE_SECONDS
         self.remote = RemoteAccess(remote_settings_path())
         self.ship_images = ShipImages(ship_images_directory())
+        self.updates = AppUpdates(updates_settings_path())
+        self._tasks: set[asyncio.Task[Any]] = set()
         self.cockpit_images = CockpitImages(cockpit_images_directory())
         self.templates = TemplateStore(templates_path())
         self.template_export_dir = TEMPLATE_EXPORT_DIR
@@ -156,6 +162,7 @@ class TelemetryWebApp:
         self._remote_runner: web.AppRunner | None = None
         self.windows = DetachedWindows(windows_path())
         self.windows.on_change = self._broadcast_soon
+        self.updates.on_change = self._broadcast_soon
         # Bumped on every save so other windows know to reload; 'by' is the saving window.
         self.revisions: dict[str, dict[str, Any]] = {key: {"n": 0, "by": None} for key in REVISION_KEYS}
         self.sound_profiles = SoundProfileStore(SOUND_PROFILE_DIR)
@@ -243,12 +250,14 @@ class TelemetryWebApp:
         self.game_log_watcher = GameLogWatcher(self.game_log, lambda snapshot: self.messages.put(("missions", snapshot)))
         self.game_log_watcher.start()
         poll_task = asyncio.create_task(self._poll_telemetry())
+        update_task = asyncio.create_task(self.updates.run())
         try:
             await self.shutdown_event.wait()
         finally:
             self.game_log_watcher.stop()
             poll_task.cancel()
-            await asyncio.gather(poll_task, return_exceptions=True)
+            update_task.cancel()
+            await asyncio.gather(poll_task, update_task, return_exceptions=True)
             for client in tuple(self.clients):
                 await client.close()
             await self._stop_remote()
@@ -263,6 +272,9 @@ class TelemetryWebApp:
         app.router.add_get("/api/remote", self._get_remote)
         app.router.add_post("/api/remote/enable", self._enable_remote)
         app.router.add_post("/api/ship-images", self._set_ship_images)
+        app.router.add_post("/api/updates", self._set_updates)
+        app.router.add_post("/api/updates/check", self._check_updates)
+        app.router.add_post("/api/updates/install", self._install_update)
         app.router.add_get("/api/ship-images/cache", self._get_ship_images_cache)
         app.router.add_post("/api/ship-images/cache/clear", self._clear_ship_images_cache)
         app.router.add_get("/api/game-data", self._get_game_data)
@@ -284,6 +296,7 @@ class TelemetryWebApp:
         app.router.add_get("/api/keybinds", self._get_keybinds)
         app.router.add_post("/api/windows/open", self._open_window)
         app.router.add_post("/api/windows/close", self._close_window)
+        app.router.add_post("/api/windows/fullscreen", self._set_window_fullscreen)
         app.router.add_get("/api/sound-alerts", self._get_current_sounds)
         app.router.add_post("/api/sound-alerts", self._save_current_sounds)
         app.router.add_get("/api/sound-profiles", self._get_sound_profiles)
@@ -802,6 +815,28 @@ class TelemetryWebApp:
         await asyncio.to_thread(self.windows.close, tab)
         return web.json_response({"closed": tab})
 
+    async def _set_window_fullscreen(self, request: web.Request) -> web.Response:
+        """{window: "main" or a tab, on: bool}: the real Windows full screen (F11 in the page)."""
+        try:
+            payload = await request.json()
+        except (json.JSONDecodeError, web.HTTPBadRequest):
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        window = payload.get("window") if isinstance(payload, dict) else None
+        on = payload.get("on") if isinstance(payload, dict) else None
+        if not isinstance(window, str) or window not in WINDOW_IDS:
+            return web.json_response({"error": "Unknown window."}, status=400)
+        if not isinstance(on, bool):
+            return web.json_response({"error": "'on' must be true or false."}, status=400)
+        if not self.windows.available:
+            return web.json_response({"error": "Full screen is only available in the desktop app."}, status=409)
+        try:
+            await asyncio.to_thread(self.windows.set_fullscreen, window, on)
+        except LookupError as error:
+            return web.json_response({"error": str(error)}, status=409)
+        except Exception as error:  # noqa: BLE001 - report any window failure to the user
+            return web.json_response({"error": f"Could not change full screen: {error}"}, status=500)
+        return web.json_response({"fullscreen": self.windows.fullscreen_windows()})
+
     def _broadcast_soon(self) -> None:
         """Called from window threads: schedule a state broadcast on the server loop."""
         loop = self.loop
@@ -867,6 +902,42 @@ class TelemetryWebApp:
             return web.json_response({"error": f"Could not save the setting: {error}"}, status=500)
         await self._broadcast_state()
         return web.json_response({"enabled": enabled})
+
+    def _keep_task(self, coroutine: Any) -> None:
+        """Run in the background, holding a reference (the loop only keeps weak ones)."""
+        task = asyncio.create_task(coroutine)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _set_updates(self, request: web.Request) -> web.Response:
+        """SETTINGS → CHECK FOR UPDATES on or off."""
+        payload = await self._json_object(request)
+        enabled = payload.get("enabled") if payload is not None else None
+        if not isinstance(enabled, bool):
+            return web.json_response({"error": "'enabled' must be true or false."}, status=400)
+        try:
+            await asyncio.to_thread(self.updates.set_enabled, enabled)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the setting: {error}"}, status=500)
+        if enabled:
+            self._keep_task(self.updates.check())
+        await self._broadcast_state()
+        return web.json_response(self.updates.snapshot())
+
+    async def _check_updates(self, _request: web.Request) -> web.Response:
+        """SETTINGS → CHECK NOW (even with the automatic check off); the state follows its progress."""
+        self._keep_task(self.updates.check(force=True))
+        return web.json_response(self.updates.snapshot())
+
+    async def _install_update(self, _request: web.Request) -> web.Response:
+        """INSTALL & RESTART: start the new .exe, then close this app so it can swap the files."""
+        try:
+            await asyncio.to_thread(self.updates.start_install)
+        except (RuntimeError, OSError) as error:
+            return web.json_response({"error": str(error)}, status=409)
+        # Let the answer reach the page first.
+        asyncio.get_running_loop().call_later(0.5, lambda: threading.Thread(target=self.windows.quit, daemon=True).start())
+        return web.json_response({"installing": self.updates.latest})
 
     async def _get_ship_images_cache(self, _request: web.Request) -> web.Response:
         return web.json_response(await asyncio.to_thread(self.ship_images.cache_info))
@@ -1008,7 +1079,7 @@ class TelemetryWebApp:
         except OSError as error:
             return web.json_response({"error": f"Could not export your templates: {error}"}, status=500)
         try:
-            shown = str(path.relative_to(ROOT))
+            shown = str(path.relative_to(DATA_ROOT))
         except ValueError:
             shown = str(path)
         return web.json_response({"file": shown, "count": len(templates)})
@@ -1039,7 +1110,7 @@ class TelemetryWebApp:
         except OSError as error:
             return web.json_response({"error": f"Could not export the panel: {error}"}, status=500)
         try:
-            shown = str(path.relative_to(ROOT))
+            shown = str(path.relative_to(DATA_ROOT))
         except ValueError:
             shown = str(path)
         return web.json_response({"file": shown})
@@ -1236,9 +1307,11 @@ class TelemetryWebApp:
             "logStatus": self.log_status,
             "windowsAvailable": self.windows.available,
             "detachedTabs": self.windows.open_tabs(),
+            "fullscreenWindows": self.windows.fullscreen_windows(),
             "revisions": self.revisions,
             "shipImages": self.ship_images.enabled,
             "shipImagesCleared": self.ship_images.cleared,
+            "update": self.updates.snapshot(),
             "dashboardAutoSwitch": self.dashboard_auto_switch,
             "appTheme": self.app_theme,
             "shipProfile": {"ship": self.ship, **self.active_profiles},
@@ -1295,6 +1368,16 @@ class TelemetryWebApp:
                 self.clients.discard(client)
 
 
+def _use_own_taskbar_icon() -> None:
+    """The taskbar shows the app's icon, not Python's, when run from the sources."""
+    try:
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("CitizenTelemetry")
+    except (AttributeError, OSError):
+        pass
+
+
 def run_web_app(address: str) -> None:
     import webview
 
@@ -1303,17 +1386,11 @@ def run_web_app(address: str) -> None:
     app = TelemetryWebApp(address)
     url = app.start()
     try:
-        main_window = webview.create_window(
-            "Star Citizen | Flight Telemetry",
-            url,
-            width=1440,
-            height=920,
-            min_size=(960, 640),
-        )
         app.windows.backend = PyWebviewBackend()
-        if main_window is not None:
-            # Closing the main window closes the detached ones too, so the app really exits.
-            main_window.events.closed += app.windows.close_all
-        webview.start()
+        # Where the player left it, full screen if it was; closing it closes the detached ones too.
+        app.windows.open_main(url)
+        _use_own_taskbar_icon()
+        icon = resource_dir() / "assets" / "app.ico"
+        webview.start(icon=str(icon) if icon.is_file() else None)
     finally:
         app.stop()
