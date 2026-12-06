@@ -62,6 +62,7 @@ Run all four after a change. **`web/dist` is committed and is what ships**: rebu
 
 - **README screenshots:** `tools/screenshots/shoot.sh WORK_DIR [NAME...]`. Use the session scratchpad as WORK_DIR; check each picture before copying it into `screenshots/`. Refresh them in one go before a release, not after every change. The sound-alerts picture often hangs on "LOADING SAVED ALERTS…" (headless Edge and IndexedDB).
 - **Overlap check:** `tools/screenshots/overlap.js` flags overlapping text. Open `/?check=1#TAB` on the demo server; results go to `WORK_DIR/overlap-result.txt`. Like the sound-alerts picture, it has hung on "CONNECTING…" lately.
+- **Performance:** `tools/perf` (see its README): `fake_game.py` streams the demo's made-up values, `measure.py` gives the page's work per tab, `memory.py` runs a long session to catch leaks. Compare builds in the same session, never against old numbers.
 - **Releases are always GitHub pre-releases** (`gh release create … --prerelease`), and only when the user asks.
   - Bump the version in `web/package.json` with `npm.cmd version X --no-git-tag-version`.
   - Build the testers' zip with `tools/build_exe.sh OUT_DIR` (the .exe, after the version bump) and attach it under its built name `CitizenTelemetry-VERSION-windows.zip` (installed copies look for exactly that name and the release's SHA-256); start the built .exe once (window, game data) before uploading. `tools/make_release_zip.sh VERSION OUT_DIR` still makes the source zip (`lancer.bat`) if wanted.

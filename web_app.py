@@ -1357,13 +1357,14 @@ class TelemetryWebApp:
         return {"ship": raw, **found} if found else None
 
     async def _broadcast_state(self) -> None:
-        state = self._state()
+        # One JSON text for every window and phone, not one per client.
+        text = json.dumps(self._state())
         for client in tuple(self.clients):
             if client.closed:
                 self.clients.discard(client)
                 continue
             try:
-                await client.send_json(state)
+                await client.send_str(text)
             except (ConnectionError, RuntimeError):
                 self.clients.discard(client)
 
