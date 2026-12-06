@@ -147,7 +147,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## Included in `CitizenTelemetry.exe`
 
-The packaged app (the `CitizenTelemetry-VERSION-windows.zip` download) bundles a Python runtime and the Python packages below, built with [PyInstaller](https://pyinstaller.org). The license files of Python and of each Python package are in the app's `licenses` folder (proxy_tools ships none: MIT, as listed). The other components are covered by the licenses named here.
+The packaged app (the `CitizenTelemetry-VERSION-windows.zip` download) bundles a Python runtime and the Python packages below, built with [PyInstaller](https://pyinstaller.org). The license files of Python, of each Python package and of the WebView2 SDK are in the app's `licenses` folder (proxy_tools ships none: MIT, as listed). The other components are covered by the licenses named here.
 
 | Component | License | Copyright |
 | --- | --- | --- |
@@ -157,7 +157,7 @@ The packaged app (the `CitizenTelemetry-VERSION-windows.zip` download) bundles a
 | [attrs](https://github.com/python-attrs/attrs) | MIT | Hynek Schlawack and the attrs contributors |
 | [idna](https://github.com/kjd/idna) | BSD-3-Clause | Kim Davies and contributors |
 | [pywebview](https://github.com/r0x0r/pywebview) | BSD-3-Clause | Roman Sirokov |
-| Microsoft WebView2 SDK DLLs (shipped inside pywebview) | BSD-3-Clause | Microsoft Corporation |
+| Microsoft WebView2 SDK 1.0.3856.49 DLLs (shipped inside pywebview) | BSD-3-Clause (its NOTICE lists ANTLR 3 and StringTemplate 4, BSD-3-Clause) | Microsoft Corporation |
 | [bottle](https://github.com/bottlepy/bottle) | MIT | Marcel Hellkamp |
 | [proxy_tools](https://github.com/jtushman/proxy_tools) | MIT | Jonathan Tushman |
 | [pythonnet](https://github.com/pythonnet/pythonnet), [clr_loader](https://github.com/pythonnet/clr-loader) | MIT | the Python.NET developers |

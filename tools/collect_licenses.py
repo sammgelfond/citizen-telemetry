@@ -3,7 +3,10 @@
     .venv/Scripts/python.exe tools/collect_licenses.py APP_DIR
 
 Run by tools/build_exe.sh. The list must follow THIRD_PARTY_NOTICES.md ("Included in
-CitizenTelemetry.exe"); a package without a licence file stops the build.
+CitizenTelemetry.exe"); a package without a licence file stops the build. Licences that no
+package carries (the WebView2 SDK DLLs inside pywebview) are kept in tools/licenses and copied
+as they are; when pywebview ships another WebView2 SDK version, take that version's files from
+its NuGet package (Microsoft.Web.WebView2).
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ PACKAGES = (
 # Packages whose wheel ships no licence file: the notices file names their licence.
 WITHOUT_FILE = ("proxy_tools",)
 MARKERS = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "AUTHORS")
+EXTRA = Path(__file__).resolve().parent / "licenses"
 
 
 def main() -> None:
@@ -44,7 +48,10 @@ def main() -> None:
     destination = target / f"python-{sys.version.split()[0]}" / "LICENSE.txt"
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(python, destination)
-    print(f"→ {target} ({len(PACKAGES) + 1} licences; no file: {', '.join(WITHOUT_FILE)})")
+    extra = sorted(folder.name for folder in EXTRA.iterdir() if folder.is_dir())
+    for name in extra:
+        shutil.copytree(EXTRA / name, target / name)
+    print(f"→ {target} ({len(PACKAGES) + 1 + len(extra)} licences; no file: {', '.join(WITHOUT_FILE)})")
 
 
 if __name__ == "__main__":
