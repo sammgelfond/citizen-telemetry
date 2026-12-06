@@ -58,7 +58,6 @@ jobs:
           git add -A web/dist
           if ! git diff --cached --quiet -- web/dist; then
             git diff --cached --stat -- web/dist
-            git diff --cached -- web/dist/index.html | cat -A | head -60
             echo "::error::web/dist does not match web/src: run npm run build and commit web/dist."
             exit 1
           fi
