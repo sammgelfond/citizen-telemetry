@@ -146,6 +146,10 @@ GitHub lance ces vérifications à chaque push. `tools/perf` mesure le travail d
 - **Ce qui a changé à chaque version :** [CHANGELOG.md](CHANGELOG.md) (en anglais).
 - **Un problème de sécurité :** signalez-le en privé, comme l’explique [SECURITY.md](SECURITY.md), et non dans une issue publique.
 
+## Soutenir le projet
+
+Citizen Telemetry est gratuit et le restera, sans fonctions payantes. Si l’application rend vos vols meilleurs, vous pouvez [m’offrir un café sur Ko-fi](https://ko-fi.com/sammgelfond) : ça aide à la maintenir après chaque patch.
+
 ## Licence
 
 Citizen Telemetry est gratuit à télécharger et à utiliser pour un usage personnel et non commercial, mais ce n’est pas un logiciel open source : il est interdit de le redistribuer, de le modifier ou de le vendre. Voir [LICENSE](LICENSE). Les bibliothèques tierces gardent leurs propres licences : voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
