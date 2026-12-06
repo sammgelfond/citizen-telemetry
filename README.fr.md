@@ -1,5 +1,9 @@
 <img src="assets/logo.svg" width="88" alt="Logo de Citizen Telemetry : un cadran laiton">
 
+
+https://github.com/user-attachments/assets/d4108955-4509-4c8d-be7f-8c3f2d3e6972
+
+
 # Citizen Telemetry
 
 **Tableau de bord en direct et panneaux de cockpit pour Star Citizen, sur votre PC et votre téléphone.**
