@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="88" alt="Citizen Telemetry logo: a brass dial">
+
 # Citizen Telemetry
 
 **Live dashboard and cockpit panels for Star Citizen, on your PC and your phone.**
@@ -119,6 +121,7 @@ The compiled dashboard is included in `web/dist`, so Node.js is only needed when
 cd .\web
 npm.cmd install
 npm.cmd run check
+npm.cmd test
 npm.cmd run build
 cd ..
 ```
@@ -134,6 +137,14 @@ Build `CitizenTelemetry.exe` and its zip (needs `requirements-dev.txt` in `.venv
 ```bash
 tools/build_exe.sh OUT_DIR
 ```
+
+GitHub runs these checks on every push. `tools/perf` measures the page's work and memory with a fake game (see its README).
+
+## Report a bug or suggest an idea
+
+- **Bug or idea:** [open an issue](../../issues/new/choose) and pick **Bug report** or **Idea or request**. The form asks for what helps: your version (**⚙ SETTINGS → UPDATES**), where it happens and how to make it happen again. Hide your Windows user name and your handle in logs and screenshots.
+- **What changed in each version:** [CHANGELOG.md](CHANGELOG.md).
+- **A security problem:** please report it privately, as [SECURITY.md](SECURITY.md) explains, not in a public issue.
 
 ## License
 

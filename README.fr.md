@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="88" alt="Logo de Citizen Telemetry : un cadran laiton">
+
 # Citizen Telemetry
 
 **Tableau de bord en direct et panneaux de cockpit pour Star Citizen, sur votre PC et votre téléphone.**
@@ -119,6 +121,7 @@ Le tableau de bord compilé est fourni dans `web/dist`. Node.js est uniquement n
 cd .\web
 npm.cmd install
 npm.cmd run check
+npm.cmd test
 npm.cmd run build
 cd ..
 ```
@@ -134,6 +137,14 @@ Construisez `CitizenTelemetry.exe` et son zip (il faut `requirements-dev.txt` da
 ```bash
 tools/build_exe.sh OUT_DIR
 ```
+
+GitHub lance ces vérifications à chaque push. `tools/perf` mesure le travail de la page et sa mémoire avec un faux jeu (voir son README).
+
+## Signaler un bug ou proposer une idée
+
+- **Un bug ou une idée :** [ouvrez une issue](../../issues/new/choose) et choisissez **Bug report** ou **Idea or request** (formulaires en anglais, mais vous pouvez écrire en français). Le formulaire demande ce qui aide : votre version (**⚙ SETTINGS → UPDATES**), où ça se passe et comment le reproduire. Cachez votre nom d’utilisateur Windows et votre pseudo dans les journaux et les captures.
+- **Ce qui a changé à chaque version :** [CHANGELOG.md](CHANGELOG.md) (en anglais).
+- **Un problème de sécurité :** signalez-le en privé, comme l’explique [SECURITY.md](SECURITY.md), et non dans une issue publique.
 
 ## Licence
 
