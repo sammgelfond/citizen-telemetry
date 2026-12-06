@@ -1,0 +1,110 @@
+name: Bug report
+description: Something does not work or looks wrong.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing Citizen Telemetry! A few details help a lot to find the problem.
+        **Privacy:** logs and screenshots can show your Windows user name, your Star Citizen handle
+        or your phone's address. Please hide them before posting.
+
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown in SETTINGS → UPDATES ("This is version …").
+      placeholder: 0.1.12-alpha
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options:
+        - CitizenTelemetry.exe (Windows zip)
+        - From the sources (lancer.bat / Python)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options:
+        - DASHBOARD
+        - COCKPIT (playing)
+        - COCKPIT (editing panels)
+        - ALERTS & SOUNDS
+        - SETTINGS / UPDATES
+        - PHONE
+        - A detached window
+        - Full screen (F11)
+        - Starting the app
+        - Installing an update
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      description: The steps, as precisely as you can. Say if it happens every time or only sometimes.
+      placeholder: |
+        1. Open the COCKPIT tab
+        2. Press EDIT PANELS
+        3. Drag a widget onto…
+    validations:
+      required: true
+
+  - type: dropdown
+    id: game
+    attributes:
+      label: Star Citizen branch
+      options:
+        - LIVE
+        - PTU
+        - EPTU / tech preview
+        - The game was not running
+    validations:
+      required: false
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+    validations:
+      required: false
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or video
+      description: Drag them here. A picture of the problem often says it all.
+    validations:
+      required: false
+
+  - type: textarea
+    id: log
+    attributes:
+      label: App log
+      description: |
+        With the .exe: the end of `logs\app.log`, in the app's folder (beside CitizenTelemetry.exe).
+        Paste the last lines, after the problem. Hide your user name in the paths.
+        Never paste your game's Game.log whole: it holds your handle.
+      render: text
+    validations:
+      required: false
