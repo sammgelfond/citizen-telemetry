@@ -1,5 +1,9 @@
 <img src="assets/logo.svg" width="88" alt="Citizen Telemetry logo: a brass dial">
 
+
+https://github.com/user-attachments/assets/35ad87e8-4510-4528-97db-61b1f9aa054d
+
+
 # Citizen Telemetry
 
 **Live dashboard and cockpit panels for Star Citizen, on your PC and your phone.**
