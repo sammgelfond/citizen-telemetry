@@ -5,6 +5,10 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **ENVIRONMENT: where you are (when the game sends it).** With game versions whose telemetry
+  reports the player's location (PTU), the ENVIRONMENT card starts with a line naming the place
+  (system › planet › place), its jurisdiction, ARMISTICE ZONE when you are in one, and your
+  CrimeStat (red above 0). Today's LIVE game does not send it: the card looks as before.
 - **FLIGHT: quantum travel (when the game sends it).** With game versions whose telemetry reports
   quantum travel (PTU), the FLIGHT card shows a QUANTUM line during a jump: the destination, the
   spool and calibration while spooling, the time and distance left in quantum, then the cooldown.

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { num, zeroG } from "./instruments";
+  import { locationView } from "./location";
 
   let { values }: { values: Record<string, unknown> } = $props();
 
@@ -8,6 +9,8 @@
   const radiation = $derived(num(values["actor.environment.ambient_radiation_rate"]));
   const gravity = $derived(num(values["actor.vitals.gravity"]));
   const pressure = $derived(num(values["actor.vitals.pressure"]));
+  // Only from game versions that send the player's location (not LIVE today).
+  const location = $derived(locationView(values));
 
   // Temperature scale in °C, from very cold to very hot; the band in the middle is comfortable.
   const COLD = -60;
@@ -22,6 +25,22 @@
 </script>
 
 <div class="environment">
+  {#if location}
+    <div class="location">
+      <div class="where">
+        {#if location.around.length}<small>{location.around.join(" › ")} ›</small>{/if}
+        <strong>{location.place ?? "LOCATION —"}</strong>
+        {#if location.jurisdiction}<span>· {location.jurisdiction}</span>{/if}
+      </div>
+      <div class="flags">
+        {#if location.armistice}<em class="armistice">ARMISTICE ZONE</em>{/if}
+        {#if location.crimeStat !== null}
+          <em class="crime" class:wanted={location.crimeStat > 0}>CRIMESTAT {location.crimeStat}</em>
+        {/if}
+      </div>
+    </div>
+  {/if}
+
   <div class="air" class:ok={breathable === true} class:bad={breathable === false}>
     <small>AIR</small>
     <strong>{breathable === true ? "BREATHABLE" : breathable === false ? "NOT BREATHABLE" : "—"}</strong>
@@ -56,6 +75,69 @@
 </div>
 
 <style>
+  .location {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+  }
+
+  .where {
+    display: flex;
+    flex: 1 1 12em;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .where strong {
+    flex-shrink: 0;
+    max-width: 100%;
+  }
+
+  .where small,
+  .where span {
+    min-width: 0;
+  }
+
+  .where small,
+  .where span,
+  .where strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .flags {
+    display: flex;
+    gap: 6px;
+  }
+
+  .flags em {
+    padding: 1px 6px;
+    border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+    border-radius: calc(3px * var(--round));
+    color: var(--muted);
+    font-size: 0.56rem;
+    font-style: normal;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+
+  .flags .armistice {
+    border-color: var(--signal);
+    color: var(--signal);
+  }
+
+  .flags .crime.wanted {
+    border-color: var(--error);
+    color: var(--error);
+  }
+
   .environment {
     display: grid;
     align-content: start;
