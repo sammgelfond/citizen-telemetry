@@ -4,7 +4,8 @@ Game.log names the contract of each mission (``contractDefinitionId``) but never
 brief lives in the game's database, ``Data\\Game2.dcb`` (DataForge): each contract has an ``id``
 and string overrides whose ``Title`` and ``Description`` are keys into
 ``Data\\Localization\\english\\global.ini``. A sub-contract takes its parent's texts and may
-override them.
+override them. Numbers the brief quotes (``~mission(ScripAmount)``) are filled in when the contract
+fixes them: a ``MissionProperty`` with that ``extendedTextToken`` and one integer option.
 
 Only the contracts are read: the rest of the database is skipped by its sizes. The result
 (English text, cleaned) is cached per branch in the app's settings folder, keyed on the archive's
@@ -30,7 +31,7 @@ from sc_keybinds import BRANCHES
 DATABASE_ENTRY = "Data\\Game2.dcb"
 LOCALIZATION_ENTRY = "Data\\Localization\\english\\global.ini"
 # Bump when the extraction or the text cleaning changes: every cache is then made again.
-TEXTS_VERSION = 1
+TEXTS_VERSION = 2
 MAX_DATABASE_BYTES = 1024 * 1024 * 1024
 MAX_DESCRIPTION = 4000
 DATAFORGE_VERSIONS = (8,)
@@ -63,6 +64,7 @@ STRUCT_SIZE, PROPERTY_SIZE, ENUM_SIZE, MAPPING_SIZE = 16, 12, 8, 8
 RECORD_SIZES = (36, 32)
 
 PLACEHOLDER = re.compile(r"~\w+\(([^)|]*)[^)]*\)")
+MISSION_TOKEN = re.compile(r"~mission\(([^)|]*)[^)]*\)", re.IGNORECASE)
 MARKUP = re.compile(r"</?[A-Za-z][A-Za-z0-9_]*>")
 
 
@@ -267,9 +269,8 @@ def _string_overrides(forge: DataForge, index: int, at: int) -> dict[str, str]:
     return overrides
 
 
-def contract_keys(forge: DataForge) -> dict[str, dict[str, str]]:
-    """{contract id: {"Title": key, "Description": key, ...}} for every contract and sub-contract."""
-    keys: dict[str, dict[str, str]] = {}
+def _contract_units(forge: DataForge) -> Iterator[tuple[str, list[tuple[int, int]]]]:
+    """(id, the instances that set its params, parent first) for every contract and sub-contract."""
     for index, _name in enumerate(forge.struct_names):
         try:
             fields = forge.layout(index)
@@ -282,13 +283,74 @@ def contract_keys(forge: DataForge) -> dict[str, dict[str, str]]:
             continue
         for number in range(forge.instance_count(index)):
             at = forge.instance(index, number)
-            own = _string_overrides(forge, *forge.value(index, at, "paramOverrides"))
-            keys[forge.value(index, at, "id")] = own
+            own = forge.value(index, at, "paramOverrides")
+            yield forge.value(index, at, "id"), [own]
             for sub_index, sub_at in forge.value(index, at, "subContracts") or []:
                 sub_id = forge.value(sub_index, sub_at, "id")
                 if isinstance(sub_id, str):
-                    keys[sub_id] = {**own, **_string_overrides(forge, sub_index, sub_at)}
+                    yield sub_id, [own, (sub_index, sub_at)]
+
+
+def contract_keys(forge: DataForge) -> dict[str, dict[str, str]]:
+    """{contract id: {"Title": key, "Description": key, ...}} for every contract and sub-contract.
+    A sub-contract keeps its parent's keys unless it has its own."""
+    keys: dict[str, dict[str, str]] = {}
+    for identifier, chain in _contract_units(forge):
+        merged: dict[str, str] = {}
+        for index, at in chain:
+            merged.update(_string_overrides(forge, index, at))
+        keys[identifier] = merged
     return keys
+
+
+def _fixed_integer(forge: DataForge, pointer: Any) -> int | None:
+    """The number of a MissionPropertyValue_Integer with one option and no variation, else None
+    (the game picks among several options, or around the value, only when the mission starts)."""
+    if not isinstance(pointer, tuple) or forge.struct_names[pointer[0]] != "MissionPropertyValue_Integer":
+        return None
+    options = forge.value(pointer[0], pointer[1], "options") or []
+    if len(options) != 1 or not isinstance(options[0], tuple):
+        return None
+    value = forge.value(options[0][0], options[0][1], "value")
+    variation = forge.value(options[0][0], options[0][1], "variation")
+    if isinstance(value, bool) or not isinstance(value, int) or variation not in (0, None):
+        return None
+    return value
+
+
+def _token_values(forge: DataForge, index: int, at: int) -> dict[str, str | None]:
+    """{text token (lower case): number as shown, or None when not fixed} of a propertyOverrides list."""
+    values: dict[str, str | None] = {}
+    for item in forge.value(index, at, "propertyOverrides") or []:
+        if not isinstance(item, tuple):
+            continue
+        token = forge.value(item[0], item[1], "extendedTextToken")
+        if not isinstance(token, str) or not token.strip():
+            continue
+        number = _fixed_integer(forge, forge.value(item[0], item[1], "value"))
+        values[token.strip().lower()] = None if number is None else f"{number:,}"
+    return values
+
+
+def contract_values(forge: DataForge) -> dict[str, dict[str, str]]:
+    """{contract id: {text token (lower case): number}} for the numbers a contract fixes, such as
+    its scrip reward. A sub-contract keeps its parent's unless it sets its own."""
+    values: dict[str, dict[str, str]] = {}
+    for identifier, chain in _contract_units(forge):
+        merged: dict[str, str | None] = {}
+        for index, at in chain:
+            merged.update(_token_values(forge, index, at))
+        fixed = {token: number for token, number in merged.items() if number is not None}
+        if fixed:
+            values[identifier] = fixed
+    return values
+
+
+def fill_values(text: str, values: dict[str, str]) -> str:
+    """'~mission(ScripAmount)' -> '4' when the contract fixes it; other placeholders stay."""
+    if not values:
+        return text
+    return MISSION_TOKEN.sub(lambda match: values.get(match.group(1).strip().lower(), match.group(0)), text)
 
 
 def _placeholder(match: re.Match[str]) -> str:
@@ -309,15 +371,18 @@ def clean_text(text: str, limit: int = MAX_DESCRIPTION) -> str:
     return text
 
 
-def mission_texts(keys: dict[str, dict[str, str]], labels: dict[str, str]) -> dict[str, dict[str, str]]:
-    """{contract id: {"title", "description"}} in English, for the contracts that have a text."""
+def mission_texts(
+    keys: dict[str, dict[str, str]], labels: dict[str, str], values: dict[str, dict[str, str]] | None = None
+) -> dict[str, dict[str, str]]:
+    """{contract id: {"title", "description"}} in English, for the contracts that have a text, with
+    the numbers each contract fixes filled in."""
     lowered = {key.lower(): value for key, value in labels.items()}
     texts: dict[str, dict[str, str]] = {}
     for contract_id, params in keys.items():
         entry: dict[str, str] = {}
         for param, field in (("Title", "title"), ("Description", "description")):
             raw = lowered.get(params.get(param, "").lower())
-            cleaned = clean_text(raw) if raw else ""
+            cleaned = clean_text(fill_values(raw, (values or {}).get(contract_id, {}))) if raw else ""
             if cleaned:
                 entry[field] = cleaned
         if entry:
@@ -330,7 +395,8 @@ def read_mission_texts(p4k: Path) -> dict[str, dict[str, str]]:
     database, localization = entries.get(DATABASE_ENTRY.lower()), entries.get(LOCALIZATION_ENTRY.lower())
     if database is None or localization is None:
         raise GameDataError("Data.p4k has no mission database.")
-    keys = contract_keys(DataForge(read_entry(p4k, database, MAX_DATABASE_BYTES)))
+    forge = DataForge(read_entry(p4k, database, MAX_DATABASE_BYTES))
+    keys, values = contract_keys(forge), contract_values(forge)
     wanted = {key for params in keys.values() for key in params.values()}
     # global.ini keys are matched without case: the database does not always spell them alike.
     text = read_entry(p4k, localization).decode("utf-8", "replace")
@@ -341,7 +407,7 @@ def read_mission_texts(p4k: Path) -> dict[str, dict[str, str]]:
         key = key.lstrip("﻿").split(",", 1)[0].strip()
         if separator and key.lower() in lowered_wanted:
             labels[key] = value.strip()
-    return mission_texts(keys, labels)
+    return mission_texts(keys, labels, values)
 
 
 # One big database read at a time: each one holds the whole decompressed file (about 340 MB).

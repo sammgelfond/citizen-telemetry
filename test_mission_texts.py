@@ -15,7 +15,8 @@ import mission_texts
 from game_data import GameDataError
 from mission_texts import (
     BOOLEAN, CLASS, ENUM, GUID_TYPE, LOCALE, STRING,
-    DataForge, GameTable, branch_folders, clean_text, contract_keys, game_data_summary, guid_text,
+    DataForge, GameTable, branch_folders, clean_text, contract_keys, contract_values, fill_values, game_data_summary,
+    guid_text,
     load_mission_texts, mission_texts as texts_of, reload_game_data,
 )
 from item_names import load_item_names
@@ -51,7 +52,8 @@ def build_database(contracts: list[dict], version: int = 8, record_size: int = 3
     """A small DataForge database: contracts with string overrides and sub-contracts, an
     unrelated class with other value types, and one record per contract.
 
-    contracts: [{"id", "name", "params": [(param, key)], "subs": [{"id", "params"}]}]."""
+    contracts: [{"id", "name", "params": [(param, key)], "tokens": [(token, [(value, variation)])],
+    "subs": [{"id", "params", "tokens"}]}]. A token's options become a MissionPropertyValue_Integer."""
     names, texts = Strings(), Strings()
     structs: list[list[int]] = []
     properties: list[tuple[int, int, int, int]] = []
@@ -67,8 +69,17 @@ def build_database(contracts: list[dict], version: int = 8, record_size: int = 3
         return len(structs) - 1
 
     param = add_struct("ContractStringParam", None, [("param", ENUM, 0, 0), ("value", LOCALE, 0, 0)])
-    overrides = add_struct("ContractParamOverrides", None, [("stringParamOverrides", CLASS, 1, param)])
-    sub = add_struct("SubContract", None, [("stringParamOverrides", CLASS, 1, param), ("id", GUID_TYPE, 0, 0)])
+    option = add_struct("MissionPropertyValueOption_Integer", None, [("value", 0x04, 0, 0), ("variation", 0x04, 0, 0)])
+    integer = add_struct("MissionPropertyValue_Integer", None, [("options", CLASS, 1, option)])
+    prop = add_struct("MissionProperty", None, [
+        ("missionVariableName", STRING, 0, 0), ("extendedTextToken", STRING, 0, 0), ("value", 0x110, 0, 0),
+    ])
+    overrides = add_struct("ContractParamOverrides", None, [
+        ("stringParamOverrides", CLASS, 1, param), ("propertyOverrides", CLASS, 1, prop),
+    ])
+    sub = add_struct("SubContract", None, [
+        ("stringParamOverrides", CLASS, 1, param), ("propertyOverrides", CLASS, 1, prop), ("id", GUID_TYPE, 0, 0),
+    ])
     base = add_struct("ContractBase", None, [
         ("id", GUID_TYPE, 0, 0), ("debugName", STRING, 0, 0),
         ("paramOverrides", CLASS, 0, overrides), ("subContracts", CLASS, 1, sub),
@@ -87,21 +98,38 @@ def build_database(contracts: list[dict], version: int = 8, record_size: int = 3
             param_count += 1
         return struct.pack("<II", len(items), first)
 
+    prop_rows, integer_rows, option_rows = bytearray(), bytearray(), bytearray()
+    counts = {"prop": 0, "integer": 0, "option": 0}
+
+    def props(items: list[tuple[str, list[tuple[int, int]]]]) -> bytes:
+        first = counts["prop"]
+        for token, options in items:
+            integer_rows.extend(struct.pack("<II", len(options), counts["option"]))
+            for value, variation in options:
+                option_rows.extend(struct.pack("<ii", value, variation))
+                counts["option"] += 1
+            prop_rows.extend(struct.pack("<IIII", texts(f"{token}_BP"), texts(token), integer, counts["integer"]))
+            counts["integer"] += 1
+            counts["prop"] += 1
+        return struct.pack("<II", len(items), first)
+
     sub_rows = bytearray()
     sub_count = 0
     contract_rows = bytearray()
     for item in contracts:
-        own = params(item.get("params", []))
+        own = params(item.get("params", [])) + props(item.get("tokens", []))
         first_sub = sub_count
         for child in item.get("subs", []):
-            sub_rows += params(child.get("params", [])) + stored_guid(child["id"])
+            sub_rows += params(child.get("params", [])) + props(child.get("tokens", [])) + stored_guid(child["id"])
             sub_count += 1
         contract_rows += (
             stored_guid(item["id"]) + struct.pack("<I", texts(item["name"])) + own
             + struct.pack("<II", len(item.get("subs", [])), first_sub) + b"\x00"
         )
     other_rows = struct.pack("<iII", 7, 0xFFFFFFFF, 0xFFFFFFFF) + stored_guid(CONTRACT_A)  # not a contract
-    blocks = [(param, param_count, param_rows), (sub, sub_count, sub_rows), (contract, len(contracts), contract_rows), (other, 1, other_rows)]
+    blocks = [
+        (param, param_count, param_rows), (option, counts["option"], option_rows),
+        (integer, counts["integer"], integer_rows), (prop, counts["prop"], prop_rows), (sub, sub_count, sub_rows), (contract, len(contracts), contract_rows), (other, 1, other_rows)]
     records = bytearray()
     for number, item in enumerate(contracts):
         record = struct.pack("<III", names(f"Contract.{item['name']}"), texts(f"libs/test/{item['name']}.xml"), 0)
@@ -126,13 +154,15 @@ CONTRACTS = [
     {
         "id": CONTRACT_A, "name": "Test_Patrol",
         "params": [("Title", "@test_patrol_title"), ("Description", "@Test_Patrol_Desc")],
-        "subs": [{"id": SUB_A, "params": [("Title", "@test_patrol_sub_title")]}],
+        # A fixed scrip reward, a bonus the game picks among two values, a bounty around a value.
+        "tokens": [("ScripAmount", [(4, 0)]), ("BonusAmount", [(1, 0), (2, 0)]), ("Bounty", [(1500, 100)])],
+        "subs": [{"id": SUB_A, "params": [("Title", "@test_patrol_sub_title")], "tokens": [("scripamount", [(12500, 0)])]}],
     },
     {"id": CONTRACT_B, "name": "Test_Salvage", "params": [("Title", "@LOC_UNINITIALIZED")]},
 ]
 GLOBAL_INI = (
     "﻿test_patrol_title=Patrol the ~mission(Location|Address) Area\n"
-    "test_patrol_desc,P=Fly to <EM4>~mission(Location|Address)</EM4>.\\n\\n\\n\\nPayment: ~mission(ScripAmount) scrip.\\nDispatch\n"
+    "test_patrol_desc,P=Fly to <EM4>~mission(Location|Address)</EM4>.\\n\\n\\n\\nPayment: ~mission(ScripAmount) scrip, ~mission(BonusAmount) bonus.\\nDispatch\n"
     "test_patrol_sub_title=Patrol: Second Leg\n"
     "test_unused=Never asked\n"
 )
@@ -165,7 +195,24 @@ class DatabaseTests(unittest.TestCase):
             DataForge(b"\x00\x00\x00\x00\x08\x00\x00\x00")
 
 
+    def test_contracts_fix_the_numbers_their_brief_quotes(self) -> None:
+        values = contract_values(DataForge(build_database(CONTRACTS)))
+        # One option and no variation only: the game picks the others when the mission starts.
+        self.assertEqual(values[CONTRACT_A], {"scripamount": "4"})
+        # A sub-contract keeps its parent's numbers unless it sets its own.
+        self.assertEqual(values[SUB_A], {"scripamount": "12,500"})
+        self.assertNotIn(CONTRACT_B, values)
+
+
 class TextTests(unittest.TestCase):
+    def test_fixed_numbers_fill_their_placeholder_only(self) -> None:
+        values = {"scripamount": "4"}
+        self.assertEqual(
+            fill_values("Pay ~mission(ScripAmount) or ~MISSION(scripAmount|Number), at ~mission(Location|Address).", values),
+            "Pay 4 or 4, at ~mission(Location|Address).",
+        )
+        self.assertEqual(clean_text(fill_values("~mission(Amount) left", values)), "[Amount] left")
+
     def test_texts_are_made_plain(self) -> None:
         self.assertEqual(
             clean_text("Hi <EM4>pilot</EM4>,\\n\\n\\n\\nmeet at ~mission(Location|Address)  near ~mission(TargetName|First).\\n"),
@@ -203,9 +250,10 @@ class CacheTests(unittest.TestCase):
         texts = load_mission_texts(self.branch, self.cache)
         self.assertEqual(texts[CONTRACT_A], {
             "title": "Patrol the [Location] Area",
-            "description": "Fly to [Location].\n\nPayment: [Scrip Amount] scrip.\nDispatch",
+            "description": "Fly to [Location].\n\nPayment: 4 scrip, [Bonus Amount] bonus.\nDispatch",
         })
         self.assertEqual(texts[SUB_A]["title"], "Patrol: Second Leg")
+        self.assertIn("Payment: 12,500 scrip,", texts[SUB_A]["description"])
         self.assertTrue((self.cache / "mission-texts-LIVE.json").is_file())
         with mock.patch.object(mission_texts, "read_mission_texts", side_effect=AssertionError("read again")):
             self.assertEqual(load_mission_texts(self.branch, self.cache), texts)

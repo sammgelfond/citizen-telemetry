@@ -5,6 +5,9 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **Mission briefs show the real scrip reward.** "[Scrip Amount] MG Scrip" now reads "4 MG Scrip":
+  the app takes the amount the contract sets in the game's data. Amounts the game picks only when
+  the mission starts stay in brackets.
 - **Dashboard on a tablet held upright.** The cards now sit two by two (half or whole rows) instead
   of being squeezed into the landscape layout; turn the tablet and the layout follows. Your saved
   layout does not change, and EDIT LAYOUT still shows it as saved.
