@@ -16,7 +16,7 @@ import game_schema
 from game_schema import (
     app_schema, field_paths, game_executables, load_seen_fields, load_stream_schema, new_fields, save_seen_fields, schema_from,
 )
-from telemetry_app import TelemetryConnection, flatten_telemetry
+from telemetry_app import TelemetryConnection, flatten_telemetry, frame_values
 from test_telemetry_schema import fake_exe, game_types
 
 NEW_FIELD = "vehicle.state.new_reading"
@@ -114,6 +114,27 @@ class NewFieldTests(unittest.TestCase):
             self.assertEqual(load_seen_fields(path), {"a", "b"})
             path.write_text("{broken", encoding="utf-8")
             self.assertEqual(load_seen_fields(path), set())
+
+
+class PrivacyTests(unittest.TestCase):
+    def test_the_player_name_and_frame_header_never_reach_the_app(self) -> None:
+        response = app_schema().response(b"")
+        response.header.sequence = 41
+        response.actor.state.player_name = "Made_Up_Pilot"
+        response.actor.state.crime_stat = 2
+        values = frame_values(MessageToDict(response, preserving_proto_field_name=True))
+        self.assertEqual(values["actor.state.crime_stat"], 2)
+        self.assertFalse(any("player_name" in path or path.startswith("header.") for path in values))
+        self.assertNotIn("Made_Up_Pilot", repr(values))
+
+    def test_the_notice_never_names_them_either(self) -> None:
+        types = game_types()
+        state = next(message for message in types.message_type if message.name == "ActorState")
+        state.field.add(name="player_title", number=97, type=descriptor_pb2.FieldDescriptorProto.TYPE_STRING,
+                        label=descriptor_pb2.FieldDescriptorProto.LABEL_OPTIONAL)
+        self.assertEqual(new_fields(schema_from({game_schema.FILE_NAMES[0]: types})), ["actor.state.player_title"])
+        self.assertIn("actor.state.player_name", field_paths(app_schema().message))
+        self.assertTrue(game_schema.PRIVATE_PATHS <= field_paths(app_schema().message))
 
 
 class StreamTests(unittest.TestCase):

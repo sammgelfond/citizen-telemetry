@@ -39,12 +39,34 @@ class GameTelemetryServiceStub:
                 request_serializer=sc__telemetry__v1__pb2.TelemetryStreamRequest.SerializeToString,
                 response_deserializer=sc__telemetry__v1__pb2.TelemetryStreamResponse.FromString,
                 _registered_method=True)
+        self.TriggerGameAction = channel.unary_unary(
+                '/sc.game.telemetry.v1.GameTelemetryService/TriggerGameAction',
+                request_serializer=sc__telemetry__v1__pb2.TriggerGameActionRequest.SerializeToString,
+                response_deserializer=sc__telemetry__v1__pb2.TriggerGameActionResponse.FromString,
+                _registered_method=True)
+        self.ListTriggerableActions = channel.unary_unary(
+                '/sc.game.telemetry.v1.GameTelemetryService/ListTriggerableActions',
+                request_serializer=sc__telemetry__v1__pb2.ListTriggerableActionsRequest.SerializeToString,
+                response_deserializer=sc__telemetry__v1__pb2.ListTriggerableActionsResponse.FromString,
+                _registered_method=True)
 
 
 class GameTelemetryServiceServicer:
     """Missing associated documentation comment in .proto file."""
 
     def TelemetryStream(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def TriggerGameAction(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListTriggerableActions(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -57,6 +79,16 @@ def add_GameTelemetryServiceServicer_to_server(servicer, server):
                     servicer.TelemetryStream,
                     request_deserializer=sc__telemetry__v1__pb2.TelemetryStreamRequest.FromString,
                     response_serializer=sc__telemetry__v1__pb2.TelemetryStreamResponse.SerializeToString,
+            ),
+            'TriggerGameAction': grpc.unary_unary_rpc_method_handler(
+                    servicer.TriggerGameAction,
+                    request_deserializer=sc__telemetry__v1__pb2.TriggerGameActionRequest.FromString,
+                    response_serializer=sc__telemetry__v1__pb2.TriggerGameActionResponse.SerializeToString,
+            ),
+            'ListTriggerableActions': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListTriggerableActions,
+                    request_deserializer=sc__telemetry__v1__pb2.ListTriggerableActionsRequest.FromString,
+                    response_serializer=sc__telemetry__v1__pb2.ListTriggerableActionsResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -86,6 +118,60 @@ class GameTelemetryService:
             '/sc.game.telemetry.v1.GameTelemetryService/TelemetryStream',
             sc__telemetry__v1__pb2.TelemetryStreamRequest.SerializeToString,
             sc__telemetry__v1__pb2.TelemetryStreamResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def TriggerGameAction(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/sc.game.telemetry.v1.GameTelemetryService/TriggerGameAction',
+            sc__telemetry__v1__pb2.TriggerGameActionRequest.SerializeToString,
+            sc__telemetry__v1__pb2.TriggerGameActionResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListTriggerableActions(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/sc.game.telemetry.v1.GameTelemetryService/ListTriggerableActions',
+            sc__telemetry__v1__pb2.ListTriggerableActionsRequest.SerializeToString,
+            sc__telemetry__v1__pb2.ListTriggerableActionsResponse.FromString,
             options,
             channel_credentials,
             insecure,

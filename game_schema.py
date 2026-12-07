@@ -26,6 +26,10 @@ FILE_NAMES = ("sc/game/telemetry/v1/types.proto", "sc/game/telemetry/v1/api.prot
 SERVICE = "sc.game.telemetry.v1.GameTelemetryService"
 METHOD = "TelemetryStream"
 EXE_NAME = "StarCitizen.exe"
+# Never kept, shown, logged or sent to the phone: the player's own name (PTU and later).
+PRIVATE_PATHS = frozenset({"actor.state.player_name"})
+# The frame's number and clock (PTU and later): they change every frame and show nothing.
+SKIPPED_PREFIXES = ("header.",)
 
 
 def _varint(data: bytes | mmap.mmap, index: int) -> tuple[int, int]:
@@ -196,7 +200,8 @@ def new_fields(schema: StreamSchema) -> list[str]:
     """The values the game sends that the app's own schema does not know, sorted; none for the app's."""
     if schema.source != "game":
         return []
-    return sorted(field_paths(schema.message) - field_paths(app_schema().message))
+    added = field_paths(schema.message) - field_paths(app_schema().message)
+    return sorted(path for path in added if path not in PRIVATE_PATHS and not path.startswith(SKIPPED_PREFIXES))
 
 
 # --- the NEW TELEMETRY notice: the values the player has already seen it for ------------------

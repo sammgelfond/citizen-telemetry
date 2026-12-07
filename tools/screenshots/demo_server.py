@@ -359,6 +359,10 @@ app.windows.base_url = "http://x/"
 if os.environ.get("DETACH"):
     for tab in os.environ["DETACH"].split(","):
         app.windows.open(tab)
+# PTUDATA=1: the values the PTU's schema adds (quantum travel, location, tracked contract,
+# performance), made up in tools/perf/ptu_values.json. Without it the demo is what LIVE sends.
+if os.environ.get("PTUDATA"):
+    app.latest_values.update(json.loads((Path(__file__).resolve().parents[1] / "perf" / "ptu_values.json").read_text(encoding="utf-8")))
 # LOCOMOTION=ON_FOOT / EVA / SEATED: what the player is doing (the dashboard's AUTO follows it).
 if os.environ.get("LOCOMOTION"):
     app.latest_values["actor.state.locomotion"] = "ACTOR_LOCOMOTION_STATE_" + os.environ["LOCOMOTION"]

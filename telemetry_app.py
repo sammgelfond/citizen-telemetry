@@ -16,7 +16,7 @@ from typing import TextIO
 import grpc
 from google.protobuf.json_format import MessageToDict
 
-from game_schema import StreamSchema, app_schema, new_fields
+from game_schema import PRIVATE_PATHS, SKIPPED_PREFIXES, StreamSchema, app_schema, new_fields
 from app_paths import data_dir, is_packaged, resource_dir, unblock_libraries
 from dashboard import DEFAULT_VALUE
 
@@ -39,6 +39,15 @@ def flatten_telemetry(
     elif prefix:
         result[prefix[:-1]] = value
     return result
+
+
+def frame_values(data: Mapping[str, object]) -> dict[str, object]:
+    """A decoded frame as dotted paths, without the player's name or the frame header."""
+    return {
+        path: value
+        for path, value in flatten_telemetry(data).items()
+        if path not in PRIVATE_PATHS and not path.startswith(SKIPPED_PREFIXES)
+    }
 
 
 def changed_values(current: dict[str, object], previous: dict[str, object]) -> dict[str, object | None]:
@@ -173,7 +182,7 @@ class TelemetryConnection:
                     preserving_proto_field_name=True,
                     always_print_fields_with_no_presence=True,
                 )
-                self.messages.put(("frame", flatten_telemetry(data)))
+                self.messages.put(("frame", frame_values(data)))
             if not self.stop_event.is_set():
                 self.messages.put(("ended", "The game closed the telemetry stream."))
         except grpc.FutureTimeoutError:

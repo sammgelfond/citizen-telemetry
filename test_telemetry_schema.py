@@ -51,7 +51,7 @@ class TelemetrySchemaTests(unittest.TestCase):
     def test_new_and_missing_fields_are_listed(self) -> None:
         found = schema.find_descriptors(fake_exe(game_types(drop="health", add="hull_integrity")))
         lines = schema.compare(schema.flatten(list(found.values())), schema.flatten(schema.app_descriptors()))
-        self.assertIn("- message VehicleState.health float = 11", lines)
+        self.assertIn("- message VehicleState.health optional float = 11", lines)
         self.assertIn("+ message VehicleState.hull_integrity float = 99", lines)
         self.assertEqual(len(lines), 2)
 
@@ -63,7 +63,7 @@ class TelemetrySchemaTests(unittest.TestCase):
                     if field.name == "health":
                         field.type = FIELD.TYPE_DOUBLE
         lines = schema.compare(schema.flatten([descriptor]), schema.flatten(schema.app_descriptors()))
-        self.assertEqual(lines, ["~ message VehicleState.health: app float = 11, game double = 11"])
+        self.assertEqual(lines, ["~ message VehicleState.health: app optional float = 11, game optional double = 11"])
 
     def test_proto_text_and_command_line(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -78,7 +78,7 @@ class TelemetrySchemaTests(unittest.TestCase):
             self.assertIn("- message VehicleState.master_mode optional VehicleMasterModeState = 12", printed.getvalue())
             text = out.read_text(encoding="utf-8")
             self.assertIn("message VehicleState {", text)
-            self.assertIn("  float health = 11;", text)
+            self.assertIn("  optional float health = 11;", text)
             self.assertNotIn("master_mode", text.split("message VehicleState {")[1].split("}")[0])
 
             exe.write_bytes(b"no schema here")
