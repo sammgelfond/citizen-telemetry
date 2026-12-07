@@ -5,6 +5,8 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+## 1.0.0-rc.3 (2026-12-07)
+
 - **NEW TELEMETRY notice.** When a game patch adds telemetry values the app does not show yet, a
   strip under the header names them and says where to find them; **OK** hides it until a patch
   adds more. **⚙ SETTINGS → TELEMETRY** lists them all.
