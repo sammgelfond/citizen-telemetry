@@ -18,7 +18,7 @@ from google.protobuf.json_format import MessageToDict
 
 import sc_telemetry_v1_pb2 as pb
 import sc_telemetry_v1_pb2_grpc as pb_grpc
-from app_paths import data_dir, is_packaged
+from app_paths import data_dir, is_packaged, resource_dir, unblock_libraries
 from dashboard import DEFAULT_VALUE
 
 
@@ -183,7 +183,14 @@ def _show_startup_error(error: BaseException, log: Path | None) -> None:
     import ctypes
 
     where = f"\n\nDetails: {log}" if log is not None else ""
-    text = f"Citizen Telemetry could not start.\n\n{type(error).__name__}: {error}{where}"
+    hint = ""
+    if "Python.Runtime" in str(error):
+        hint = (
+            "\n\nWindows may be blocking the app's files because they were downloaded. "
+            "Right-click the downloaded zip, choose Properties, tick Unblock, click OK, "
+            "then unzip it again."
+        )
+    text = f"Citizen Telemetry could not start.\n\n{type(error).__name__}: {error}{hint}{where}"
     ctypes.windll.user32.MessageBoxW(None, text, "Citizen Telemetry", 0x10)  # MB_ICONERROR
 
 
@@ -211,6 +218,8 @@ def main() -> None:
     parser.add_argument("--address", default=DEFAULT_ADDRESS, help="gRPC address (default: %(default)s)")
     args = parser.parse_args()
     try:
+        if is_packaged():
+            unblock_libraries(resource_dir())
         from web_app import run_web_app
 
         run_web_app(args.address)

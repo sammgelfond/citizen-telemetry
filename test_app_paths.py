@@ -26,6 +26,30 @@ class AppPathsTests(unittest.TestCase):
             self.assertEqual(app_paths.resource_dir(), Path(bundle))
             self.assertEqual(app_paths.data_dir(), exe.resolve().parent)
 
+    @unittest.skipUnless(sys.platform == "win32", "NTFS streams are a Windows thing")
+    def test_unblock_drops_the_download_mark_from_libraries_only(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "pythonnet" / "runtime").mkdir(parents=True)
+            marked = root / "pythonnet" / "runtime" / "Python.Runtime.dll"
+            clean = root / "clean.dll"
+            page = root / "index.html"
+            for path in (marked, clean, page):
+                path.write_bytes(b"x")
+            for path in (marked, page):
+                try:
+                    Path(str(path) + app_paths.ZONE_STREAM).write_text("[ZoneTransfer]\nZoneId=3\n")
+                except OSError:
+                    self.skipTest("the temporary folder has no NTFS streams")
+
+            self.assertEqual(app_paths.unblock_libraries(root), 1)
+            self.assertFalse(Path(str(marked) + app_paths.ZONE_STREAM).exists())
+            self.assertEqual(marked.read_bytes(), b"x")
+            self.assertTrue(Path(str(page) + app_paths.ZONE_STREAM).exists())
+            self.assertEqual(app_paths.unblock_libraries(root), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

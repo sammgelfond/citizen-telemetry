@@ -8,6 +8,11 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 - **Shared panels.** Players share their COCKPIT panels in the new Panels discussions on GitHub.
   **+ PANEL → BROWSE SHARED PANELS** opens them in your browser, and after an **EXPORT**,
   **SHOW FILE** opens the folder with the file selected, ready to attach.
+- **Fix: the app would not start after unzipping it with Windows Explorer** ("Failed to resolve
+  Python.Runtime.Loader.Initialize"). Windows marks downloaded files as coming from the internet
+  and then refused to load one of the app's own libraries; the app now clears that mark on its
+  own libraries when it starts. If it still cannot start, the error message says how to unblock
+  the zip.
 
 ## 1.0.0-rc.1 (2026-12-06)
 
