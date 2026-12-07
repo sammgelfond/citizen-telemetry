@@ -5,6 +5,8 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+## 1.0.0-rc.4 (2026-12-08)
+
 - **Installer.** Releases now also come as `CitizenTelemetry-VERSION-setup.exe`: it installs the
   app for your Windows account (no administrator), with a Start menu shortcut and a desktop one,
   and Windows **Settings → Apps** uninstalls it (your settings stay). The zip is still there for
