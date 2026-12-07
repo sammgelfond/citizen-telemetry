@@ -65,7 +65,26 @@ The telemetry API is **read-only**. The COCKPIT tab does not use it to control t
 
 1. Download `CitizenTelemetry-VERSION-windows.zip` from the [releases](../../releases) and unzip it anywhere (not in `Program Files`).
 2. Double-click `CitizenTelemetry.exe`. The first time, Windows SmartScreen may say it does not know the app (it is not signed): click **More info**, then **Run anyway**.
-3. Enable the game's telemetry server for your game version and enter the game. Data normally becomes available after your character spawns.
+3. Turn on the game's telemetry (see below), then enter the game. Data normally becomes available after your character spawns.
+
+### Turn on the game's telemetry
+
+The game sends no telemetry until you turn it on, and how depends on the branch:
+
+- **LIVE:** in PowerShell, run this once, then close and reopen the RSI Launcher (only programs started afterwards see it):
+
+  ```powershell
+  setx GRPC_CLIENT_SERVER_ENABLED true
+  ```
+
+  To turn it off again: `[Environment]::SetEnvironmentVariable("GRPC_CLIENT_SERVER_ENABLED", $null, "User")`, then reopen the launcher.
+- **PTU:** add this line to `StarCitizen\PTU\user.cfg` (create the file if it is not there):
+
+  ```text
+  server.game.telemetry.enabled=1
+  ```
+
+These switches belong to the game, not to this app, and a patch may change them. If the app says "No gRPC server responded" while you are in the game, check the patch notes or the [issues](../../issues).
 
 **Updates:** the app finds new versions by itself, downloads them in the background and checks them, then shows **INSTALL & RESTART** at the top. Nothing is installed until you click it; the app then closes, puts the new version in place and opens again. Your settings (kept in `%LOCALAPPDATA%\CitizenTelemetry`) and the files in its `config\saves` folder are kept. **⚙ SETTINGS → UPDATES** turns the automatic check off or checks now. To update by hand, unzip the new version and delete the old folder (keep its `config\saves` if you exported sound profiles, templates or panels there).
 
@@ -111,7 +130,7 @@ From the phone you can view telemetry and press COCKPIT buttons. Panels, alerts 
 - **The app closes at once or shows a blank window on Windows 10:** install the free **Microsoft Edge WebView2 Runtime** from Microsoft's website (Windows 11 already has it).
 - **Windows says it protected your PC:** the app is not signed. Click **More info**, then **Run anyway**.
 - **The installer cannot find Python** (source files only): install Python 3.15 and its Python Launcher, then run `installer.bat` again.
-- **The dashboard has no telemetry:** check that the telemetry server is enabled for your game version, confirm its address and port, and enter the game world.
+- **The dashboard has no telemetry:** check that the telemetry is turned on for your branch ([Turn on the game's telemetry](#turn-on-the-games-telemetry)), that the launcher was reopened after `setx`, that the address is `127.0.0.1:2942`, and that your character has spawned.
 - **The phone cannot connect:** check that both are on the same Wi-Fi (not mobile data or a guest network), that the Wi-Fi profile is Private in Windows, and that Citizen Telemetry (or Python) is allowed on private networks in Windows Firewall. Pause any VPN on the phone.
 - **The window does not open:** a message tells what went wrong, and the details are in `logs\app.log` beside `CitizenTelemetry.exe`. From the source files, run `lancer.bat` from a terminal to see the error.
 

@@ -65,7 +65,26 @@ L’API de télémétrie est **en lecture seule**. L’onglet COCKPIT ne s’en 
 
 1. Téléchargez `CitizenTelemetry-VERSION-windows.zip` dans les [releases](../../releases) et décompressez-le où vous voulez (pas dans `Program Files`).
 2. Double-cliquez sur `CitizenTelemetry.exe`. La première fois, Windows SmartScreen peut dire qu’il ne connaît pas l’application (elle n’est pas signée) : cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
-3. Activez le serveur de télémétrie du jeu selon votre version, puis entrez dans le jeu. Les données sont généralement disponibles après l’apparition de votre personnage.
+3. Activez la télémétrie du jeu (voir ci-dessous), puis entrez dans le jeu. Les données sont généralement disponibles après l’apparition de votre personnage.
+
+### Activer la télémétrie du jeu
+
+Le jeu n’envoie aucune télémétrie tant qu’elle n’est pas activée, et la méthode dépend de la branche :
+
+- **LIVE :** dans PowerShell, lancez cette commande une seule fois, puis fermez et rouvrez le RSI Launcher (seuls les programmes lancés après la voient) :
+
+  ```powershell
+  setx GRPC_CLIENT_SERVER_ENABLED true
+  ```
+
+  Pour la désactiver : `[Environment]::SetEnvironmentVariable("GRPC_CLIENT_SERVER_ENABLED", $null, "User")`, puis rouvrez le launcher.
+- **PTU :** ajoutez cette ligne dans `StarCitizen\PTU\user.cfg` (créez le fichier s’il n’existe pas) :
+
+  ```text
+  server.game.telemetry.enabled=1
+  ```
+
+Ces réglages appartiennent au jeu, pas à cette application, et un patch peut les changer. Si l’application indique « No gRPC server responded » alors que vous êtes en jeu, regardez les notes de patch ou les [issues](../../issues).
 
 **Mises à jour :** l’application trouve toute seule les nouvelles versions, les télécharge en arrière-plan et les vérifie, puis affiche **INSTALL & RESTART** en haut. Rien n’est installé tant que vous ne cliquez pas ; l’application se ferme alors, met la nouvelle version en place et se rouvre. Vos réglages (gardés dans `%LOCALAPPDATA%\CitizenTelemetry`) et les fichiers de son dossier `config\saves` sont conservés. **⚙ SETTINGS → UPDATES** permet de couper la vérification automatique ou de vérifier tout de suite. Pour mettre à jour à la main, décompressez la nouvelle version et supprimez l’ancien dossier (gardez son `config\saves` si vous y avez exporté des profils d’alertes, des modèles ou des panneaux).
 
@@ -111,7 +130,7 @@ Depuis le téléphone, vous pouvez consulter la télémétrie et appuyer sur les
 - **L’application se ferme tout de suite ou affiche une fenêtre vide sous Windows 10 :** installez le **Microsoft Edge WebView2 Runtime**, gratuit, depuis le site de Microsoft (Windows 11 l’a déjà).
 - **Windows dit avoir protégé votre PC :** l’application n’est pas signée. Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
 - **Python est introuvable** (fichiers sources seulement) : installez Python 3.15 avec le lanceur Python, puis relancez `installer.bat`.
-- **Aucune télémétrie ne s’affiche :** vérifiez que le serveur est activé pour votre version du jeu, contrôlez son adresse et son port, puis entrez dans l’univers de jeu.
+- **Aucune télémétrie ne s’affiche :** vérifiez que la télémétrie est activée pour votre branche ([Activer la télémétrie du jeu](#activer-la-télémétrie-du-jeu)), que le launcher a été rouvert après `setx`, que l’adresse est `127.0.0.1:2942`, et que votre personnage est apparu.
 - **Le téléphone ne se connecte pas :** vérifiez que les deux appareils sont sur le même Wi-Fi (pas en données mobiles ni sur un réseau invité), que le profil Wi-Fi est Privé dans Windows, et que Citizen Telemetry (ou Python) est autorisé sur les réseaux privés dans le pare-feu Windows. Mettez en pause tout VPN sur le téléphone.
 - **La fenêtre ne s’ouvre pas :** un message indique ce qui ne va pas, et le détail est dans `logs\app.log` à côté de `CitizenTelemetry.exe`. Depuis les fichiers sources, lancez `lancer.bat` depuis un terminal pour voir l’erreur.
 
