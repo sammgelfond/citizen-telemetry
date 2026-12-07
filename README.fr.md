@@ -142,6 +142,13 @@ tools/build_exe.sh OUT_DIR
 
 GitHub lance ces vérifications à chaque push. `tools/perf` mesure le travail de la page et sa mémoire avec un faux jeu (voir son README).
 
+## Partager vos panneaux
+
+Les joueurs partagent leurs panneaux COCKPIT dans les [discussions Panels](../../discussions/categories/panels).
+
+- **Pour en installer un :** téléchargez son fichier, puis dans l’éditeur du COCKPIT cliquez sur **+ PANEL → IMPORT FROM FILE** et **DONE**. Vérifiez ses touches avant de voler : elles peuvent différer de vos propres raccourcis.
+- **Pour partager le vôtre :** cliquez sur **EXPORT** dans l’en-tête du panneau (le fichier va dans `config\saves\panels`), puis [ouvrez une discussion](../../discussions/new?category=panels) et joignez le fichier avec une capture (formulaire en anglais, mais vous pouvez écrire en français).
+
 ## Signaler un bug ou proposer une idée
 
 - **Un bug ou une idée :** [ouvrez une issue](../../issues/new/choose) et choisissez **Bug report** ou **Idea or request** (formulaires en anglais, mais vous pouvez écrire en français). Le formulaire demande ce qui aide : votre version (**⚙ SETTINGS → UPDATES**), où ça se passe et comment le reproduire. Cachez votre nom d’utilisateur Windows et votre pseudo dans les journaux et les captures.

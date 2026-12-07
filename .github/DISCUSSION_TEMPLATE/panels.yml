@@ -1,0 +1,78 @@
+title: "[Panel] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing a COCKPIT panel! In the app, open the COCKPIT editor, show your panel
+        and click **EXPORT** in its header: the file is saved in the app's `config\saves\panels`
+        folder. Drag it into the box below. If GitHub refuses the `.json` file, put it in a `.zip` first.
+
+        Other players install it with **+ PANEL → IMPORT FROM FILE**.
+
+  - type: input
+    id: name
+    attributes:
+      label: Panel name
+      placeholder: Cutlass Black – landing & cargo
+    validations:
+      required: true
+
+  - type: input
+    id: ship
+    attributes:
+      label: Ship
+      description: The ship it is made for, or "All ships".
+      placeholder: Drake Cutlass Black
+    validations:
+      required: true
+
+  - type: textarea
+    id: about
+    attributes:
+      label: What is on it?
+      description: What the panel is for and how it is laid out (pages, grid, special controls).
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: A picture of the panel. Hide your handle and your Windows user name.
+    validations:
+      required: true
+
+  - type: textarea
+    id: file
+    attributes:
+      label: Panel file
+      description: Drag the exported `.json` file (or a `.zip` holding it) here.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown in ⚙ SETTINGS → UPDATES.
+      placeholder: 1.0.0-rc.1
+    validations:
+      required: true
+
+  - type: textarea
+    id: keys
+    attributes:
+      label: Keys you changed from the game defaults
+      description: If some buttons use keys you rebound in Star Citizen, list them so others can adapt.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Before you post
+      options:
+        - label: Every button presses one key per press. The panel has no SEQUENCE buttons (RSI's Terms of Service ban automated inputs).
+          required: true
+        - label: The screenshot and the file show nothing personal (handle, Windows user name).
+          required: true

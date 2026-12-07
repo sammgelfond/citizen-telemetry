@@ -142,6 +142,13 @@ tools/build_exe.sh OUT_DIR
 
 GitHub runs these checks on every push. `tools/perf` measures the page's work and memory with a fake game (see its README).
 
+## Share your panels
+
+Players share their COCKPIT panels in the [Panels discussions](../../discussions/categories/panels).
+
+- **To install one:** download its file, then in the COCKPIT editor click **+ PANEL → IMPORT FROM FILE** and **DONE**. Check its keys before you fly: they may differ from your own binds.
+- **To share yours:** click **EXPORT** in the panel's header (the file goes to `config\saves\panels`), then [start a new discussion](../../discussions/new?category=panels) and attach the file with a screenshot.
+
 ## Report a bug or suggest an idea
 
 - **Bug or idea:** [open an issue](../../issues/new/choose) and pick **Bug report** or **Idea or request**. The form asks for what helps: your version (**⚙ SETTINGS → UPDATES**), where it happens and how to make it happen again. Hide your Windows user name and your handle in logs and screenshots.

@@ -1,1 +1,5 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Share or find a COCKPIT panel
+    url: https://github.com/sammgelfond/citizen-telemetry/discussions/categories/panels
+    about: Panels made by players, ready to import with + PANEL → IMPORT FROM FILE.
