@@ -11,12 +11,15 @@ app's own ``sc_telemetry_v1.proto`` is used, as before.
 
 from __future__ import annotations
 
+import json
 import mmap
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
+from google.protobuf.descriptor import Descriptor
 from google.protobuf.message import Message
 
 FILE_NAMES = ("sc/game/telemetry/v1/types.proto", "sc/game/telemetry/v1/api.proto")
@@ -93,6 +96,7 @@ class StreamSchema:
     request: bytes  # an empty request, serialized
     response: Callable[[bytes], Message]
     source: str  # "game" (read from StarCitizen.exe) or "app" (sc_telemetry_v1.proto)
+    message: Descriptor  # the frame's type
 
 
 def _schema_in(pool: descriptor_pool.DescriptorPool, source: str) -> StreamSchema:
@@ -101,7 +105,7 @@ def _schema_in(pool: descriptor_pool.DescriptorPool, source: str) -> StreamSchem
         raise TypeError("the telemetry method is not a stream")
     request = message_factory.GetMessageClass(method.input_type)()
     response = message_factory.GetMessageClass(method.output_type)
-    return StreamSchema(f"/{SERVICE}/{METHOD}", request.SerializeToString(), response.FromString, source)
+    return StreamSchema(f"/{SERVICE}/{METHOD}", request.SerializeToString(), response.FromString, source, method.output_type)
 
 
 def schema_from(descriptors: dict[str, descriptor_pb2.FileDescriptorProto]) -> StreamSchema | None:
@@ -167,3 +171,52 @@ def load_stream_schema(executables: list[Path]) -> StreamSchema:
         if schema is not None:
             return schema
     return app_schema()
+
+
+def field_paths(message: Descriptor) -> set[str]:
+    """Every value a frame can hold, as the dashboard names it ("vehicle.state.flight.instruments.speed");
+    a repeated field is a "*" step, where frames carry 0, 1, 2…"""
+    paths: set[str] = set()
+
+    def walk(descriptor: Descriptor, prefix: str, seen: frozenset[str]) -> None:
+        for field in descriptor.fields:
+            path = f"{prefix}{field.name}"
+            if field.is_repeated:
+                path += ".*"
+            if field.message_type is None:
+                paths.add(path)
+            elif field.message_type.full_name not in seen:  # a type inside itself: stop there
+                walk(field.message_type, f"{path}.", seen | {field.message_type.full_name})
+
+    walk(message, "", frozenset({message.full_name}))
+    return paths
+
+
+def new_fields(schema: StreamSchema) -> list[str]:
+    """The values the game sends that the app's own schema does not know, sorted; none for the app's."""
+    if schema.source != "game":
+        return []
+    return sorted(field_paths(schema.message) - field_paths(app_schema().message))
+
+
+# --- the NEW TELEMETRY notice: the values the player has already seen it for ------------------
+
+def load_seen_fields(path: Path) -> set[str]:
+    """The new values the player pressed OK for (telemetry-schema.json beside the other settings)."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    seen = data.get("seen") if isinstance(data, dict) else None
+    return {field for field in seen if isinstance(field, str)} if isinstance(seen, list) else set()
+
+
+def save_seen_fields(path: Path, seen: set[str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        temporary.write_text(json.dumps({"seen": sorted(seen)}, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(path)
+    finally:
+        if temporary.exists():
+            temporary.unlink()

@@ -294,6 +294,35 @@ button {
   text-decoration: none;
 }
 
+/* NEW TELEMETRY: what a game patch added, in the accent's colour rather than the update's. */
+.telemetry-strip {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+}
+
+.telemetry-strip strong {
+  flex: 0 1 auto;
+  color: var(--accent-bright);
+}
+
+.telemetry-strip-names {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font: 0.72rem var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.telemetry-strip small {
+  flex: 1 1 100%;
+  order: 3;
+  color: var(--muted);
+  font: 0.66rem var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
 .window-full-button {
   flex: none;
   min-height: 30px;

@@ -130,6 +130,11 @@ app.ship_specs = GameTable(demo / "game-data", lambda *_args, **_kwargs: DEMO_SP
 # picker against the installed game. Never use REALGAME for README screenshots.
 app.game_folders = None if os.environ.get("REALGAME") else []
 app.game_data_dir = demo / "game-data"
+# The NEW TELEMETRY notice, with made-up values a patch might add (never the player's settings).
+app.seen_fields_path = demo / "telemetry-schema.json"
+app.seen_fields = set()
+if os.environ.get("NEWTELEMETRY"):
+    app.telemetry_schema = {"source": "game", "newFields": ["vehicle.state.ammo_racks.*.count", "vehicle.state.cargo.scu"]}
 nominal = "ANNUNCIATOR_STATE_NOMINAL"
 app.latest_values = {
     "vehicle.state.class_name": "Heavy Fighter",

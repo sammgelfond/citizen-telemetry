@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { APP_THEMES, type AppTheme } from "./appThemes";
   import { updateStatusText, type UpdateState } from "./updates";
+  import { telemetrySchemaText, type TelemetrySchemaState } from "./telemetrySchema";
 
   /** SETTINGS (PC only): the app theme, ship pictures, the FleetYards cache, the game data read from Data.p4k, and updates. */
   let {
@@ -10,6 +11,7 @@
     shipImages,
     onshipimages,
     update,
+    telemetrySchema,
     updateBlocked,
     updateInstalling,
     updateError,
@@ -26,6 +28,8 @@
     onshipimages: (enabled: boolean) => void;
     /** The state's `update` (app_updates.py). */
     update: UpdateState | null;
+    /** The state's `telemetrySchema`: which schema decodes the stream, and what only the game knows. */
+    telemetrySchema: TelemetrySchemaState | null;
     /** Unsaved edits on screen: INSTALL waits for them. */
     updateBlocked: boolean;
     updateInstalling: boolean;
@@ -372,6 +376,19 @@
         {#if gameMessage}<span class={`message tone-${gameTone}`} role="status">{gameMessage}</span>{/if}
       </div>
       <p class="muted">This is read again on its own after each game patch. Use it when a mission brief, a name or a default key looks wrong: it reads the game's files now (up to half a minute). Nothing is downloaded, and your settings are not touched.</p>
+    </section>
+
+    <section>
+      <h3>TELEMETRY</h3>
+      <p class="muted">The layout of the values the game sends, read from StarCitizen.exe each time the app connects: <b>{telemetrySchemaText(telemetrySchema)}</b></p>
+      {#if telemetrySchema?.newFields.length}
+        <ul class="branches new-fields">
+          {#each telemetrySchema.newFields as field (field)}
+            <li><span>{field}</span></li>
+          {/each}
+        </ul>
+        <p class="muted">These come from a game patch. They are under “Other” in the ALERTS & SOUNDS and COCKPIT value lists, and in the telemetry logs. A card of their own needs an app update.</p>
+      {/if}
     </section>
   </div>
 </div>

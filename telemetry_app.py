@@ -16,7 +16,7 @@ from typing import TextIO
 import grpc
 from google.protobuf.json_format import MessageToDict
 
-from game_schema import StreamSchema, app_schema
+from game_schema import StreamSchema, app_schema, new_fields
 from app_paths import data_dir, is_packaged, resource_dir, unblock_libraries
 from dashboard import DEFAULT_VALUE
 
@@ -133,6 +133,12 @@ class TelemetryConnection:
             print(f"Could not read the game's telemetry schema ({error}); using the app's.", flush=True)
             return app_schema()
 
+    def _new_fields(self) -> list[str]:
+        try:
+            return new_fields(self.schema)
+        except Exception:  # noqa: BLE001 - only a notice: never lose the stream over it
+            return []
+
     def _run(self) -> None:
         self.channel = grpc.insecure_channel(self.address)
         try:
@@ -149,6 +155,7 @@ class TelemetryConnection:
             self.messages.put(("connected", None))
             self.schema = self._schema()
             print(f"Telemetry decoded with the {self.schema.source} schema.", flush=True)
+            self.messages.put(("schema", {"source": self.schema.source, "newFields": self._new_fields()}))
             stream = self.channel.unary_stream(
                 self.schema.path,
                 request_serializer=lambda request: request,

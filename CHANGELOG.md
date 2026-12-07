@@ -5,6 +5,9 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **NEW TELEMETRY notice.** When a game patch adds telemetry values the app does not show yet, a
+  strip under the header names them and says where to find them; **OK** hides it until a patch
+  adds more. **⚙ SETTINGS → TELEMETRY** lists them all.
 - **License.** You may now change the app and share your changed version for free, with credit
   and the same license; commercial use is still not allowed. If you publish changes, the author
   may reuse them in the official app. See `LICENSE`.

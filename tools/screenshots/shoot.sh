@@ -3,7 +3,7 @@
 #
 #   tools/screenshots/shoot.sh WORK_DIR [NAME...]
 #
-# NAME: dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared phone-panel (the PHONE window) (default: all),
+# NAME: new-telemetry / new-telemetry-settings (the NEW TELEMETRY notice, SETTINGS → TELEMETRY), dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared phone-panel (the PHONE window) (default: all),
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open;
 # cockpit-binds: the FROM GAME KEYBINDS list open; REALGAME=1 reads the installed game's binds, for a local check only),
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…e: the DASHBOARD tab's own cards, e has MISSIONS; cockpit-cards-list: three of them saved; cockpit-edit / cockpit-edit-folded: the editor, with its side columns open or folded;
@@ -65,6 +65,8 @@ for name in "${NAMES[@]}"; do
   DEMO_ENV=("${BASE_ENV[@]}")  # what one picture adds never leaks into the next
   case "$name" in
     dashboard) shot dashboard 1180 "" NOCLICK ;;
+    new-telemetry) DEMO_ENV+=(NEWTELEMETRY=1); shot new-telemetry 700 "" NOCLICK ;;
+    new-telemetry-settings) DEMO_ENV+=(NEWTELEMETRY=1); shot new-telemetry-settings 2100 "" "SETTINGS" ;;
     dashboard-tall) shot dashboard-tall 1900 "" NOCLICK ;;
     dashboard-edit) shot dashboard-edit 900 "" "EDIT%20LAYOUT" ;;
     dashboard-full) shot dashboard-full 900 "" "FULL%20SCREEN" ;;

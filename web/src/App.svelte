@@ -44,6 +44,7 @@
   import { FuelTracker, type FuelEstimate } from "./fuel";
   import { openFullView, useNativeWindow } from "./fullView";
   import { parseUpdate, updateBanner, type UpdateState } from "./updates";
+  import { newTelemetryNotice, parseTelemetrySchema, type TelemetrySchemaState } from "./telemetrySchema";
   import {
     DASHBOARD_VIEWS,
     FOOT_CARDS,
@@ -499,6 +500,9 @@
   // New versions (app_updates.py): LATER hides the strip for that version until the next start.
   let update: UpdateState | null = null;
   let updateDismissed: string | null = null;
+  /** The game's telemetry schema at the last connection (NEW TELEMETRY notice, SETTINGS). */
+  let telemetrySchema: TelemetrySchemaState | null = null;
+  let telemetrySeenSaving = false;
   let updateInstalling = false;
   let updateError = "";
   let windowError = "";
@@ -764,6 +768,24 @@
   }
 
   $: updateNotice = clientMode === "pc" && !detachedView ? updateBanner(update, updateDismissed) : null;
+  $: telemetryNotice = clientMode === "pc" && !detachedView ? newTelemetryNotice(telemetrySchema) : null;
+
+  /** OK on NEW TELEMETRY: saved on the PC, so it shows again only for values newer still. */
+  async function seeNewTelemetry(): Promise<void> {
+    telemetrySeenSaving = true;
+    try {
+      const response = await fetch("/api/telemetry-schema/seen", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}"
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (error) {
+      notice = `NEW TELEMETRY · ${String(error instanceof Error ? error.message : error)}`;
+    } finally {
+      telemetrySeenSaving = false;
+    }
+  }
   // Installing closes every window: finish the edits on screen first.
   $: updateBlocked = cockpitDirty || editLayout;
 
@@ -847,6 +869,8 @@
         windowFullscreen = isWindowFullscreen(message.fullscreenWindows, detachedView);
         const nextUpdate = parseUpdate(message.update);
         if (differs(update, nextUpdate)) update = nextUpdate;
+        const nextTelemetrySchema = parseTelemetrySchema(message.telemetrySchema);
+        if (differs(telemetrySchema, nextTelemetrySchema)) telemetrySchema = nextTelemetrySchema;
         shipImagesEnabled = message.shipImages !== false;
         dashboardAutoSwitch = message.dashboardAutoSwitch !== false;
         if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
@@ -2030,6 +2054,7 @@
     shipImages={shipImagesEnabled}
     onshipimages={(enabled) => void setShipImages(enabled)}
     {update}
+    {telemetrySchema}
     {updateBlocked}
     {updateInstalling}
     {updateError}
@@ -2159,6 +2184,15 @@
         <a class="button" href={update.page} target="_blank" rel="noreferrer">RELEASE PAGE</a>
       {/if}
       <button class="button" disabled={updateInstalling} onclick={() => (updateDismissed = update?.latest ?? null)}>LATER</button>
+    </section>
+  {/if}
+
+  {#if telemetryNotice}
+    <section class="update-strip telemetry-strip" aria-live="polite">
+      <strong>◆ {telemetryNotice.title}</strong>
+      <span class="telemetry-strip-names" title={telemetrySchema?.unseen.join(", ")}>{telemetryNotice.names}</span>
+      <small>FIND THEM UNDER “OTHER” IN ALERTS & SOUNDS AND IN THE COCKPIT’S VALUE LISTS · ⚙ SETTINGS LISTS THEM ALL</small>
+      <button class="button" disabled={telemetrySeenSaving} onclick={() => void seeNewTelemetry()}>OK</button>
     </section>
   {/if}
 

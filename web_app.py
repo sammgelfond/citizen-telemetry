@@ -64,7 +64,7 @@ from grid_layout import (
 from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore
 from panel_packs import export_panel, import_panel, reveal_file
 from user_templates import TemplateStore, export_pack, import_pack, templates_path
-from game_schema import StreamSchema, game_executables, load_stream_schema
+from game_schema import StreamSchema, game_executables, load_seen_fields, load_stream_schema, save_seen_fields
 from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
 
 
@@ -145,6 +145,10 @@ class TelemetryWebApp:
         self.dashboard_auto_switch = load_auto_switch(self.dashboard_views_path)
         self.app_theme_path = app_theme_path()
         self.app_theme = load_app_theme(self.app_theme_path)
+        # The game's telemetry schema at the last connection, and the new values already seen.
+        self.telemetry_schema: dict[str, Any] | None = None
+        self.seen_fields_path = card_layout_path().with_name("telemetry-schema.json")
+        self.seen_fields = load_seen_fields(self.seen_fields_path)
         self.controls_path = controls_path()
         self.key_sender: GameKeySender | None = None
         # Ship flown last (profile key); kept while the game reports no class name.
@@ -294,6 +298,7 @@ class TelemetryWebApp:
         app.router.add_post("/api/ship-images/cache/clear", self._clear_ship_images_cache)
         app.router.add_get("/api/game-data", self._get_game_data)
         app.router.add_post("/api/game-data/reload", self._reload_game_data)
+        app.router.add_post("/api/telemetry-schema/seen", self._see_new_fields)
         app.router.add_get("/api/game-folder", self._get_game_folder)
         app.router.add_post("/api/game-folder", self._set_game_folder)
         app.router.add_post("/api/game-folder/browse", self._browse_game_folder)
@@ -588,6 +593,30 @@ class TelemetryWebApp:
         self.app_theme = theme
         await self._broadcast_state()
         return web.json_response({"theme": theme})
+
+    def _telemetry_schema_state(self) -> dict[str, Any] | None:
+        """{source, newFields, unseen} from the last connection; None before the first one."""
+        if self.telemetry_schema is None:
+            return None
+        fields = [field for field in self.telemetry_schema.get("newFields", []) if isinstance(field, str)]
+        return {
+            "source": self.telemetry_schema.get("source"),
+            "newFields": fields,
+            "unseen": [field for field in fields if field not in self.seen_fields],
+        }
+
+    async def _see_new_fields(self, request: web.Request) -> web.Response:
+        """PC only: OK on the NEW TELEMETRY notice. Only values still new are kept, so a value the
+        app learns later drops out, and one the game drops and adds again is shown again."""
+        state = self._telemetry_schema_state()
+        seen = set(state["newFields"]) if state else set()
+        try:
+            await asyncio.to_thread(save_seen_fields, self.seen_fields_path, seen)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the setting: {error}"}, status=500)
+        self.seen_fields = seen
+        await self._broadcast_state()
+        return web.json_response({"seen": sorted(seen)})
 
     # --- per-ship profiles -------------------------------------------------------------------
 
@@ -1336,6 +1365,8 @@ class TelemetryWebApp:
                     self.status_text = "LIVE TELEMETRY"
                     self.status_tone = "good"
                     self._record_frame(changes)
+                elif kind == "schema" and isinstance(payload, dict):
+                    self.telemetry_schema = payload
                 elif kind == "missions" and isinstance(payload, dict):
                     self.missions = payload
                 elif kind in {"error", "ended"}:
@@ -1405,6 +1436,7 @@ class TelemetryWebApp:
             "shipImages": self.ship_images.enabled,
             "shipImagesCleared": self.ship_images.cleared,
             "update": self.updates.snapshot(),
+            "telemetrySchema": self._telemetry_schema_state(),
             "dashboardAutoSwitch": self.dashboard_auto_switch,
             "appTheme": self.app_theme,
             "shipProfile": {"ship": self.ship, **self.active_profiles},
