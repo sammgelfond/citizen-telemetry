@@ -59,6 +59,24 @@ Les captures montrent des données de démonstration.
 
 L’API de télémétrie est **en lecture seule**. L’onglet COCKPIT ne s’en sert pas pour piloter le jeu : il met la fenêtre de Star Citizen au premier plan et simule la touche que vous avez configurée dans le jeu, comme le ferait votre clavier. Le mieux est de jouer en fenêtre sans bordure avec l’application sur un second écran. Si Star Citizen tourne en administrateur, lancez l’application de la même façon, sinon Windows bloque la touche. L’API ne fournit ni le nombre de munitions ni l’historique des tirs.
 
+## État des fonctionnalités
+
+Ce que le jeu envoie aujourd’hui décide de ce qui s’affiche. Vérifié sur Star Citizen LIVE, build `13220821` :
+
+| Marche | Fonctionnalité |
+| --- | --- |
+| ✅ | Instruments de vol : vitesse, vitesse verticale, G, altitude, cap, boost, densité de l’air |
+| ✅ | Train d’atterrissage et VTOL, systèmes du vaisseau, énergie, carburant et carburant quantique, armes, leurres et brouilleurs |
+| ✅ | À pied : constantes du pilote (santé, oxygène, faim, soif, température), environnement, activité récente |
+| ✅ | Missions (depuis `Game.log`), vrais noms des vaisseaux et des armes, caractéristiques des vaisseaux (depuis `Data.p4k`) |
+| ✅ | Boutons et panneaux COCKPIT, raccourcis du jeu, alertes sonores, téléphone, plein écran, thèmes |
+| ⏳ | **Boucliers** : la carte SHIELDS, la barre de bouclier de SHIP & SYSTEMS, la teinte du vaisseau selon le bouclier, les alertes et écrans de bouclier restent vides |
+| ⏳ | **Coque** : la barre de coque de SHIP & SYSTEMS, les alertes et écrans de coque restent vides |
+| ⏳ | **Mode NAV / SCM** : pas de badge de mode dans FLIGHT, et le cadran de vitesse ne peut pas suivre le mode ; un interrupteur NAV MODE envoie toujours sa touche mais son voyant reste éteint |
+| ❌ | Nombre de munitions et historique des tirs : la télémétrie ne les fournit pas |
+
+⏳ veut dire que l’application est prête mais que le jeu n’envoie pas encore ces valeurs : elles s’afficheront d’elles-mêmes si un patch les ajoute. Ce tableau est revérifié après chaque patch du jeu.
+
 ## Installation et lancement
 
 **Prérequis :** Windows 10 ou 11. Rien d’autre à installer.

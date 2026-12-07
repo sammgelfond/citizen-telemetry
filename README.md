@@ -59,6 +59,24 @@ The screenshots show illustrative preview data.
 
 The telemetry API is **read-only**. The COCKPIT tab does not use it to control the game: it brings the Star Citizen window to the front and simulates the key you bound in the game, exactly like your keyboard would. It works best with the game in borderless window mode and this app on a second screen. If Star Citizen runs as administrator, run this app the same way, or Windows blocks the key. The telemetry API does not provide ammunition counts or firing history.
 
+## Feature status
+
+What the game sends today decides what shows. Checked on Star Citizen LIVE build `13220821`:
+
+| Works | Feature |
+| --- | --- |
+| ✅ | Flight instruments: speed, vertical speed, G-force, altitude, heading, boost, air density |
+| ✅ | Landing gear and VTOL, ship systems, power, fuel and quantum fuel, weapons, decoys and noise |
+| ✅ | On foot: pilot vitals (health, oxygen, hunger, thirst, temperature), environment, recent activity |
+| ✅ | Missions (from `Game.log`), real ship and weapon names, ship specs (from `Data.p4k`) |
+| ✅ | COCKPIT buttons and panels, keybinds, sound alerts, phone, full screen, themes |
+| ⏳ | **Shields**: the SHIELDS card, the shield bar in SHIP & SYSTEMS, the ship's shield tint, shield alerts and screens stay empty |
+| ⏳ | **Hull**: the hull bar in SHIP & SYSTEMS, hull alerts and screens stay empty |
+| ⏳ | **NAV / SCM mode**: no mode badge in FLIGHT, and the speed dial cannot follow the mode; a NAV MODE switch still presses its key but its light stays off |
+| ❌ | Ammunition counts and firing history: the telemetry does not provide them |
+
+⏳ means the app is ready but the game does not send these values yet: they will show up by themselves if a patch adds them. This table is checked again after each game patch.
+
 ## Get started
 
 **Requirements:** Windows 10 or 11. Nothing else to install.
