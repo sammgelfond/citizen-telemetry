@@ -5,6 +5,11 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **Game folder.** If Star Citizen is installed somewhere the app does not look (it searches
+  `Program Files`, `Games` and the root of every drive), pick its folder in **⚙ SETTINGS → GAME
+  FOLDER**: type it or use **BROWSE…**. Your keybinds, missions, and the names and specs read from
+  the game then work again. **AUTO** goes back to searching.
+
 ## 1.0.0-rc.2 (2026-12-07)
 
 - **Shared panels.** Players share their COCKPIT panels in the new Panels discussions on GitHub.

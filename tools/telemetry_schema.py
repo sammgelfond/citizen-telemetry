@@ -223,10 +223,10 @@ def build_of(branch: Path) -> str | None:
 
 
 def default_executables() -> list[Path]:
-    from sc_keybinds import game_folders
+    from sc_keybinds import game_folder_path, game_folders, load_game_folder
 
     found = []
-    for folder in game_folders():
+    for folder in game_folders(load_game_folder(game_folder_path())):  # SETTINGS → GAME FOLDER first
         for branch in sorted(folder.iterdir()):
             exe = branch / "Bin64" / "StarCitizen.exe"
             if exe.is_file():

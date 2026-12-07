@@ -8,9 +8,11 @@ player's keyboard rebinds then replace the defaults. Game files are only read, n
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import string
+import uuid
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from typing import Any
@@ -215,9 +217,59 @@ def keybind_list(rebinds: dict[str, dict[str, Any]], game_defaults: list[dict[st
     return entries
 
 
-def game_folders() -> list[Path]:
-    """Star Citizen install folders found in the usual places on every drive."""
+def game_folder_path() -> Path:
+    """Where SETTINGS → GAME FOLDER keeps the folder the player picked."""
+    base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    return base / "CitizenTelemetry" / "game-folder.json"
+
+
+def _has_branch(folder: Path) -> bool:
+    return any((folder / branch).is_dir() for branch in BRANCHES)
+
+
+def game_root(folder: Path) -> Path | None:
+    """The StarCitizen folder (the one holding LIVE, PTU…) for a folder the player picked: that
+    folder itself, the branch folder inside it, or the Roberts Space Industries folder above it."""
+    candidates = [folder, folder / "StarCitizen"]
+    if folder.name.upper() in BRANCHES:
+        candidates.append(folder.parent)
+    try:
+        return next((candidate for candidate in candidates if _has_branch(candidate)), None)
+    except OSError:
+        return None
+
+
+def load_game_folder(path: Path) -> Path | None:
+    """The saved game folder; None (search every drive) when there is none or it is unreadable."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    folder = data.get("folder") if isinstance(data, dict) else None
+    return Path(folder) if isinstance(folder, str) and folder else None
+
+
+def save_game_folder(path: Path, folder: Path | None) -> None:
+    """Keep the picked folder (None goes back to searching every drive)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        temporary_path.write_text(json.dumps({"folder": str(folder) if folder else None}) + "\n", encoding="utf-8")
+        temporary_path.replace(path)
+    finally:
+        if temporary_path.exists():
+            temporary_path.unlink()
+
+
+def game_folders(chosen: Path | None = None) -> list[Path]:
+    """Star Citizen install folders: the one the player picked first, then those found in the
+    usual places on every drive."""
     found = []
+    try:
+        if chosen is not None and chosen.is_dir():  # a moved game or an unplugged drive is skipped
+            found.append(chosen)
+    except OSError:
+        pass
     for letter in string.ascii_uppercase:
         for base in (
             Path(f"{letter}:/Program Files/Roberts Space Industries/StarCitizen"),
@@ -225,7 +277,7 @@ def game_folders() -> list[Path]:
             Path(f"{letter}:/Games/Roberts Space Industries/StarCitizen"),
         ):
             try:
-                if base.is_dir():
+                if base.is_dir() and base not in found:
                     found.append(base)
             except OSError:
                 continue

@@ -156,6 +156,15 @@ class DetachedWindows:
         with self._lock:
             return [window for window in WINDOW_IDS if window in self._fullscreen]
 
+    def choose_folder(self, directory: str = "") -> str | None:
+        """Windows' folder picker over the main window; None when the player cancels."""
+        with self._lock:
+            main = self._main
+        choose = getattr(main, "choose_folder", None)
+        if choose is None:
+            raise RuntimeError("Picking a folder only works in the desktop app: type the path instead.")
+        return choose(directory)
+
     def open_main(self, url: str) -> WindowHandle:
         """The main window, where the player left it last time (and full screen if it was)."""
         if self.backend is None:
@@ -413,3 +422,7 @@ class _PyWebviewHandle:
 
     def toggle_fullscreen(self) -> None:
         self.window.toggle_fullscreen()
+
+    def choose_folder(self, directory: str) -> str | None:
+        picked = self.window.create_file_dialog(self.backend.webview.FileDialog.FOLDER, directory=directory)
+        return str(picked[0]) if picked else None

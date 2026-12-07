@@ -21,7 +21,16 @@ from app_updates import AppUpdates, updates_settings_path
 from app_themes import app_theme_path, load_app_theme, save_app_theme, APP_THEMES
 from cockpit_images import CockpitImages, cockpit_images_directory
 from controls import MAIN_ACTION, DEFAULT_CONTROLS, controls_path, find_action, find_button, validate_controls
-from sc_keybinds import game_data_dir, game_folders, load_keybinds
+from sc_keybinds import (
+    BRANCHES,
+    game_data_dir,
+    game_folder_path,
+    game_folders,
+    game_root,
+    load_game_folder,
+    load_keybinds,
+    save_game_folder,
+)
 from ship_profiles import DEFAULT_PROFILE, active_profile, get_profile, load_profiles, save_profile, ship_key
 from dashboard import DEFAULT_CARD_LAYOUT, card_layout_path, load_card_layout, save_card_layout
 from detached_windows import TAB_TITLES, WINDOW_IDS, DetachedWindows, windows_path
@@ -173,13 +182,16 @@ class TelemetryWebApp:
         # Where to look for the game (None: every drive) and where its default keys and mission
         # briefs are cached.
         self.game_folders: list[Path] | None = None
+        # SETTINGS → GAME FOLDER: the StarCitizen folder the player picked, looked at first.
+        self.game_folder_path = game_folder_path()
+        self.game_folder = load_game_folder(self.game_folder_path)
         self.game_data_dir = game_data_dir()
         self.mission_texts = GameTable(self.game_data_dir)
         # The names the game shows for ships and weapons, read from the followed Game.log's branch.
         self.item_names = GameTable(self.game_data_dir, load_item_names, "item names")
         # The flown ship's own specs (crew, size, speeds, tanks), from the same branch.
         self.ship_specs = GameTable(self.game_data_dir, load_ship_specs, "ship specs")
-        self.game_log = GameLogReader(texts=self.mission_texts)
+        self.game_log = GameLogReader(scan=self._scan_game_folders, texts=self.mission_texts)
         self._reloading_game_data = False
         self.game_log_watcher: GameLogWatcher | None = None
         self.missions: dict[str, Any] = self.game_log.snapshot()
@@ -281,6 +293,9 @@ class TelemetryWebApp:
         app.router.add_post("/api/ship-images/cache/clear", self._clear_ship_images_cache)
         app.router.add_get("/api/game-data", self._get_game_data)
         app.router.add_post("/api/game-data/reload", self._reload_game_data)
+        app.router.add_get("/api/game-folder", self._get_game_folder)
+        app.router.add_post("/api/game-folder", self._set_game_folder)
+        app.router.add_post("/api/game-folder/browse", self._browse_game_folder)
         app.router.add_post("/api/cockpit-images", self._add_cockpit_image)
         app.router.add_post("/api/remote/code", self._new_remote_code)
         app.router.add_post("/api/remote/revoke", self._revoke_remote)
@@ -643,7 +658,8 @@ class TelemetryWebApp:
     async def _get_keybinds(self, request: web.Request) -> web.Response:
         """The player's Star Citizen keybinds (read only), for the cockpit editor on the PC."""
         branch = request.query.get("branch")
-        return web.json_response(await asyncio.to_thread(load_keybinds, branch, self.game_folders, self.game_data_dir))
+        folders = await asyncio.to_thread(self._find_game_folders)
+        return web.json_response(await asyncio.to_thread(load_keybinds, branch, folders, self.game_data_dir))
 
     async def _get_controls(self, request: web.Request) -> web.Response:
         return await self._get_profile("controls", request)
@@ -964,7 +980,7 @@ class TelemetryWebApp:
             return web.json_response({"error": "Already reading the game data."}, status=409)
         self._reloading_game_data = True
         try:
-            folders = self.game_folders if self.game_folders is not None else await asyncio.to_thread(game_folders)
+            folders = await asyncio.to_thread(self._find_game_folders)
             tables = {"missions": self.mission_texts, "names": self.item_names, "specs": self.ship_specs}
             results = await asyncio.to_thread(reload_game_data, folders, self.game_data_dir, tables)
         finally:
@@ -972,6 +988,62 @@ class TelemetryWebApp:
         if not results:
             return web.json_response({"error": "Star Citizen was not found."}, status=404)
         return web.json_response({"branches": results})
+
+    def _scan_game_folders(self) -> list[Path]:
+        return game_folders(self.game_folder)
+
+    def _find_game_folders(self) -> list[Path]:
+        """Where to look for the game: the fixed list (tests, demo) or the picked folder, then every drive."""
+        return self.game_folders if self.game_folders is not None else self._scan_game_folders()
+
+    def _game_folder_view(self) -> dict[str, Any]:
+        found = []
+        for folder in self._find_game_folders():
+            try:
+                branches = [branch for branch in BRANCHES if (folder / branch).is_dir()]
+            except OSError:
+                continue
+            if branches:
+                found.append({"folder": str(folder), "branches": branches})
+        return {"chosen": str(self.game_folder) if self.game_folder else None, "found": found}
+
+    async def _get_game_folder(self, _request: web.Request) -> web.Response:
+        """SETTINGS → GAME FOLDER: the picked folder and every install found."""
+        return web.json_response(await asyncio.to_thread(self._game_folder_view))
+
+    async def _set_game_folder(self, request: web.Request) -> web.Response:
+        """Pick the StarCitizen folder by hand (null: search every drive again)."""
+        payload = await self._json_object(request)
+        if payload is None or "folder" not in payload:
+            return web.json_response({"error": "'folder' is missing."}, status=400)
+        raw = payload["folder"]
+        if raw is not None and not isinstance(raw, str):
+            return web.json_response({"error": "'folder' must be text or null."}, status=400)
+        text = (raw or "").strip().strip('"').strip()
+        folder: Path | None = None
+        if text:
+            folder = await asyncio.to_thread(game_root, Path(text))
+            if folder is None:
+                return web.json_response(
+                    {"error": "No Star Citizen install in this folder: pick the StarCitizen folder, the one that holds LIVE."},
+                    status=400,
+                )
+        try:
+            await asyncio.to_thread(save_game_folder, self.game_folder_path, folder)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the setting: {error}"}, status=500)
+        self.game_folder = folder
+        self.game_log.rescan()
+        return web.json_response(await asyncio.to_thread(self._game_folder_view))
+
+    async def _browse_game_folder(self, _request: web.Request) -> web.Response:
+        """BROWSE…: Windows' own folder picker, over the main window; null when cancelled."""
+        start = str(self.game_folder) if self.game_folder else ""
+        try:
+            picked = await asyncio.to_thread(self.windows.choose_folder, start)
+        except RuntimeError as error:
+            return web.json_response({"error": str(error)}, status=409)
+        return web.json_response({"folder": picked})
 
     async def _get_current_sounds(self, _request: web.Request) -> web.Response:
         try:

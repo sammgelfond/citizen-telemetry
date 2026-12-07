@@ -168,9 +168,78 @@
     }
   }
 
+  // GAME FOLDER: where Star Citizen is installed, when it is not in the usual places.
+  type GameInstall = { folder: string; branches: string[] };
+  let chosenFolder = $state<string | null>(null);
+  let installs = $state<GameInstall[] | null>(null);
+  let folderInput = $state("");
+  let folderBusy = $state(false);
+  let folderMessage = $state("");
+  let folderTone = $state<"muted" | "good" | "error">("muted");
+
+  function readFolders(raw: Record<string, unknown>) {
+    chosenFolder = typeof raw.chosen === "string" ? raw.chosen : null;
+    const list = Array.isArray(raw.found) ? raw.found : [];
+    installs = list.flatMap((item) => {
+      const entry = item as Record<string, unknown> | null;
+      if (!entry || typeof entry.folder !== "string" || !Array.isArray(entry.branches)) return [];
+      return [{ folder: entry.folder, branches: entry.branches.filter((branch): branch is string => typeof branch === "string") }];
+    });
+  }
+
+  async function post(path: string, body: unknown): Promise<Record<string, unknown>> {
+    const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : `Request failed (${response.status}).`);
+    return data;
+  }
+
+  async function loadFolder() {
+    try {
+      readFolders(await request("/api/game-folder", "GET"));
+      folderInput = chosenFolder ?? "";
+    } catch (problem) {
+      folderMessage = problem instanceof Error ? problem.message : String(problem);
+      folderTone = "error";
+    }
+  }
+
+  async function saveFolder(folder: string | null) {
+    folderBusy = true;
+    folderMessage = "";
+    try {
+      readFolders(await post("/api/game-folder", { folder }));
+      folderInput = chosenFolder ?? "";
+      folderMessage = chosenFolder ? "FOLDER SAVED" : "SEARCHING EVERY DRIVE";
+      folderTone = "good";
+      void loadGameData();
+    } catch (problem) {
+      folderMessage = problem instanceof Error ? problem.message : String(problem);
+      folderTone = "error";
+    } finally {
+      folderBusy = false;
+    }
+  }
+
+  async function browseFolder() {
+    folderBusy = true;
+    folderMessage = "";
+    try {
+      const picked = (await post("/api/game-folder/browse", {})).folder;
+      folderBusy = false;
+      if (typeof picked === "string" && picked) await saveFolder(picked);
+    } catch (problem) {
+      folderMessage = problem instanceof Error ? problem.message : String(problem);
+      folderTone = "error";
+    } finally {
+      folderBusy = false;
+    }
+  }
+
   onMount(() => {
     void load();
     void loadGameData();
+    void loadFolder();
   });
 </script>
 
@@ -250,6 +319,38 @@
         {/if}
         Only GitHub is asked, with nothing about you.
       </p>
+    </section>
+
+    <section>
+      <h3>GAME FOLDER</h3>
+      <p class="muted">Where Star Citizen is installed, for your keybinds, missions and game data. The live telemetry works without it.</p>
+      {#if installs === null}
+        <p class="muted"><b>…</b></p>
+      {:else if installs.length === 0}
+        <p class="muted"><b>Star Citizen was not found</b></p>
+      {:else}
+        <ul class="branches">
+          {#each installs as install (install.folder)}
+            <li><b>{install.branches.join(" · ")}</b> <span>{install.folder}{install.folder === chosenFolder ? " (yours)" : ""}</span></li>
+          {/each}
+        </ul>
+      {/if}
+      <input
+        class="folder-input"
+        type="text"
+        spellcheck="false"
+        aria-label="Star Citizen folder"
+        placeholder="C:\Program Files\Roberts Space Industries\StarCitizen"
+        bind:value={folderInput}
+        onkeydown={(event) => { if (event.key === "Enter" && folderInput.trim()) void saveFolder(folderInput); }}
+      />
+      <div class="row">
+        <button class="button" disabled={folderBusy} onclick={browseFolder}>BROWSE…</button>
+        <button class="button" disabled={folderBusy || !folderInput.trim() || folderInput.trim() === chosenFolder} onclick={() => saveFolder(folderInput)}>USE THIS FOLDER</button>
+        {#if chosenFolder}<button class="button" disabled={folderBusy} onclick={() => saveFolder(null)}>AUTO</button>{/if}
+        {#if folderMessage}<span class={`message tone-${folderTone}`} role="status">{folderMessage}</span>{/if}
+      </div>
+      <p class="muted">The app looks in the usual places on every drive. If you installed the game somewhere else, pick the StarCitizen folder, the one that holds LIVE. AUTO forgets it.</p>
     </section>
 
     <section>
@@ -423,6 +524,22 @@
 
   .branches span {
     color: var(--text);
+  }
+
+  .folder-input {
+    width: 100%;
+    min-width: 0;
+    min-height: 32px;
+    padding: 5px 8px;
+    border: 1px solid var(--edge);
+    border-radius: calc(4px * var(--round));
+    background: var(--panel-deep);
+    color: var(--text);
+    font: 0.8rem var(--font-mono);
+  }
+
+  .folder-input::placeholder {
+    color: color-mix(in srgb, var(--muted) 70%, transparent);
   }
 
   .row {

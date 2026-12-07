@@ -424,6 +424,10 @@ class GameLogReader:
         self._previous = None
         self._looked_up = set()
 
+    def rescan(self) -> None:
+        """Look for the game again at the next poll (the player picked another folder)."""
+        self._scanned = None
+
     def _game_folders(self) -> list[Path]:
         if self.folders is not None:
             return self.folders
