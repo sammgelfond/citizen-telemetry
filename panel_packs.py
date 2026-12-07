@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import subprocess
 import uuid
 from pathlib import Path
 from typing import Any
@@ -69,6 +70,12 @@ def export_panel(panel: object, images: CockpitImages, directory: Path) -> Path:
     path = directory / _pack_file_name(cleaned["title"], "panel")
     _write_json_atomically(path, pack)
     return path
+
+
+def reveal_file(path: Path) -> None:
+    """Open Windows Explorer on the folder holding path, with the file selected (SHOW FILE after EXPORT)."""
+    # One string: explorer reads "/select," and the quoted path as a whole, spaces included.
+    subprocess.Popen(f'explorer /select,"{path}"')
 
 
 def import_panel(pack: object, images: CockpitImages) -> dict[str, Any]:

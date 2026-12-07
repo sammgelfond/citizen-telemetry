@@ -5,6 +5,10 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **Shared panels.** Players share their COCKPIT panels in the new Panels discussions on GitHub.
+  **+ PANEL → BROWSE SHARED PANELS** opens them in your browser, and after an **EXPORT**,
+  **SHOW FILE** opens the folder with the file selected, ready to attach.
+
 ## 1.0.0-rc.1 (2026-12-06)
 
 - **Lighter page.** Bars, dials and needles no longer animate toward each new value: values

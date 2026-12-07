@@ -72,7 +72,5 @@ body:
     attributes:
       label: Before you post
       options:
-        - label: Every button presses one key per press. The panel has no SEQUENCE buttons (RSI's Terms of Service ban automated inputs).
-          required: true
         - label: The screenshot and the file show nothing personal (handle, Windows user name).
           required: true

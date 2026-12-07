@@ -53,7 +53,7 @@ from grid_layout import (
     save_grid_layout,
 )
 from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore
-from panel_packs import export_panel, import_panel
+from panel_packs import export_panel, import_panel, reveal_file
 from user_templates import TemplateStore, export_pack, import_pack, templates_path
 from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
 
@@ -153,6 +153,8 @@ class TelemetryWebApp:
         self.templates = TemplateStore(templates_path())
         self.template_export_dir = TEMPLATE_EXPORT_DIR
         self.panel_export_dir = PANEL_EXPORT_DIR
+        self.last_panel_export: Path | None = None  # SHOW FILE opens only this file
+        self.reveal_file = reveal_file
         self.remote_port = REMOTE_PORT
         self.remote_bind = "0.0.0.0"  # every interface; the guard still only answers home-network devices
         self.remote_hosts: set[str] | None = None  # LAN addresses the phone may use as Host
@@ -310,6 +312,7 @@ class TelemetryWebApp:
         # Whole panels in a file, to share them (PC only, like templates).
         app.router.add_post("/api/panels/export", self._export_panel)
         app.router.add_post("/api/panels/import", self._import_panel)
+        app.router.add_post("/api/panels/show", self._show_panel_file)
         app.router.add_get("/{path:.*}", self._serve_file)
         return app
 
@@ -1109,11 +1112,23 @@ class TelemetryWebApp:
             return web.json_response({"error": str(error)}, status=400)
         except OSError as error:
             return web.json_response({"error": f"Could not export the panel: {error}"}, status=500)
+        self.last_panel_export = path
         try:
             shown = str(path.relative_to(DATA_ROOT))
         except ValueError:
             shown = str(path)
         return web.json_response({"file": shown})
+
+    async def _show_panel_file(self, request: web.Request) -> web.Response:
+        """SHOW FILE: the last exported panel file in Explorer. Never a path from the request."""
+        path = self.last_panel_export
+        if path is None or not path.is_file():
+            return web.json_response({"error": "Export the panel first."}, status=404)
+        try:
+            self.reveal_file(path)
+        except OSError as error:
+            return web.json_response({"error": f"Could not open the folder: {error}"}, status=500)
+        return web.json_response({"ok": True})
 
     async def _import_panel(self, request: web.Request) -> web.Response:
         """The panel of a panel file, checked, with new identifiers; the editor adds it, DONE saves it."""

@@ -47,6 +47,8 @@ class PanelPackTests(unittest.IsolatedAsyncioTestCase):
         self.app.cockpit_images = CockpitImages(self.base / "images")
         self.app.remote = RemoteAccess(self.base / "phone.json")
         self.app.key_sender = fake_sender(FakeBackend())
+        self.revealed: list[Path] = []
+        self.app.reveal_file = self.revealed.append  # never opens Explorer in tests
         self.pc = TestClient(TestServer(self.app._create_http_app()))
         self.phone = TestClient(TestServer(self.app._create_remote_app()))
         await self.pc.start_server()
@@ -65,6 +67,18 @@ class PanelPackTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(files), 1)
         self.assertTrue(files[0].name.startswith("my-deck--"))
         return json.loads(files[0].read_text(encoding="utf-8"))
+
+    async def test_show_file_opens_only_the_last_export(self) -> None:
+        response = await self.pc.post("/api/panels/show", json={})
+        self.assertEqual(response.status, 404, "nothing exported yet")
+        await self.export(sample_panel(self.picture))
+        response = await self.pc.post("/api/panels/show", json={"path": "C:/Windows/notepad.exe"})
+        self.assertEqual(response.status, 200, await response.text())
+        files = list((self.base / "saves" / "panels").glob("*.json"))
+        self.assertEqual(self.revealed, files, "the exported file, never a path from the request")
+        response = await self.phone.post("/api/panels/show", json={})
+        self.assertNotEqual(response.status, 200, "PC only")
+        self.assertEqual(len(self.revealed), 1)
 
     async def test_export_then_import_on_another_pc(self) -> None:
         pack = await self.export(sample_panel(self.picture))

@@ -247,6 +247,7 @@
   function say(text: string, tone: "muted" | "good" | "error" = "muted") {
     message = text;
     messageTone = tone;
+    exported = false;
   }
 
 
@@ -597,6 +598,10 @@
 
   /** A panel file is being written or read. */
   let panelBusy = $state(false);
+  /** The message is about a fresh EXPORT: SHOW FILE sits beside it. */
+  let exported = $state(false);
+  /** Where players share their panels (GitHub Discussions, category "panels"). */
+  const SHARED_PANELS_URL = "https://github.com/sammgelfond/citizen-telemetry/discussions/categories/panels";
 
   /** EXPORT: the panel as shown (saved or not), with its pictures, in a file to share. */
   async function exportPanel(panel: CockpitPanel) {
@@ -613,11 +618,26 @@
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Could not export the panel.");
-      say(`${panel.title || "The panel"} exported to ${body.file}. Send that file to share it; + PANEL → IMPORT FROM FILE adds it on another PC.`, "good");
+      say(`${panel.title || "The panel"} exported to ${body.file}. Share it in + PANEL → BROWSE SHARED PANELS; + PANEL → IMPORT FROM FILE adds it on another PC.`, "good");
+      exported = true;
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
     } finally {
       panelBusy = false;
+    }
+  }
+
+  /** SHOW FILE: the panel file just exported, in Explorer (the server opens only that file). */
+  async function showExportedFile() {
+    try {
+      const response = await fetch("/api/panels/show", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}"
+      });
+      if (!response.ok) throw new Error((await response.json()).error ?? "Could not open the folder.");
+    } catch (error) {
+      say(error instanceof Error ? error.message : String(error), "error");
     }
   }
 
@@ -1211,6 +1231,10 @@
                     }}
                   />
                 </label>
+                <a class="preset-link" role="menuitem" href={SHARED_PANELS_URL} target="_blank" rel="noreferrer" onclick={() => (presetMenu = false)}>
+                  <strong>BROWSE SHARED PANELS ↗</strong>
+                  <small>Panels made by other players, and where to share yours (opens GitHub in your browser).</small>
+                </a>
               </div>
             {/if}
           </div>
@@ -1227,6 +1251,9 @@
       <span class="profile-chip" title="Panels in use for this ship">{profileLabel(info.profile)}</span>
     {/if}
     <p class={`cockpit-message tone-${messageTone}`} role="status">{message}</p>
+    {#if exported}
+      <button class="button" onclick={showExportedFile} title="Open the folder of the file just exported">SHOW FILE</button>
+    {/if}
   </div>
 
   {#if editing}
@@ -1972,6 +1999,18 @@
     cursor: default;
   }
 
+  .preset-link {
+    display: grid;
+    gap: 3px;
+    padding: 8px 10px;
+    border: 1px solid var(--edge-soft);
+    border-radius: calc(6px * var(--round));
+    background: var(--panel-deep);
+    text-decoration: none;
+  }
+
+  .preset-link:hover,
+  .preset-link:focus-visible,
   .preset-file:hover,
   .preset-file:focus-within,
   .preset-menu button:hover,
