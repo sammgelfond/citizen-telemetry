@@ -2,8 +2,8 @@ Citizen Telemetry
 Copyright (c) 2026 sammgelfond. All rights reserved.
 
 This software is not open source. The source code is public so that people can
-read it and test the app, but no license to it is granted except as written
-below.
+read it, test the app and change it for non-commercial purposes, but no license
+to it is granted except as written below.
 
 1. Permission to use
 
@@ -11,26 +11,37 @@ below.
    of charge, for your own personal, non-commercial use, including testing it
    and reporting problems.
 
-2. What is not allowed
+2. Permission to change
+
+   You may change this software, or make other software from it or from parts
+   of it, and you may share a changed version free of charge, as long as:
+   - it keeps this license and every copyright notice, and this license covers
+     the changed version as a whole;
+   - it credits the original work ("based on Citizen Telemetry by sammgelfond")
+     and links to the official repository;
+   - it says clearly that it is a changed version and who changed it, and is
+     not presented as the official app or as approved by the copyright holder;
+   - it is not used for any commercial purpose (see section 3).
+
+3. What is not allowed
 
    Without written permission from the copyright holder, you may not:
-   - copy, publish, share or distribute this software or any part of it, in
-     its original or a changed form, except by linking to the official
+   - sell this software or a changed version, rent it, put it behind a
+     paywall, or use it in any paid product or service, or for any other
+     commercial purpose;
+   - share the unchanged software other than by linking to the official
      repository or its release pages;
-   - change it, or make other software from it or from parts of it;
-   - sell it, rent it, put it behind a paywall, or use it in any paid product
-     or service;
    - remove or change this license or any copyright notice.
 
-   Forking the repository on GitHub is allowed only as far as the GitHub Terms
-   of Service require. It does not give any of the rights above.
+4. Your changes and feedback
 
-3. Feedback
+   You keep the copyright of the changes you write. But if you publish a
+   changed version, or send ideas, bug reports or code changes, you grant the
+   copyright holder a free, worldwide, permanent and irrevocable right to use,
+   copy, change and include your changes in this software and in any future
+   version of it, under any terms, without owing you anything.
 
-   If you send ideas, bug reports or code changes, the copyright holder may use
-   them in this software freely, without owing you anything.
-
-4. Third-party software and content
+5. Third-party software and content
 
    This software uses third-party libraries, which keep their own licenses.
    See THIRD_PARTY_NOTICES.md. Ship images downloaded from FleetYards.net and
@@ -41,7 +52,7 @@ below.
    independent community project, not affiliated with or endorsed by Cloud
    Imperium Games.
 
-5. No warranty
+6. No warranty
 
    This software is provided "as is", without warranty of any kind, express or
    implied, including the warranties of merchantability, fitness for a
@@ -49,7 +60,7 @@ below.
    holder be liable for any claim, damages or other liability arising from the
    software or its use, including any effect on your game account.
 
-6. Ending
+7. Ending
 
    These permissions end automatically if you break this license. The copyright
    holder may offer future versions under different terms.

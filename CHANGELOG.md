@@ -5,6 +5,9 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **License.** You may now change the app and share your changed version for free, with credit
+  and the same license; commercial use is still not allowed. If you publish changes, the author
+  may reuse them in the official app. See `LICENSE`.
 - **New telemetry from a game patch shows up by itself.** The app now reads the telemetry layout
   built into `StarCitizen.exe` each time it connects (read only, under a second). A value CIG adds
   in a patch appears in the ALERTS & SOUNDS and COCKPIT value lists (under "Other") and in the

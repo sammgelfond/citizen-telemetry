@@ -200,6 +200,6 @@ Citizen Telemetry est gratuit et le restera, sans fonctions payantes. Si l’app
 
 ## Licence
 
-Citizen Telemetry est gratuit à télécharger et à utiliser pour un usage personnel et non commercial, mais ce n’est pas un logiciel open source : il est interdit de le redistribuer, de le modifier ou de le vendre. Voir [LICENSE](LICENSE). Les bibliothèques tierces gardent leurs propres licences : voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Citizen Telemetry est gratuit à télécharger et à utiliser pour un usage personnel et non commercial. Ce n’est pas un logiciel open source, mais vous pouvez le modifier et partager gratuitement votre version modifiée, à condition de garder la licence, de citer le projet d’origine avec un lien vers ce dépôt, d’indiquer qu’il s’agit d’une version modifiée et de ne jamais l’utiliser à des fins commerciales (pas de vente, pas d’accès payant, pas de produit ou service payant). Si vous publiez des modifications, l’auteur peut les reprendre dans l’application officielle. Voir [LICENSE](LICENSE) pour les conditions exactes. Les bibliothèques tierces gardent leurs propres licences : voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Ce projet communautaire indépendant n’est pas affilié à Cloud Imperium Games.
