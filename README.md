@@ -81,8 +81,11 @@ What the game sends today decides what shows. Checked on Star Citizen LIVE build
 
 **Requirements:** Windows 10 or 11. Nothing else to install.
 
-1. Download `CitizenTelemetry-VERSION-windows.zip` from the [releases](../../releases) and unzip it anywhere (not in `Program Files`).
-2. Double-click `CitizenTelemetry.exe`. The first time, Windows SmartScreen may say it does not know the app (it is not signed): click **More info**, then **Run anyway**.
+1. Download `CitizenTelemetry-VERSION-setup.exe` from the [releases](../../releases) and run it. The first time, Windows SmartScreen may say it does not know the app (it is not signed): click **More info**, then **Run anyway**. It installs for your Windows account only (no administrator), in `%LOCALAPPDATA%\Programs\CitizenTelemetry`, adds Citizen Telemetry to the Start menu and, if you leave the box ticked, to your desktop. Uninstall it from Windows **Settings → Apps**; your settings stay.
+2. Start **Citizen Telemetry** from its shortcut.
+
+**Rather not install?** Download `CitizenTelemetry-VERSION-windows.zip` instead, unzip it anywhere (not in `Program Files`) and double-click `CitizenTelemetry.exe`. Both update themselves the same way.
+
 3. Turn on the game's telemetry (see below), then enter the game. Data normally becomes available after your character spawns.
 
 ### Turn on the game's telemetry
@@ -171,7 +174,7 @@ Run the Python tests with:
 .\.venv\Scripts\python.exe -m unittest
 ```
 
-Build `CitizenTelemetry.exe` and its zip (needs `requirements-dev.txt` in `.venv`) from Git Bash:
+Build `CitizenTelemetry.exe`, its zip and, when [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed (`winget install JRSoftware.InnoSetup`), its installer (needs `requirements-dev.txt` in `.venv`) from Git Bash:
 
 ```bash
 tools/build_exe.sh OUT_DIR

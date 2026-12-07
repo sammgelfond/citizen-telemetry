@@ -5,6 +5,10 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **Installer.** Releases now also come as `CitizenTelemetry-VERSION-setup.exe`: it installs the
+  app for your Windows account (no administrator), with a Start menu shortcut and a desktop one,
+  and Windows **Settings → Apps** uninstalls it (your settings stay). The zip is still there for
+  those who prefer it, and both update themselves the same way.
 - **The phone's screen stays on in FULL SCREEN.** Phone browsers refuse to keep the screen on for
   the app's local (HTTP) link, so the screen turned off after the phone's sleep delay. In FULL
   SCREEN the app now plays a tiny invisible, silent video in a loop, which keeps the screen on; it

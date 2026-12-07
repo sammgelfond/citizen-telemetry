@@ -81,8 +81,11 @@ Ce que le jeu envoie aujourd’hui décide de ce qui s’affiche. Vérifié sur 
 
 **Prérequis :** Windows 10 ou 11. Rien d’autre à installer.
 
-1. Téléchargez `CitizenTelemetry-VERSION-windows.zip` dans les [releases](../../releases) et décompressez-le où vous voulez (pas dans `Program Files`).
-2. Double-cliquez sur `CitizenTelemetry.exe`. La première fois, Windows SmartScreen peut dire qu’il ne connaît pas l’application (elle n’est pas signée) : cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
+1. Téléchargez `CitizenTelemetry-VERSION-setup.exe` dans les [releases](../../releases) et lancez-le. La première fois, Windows SmartScreen peut dire qu’il ne connaît pas l’application (elle n’est pas signée) : cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Il installe pour votre compte Windows seulement (sans administrateur), dans `%LOCALAPPDATA%\Programs\CitizenTelemetry`, ajoute Citizen Telemetry au menu Démarrer et, si vous laissez la case cochée, sur le bureau. Désinstallez-le depuis **Paramètres → Applications** de Windows ; vos réglages restent.
+2. Lancez **Citizen Telemetry** depuis son raccourci.
+
+**Vous préférez ne rien installer ?** Téléchargez plutôt `CitizenTelemetry-VERSION-windows.zip`, décompressez-le où vous voulez (pas dans `Program Files`) et double-cliquez sur `CitizenTelemetry.exe`. Les deux se mettent à jour de la même façon.
+
 3. Activez la télémétrie du jeu (voir ci-dessous), puis entrez dans le jeu. Les données sont généralement disponibles après l’apparition de votre personnage.
 
 ### Activer la télémétrie du jeu
@@ -171,7 +174,7 @@ Lancez les tests Python avec :
 .\.venv\Scripts\python.exe -m unittest
 ```
 
-Construisez `CitizenTelemetry.exe` et son zip (il faut `requirements-dev.txt` dans `.venv`) depuis Git Bash :
+Construisez `CitizenTelemetry.exe`, son zip et, quand [Inno Setup 6](https://jrsoftware.org/isinfo.php) est installé (`winget install JRSoftware.InnoSetup`), son installateur (il faut `requirements-dev.txt` dans `.venv`) depuis Git Bash :
 
 ```bash
 tools/build_exe.sh OUT_DIR
