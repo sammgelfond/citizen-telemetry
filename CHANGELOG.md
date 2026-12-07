@@ -5,6 +5,11 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **The phone's screen stays on in FULL SCREEN.** Phone browsers refuse to keep the screen on for
+  the app's local (HTTP) link, so the screen turned off after the phone's sleep delay. In FULL
+  SCREEN the app now plays a tiny invisible, silent video in a loop, which keeps the screen on; it
+  stops when you leave FULL SCREEN and never pauses your music.
+
 ## 1.0.0-rc.3 (2026-12-07)
 
 - **NEW TELEMETRY notice.** When a game patch adds telemetry values the app does not show yet, a
