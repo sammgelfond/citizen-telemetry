@@ -365,6 +365,11 @@ if os.environ.get("PTUDATA"):
     app.latest_values.update(json.loads((Path(__file__).resolve().parents[1] / "perf" / "ptu_values.json").read_text(encoding="utf-8")))
     # The contract's time limit, 72 minutes from now, so the card shows a real countdown.
     app.latest_values["actor.state.tracked_contract.details.ends_at_unix_ms"] = str(int(time.time() * 1000) + 72 * 60_000)
+    # GAMESTATE=FRONT_END|LOADING|MENU: the header's game chip (main menu, loading, a menu open in game).
+    if os.environ.get("GAMESTATE") == "MENU":
+        app.latest_values["game.menu_open"] = True
+    elif os.environ.get("GAMESTATE"):
+        app.latest_values["game.state"] = "GAME_STATE_" + os.environ["GAMESTATE"]
 # LOCOMOTION=ON_FOOT / EVA / SEATED: what the player is doing (the dashboard's AUTO follows it).
 if os.environ.get("LOCOMOTION"):
     app.latest_values["actor.state.locomotion"] = "ACTOR_LOCOMOTION_STATE_" + os.environ["LOCOMOTION"]

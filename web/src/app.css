@@ -386,6 +386,16 @@ button {
   color: var(--signal);
 }
 
+.game-status {
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 47%, var(--panel));
+  border-radius: 999px;
+  color: var(--accent-bright);
+  font: 700 0.57rem/1.15 var(--font-mono);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
 .status-dot {
   width: 7px;
   height: 7px;
@@ -2239,6 +2249,7 @@ button {
 
 .telemetry-footer {
   display: flex;
+  flex-wrap: wrap;
   min-height: 19px;
   align-items: center;
   gap: 7px;
@@ -2248,6 +2259,10 @@ button {
 
 .telemetry-footer span:first-child {
   color: var(--signal);
+}
+
+.telemetry-footer .performance.warn {
+  color: var(--warning);
 }
 
 .telemetry-footer i {

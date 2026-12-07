@@ -3,7 +3,7 @@
 #
 #   tools/screenshots/shoot.sh WORK_DIR [NAME...]
 #
-# NAME: new-telemetry / new-telemetry-settings (the NEW TELEMETRY notice, SETTINGS → TELEMETRY), dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT; dashboard-foot-ptu: with the PTU's made-up values, MISSIONS from the tracked contract; dashboard-ptu: the same in SHIP, FLIGHT shows QUANTUM; both: ENVIRONMENT shows the location) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared phone-panel (the PHONE window) (default: all),
+# NAME: new-telemetry / new-telemetry-settings (the NEW TELEMETRY notice, SETTINGS → TELEMETRY), dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT; dashboard-foot-ptu: with the PTU's made-up values, MISSIONS from the tracked contract; dashboard-ptu: the same in SHIP, FLIGHT shows QUANTUM; both: ENVIRONMENT shows the location and the footer the game's performance; dashboard-ptu-menu: the MENU OPEN chip) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared phone-panel (the PHONE window) (default: all),
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open;
 # cockpit-binds: the FROM GAME KEYBINDS list open; REALGAME=1 reads the installed game's binds, for a local check only),
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…e: the DASHBOARD tab's own cards, e has MISSIONS; cockpit-cards-list: three of them saved; cockpit-edit / cockpit-edit-folded: the editor, with its side columns open or folded;
@@ -75,6 +75,7 @@ for name in "${NAMES[@]}"; do
     dashboard-foot-full) DEMO_ENV+=(LOCOMOTION=ON_FOOT); shot dashboard-foot-full 900 "" "FULL%20SCREEN" ;;
     dashboard-foot-ptu) DEMO_ENV+=(LOCOMOTION=ON_FOOT PTUDATA=1); shot dashboard-foot-ptu 900 "" NOCLICK ;;
     dashboard-ptu) DEMO_ENV+=(PTUDATA=1); shot dashboard-ptu 1180 "" NOCLICK ;;
+    dashboard-ptu-menu) DEMO_ENV+=(PTUDATA=1 GAMESTATE=MENU LOCOMOTION=ON_FOOT); shot dashboard-ptu-menu 900 "" NOCLICK ;;
     cockpit) shot cockpit 760 cockpit NOCLICK ;;
     cockpit-sequence) shot cockpit-sequence 1000 cockpit "EDIT%20PANELS" "TAKEOFF" ;;
     cockpit-widgets) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-widgets 900 cockpit NOCLICK ;;

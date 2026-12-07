@@ -5,6 +5,10 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **The game's state and performance (when the game sends them).** With game versions whose
+  telemetry reports them (PTU), the header shows MAIN MENU, LOADING or MENU OPEN while you are not
+  playing, and the bar at the bottom shows your frame rate, ping, packet loss, the server's frame
+  rate and video memory (in amber when one looks bad). Today's LIVE game does not send them.
 - **ENVIRONMENT: where you are (when the game sends it).** With game versions whose telemetry
   reports the player's location (PTU), the ENVIRONMENT card starts with a line naming the place
   (system › planet › place), its jurisdiction, ARMISTICE ZONE when you are in one, and your

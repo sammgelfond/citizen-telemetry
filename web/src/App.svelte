@@ -81,6 +81,7 @@
   import ActivityPanel from "./ActivityPanel.svelte";
   import MissionPanel from "./MissionPanel.svelte";
   import { NO_MISSIONS, parseMissions, type MissionsState } from "./missions";
+  import { gameStatus, performanceParts } from "./gameState";
   import { parseItemNames, type ItemNames } from "./weapons";
   import { parseShipSpecs, specsFor, type ShipSpecs } from "./shipSpecs";
   import { SYSTEM_INDICATORS } from "./cards";
@@ -543,6 +544,9 @@
   $: shownGrid = upright && !editLayout ? portraitGrid(orderedGrid) : orderedGrid;
   $: gridRows = Math.max(1, bottomRow(shownGrid) + (editLayout ? EDIT_SPARE_ROWS : 0));
   $: fieldCount = Object.keys(values).length;
+  // From the game's `game` frame (PTU and later): nothing in LIVE.
+  $: gameChip = gameStatus(values);
+  $: performance = performanceParts(values);
   $: enabledSoundCount = Object.values(savedSounds).filter((sound) => sound.enabled && sound.audio).length;
   $: customSoundRules = Object.values(savedSounds).filter(
     (sound): sound is StoredSoundAlert & { custom: true } => sound.custom === true
@@ -2111,6 +2115,7 @@
         <small>SHIP</small>
         <strong>{shipDisplayName(value("vehicle.state.class_name", values)) ?? "NO SIGNAL"}</strong>
       </div>
+      {#if gameChip}<div class="game-status" title="What the game says it is doing">{gameChip}</div>{/if}
       <div class:good={statusTone === "good"} class:warn={statusTone !== "good"} class="live-status">
         <span class="status-dot"></span>
         <span>{statusText}</span>
@@ -2841,5 +2846,8 @@
   <footer class="telemetry-footer">
     <span>STREAM {statusTone === "good" ? "ACTIVE" : "WAITING"}</span>
     <i>·</i><span>{fieldCount} FIELDS</span>
+    {#each performance as part (part.text.split(" ")[0])}
+      <i>·</i><span class="performance" class:warn={part.warn}>{part.text}</span>
+    {/each}
   </footer>
 </main>
