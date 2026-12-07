@@ -64,6 +64,7 @@ from grid_layout import (
 from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore
 from panel_packs import export_panel, import_panel, reveal_file
 from user_templates import TemplateStore, export_pack, import_pack, templates_path
+from game_schema import StreamSchema, game_executables, load_stream_schema
 from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
 
 
@@ -989,6 +990,11 @@ class TelemetryWebApp:
             return web.json_response({"error": "Star Citizen was not found."}, status=404)
         return web.json_response({"branches": results})
 
+    def _telemetry_schema(self) -> StreamSchema:
+        """The game's own telemetry schema (StarCitizen.exe of the branch played last), else the app's.
+        Runs on the connection's thread."""
+        return load_stream_schema(game_executables(self.game_log.path, self._find_game_folders()))
+
     def _scan_game_folders(self) -> list[Path]:
         return game_folders(self.game_folder)
 
@@ -1267,7 +1273,7 @@ class TelemetryWebApp:
                 self.frame_count = 0
                 self.status_text = f"CONNECTING TO {self.current_address}…"
                 self.status_tone = "warning"
-                self.connection = TelemetryConnection(self.current_address, self.messages)
+                self.connection = TelemetryConnection(self.current_address, self.messages, self._telemetry_schema)
                 self.connection.start()
         elif action == "disconnect":
             if self.connection is not None:

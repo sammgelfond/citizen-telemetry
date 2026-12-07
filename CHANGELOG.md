@@ -5,6 +5,10 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **New telemetry from a game patch shows up by itself.** The app now reads the telemetry layout
+  built into `StarCitizen.exe` each time it connects (read only, under a second). A value CIG adds
+  in a patch appears in the ALERTS & SOUNDS and COCKPIT value lists (under "Other") and in the
+  logs without waiting for an app update. If it cannot be read, the app works as before.
 - **Mission briefs show the real scrip reward.** "[Scrip Amount] MG Scrip" now reads "4 MG Scrip":
   the app takes the amount the contract sets in the game's data. Amounts the game picks only when
   the mission starts stay in brackets.

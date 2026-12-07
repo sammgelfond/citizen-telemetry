@@ -14,7 +14,6 @@ Exit code: 0 same schema, 1 differences, 2 nothing could be read.
 from __future__ import annotations
 
 import argparse
-import mmap
 import re
 import sys
 from pathlib import Path
@@ -25,7 +24,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-FILE_NAMES = ("sc/game/telemetry/v1/types.proto", "sc/game/telemetry/v1/api.proto")
+from game_schema import FILE_NAMES, find_descriptors, read_exe  # noqa: E402,F401 - shared with the app
+
 FIELD = descriptor_pb2.FieldDescriptorProto
 SCALARS = {
     FIELD.TYPE_DOUBLE: "double", FIELD.TYPE_FLOAT: "float", FIELD.TYPE_INT64: "int64",
@@ -34,66 +34,6 @@ SCALARS = {
     FIELD.TYPE_BYTES: "bytes", FIELD.TYPE_UINT32: "uint32", FIELD.TYPE_SFIXED32: "sfixed32",
     FIELD.TYPE_SFIXED64: "sfixed64", FIELD.TYPE_SINT32: "sint32", FIELD.TYPE_SINT64: "sint64",
 }
-
-
-def _varint(data: bytes | mmap.mmap, index: int) -> tuple[int, int]:
-    shift = result = 0
-    while True:
-        byte = data[index]
-        result |= (byte & 0x7F) << shift
-        index += 1
-        if not byte & 0x80:
-            return result, index
-        shift += 7
-        if shift > 63:
-            raise ValueError("varint too long")
-
-
-def _message_end(data: bytes | mmap.mmap, start: int) -> int:
-    """Where a serialized FileDescriptorProto starting at start ends: walk its top-level fields."""
-    index = start
-    while index < len(data):
-        try:
-            key, after = _varint(data, index)
-            field, wire = key >> 3, key & 7
-            if not 1 <= field <= 20 or wire not in (0, 2):
-                break
-            if wire == 0:
-                _, after = _varint(data, after)
-            else:
-                length, after = _varint(data, after)
-                after += length
-        except (IndexError, ValueError):
-            break
-        if after > len(data):
-            break
-        index = after
-    return index
-
-
-def find_descriptors(data: bytes | mmap.mmap) -> dict[str, descriptor_pb2.FileDescriptorProto]:
-    """The telemetry FileDescriptorProtos embedded in data, by file name."""
-    found: dict[str, descriptor_pb2.FileDescriptorProto] = {}
-    for name in FILE_NAMES:
-        needle = bytes([0x0A, len(name)]) + name.encode()
-        position = data.find(needle)
-        while position != -1 and name not in found:
-            end = _message_end(data, position)
-            descriptor = descriptor_pb2.FileDescriptorProto()
-            try:
-                descriptor.ParseFromString(bytes(data[position:end]))
-            except Exception:  # noqa: BLE001 - a false match; keep looking
-                descriptor = None
-            if descriptor is not None and descriptor.name == name and (descriptor.message_type or descriptor.service):
-                found[name] = descriptor
-            position = data.find(needle, position + 1)
-    return found
-
-
-def read_exe(path: Path) -> dict[str, descriptor_pb2.FileDescriptorProto]:
-    """The descriptors in an executable, read only."""
-    with path.open("rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data:
-        return find_descriptors(data)
 
 
 def app_descriptors() -> list[descriptor_pb2.FileDescriptorProto]:

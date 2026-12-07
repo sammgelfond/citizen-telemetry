@@ -8,7 +8,7 @@ import queue
 import sys
 import threading
 import traceback
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import TextIO
@@ -16,8 +16,7 @@ from typing import TextIO
 import grpc
 from google.protobuf.json_format import MessageToDict
 
-import sc_telemetry_v1_pb2 as pb
-import sc_telemetry_v1_pb2_grpc as pb_grpc
+from game_schema import StreamSchema, app_schema
 from app_paths import data_dir, is_packaged, resource_dir, unblock_libraries
 from dashboard import DEFAULT_VALUE
 
@@ -98,9 +97,17 @@ class TelemetryLogWriter:
 class TelemetryConnection:
     """Owns the gRPC channel and stream on a worker thread."""
 
-    def __init__(self, address: str, messages: queue.Queue[tuple[str, object]]) -> None:
+    def __init__(
+        self,
+        address: str,
+        messages: queue.Queue[tuple[str, object]],
+        schema: Callable[[], StreamSchema] | None = None,
+    ) -> None:
         self.address = address
         self.messages = messages
+        # Reads the game's own schema (StarCitizen.exe) on the worker thread; the app's when None.
+        self.load_schema = schema or app_schema
+        self.schema: StreamSchema | None = None
         self.stop_event = threading.Event()
         self.channel: grpc.Channel | None = None
         self.ready_future: grpc.Future | None = None
@@ -119,6 +126,13 @@ class TelemetryConnection:
         if self.channel is not None:
             self.channel.close()
 
+    def _schema(self) -> StreamSchema:
+        try:
+            return self.load_schema()
+        except Exception as error:  # noqa: BLE001 - never lose the stream over the schema
+            print(f"Could not read the game's telemetry schema ({error}); using the app's.", flush=True)
+            return app_schema()
+
     def _run(self) -> None:
         self.channel = grpc.insecure_channel(self.address)
         try:
@@ -133,8 +147,14 @@ class TelemetryConnection:
                 return
 
             self.messages.put(("connected", None))
-            stub = pb_grpc.GameTelemetryServiceStub(self.channel)
-            self.call = stub.TelemetryStream(pb.TelemetryStreamRequest())
+            self.schema = self._schema()
+            print(f"Telemetry decoded with the {self.schema.source} schema.", flush=True)
+            stream = self.channel.unary_stream(
+                self.schema.path,
+                request_serializer=lambda request: request,
+                response_deserializer=self.schema.response,
+            )
+            self.call = stream(self.schema.request)
             if self.stop_event.is_set():
                 self.call.cancel()
                 return
