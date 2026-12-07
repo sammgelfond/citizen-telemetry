@@ -5,6 +5,9 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **Dashboard on a tablet held upright.** The cards now sit two by two (half or whole rows) instead
+  of being squeezed into the landscape layout; turn the tablet and the layout follows. Your saved
+  layout does not change, and EDIT LAYOUT still shows it as saved.
 - **Game folder.** If Star Citizen is installed somewhere the app does not look (it searches
   `Program Files`, `Games` and the root of every drive), pick its folder in **⚙ SETTINGS → GAME
   FOLDER**: type it or use **BROWSE…**. Your keybinds, missions, and the names and specs read from

@@ -24,6 +24,7 @@
     gridFromOrder,
     isGridItem,
     placeItem,
+    portraitGrid,
     type GridItem,
     type GridLimits
   } from "./gridLayout";
@@ -531,9 +532,11 @@
   $: followLocomotion(viewForLocomotion(values["actor.state.locomotion"]), dashboardAutoSwitch, editLayout);
   // DOM order follows the committed grid so cards are not re-inserted mid-drag.
   $: gridOrder = [...grid].sort((left, right) => left.y - right.y || left.x - right.x).map((item) => item.id);
-  $: shownGrid = gridOrder
+  $: orderedGrid = gridOrder
     .map((id) => (previewGrid ?? grid).find((item) => item.id === id))
     .filter((item): item is GridItem => item !== undefined);
+  // A tablet held upright shows the cards two by two (phones already stack them in one column).
+  $: shownGrid = upright && !editLayout ? portraitGrid(orderedGrid) : orderedGrid;
   $: gridRows = Math.max(1, bottomRow(shownGrid) + (editLayout ? EDIT_SPARE_ROWS : 0));
   $: fieldCount = Object.keys(values).length;
   $: enabledSoundCount = Object.values(savedSounds).filter((sound) => sound.enabled && sound.audio).length;
@@ -600,10 +603,18 @@
     connectSocket();
   }
 
+  /** Portrait and wider than a phone: a tablet held upright. */
+  const UPRIGHT_QUERY = "(orientation: portrait) and (min-width: 721px)";
+  let upright = window.matchMedia(UPRIGHT_QUERY).matches;
+
   onMount(() => {
     void startApp();
+    const uprightMedia = window.matchMedia(UPRIGHT_QUERY);
+    const onTurn = () => (upright = uprightMedia.matches);
+    uprightMedia.addEventListener("change", onTurn);
 
     return () => {
+      uprightMedia.removeEventListener("change", onTurn);
       stopAllRepeatingSounds();
       socket?.close();
       stopPlayingSounds();

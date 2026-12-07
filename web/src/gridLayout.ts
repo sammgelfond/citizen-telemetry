@@ -78,6 +78,35 @@ export function findFreeSpot(items: readonly GridItem[], id: string, w: number, 
   return { id, x: 0, y: bottomRow(items), w: width, h };
 }
 
+/**
+ * The layout shown on a tablet held upright: half the width of a landscape screen, so each card
+ * takes half the row (narrower than half before) or the whole row, keeping its height. Cards keep
+ * their reading order: each goes in the first free spot at or below the previous one's row.
+ * Shown only; the saved layout never changes.
+ */
+export function portraitGrid(items: readonly GridItem[]): GridItem[] {
+  const half = GRID_COLUMNS / 2;
+  const ordered = items.slice().sort((left, right) => left.y - right.y || left.x - right.x);
+  const placed: GridItem[] = [];
+  let top = 0;
+  for (const item of ordered) {
+    const w = item.w < half ? half : GRID_COLUMNS;
+    let spot: GridItem | null = null;
+    for (let y = top; spot === null; y += 1) {
+      for (let x = 0; x + w <= GRID_COLUMNS; x += half) {
+        const candidate = { id: item.id, x, y, w, h: item.h };
+        if (!placed.some((other) => overlaps(candidate, other))) {
+          spot = candidate;
+          break;
+        }
+      }
+    }
+    placed.push(spot);
+    top = spot.y;
+  }
+  return placed;
+}
+
 export function bottomRow(items: readonly GridItem[]): number {
   return items.reduce((bottom, item) => Math.max(bottom, item.y + item.h), 0);
 }

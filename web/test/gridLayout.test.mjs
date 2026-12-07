@@ -8,7 +8,8 @@ import {
   gridFromOrder,
   hasOverlap,
   isGridItem,
-  placeItem
+  placeItem,
+  portraitGrid
 } from "../src/gridLayout.ts";
 
 const limits = { big: { minW: 4, minH: 5 } };
@@ -91,4 +92,46 @@ test("validates grid items", () => {
   assert.equal(isGridItem({ id: "a", x: 1, y: 0, w: 12, h: 2 }), false);
   assert.equal(isGridItem({ id: "a", x: 0.5, y: 0, w: 2, h: 2 }), false);
   assert.equal(isGridItem({ id: "a", x: 0, y: 0, w: 0, h: 2 }), false);
+});
+
+test("portrait layout: halves or full rows, reading order kept, no overlap", () => {
+  const items = [
+    { id: "a", x: 0, y: 0, w: 4, h: 6 },
+    { id: "b", x: 4, y: 0, w: 4, h: 8 },
+    { id: "c", x: 8, y: 0, w: 4, h: 6 },
+    { id: "d", x: 0, y: 8, w: 8, h: 5 },
+    { id: "e", x: 8, y: 8, w: 4, h: 5 }
+  ];
+  const result = portraitGrid(items);
+  assert.deepEqual(result, [
+    { id: "a", x: 0, y: 0, w: 6, h: 6 },
+    { id: "b", x: 6, y: 0, w: 6, h: 8 },
+    { id: "c", x: 0, y: 6, w: 6, h: 6 },
+    { id: "d", x: 0, y: 12, w: 12, h: 5 },
+    { id: "e", x: 0, y: 17, w: 6, h: 5 }
+  ]);
+  assert.equal(hasOverlap(result), false);
+  assert.ok(result.every((item) => item.w === 6 || item.w === 12));
+});
+
+test("portrait layout never puts a card above the one before it", () => {
+  const items = [
+    { id: "tall", x: 0, y: 0, w: 4, h: 10 },
+    { id: "wide", x: 4, y: 0, w: 8, h: 3 },
+    { id: "small", x: 4, y: 3, w: 4, h: 3 }
+  ];
+  const result = portraitGrid(items);
+  assert.deepEqual(result, [
+    { id: "tall", x: 0, y: 0, w: 6, h: 10 },
+    { id: "wide", x: 0, y: 10, w: 12, h: 3 },
+    { id: "small", x: 0, y: 13, w: 6, h: 3 }
+  ]);
+});
+
+test("portrait layout leaves a full-width layout as it is", () => {
+  const items = [
+    { id: "a", x: 0, y: 0, w: 12, h: 6 },
+    { id: "b", x: 0, y: 6, w: 12, h: 4 }
+  ];
+  assert.deepEqual(portraitGrid(items), items);
 });
