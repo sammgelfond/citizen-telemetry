@@ -5,6 +5,8 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+## 1.0.0-rc.2 (2026-12-07)
+
 - **Shared panels.** Players share their COCKPIT panels in the new Panels discussions on GitHub.
   **+ PANEL → BROWSE SHARED PANELS** opens them in your browser, and after an **EXPORT**,
   **SHOW FILE** opens the folder with the file selected, ready to attach.
