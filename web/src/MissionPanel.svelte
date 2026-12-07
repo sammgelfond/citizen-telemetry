@@ -4,15 +4,18 @@
     missionFocus,
     missionKind,
     missionTitle,
+    progressText,
     recentEnd,
+    timeLeft,
     type MissionInfo,
     type MissionsState
   } from "./missions";
 
   /**
    * The MISSIONS card: the tracked mission in big with its objective, the other active missions,
-   * and the last ended ones. Read from the game's Game.log by the server, not from the telemetry
-   * stream, so it works even with the stream off. `brief`: show the contract's brief under the
+   * and the last ended ones. Read from the game's Game.log by the server, so it works even with the
+   * stream off; when the stream names the tracked contract (PTU and later), that one is tracked, with
+   * its progress and time left. `brief`: show the contract's brief under the
    * objectives (the DASHBOARD; not the cockpit, where the card is scaled to fit its widget).
    */
   let { missions, brief = true }: { missions: MissionsState; brief?: boolean } = $props();
@@ -58,6 +61,9 @@
       <section class="mission-focus" aria-label="Tracked mission">
         <small class="mission-tag">{focus.tracked ? "TRACKED" : "ACTIVE"}{missionKind(focus) ? ` · ${missionKind(focus)}` : ""}</small>
         <h3>{missionTitle(focus)}</h3>
+        {#if progressText(focus) || timeLeft(focus.endsAt, now)}
+          <small class="mission-meta">{[progressText(focus), timeLeft(focus.endsAt, now)].filter(Boolean).join(" · ")}</small>
+        {/if}
         {#if steps(focus).length}
           <ol class="mission-steps">
             {#each steps(focus) as step, index (index)}

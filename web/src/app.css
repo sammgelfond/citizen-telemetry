@@ -2123,6 +2123,12 @@ button {
   line-height: 1.25;
 }
 
+.mission-meta {
+  color: var(--muted);
+  font: 600 0.58rem var(--font-mono);
+  letter-spacing: 0.08em;
+}
+
 .mission-steps,
 .mission-list {
   display: grid;

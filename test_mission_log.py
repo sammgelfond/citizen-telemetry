@@ -10,7 +10,7 @@ from pathlib import Path
 
 from grid_layout import allowed_cards, validate_grid
 from web_app import TelemetryWebApp
-from mission_log import GameLogReader, MissionTracker, newest_game_log, previous_log
+from mission_log import GameLogReader, MissionTracker, newest_game_log, previous_log, tracked_contract, with_tracked_contract
 
 
 MISSION_A = "11111111-1111-1111-1111-111111111111"
@@ -328,6 +328,87 @@ class WebAppMissionTests(unittest.IsolatedAsyncioTestCase):
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         self.assertEqual(app._state()["missions"], snapshot)
+
+
+def log_mission(mission_id: str, title: str, state: str = "active", definition: str | None = None, tracked: bool = False) -> dict:
+    """A mission as the Game.log snapshot gives it (made up)."""
+    return {
+        "id": mission_id, "title": title, "contract": None, "type": None, "organization": None, "state": state,
+        "tracked": tracked, "acceptedAt": None, "endedAt": None, "objective": "Old objective" if state == "active" else None,
+        "objectives": [{"text": "Old objective", "state": "active"}], "description": None, "definitionId": definition,
+    }
+
+
+def contract_values(**details) -> dict:
+    """Telemetry values of a tracked contract (made up), as the PTU's schema names them."""
+    return {f"actor.state.tracked_contract.details.{key}": value for key, value in details.items()}
+
+
+class TrackedContractTests(unittest.TestCase):
+    """The game's own tracked contract (telemetry, PTU and later) over the Game.log's guess."""
+
+    def setUp(self) -> None:
+        self.snapshot = {
+            "available": True, "branch": "LIVE", "gameClosed": False, "trackedId": "m-old",
+            "missions": [
+                log_mission("m-old", "Old Patrol", tracked=True),
+                log_mission("m-sweep", "Made-up Security Sweep", definition="def-sweep"),
+                log_mission("m-done", "Finished Run", state="completed", definition="def-done"),
+            ],
+        }
+
+    def test_live_without_the_field_changes_nothing(self) -> None:
+        values = {"actor.state.crime_stat": 0, "vehicle.state.flight.instruments.speed": 120.0}
+        self.assertIs(with_tracked_contract(self.snapshot, values), self.snapshot)
+        self.assertIsNone(tracked_contract(contract_values(title="  ", contract_id="")))
+
+    def test_the_game_says_which_mission_is_tracked(self) -> None:
+        values = contract_values(
+            contract_id="def-sweep", title="Made-up Security Sweep", giver_name="Made-up Enforcement",
+            **{"current_objective.text": "Scan the second waypoint"},
+            objectives_completed=1, objectives_total=4, ends_at_unix_ms="4102444800000",
+        )
+        merged = with_tracked_contract(self.snapshot, values)
+        self.assertEqual(merged["trackedId"], "m-sweep")
+        self.assertEqual(merged["trackedBy"], "game")
+        tracked = [m["id"] for m in merged["missions"] if m["tracked"]]
+        self.assertEqual(tracked, ["m-sweep"])
+        sweep = merged["missions"][1]
+        self.assertEqual(sweep["objective"], "Scan the second waypoint")
+        self.assertEqual(sweep["objectives"], [{"text": "Old objective", "state": "active"}])  # the log's list stays
+        self.assertEqual(sweep["progress"], {"done": 1, "total": 4})
+        self.assertEqual(sweep["endsAt"], "2100-01-01T00:00:00Z")
+        self.assertEqual(sweep["giver"], "Made-up Enforcement")
+        self.assertTrue(self.snapshot["missions"][0]["tracked"], "the log's snapshot is not changed in place")
+
+    def test_matched_by_mission_id_or_by_title(self) -> None:
+        by_id = with_tracked_contract(self.snapshot, contract_values(contract_id="m-sweep"))
+        self.assertEqual(by_id["trackedId"], "m-sweep")
+        by_title = with_tracked_contract(self.snapshot, contract_values(contract_id="unknown", title="made-up SECURITY sweep"))
+        self.assertEqual(by_title["trackedId"], "m-sweep")
+
+    def test_a_contract_the_log_does_not_know_is_shown_from_the_stream(self) -> None:
+        empty = {"available": False, "branch": None, "gameClosed": False, "trackedId": None, "missions": []}
+        merged = with_tracked_contract(empty, contract_values(
+            contract_id="c-9", title="Made-up Delivery", **{"current_objective.text": "Pick up the box"},
+        ))
+        self.assertTrue(merged["available"])
+        (mission,) = merged["missions"]
+        self.assertEqual((mission["id"], mission["title"], mission["tracked"]), ("tracked-c-9", "Made-up Delivery", True))
+        self.assertEqual(mission["objectives"], [{"text": "Pick up the box", "state": "active"}])
+        self.assertIsNone(mission["progress"])
+        # Placed after the log's active missions, before the ended ones.
+        merged = with_tracked_contract(self.snapshot, contract_values(contract_id="c-9", title="Made-up Delivery"))
+        self.assertEqual([m["id"] for m in merged["missions"]], ["m-old", "m-sweep", "tracked-c-9", "m-done"])
+
+    def test_a_mission_the_log_saw_end_is_not_brought_back(self) -> None:
+        self.assertIs(with_tracked_contract(self.snapshot, contract_values(contract_id="def-done", title="Finished Run")), self.snapshot)
+
+    def test_odd_numbers_are_ignored(self) -> None:
+        contract = tracked_contract(contract_values(title="X", objectives_completed=9, objectives_total=4, ends_at_unix_ms="soon"))
+        self.assertEqual(contract["progress"], {"done": 4, "total": 4})
+        self.assertIsNone(contract["endsAt"])
+        self.assertIsNone(tracked_contract(contract_values(title="X", objectives_total=True))["progress"])
 
 
 if __name__ == "__main__":

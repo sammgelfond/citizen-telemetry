@@ -20,6 +20,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -343,7 +344,89 @@ class MissionTracker:
             "objective": current if mission.active else None,
             "objectives": [{"text": o.text, "state": o.state} for o in shown[-MAX_OBJECTIVES:]],
             "description": brief.get("description"),
+            "definitionId": mission.definition_id,
         }
+
+
+# --- the mission the game says is tracked (telemetry, PTU 13359551 and later) ------------------
+
+TRACKED_CONTRACT = "actor.state.tracked_contract.details."
+
+
+def _text(value: Any) -> str | None:
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _count(value: Any) -> int | None:
+    """A whole number from the stream (int64 values arrive as text), else None."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value)
+    return value if isinstance(value, int) and value >= 0 else None
+
+
+def tracked_contract(values: dict[str, Any]) -> dict[str, Any] | None:
+    """The contract the game says the player tracks, from the telemetry values; None when the game
+    sends none (LIVE 13220821 has no such field) or it is empty."""
+    def get(key: str) -> Any:
+        return values.get(TRACKED_CONTRACT + key)
+
+    contract_id, title = _text(get("contract_id")), _text(get("title"))
+    if contract_id is None and title is None:
+        return None
+    ends = _count(get("ends_at_unix_ms"))
+    ends_at = None
+    if ends:
+        try:
+            ends_at = datetime.fromtimestamp(ends / 1000, timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+        except (OverflowError, OSError, ValueError):
+            ends_at = None
+    done, total = _count(get("objectives_completed")), _count(get("objectives_total"))
+    return {
+        "id": contract_id,
+        "title": title,
+        "giver": _text(get("giver_name")),
+        "objective": _text(get("current_objective.text")),
+        "progress": {"done": min(done or 0, total), "total": total} if total else None,
+        "endsAt": ends_at,
+    }
+
+
+def with_tracked_contract(snapshot: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
+    """The Game.log snapshot with the game's own tracked contract: that mission becomes the tracked
+    one (instead of the log's guess), with its current objective, progress and end time. A contract
+    the log does not know is shown from the telemetry alone. Without one, the snapshot as it is."""
+    contract = tracked_contract(values)
+    if contract is None:
+        return snapshot
+    missions = [dict(mission) for mission in snapshot.get("missions", [])]
+    by_id = next((m for m in missions if contract["id"] and contract["id"] in (m.get("id"), m.get("definitionId"))), None)
+    if by_id is not None and by_id.get("state") != "active":
+        return snapshot  # the log saw it end: the stream may lag behind
+    active = [m for m in missions if m.get("state") == "active"]
+    match = by_id or next(
+        (m for m in active if contract["title"] and (m.get("title") or "").casefold() == contract["title"].casefold()),
+        None,
+    )
+    if match is None:
+        match = {
+            "id": f"tracked-{contract['id'] or 'contract'}", "title": contract["title"], "contract": None, "type": None,
+            "organization": None, "state": "active", "tracked": True, "acceptedAt": None, "endedAt": None,
+            "objective": None, "objectives": [], "description": None, "definitionId": None,
+        }
+        missions.insert(len(active), match)
+    for mission in missions:
+        mission["tracked"] = mission is match
+    match["title"] = match.get("title") or contract["title"]
+    if contract["objective"]:
+        match["objective"] = contract["objective"]
+        if not match.get("objectives"):
+            match["objectives"] = [{"text": contract["objective"], "state": "active"}]
+    match["giver"] = contract["giver"]
+    match["progress"] = contract["progress"]
+    match["endsAt"] = contract["endsAt"]
+    return {**snapshot, "available": True, "trackedId": match["id"], "trackedBy": "game", "missions": missions}
 
 
 def find_game_logs(folders: list[Path] | None = None) -> dict[str, Path]:

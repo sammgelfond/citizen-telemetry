@@ -46,7 +46,7 @@ from remote_access import (
     remote_settings_path,
 )
 from game_input import GameBusyError, GameInputError, GameKeySender
-from mission_log import GameLogReader, GameLogWatcher
+from mission_log import GameLogReader, GameLogWatcher, with_tracked_contract
 from item_names import item_name, load_item_names
 from ship_specs import load_ship_specs, specs_for
 from mission_texts import GameTable, game_data_summary, reload_game_data
@@ -1441,7 +1441,7 @@ class TelemetryWebApp:
             "appTheme": self.app_theme,
             "shipProfile": {"ship": self.ship, **self.active_profiles},
             "macro": self.macro,
-            "missions": self.missions,
+            "missions": with_tracked_contract(self.missions, self.latest_values),
             "itemNames": self._item_names(),
             "shipSpecs": self._ship_specs(),
             "phoneAccess": {

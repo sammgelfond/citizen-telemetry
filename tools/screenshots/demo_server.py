@@ -363,6 +363,8 @@ if os.environ.get("DETACH"):
 # performance), made up in tools/perf/ptu_values.json. Without it the demo is what LIVE sends.
 if os.environ.get("PTUDATA"):
     app.latest_values.update(json.loads((Path(__file__).resolve().parents[1] / "perf" / "ptu_values.json").read_text(encoding="utf-8")))
+    # The contract's time limit, 72 minutes from now, so the card shows a real countdown.
+    app.latest_values["actor.state.tracked_contract.details.ends_at_unix_ms"] = str(int(time.time() * 1000) + 72 * 60_000)
 # LOCOMOTION=ON_FOOT / EVA / SEATED: what the player is doing (the dashboard's AUTO follows it).
 if os.environ.get("LOCOMOTION"):
     app.latest_values["actor.state.locomotion"] = "ACTOR_LOCOMOTION_STATE_" + os.environ["LOCOMOTION"]

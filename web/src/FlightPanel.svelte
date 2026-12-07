@@ -1,6 +1,8 @@
 <script lang="ts">
   import { centeredBar, gaugePercent, headingTicks, inSpace, isUnsetFloat, modeLabel, num, speedScale } from "./instruments";
 
+  import { quantumView } from "./quantum";
+
   import type { ShipSpecs } from "./shipSpecs";
 
   let {
@@ -33,6 +35,8 @@
   const boostEngaged = $derived(values[`${I}boost.engaged`] === true);
   const boostCritical = $derived(values[`${I}boost.critical`] === true);
   const boostReserves = $derived(gaugePercent(values[`${I}boost.reserves`]));
+  // Only during a jump, and only from game versions that send quantum travel (not LIVE today).
+  const quantum = $derived(quantumView(values));
 
   const metric = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
   const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -98,6 +102,21 @@
     <strong>{boostReserves === null ? "—" : `${Math.round(boostReserves)}%`}</strong>
     <em>{boostCritical ? "CRITICAL" : boostEngaged ? "ENGAGED" : "READY"}</em>
   </div>
+
+  {#if quantum}
+    <div class="quantum {quantum.phase}">
+      <span>QUANTUM</span>
+      <strong class="destination">{quantum.destination ? `→ ${quantum.destination}` : "—"}</strong>
+      {#if quantum.phase === "aligning"}
+        <span class="part">SPOOL <b>{quantum.spool === null ? "—" : `${quantum.spool}%`}</b></span>
+        <span class="part">CALIBRATION <b>{quantum.calibration === null ? "—" : `${quantum.calibration}%`}</b></span>
+      {:else if quantum.phase === "traveling"}
+        <span class="part">ETA <b>{quantum.eta ?? "—"}</b></span>
+        <span class="part">LEFT <b>{quantum.distance ?? "—"}</b></span>
+      {/if}
+      <em>{quantum.label}</em>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -382,6 +401,46 @@
 
   .boost.critical .track b {
     background: var(--error);
+  }
+
+  .quantum {
+    display: flex;
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    padding-top: 7px;
+    border-top: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+  }
+
+  .quantum .destination {
+    flex: 1 1 8em;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text);
+    font-size: 0.72rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .quantum .part b {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .quantum em {
+    min-width: 62px;
+    padding: 1px 6px;
+    border: 1px solid var(--accent);
+    border-radius: calc(3px * var(--round));
+    color: var(--accent-bright);
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .quantum.cooldown em {
+    border-color: color-mix(in srgb, var(--text) 7%, transparent);
+    color: var(--muted);
   }
 
   @media (max-width: 520px) {

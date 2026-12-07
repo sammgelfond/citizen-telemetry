@@ -5,6 +5,14 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **FLIGHT: quantum travel (when the game sends it).** With game versions whose telemetry reports
+  quantum travel (PTU), the FLIGHT card shows a QUANTUM line during a jump: the destination, the
+  spool and calibration while spooling, the time and distance left in quantum, then the cooldown.
+  Today's LIVE game does not send it: the card looks as before.
+- **MISSIONS: the mission the game tracks (when the game sends it).** With game versions whose
+  telemetry names the tracked contract (PTU), the MISSIONS card follows the mission you track in
+  game instead of guessing it from Game.log, with its giver, its current objective, how many
+  objectives are done and the time left. Today's LIVE game does not send it: the card works as before.
 - **NEW TELEMETRY notice.** When a game patch adds telemetry values the app does not show yet, a
   strip under the header names them and says where to find them; **OK** hides it until a patch
   adds more. **⚙ SETTINGS → TELEMETRY** lists them all.

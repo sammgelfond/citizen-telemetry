@@ -9,7 +9,9 @@ import {
   missionKind,
   missionTitle,
   parseMissions,
+  progressText,
   recentEnd,
+  timeLeft,
   words
 } from "../src/missions.ts";
 
@@ -95,4 +97,45 @@ test("the end banner shows for a while after the newest mission ended", () => {
   assert.equal(recentEnd(state, at - 30_000)?.id, "d", "a phone clock a little behind");
   assert.equal(recentEnd(state, at + END_BANNER_MS + 1), null);
   assert.equal(recentEnd(parseMissions({ missions: [mission("a")] }), at), null);
+});
+
+test("the game's tracked contract brings its giver, progress and time limit", () => {
+  const state = parseMissions({
+    available: true,
+    trackedId: "tracked-1",
+    trackedBy: "game",
+    missions: [
+      mission("tracked-1", {
+        type: null,
+        organization: null,
+        tracked: true,
+        giver: "Made-up Enforcement",
+        progress: { done: 1, total: 4 },
+        endsAt: "2030-01-01T12:00:00.000Z"
+      })
+    ]
+  });
+  assert.equal(state.trackedBy, "game");
+  const [focus] = state.missions;
+  assert.equal(missionKind(focus), "Made-up Enforcement");
+  assert.equal(progressText(focus), "1 / 4 OBJECTIVES DONE");
+  const noon = Date.parse("2030-01-01T12:00:00.000Z");
+  assert.equal(timeLeft(focus.endsAt, noon - 72 * 60_000), "ENDS IN 1 H 12 MIN");
+  assert.equal(timeLeft(focus.endsAt, noon - 4.5 * 60_000), "ENDS IN 4 MIN");
+  assert.equal(timeLeft(focus.endsAt, noon - (53 * 60 + 30) * 60_000), "ENDS IN 2 D 5 H");
+  assert.equal(timeLeft(focus.endsAt, noon - 20_000), "ENDS IN UNDER A MINUTE");
+  assert.equal(timeLeft(focus.endsAt, noon), null);
+  assert.equal(timeLeft(null, noon), null);
+});
+
+test("LIVE (no tracked contract) shows exactly as before", () => {
+  const state = parseMissions({ available: true, trackedId: null, missions: [mission("a")] });
+  assert.equal(state.trackedBy, "log");
+  const [only] = state.missions;
+  assert.equal(only.giver, null);
+  assert.equal(progressText(only), null);
+  assert.equal(timeLeft(only.endsAt, Date.now()), null);
+  for (const progress of [{ done: 1, total: 0 }, { done: "1", total: 4 }, { done: -1, total: 4 }, null]) {
+    assert.equal(parseMissions({ available: true, missions: [mission("b", { progress })] }).missions[0].progress, null);
+  }
 });
