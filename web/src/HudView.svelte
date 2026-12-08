@@ -22,6 +22,8 @@
   let values = $state.raw<Record<string, unknown>>({});
   let live = $state(false);
   let moving = $state(false);
+  /** The HUD key (or the tab's button) hid every HUD for now. */
+  let off = $state(false);
   // What dashboard cards need besides the values, from the same state message as the main window.
   let cardData = $state.raw<CardData>(NO_CARD_DATA);
   const fuelTracker = new FuelTracker();
@@ -105,7 +107,9 @@
     const next = message.values;
     if (typeof next === "object" && next !== null) values = next as Record<string, unknown>;
     live = message.statusTone === "good";
-    moving = parseHudWindows(message.hudWindows).moving;
+    const windows = parseHudWindows(message.hudWindows);
+    moving = windows.moving;
+    off = windows.off;
     if (typeof next === "object" && next !== null) updateCardData(message, next as Record<string, unknown>);
     if (typeof message.appTheme === "string" && message.appTheme !== themeId) {
       themeId = message.appTheme;
@@ -143,7 +147,7 @@
 
 <!-- Its show condition false: nothing is drawn (the window stays, see-through), except during
      MOVE HUDS, so that it can be placed. -->
-{#if hud && (moving || hudVisible(hud.show, values))}
+{#if hud && (moving || (!off && hudVisible(hud.show, values)))}
   <main class="hud-window-page" aria-label={hud.name}>
     <HudFace {hud} {values} {live} {moving} onresize={resize} />
   </main>

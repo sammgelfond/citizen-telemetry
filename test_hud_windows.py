@@ -9,6 +9,7 @@ import json
 
 from cockpit_images import CockpitImages
 from hud_layouts import DEFAULT_HUD, default_huds, load_huds, set_shown
+from hud_hotkey import MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, hotkey_parts, load_hotkey, save_hotkey
 from hud_windows import HudWindows
 from web_app import TelemetryWebApp
 
@@ -113,12 +114,45 @@ class HudWindowsTests(unittest.TestCase):
         self.assertFalse(windows.available)
 
 
+class FakeHotkeyBackend:
+    def __init__(self, listened) -> None:
+        self.listened = listened
+
+    def listen(self, key, on_press):
+        self.listened.append((key, on_press))
+        return None
+
+
+class HotkeyTests(unittest.TestCase):
+    def test_key_to_windows_hotkey(self) -> None:
+        modifiers, vk = hotkey_parts({"code": "KeyH", "ctrl": True, "shift": True, "alt": False}, lambda scan: scan + 1000)
+        self.assertEqual(modifiers, MOD_NOREPEAT | MOD_CONTROL | MOD_SHIFT)
+        self.assertEqual(vk, 0x23 + 1000)  # H is scan code 0x23
+        _, vk = hotkey_parts({"code": "ArrowUp", "ctrl": False, "shift": False, "alt": True}, lambda scan: scan)
+        self.assertEqual(vk & 0xE000, 0xE000)  # extended keys carry the E0 prefix
+
+    def test_saved_and_read_back(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "hud-hotkey.json"
+            self.assertIsNone(load_hotkey(path))
+            key = save_hotkey(path, {"code": "F9", "label": "F9", "ctrl": True})
+            self.assertEqual(load_hotkey(path), key)
+            save_hotkey(path, None)
+            self.assertIsNone(load_hotkey(path))
+            with self.assertRaises(ValueError):
+                save_hotkey(path, {"code": "NotAKey"})
+
+
 class HudRouteTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
         self.app = TelemetryWebApp()
         self.app.huds_path = Path(self.directory.name) / "huds.json"
         self.app.huds = default_huds()  # never the player's HUDs
+        self.app.hud_hotkey_path = Path(self.directory.name) / "hud-hotkey.json"
+        self.app.hud_hotkey.key = None
+        self.listened = []
+        self.app.hud_hotkey.backend = FakeHotkeyBackend(self.listened)
         self.backend = FakeHudBackend()
         self.app.hud_windows.backend = self.backend
         self.app.hud_windows.base_url = "http://127.0.0.1:1/"
@@ -156,6 +190,26 @@ class HudRouteTests(unittest.IsolatedAsyncioTestCase):
         hud = load_huds(self.app.huds_path)["huds"][0]
         self.assertEqual((hud["x"], hud["y"]), (123, 45))
         self.assertEqual((await self.client.post("/api/huds/move", json={"on": "yes"})).status, 400)
+
+    async def test_hud_key_and_off_switch(self) -> None:
+        self.assertFalse(self.app._state()["hudWindows"]["off"])
+        self.assertEqual((await self.client.post("/api/huds/off", json={"off": True})).status, 200)
+        self.assertTrue(self.app._state()["hudWindows"]["off"])
+        self.assertEqual((await self.client.post("/api/huds/off", json={"off": "yes"})).status, 400)
+        response = await self.client.post("/api/huds/toggle-key", json={"key": {"code": "KeyH", "label": "H", "ctrl": True, "shift": True}})
+        self.assertEqual(response.status, 200)
+        self.assertEqual(load_hotkey(self.app.hud_hotkey_path)["code"], "KeyH")
+        self.assertEqual(self.app._state()["hudWindows"]["toggleKey"]["code"], "KeyH")
+        key, on_press = self.listened[-1]
+        self.assertEqual(key["code"], "KeyH")
+        on_press()  # the key pressed in game: shown again
+        self.assertFalse(self.app.hud_windows.off)
+        on_press()
+        self.assertTrue(self.app.hud_windows.off)
+        self.assertEqual((await self.client.post("/api/huds/toggle-key", json={"key": None})).status, 200)
+        self.assertIsNone(self.listened[-1][0])
+        self.assertEqual((await self.client.post("/api/huds/toggle-key", json={"key": {"code": "Nope"}})).status, 400)
+        self.assertEqual((await self.client.post("/api/huds/toggle-key", json={})).status, 400)
 
     async def test_dragging_a_corner_resizes_then_saves(self) -> None:
         self.app.huds = {**self.app.huds, "huds": set_shown(self.app.huds, "hud-flight", True)["huds"]}

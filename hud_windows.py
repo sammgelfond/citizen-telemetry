@@ -54,6 +54,16 @@ class HudWindows:
         self._open: dict[str, HudHandle] = {}
         self._sizes: dict[str, tuple[int, int]] = {}
         self._moving = False
+        self._off = False
+
+    @property
+    def off(self) -> bool:
+        """Every HUD hidden for now (the HUD key, or the tab's button); not saved: on at each start."""
+        return self._off
+
+    def set_off(self, off: bool) -> None:
+        self._off = off
+        self.on_change()
 
     @property
     def available(self) -> bool:

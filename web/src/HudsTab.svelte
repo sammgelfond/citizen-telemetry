@@ -6,7 +6,7 @@
 <script lang="ts">
   import { onMount, setContext } from "svelte";
   import { CARD_DATA, type CardData } from "./cards";
-  import { fromTemplate, gridOf, pageLayout, type CockpitPanel } from "./cockpit";
+  import { captureKey, fromTemplate, gridOf, isModifierCode, keyText, pageLayout, type CockpitPanel } from "./cockpit";
   import {
     duplicateHud,
     HUD_PRESETS,
@@ -246,6 +246,44 @@
     addAndEdit(hud, `${hud.name} ADDED · ${hud.buttons.length} widgets from the cockpit`);
   }
 
+  // --- The HUD key: hides and shows every HUD, even in game ---
+  let capturing = $state(false);
+  let keyHint = $state("");
+  const heldModifiers = new Set<string>();
+
+  function setOff(off: boolean) {
+    void run(async () => {
+      await call("/api/huds/off", { off });
+    });
+  }
+
+  function setToggleKey(key: unknown) {
+    capturing = false;
+    void run(async () => {
+      const data = await call("/api/huds/toggle-key", { key });
+      if (typeof data.problem === "string") say(data.problem, "error");
+      else say(key ? `HUD KEY SET · press ${keyText(data.key as never)} in game to hide or show the HUDs` : "HUD KEY REMOVED");
+    });
+  }
+
+  function onKeydown(event: KeyboardEvent) {
+    if (isModifierCode(event.code)) heldModifiers.add(event.code);
+    if (!capturing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.code === "Escape") {
+      capturing = false;
+      return;
+    }
+    const result = captureKey(event, heldModifiers);
+    if (result.kind === "waiting") return;
+    if (result.kind === "unsupported") {
+      keyHint = `${event.code || "This key"} cannot be used. Try another key.`;
+      return;
+    }
+    setToggleKey(result.key);
+  }
+
   function move(on: boolean) {
     void run(async () => {
       await call("/api/huds/move", { on });
@@ -287,7 +325,11 @@
 
 <!-- A click outside the ⋯ menu closes it. The path is read as it was when clicked: the menu's own
      buttons change as they are clicked (DELETE… becomes CONFIRM DELETE). -->
-<svelte:window onclick={(event) => { if (menuFor && !event.composedPath().some((node) => node instanceof Element && node.classList.contains("hud-menu"))) { menuFor = null; deleting = null; } }} />
+<svelte:window
+  onkeydowncapture={onKeydown}
+  onkeyupcapture={(event) => heldModifiers.delete(event.code)}
+  onblur={() => heldModifiers.clear()}
+  onclick={(event) => { if (menuFor && !event.composedPath().some((node) => node instanceof Element && node.classList.contains("hud-menu"))) { menuFor = null; deleting = null; } }} />
 
 <div id="huds-panel" class="huds" role="tabpanel" aria-labelledby="huds-tab" tabindex="0">
   <header class="huds-heading">
@@ -306,8 +348,34 @@
         title={hudWindows.open.length ? "Drag the HUDs where you want them over the game" : "Show a HUD first"}
         onclick={() => move(!hudWindows.moving)}
       >{hudWindows.moving ? "✓ DONE MOVING" : "✥ MOVE HUDS"}</button>
+      <button
+        class="button"
+        class:accent-button={hudWindows.off}
+        aria-pressed={hudWindows.off}
+        disabled={busy || !hudWindows.available}
+        title={hudWindows.off ? "Every HUD is hidden for now: show them again" : "Hide every HUD for now (they come back at the next start)"}
+        onclick={() => setOff(!hudWindows.off)}
+      >{hudWindows.off ? "◌ HUDS OFF" : "◉ HUDS ON"}{#if hudWindows.toggleKey} <kbd>{keyText(hudWindows.toggleKey)}</kbd>{/if}</button>
     </div>
   </header>
+
+  {#if hudWindows.available}
+    <div class="key-row">
+      <span class="key-label">HUD KEY</span>
+      <strong class="keycap" class:listening={capturing}>{capturing ? "PRESS A KEY…" : hudWindows.toggleKey ? keyText(hudWindows.toggleKey) : "NONE"}</strong>
+      {#if capturing}
+        <button class="button" onclick={() => (capturing = false)}>CANCEL</button>
+      {:else}
+        <button class="button" disabled={busy} onclick={() => { capturing = true; keyHint = ""; }}>{hudWindows.toggleKey ? "CHANGE KEY" : "SET KEY"}</button>
+        {#if hudWindows.toggleKey}<button class="button" disabled={busy} onclick={() => setToggleKey(null)}>CLEAR</button>{/if}
+      {/if}
+      <small class="hint">
+        {#if capturing}{keyHint || "Press the key, with Ctrl / Shift / Alt if you want. Esc cancels."}
+        {:else if hudWindows.toggleKeyProblem}<span class="problem">{hudWindows.toggleKeyProblem}</span>
+        {:else}Hides and shows every HUD, even in game. Windows keeps this key for the app while it runs, so Star Citizen no longer gets it: pick one the game does not use, such as Ctrl + Shift + H.{/if}
+      </small>
+    </div>
+  {/if}
 
   {#if hudWindows.moving}
     <p class="note moving-note">Drag each HUD where you want it on your screens, drag its corner to resize it, then <b>DONE MOVING</b>.</p>
@@ -521,6 +589,57 @@
     display: flex;
     align-items: center;
     gap: 10px;
+  }
+
+  .key-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+  }
+
+  .key-label {
+    color: var(--muted);
+    font: 700 0.64rem var(--font-mono);
+    letter-spacing: 0.08em;
+  }
+
+  .keycap {
+    min-width: 70px;
+    padding: 5px 10px;
+    border: 1px solid var(--edge);
+    border-radius: calc(4px * var(--round));
+    background: var(--panel-deep);
+    color: var(--accent-bright);
+    font: 700 0.78rem var(--font-mono);
+    text-align: center;
+  }
+
+  .keycap.listening {
+    border-color: var(--accent);
+    color: var(--warning);
+  }
+
+  .key-row .hint {
+    flex: 1 1 320px;
+    overflow: visible;
+    color: var(--muted);
+    font-size: 0.8rem;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .key-row .problem {
+    color: var(--ink-error, var(--error));
+  }
+
+  .row kbd {
+    padding: 1px 4px;
+    border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
+    border-radius: calc(3px * var(--round));
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.6rem;
   }
 
   .edit-button {

@@ -188,6 +188,19 @@ app.welcome_done = not os.environ.get("WELCOME")
 from hud_layouts import default_huds as _default_huds, set_shown as _set_shown
 app.huds_path = demo / "huds.json"
 app.huds = _set_shown(_default_huds(), "hud-flight", True)
+# HUD windows that open nowhere (the tab then shows its desktop controls), and a made-up HUD key
+# that is never registered with Windows (no hotkey backend here).
+class _NoHud:
+    def set_click_through(self, on): pass
+    def position(self): return None
+    def resize(self, width, height): pass
+    def close(self): pass
+class _NoHudBackend:
+    def open_hud(self, *args): return _NoHud()
+app.hud_windows.backend = _NoHudBackend()
+app.hud_hotkey_path = demo / "hud-hotkey.json"
+app.hud_hotkey.backend = None
+app.hud_hotkey.key = {"code": "KeyH", "label": "H", "ctrl": True, "shift": True, "alt": False}
 app.seen_fields_path = demo / "telemetry-schema.json"
 app.seen_fields = set()
 if os.environ.get("NEWTELEMETRY"):

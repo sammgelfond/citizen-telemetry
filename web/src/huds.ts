@@ -3,7 +3,7 @@
  * one-page cockpit panel of displays, cards and decorations on the 48×27 grid, with its window:
  * size in CSS pixels, background, opacity, shown or not. Data only (Node tests load this file).
  */
-import type { CockpitButton } from "./cockpit";
+import type { BoundKey, CockpitButton } from "./cockpit";
 
 export const HUD_BACKGROUNDS = ["none", "glass", "solid"] as const;
 export type HudBackground = (typeof HUD_BACKGROUNDS)[number];
@@ -33,10 +33,20 @@ export type Hud = {
   buttons: CockpitButton[];
 };
 
-/** The state's `hudWindows`: whether this app can open them, which are open, MOVE HUDS. */
-export type HudWindowsState = { available: boolean; open: string[]; moving: boolean };
+/**
+ * The state's `hudWindows`: whether this app can open them, which are open, MOVE HUDS, every HUD
+ * hidden for now (`off`, the HUD key), and that key (null: none) with why Windows refused it.
+ */
+export type HudWindowsState = {
+  available: boolean;
+  open: string[];
+  moving: boolean;
+  off: boolean;
+  toggleKey: BoundKey | null;
+  toggleKeyProblem: string | null;
+};
 
-export const NO_HUD_WINDOWS: HudWindowsState = { available: false, open: [], moving: false };
+export const NO_HUD_WINDOWS: HudWindowsState = { available: false, open: [], moving: false, off: false, toggleKey: null, toggleKeyProblem: null };
 
 /** `?hud=hud-flight` means this window is that HUD; anything else is not a HUD window. */
 export function hudIdFromSearch(search: string): string | null {
@@ -110,11 +120,15 @@ export function showText(
 
 export function parseHudWindows(raw: unknown): HudWindowsState {
   if (typeof raw !== "object" || raw === null) return NO_HUD_WINDOWS;
-  const { available, open, moving } = raw as Record<string, unknown>;
+  const { available, open, moving, off, toggleKey, toggleKeyProblem } = raw as Record<string, unknown>;
+  const key = toggleKey as BoundKey | null;
   return {
     available: available === true,
     open: Array.isArray(open) ? open.filter((id): id is string => typeof id === "string") : [],
-    moving: moving === true
+    moving: moving === true,
+    off: off === true,
+    toggleKey: typeof key === "object" && key !== null && typeof key.code === "string" ? key : null,
+    toggleKeyProblem: typeof toggleKeyProblem === "string" ? toggleKeyProblem : null
   };
 }
 

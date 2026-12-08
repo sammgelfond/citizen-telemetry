@@ -54,7 +54,18 @@ test("HUDs and the windows state are read safely", () => {
   assert.deepEqual(parseHuds({ huds: [hud, { id: "bad" }, null] }), [hud]);
   assert.deepEqual(parseHuds({ huds: [{ ...hud, background: "blur" }] }), []);
   assert.deepEqual(parseHuds(null), []);
-  assert.deepEqual(parseHudWindows({ available: true, open: ["a", 3], moving: true }), { available: true, open: ["a"], moving: true });
+  assert.deepEqual(parseHudWindows({ available: true, open: ["a", 3], moving: true }), {
+    available: true,
+    open: ["a"],
+    moving: true,
+    off: false,
+    toggleKey: null,
+    toggleKeyProblem: null
+  });
+  const key = { code: "KeyH", label: "H", ctrl: true, shift: true, alt: false };
+  const read = parseHudWindows({ off: true, toggleKey: key, toggleKeyProblem: "taken" });
+  assert.deepEqual([read.off, read.toggleKey, read.toggleKeyProblem], [true, key, "taken"]);
+  assert.equal(parseHudWindows({ toggleKey: { label: "x" } }).toggleKey, null);
   assert.deepEqual(parseHudWindows("x"), NO_HUD_WINDOWS);
 });
 

@@ -32,6 +32,11 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   (or EVA), or ON A VALUE (while a value is on, or equal to the one you pick, such as the gear or
   a flight mode). Outside that, the HUD draws nothing over the game. It still shows during
   MOVE HUDS and while the game sends nothing. The condition travels with exported HUDs.
+- **A key to hide or show every HUD.** In the HUDS tab, **HUD KEY → SET KEY** picks a key (with
+  Ctrl, Shift or Alt if you like) that hides and shows all HUDs, even while the game has the
+  focus; **HUDS ON / OFF** does the same with the mouse. The app only listens for the key, it never
+  sends one. While the app runs, Windows keeps that key for it, so pick one the game does not use
+  (such as Ctrl + Shift + H). HUDs are back on at each start.
 - **Ready-made cockpit panels redone, and two new ones.** **+ PANEL** now offers FLIGHT (depart
   and land, then cruise), COMBAT (weapons, shields and a targeting keypad, then the power levels),
   SYSTEMS (the ship, then safety: eject, self-destruct, emergency exit), and new SALVAGE and

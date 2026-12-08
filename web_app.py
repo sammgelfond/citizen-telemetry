@@ -72,6 +72,7 @@ from welcome import load_welcome_done, save_welcome_done, welcome_path
 from app_motion import animations_path, load_animations, save_animations
 from hud_layouts import add_hud, export_hud, huds_path, import_hud, keep_places, load_huds, save_huds, set_places, set_shown
 from hud_layouts import set_size as set_hud_size
+from hud_hotkey import HudHotkey, hotkey_path, load_hotkey, save_hotkey
 from hud_windows import HudWindows, Place
 
 
@@ -206,6 +207,10 @@ class TelemetryWebApp:
         self.hud_windows.on_change = self._broadcast_soon
         self.hud_windows.on_places = self._keep_hud_places
         self.windows.on_close_all = self.hud_windows.close_all
+        # The HUD key hides and shows them all, even in game (run_web_app gives it Windows' backend).
+        self.hud_hotkey_path = hotkey_path()
+        self.hud_hotkey = HudHotkey(None, lambda: self.hud_windows.set_off(not self.hud_windows.off))
+        self.hud_hotkey.key = load_hotkey(self.hud_hotkey_path)
         self.updates.on_change = self._broadcast_soon
         # Bumped on every save so other windows know to reload; 'by' is the saving window.
         self.revisions: dict[str, dict[str, Any]] = {key: {"n": 0, "by": None} for key in REVISION_KEYS}
@@ -378,6 +383,8 @@ class TelemetryWebApp:
         app.router.add_post("/api/huds/shown", self._set_hud_shown)
         app.router.add_post("/api/huds/move", self._move_huds)
         app.router.add_post("/api/huds/size", self._size_hud)
+        app.router.add_post("/api/huds/off", self._set_huds_off)
+        app.router.add_post("/api/huds/toggle-key", self._set_hud_toggle_key)
         app.router.add_get("/api/sound-alerts", self._get_current_sounds)
         app.router.add_post("/api/sound-alerts", self._save_current_sounds)
         app.router.add_get("/api/sound-profiles", self._get_sound_profiles)
@@ -1229,6 +1236,31 @@ class TelemetryWebApp:
             return web.json_response({"error": f"Could not save the HUD size: {error}"}, status=500)
         return await self._huds_changed(request)
 
+    async def _set_huds_off(self, request: web.Request) -> web.Response:
+        """PC only: {off}: hide every HUD for now, or show them again (the HUD key does the same)."""
+        payload = await self._json_object(request)
+        off = payload.get("off") if payload is not None else None
+        if not isinstance(off, bool):
+            return web.json_response({"error": "'off' must be true or false."}, status=400)
+        self.hud_windows.set_off(off)
+        await self._broadcast_state()
+        return web.json_response({"off": off})
+
+    async def _set_hud_toggle_key(self, request: web.Request) -> web.Response:
+        """PC only: {key}: the key that hides and shows every HUD (null: none)."""
+        payload = await self._json_object(request)
+        if payload is None or "key" not in payload:
+            return web.json_response({"error": "Give a 'key' (or null)."}, status=400)
+        try:
+            key = await asyncio.to_thread(save_hotkey, self.hud_hotkey_path, payload["key"])
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the HUD key: {error}"}, status=500)
+        await asyncio.to_thread(self.hud_hotkey.set_key, key)
+        await self._broadcast_state()
+        return web.json_response(self.hud_hotkey.state())
+
     def _save_hud_shown(self, hud_id: str, shown: bool) -> None:
         with self._huds_lock:
             self.huds = save_huds(self.huds_path, set_shown(self.huds, hud_id, shown))
@@ -1790,6 +1822,9 @@ class TelemetryWebApp:
                 "available": self.hud_windows.available,
                 "open": self.hud_windows.open_ids(),
                 "moving": self.hud_windows.moving,
+                "off": self.hud_windows.off,
+                "toggleKey": self.hud_hotkey.key,
+                "toggleKeyProblem": self.hud_hotkey.problem,
             },
             "revisions": self.revisions,
             "shipImages": self.ship_images.enabled,
@@ -1880,6 +1915,13 @@ def run_web_app(address: str) -> None:
         app.windows.open_main(url)
         # The HUDs shown last time, over whatever is in front (they never take the focus).
         app.hud_windows.backend = PyWebviewHudBackend()
+        try:
+            from hud_hotkey import default_backend
+
+            app.hud_hotkey.backend = default_backend()
+            app.hud_hotkey.set_key(app.hud_hotkey.key)
+        except Exception as error:  # noqa: BLE001 - the app still starts without its HUD key
+            print(f"The HUD key could not be listened to: {error}")
         try:
             app.hud_windows.sync(app.huds["huds"])
         except Exception as error:  # noqa: BLE001 - the app still starts without its HUDs
