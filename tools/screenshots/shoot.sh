@@ -3,7 +3,7 @@
 #
 #   tools/screenshots/shoot.sh WORK_DIR [NAME...]
 #
-# NAME: new-telemetry / new-telemetry-settings (the NEW TELEMETRY notice, SETTINGS → TELEMETRY), dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared phone-panel (the PHONE window) (default: all),
+# NAME: new-telemetry / new-telemetry-settings (the NEW TELEMETRY notice, SETTINGS → TELEMETRY), dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared phone-panel (the PHONE window) welcome (the first-start screen) (default: all),
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open;
 # cockpit-binds: the FROM GAME KEYBINDS list open; REALGAME=1 reads the installed game's binds, for a local check only),
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…e: the DASHBOARD tab's own cards, e has MISSIONS; cockpit-cards-list: three of them saved; cockpit-edit / cockpit-edit-folded: the editor, with its side columns open or folded;
@@ -21,6 +21,7 @@
 # cockpit-template saves a widget as a template and opens INSERT → MINE,
 # or cockpit-looks / cockpit-looks-edit / cockpit-looks-active for widgets with their own look (THEME=industrial etc. picks the panel theme).
 # APPTHEME=salvage etc. shows any picture in that app theme (appThemes.ts).
+# BUDGET=ms takes the picture sooner (default 12000), e.g. to catch an animation midway.
 # Pictures land in WORK_DIR/shots; check them, then copy the good ones into screenshots/.
 # Each picture gets a fresh demo server, so one shot never changes the next.
 #
@@ -53,7 +54,7 @@ shot() {
   rm -f "$OUT/$1.png"
   start
   "$EDGE" --headless=old --disable-gpu --hide-scrollbars --mute-audio --user-data-dir="$WORK/profiles/$1-$RANDOM" \
-    --window-size="$WIDTH","$2" --virtual-time-budget=12000 --screenshot="$OUT/$1.png" \
+    --window-size="$WIDTH","$2" --virtual-time-budget="${BUDGET:-12000}" --screenshot="$OUT/$1.png" \
     "${URL}__shot?h=$3&c=$4&c2=$click2&w=$WIDTH&ht=$2" >/dev/null 2>&1
   for _ in $(seq 1 30); do [ -f "$OUT/$1.png" ] && break; sleep 1; done
   sleep 1
@@ -129,6 +130,7 @@ for name in "${NAMES[@]}"; do
     cockpit-edit-folded) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-edit-folded 1000 cockpit "EDIT%20PANELS" "Fold the INSERT gallery,Fold the widget settings" ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;
     settings) shot settings 900 "" "SETTINGS" ;;
+    welcome) DEMO_ENV+=(WELCOME=1); shot welcome 900 "" NOCLICK ;;
     phone-panel) shot phone-panel 900 "" "PHONE" ;;
     settings-cleared) shot settings-cleared 900 "" "SETTINGS" "CLEAR CACHE" ;;
     sound-alerts-picker) shot sound-alerts-picker 900 alerts NOCLICK "What to listen for" ;;

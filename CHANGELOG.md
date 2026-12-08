@@ -5,6 +5,16 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **Animations.** Panels and menus open smoothly, tabs fade in, cockpit pages slide, and when the
+  game starts sending values the dashboard cards power up one after the other. A card's edge glows
+  once on a game event: shields down, quantum drive spooled, a mission completed or failed. The
+  welcome screen's checks pop when they turn green. **⚙ SETTINGS → ANIMATIONS** turns all of this
+  off (warning lights still blink); nothing moves if Windows is set to show fewer animations.
+- **Welcome screen.** The first time you open the app, three quick checks: is Star Citizen found
+  on this PC, does the game's telemetry answer (with a CONNECT button and a link to how to turn it
+  on), and would you like to pair a phone. **SKIP** or **START** closes it for good; **⚙ SETTINGS
+  → WELCOME SCREEN** shows it again. If you already used an older version, it does not appear on
+  its own.
 - **LOGBOOK tab.** Every game session, read from Star Citizen's own logs on this PC, past ones
   included: when and how long you played, the ships you flew and lost, your missions and how they
   ended, quantum jumps, and what you bought and sold at the terminals. Totals sit on top. Click a

@@ -507,11 +507,11 @@ button {
   flex-direction: column;
 }
 
-.dashboard-view.enter-next {
+:root[data-motion="full"] .dashboard-view.enter-next {
   animation: view-from-right 200ms ease-out;
 }
 
-.dashboard-view.enter-previous {
+:root[data-motion="full"] .dashboard-view.enter-previous {
   animation: view-from-left 200ms ease-out;
 }
 
@@ -523,13 +523,6 @@ button {
 @keyframes view-from-left {
   from { opacity: 0.3; transform: translateX(-40px); }
   to { opacity: 1; transform: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dashboard-view.enter-next,
-  .dashboard-view.enter-previous {
-    animation: none;
-  }
 }
 
 /* SHIP | ON FOOT */
@@ -2948,4 +2941,102 @@ input:focus-visible {
 
 .ship-images-toggle input {
   accent-color: var(--accent);
+}
+
+/*
+ * ANIMATIONS (SETTINGS): decoration only, under :root[data-motion="full"] (App.svelte sets it from
+ * the setting and Windows' "fewer animations"). One-shot, `from`-only keyframes, so the resting
+ * look never changes; opacity and transform only. Warning lights blink elsewhere, whatever this is.
+ */
+@keyframes motion-fade-in {
+  from { opacity: 0; }
+}
+
+@keyframes motion-rise-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.985); }
+}
+
+@keyframes motion-drop-in {
+  from { opacity: 0; transform: translateY(-6px); }
+}
+
+/* Panels and menus open instead of appearing. */
+:root[data-motion="full"] :is(.settings-backdrop, .phone-backdrop, .welcome-backdrop) {
+  animation: motion-fade-in 180ms ease-out;
+}
+
+:root[data-motion="full"] :is(.settings-panel, .phone-panel, .welcome-panel) {
+  animation: motion-rise-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root[data-motion="full"] :is(.add-menu, .preset-menu) {
+  animation: motion-drop-in 150ms ease-out;
+}
+
+/* A tab fades in (opacity only: the panels hold fixed layers that a transform would move). */
+:root[data-motion="full"] :is(#dashboard-panel:not(.full-view), #alerts-panel, #logbook-panel, #cockpit-panel) {
+  animation: motion-fade-in 200ms ease-out;
+}
+
+/* Power-up: when values start arriving, the cards light one after the other, then a light sweeps them. */
+@keyframes card-power-on {
+  from { opacity: 0.15; transform: translateY(6px); }
+}
+
+@keyframes card-power-sweep {
+  from { transform: translateX(-100%); opacity: 1; }
+  to { transform: translateX(100%); opacity: 0; }
+}
+
+:root[data-motion="full"] .card.power-up {
+  overflow: hidden;
+  animation: card-power-on 420ms ease-out backwards;
+  animation-delay: calc(min(var(--power-index, 0), 12) * 70ms);
+}
+
+:root[data-motion="full"] .card.power-up::after {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--accent-bright) 16%, transparent) 50%, transparent 70%);
+  animation: card-power-sweep 700ms ease-in-out backwards;
+  animation-delay: calc(min(var(--power-index, 0), 12) * 70ms + 260ms);
+  transform: translateX(100%);
+  opacity: 0;
+}
+
+/* A game event: the card's edge glows once (shields down, quantum spooled, a mission ending). */
+@keyframes card-flash {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.card-flash {
+  display: none;
+}
+
+:root[data-motion="full"] .card-flash {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  animation: card-flash 1400ms ease-out;
+}
+
+.card-flash.flash-good {
+  box-shadow: inset 0 0 0 2px var(--signal), inset 0 0 28px color-mix(in srgb, var(--signal) 35%, transparent);
+}
+
+.card-flash.flash-alert {
+  box-shadow: inset 0 0 0 2px var(--error), inset 0 0 28px color-mix(in srgb, var(--error) 35%, transparent);
+}
+
+.card-flash.flash-info {
+  box-shadow: inset 0 0 0 2px var(--accent-bright), inset 0 0 28px color-mix(in srgb, var(--accent-bright) 30%, transparent);
 }

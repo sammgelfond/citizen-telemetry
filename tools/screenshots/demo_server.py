@@ -178,6 +178,12 @@ app.ship_specs = GameTable(demo / "game-data", lambda *_args, **_kwargs: DEMO_SP
 app.game_folders = None if os.environ.get("REALGAME") else []
 app.game_data_dir = demo / "game-data"
 # The NEW TELEMETRY notice, with made-up values a patch might add (never the player's settings).
+# ANIMATIONS: on (never the player's file).
+app.animations_path = demo / "animations.json"
+app.animations = True
+# The WELCOME screen: hidden (never the player's file), unless WELCOME=1.
+app.welcome_path = demo / "welcome.json"
+app.welcome_done = not os.environ.get("WELCOME")
 app.seen_fields_path = demo / "telemetry-schema.json"
 app.seen_fields = set()
 if os.environ.get("NEWTELEMETRY"):

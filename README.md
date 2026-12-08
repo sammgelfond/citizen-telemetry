@@ -83,7 +83,7 @@ What the game sends today decides what shows. Checked on Star Citizen LIVE build
 **Requirements:** Windows 10 or 11. Nothing else to install.
 
 1. Download `CitizenTelemetry-VERSION-setup.exe` from the [releases](../../releases) and run it. The first time, Windows SmartScreen may say it does not know the app (it is not signed): click **More info**, then **Run anyway**. It installs for your Windows account only (no administrator), in `%LOCALAPPDATA%\Programs\CitizenTelemetry`, adds Citizen Telemetry to the Start menu and, if you leave the box ticked, to your desktop. Uninstall it from Windows **Settings → Apps**; your settings stay.
-2. Start **Citizen Telemetry** from its shortcut.
+2. Start **Citizen Telemetry** from its shortcut. The first time, a welcome screen checks that the game is found and its telemetry answers, and offers to pair a phone; **SKIP** closes it (**⚙ SETTINGS → WELCOME SCREEN** shows it again).
 
 **Rather not install?** Download `CitizenTelemetry-VERSION-windows.zip` instead, unzip it anywhere (not in `Program Files`) and double-click `CitizenTelemetry.exe`. Both update themselves the same way.
 

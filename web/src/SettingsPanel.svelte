@@ -22,6 +22,9 @@
     logStatus,
     logAvailable,
     ontogglelog,
+    onwelcome,
+    animations,
+    onanimations,
     onclose
   }: {
     /** The app theme in use (appThemes.ts). */
@@ -47,6 +50,11 @@
     /** The window is connected to the app (the server starts and stops the recording). */
     logAvailable: boolean;
     ontogglelog: () => void;
+    /** Opens the WELCOME screen (first-start checks) again. */
+    onwelcome: () => void;
+    /** ANIMATIONS: panels, tabs, the cards powering up and flashing on game events. */
+    animations: boolean;
+    onanimations: (enabled: boolean) => void;
     onclose: () => void;
   } = $props();
 
@@ -308,6 +316,15 @@
     </section>
 
     <section>
+      <h3>ANIMATIONS</h3>
+      <label class="toggle">
+        <input type="checkbox" checked={animations} onchange={(event) => onanimations(event.currentTarget.checked)} />
+        <span>Animate panels, tabs and pages, power the cards up when the game connects and flash them on game events</span>
+      </label>
+      <p class="muted">On this PC and on a paired phone. Warning lights still blink when this is off, and nothing moves if Windows is set to show fewer animations.</p>
+    </section>
+
+    <section>
       <h3>SHIP IMAGES</h3>
       <label class="toggle">
         <input type="checkbox" checked={shipImages} onchange={(event) => onshipimages(event.currentTarget.checked)} />
@@ -385,6 +402,14 @@
         {#if folderMessage}<span class={`message tone-${folderTone}`} role="status">{folderMessage}</span>{/if}
       </div>
       <p class="muted">The app looks in the usual places on every drive. If you installed the game somewhere else, pick the StarCitizen folder, the one that holds LIVE. AUTO forgets it.</p>
+    </section>
+
+    <section>
+      <h3>WELCOME SCREEN</h3>
+      <p class="muted">The first-start checks: game found, telemetry answering, phone pairing.</p>
+      <div class="row">
+        <button class="button" onclick={onwelcome}>SHOW WELCOME SCREEN</button>
+      </div>
     </section>
 
     <section>

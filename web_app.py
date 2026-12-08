@@ -68,6 +68,8 @@ from logbook import MAX_NOTE, Logbook, LogbookImporter, SessionReader, logbook_p
 from user_templates import TemplateStore, export_pack, import_pack, templates_path
 from game_schema import StreamSchema, game_executables, load_seen_fields, load_stream_schema, save_seen_fields
 from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
+from welcome import load_welcome_done, save_welcome_done, welcome_path
+from app_motion import animations_path, load_animations, save_animations
 
 
 # The web interface ships with the app; exports go where the player finds them (beside the .exe).
@@ -147,6 +149,12 @@ class TelemetryWebApp:
         self.dashboard_auto_switch = load_auto_switch(self.dashboard_views_path)
         self.app_theme_path = app_theme_path()
         self.app_theme = load_app_theme(self.app_theme_path)
+        # SETTINGS → ANIMATIONS: decorative motion on every window and the phone.
+        self.animations_path = animations_path()
+        self.animations = load_animations(self.animations_path)
+        # WELCOME: the first-start screen, shown on the PC until the player closes it.
+        self.welcome_path = welcome_path()
+        self.welcome_done = load_welcome_done(self.welcome_path)
         # The game's telemetry schema at the last connection, and the new values already seen.
         self.telemetry_schema: dict[str, Any] | None = None
         self.seen_fields_path = card_layout_path().with_name("telemetry-schema.json")
@@ -224,6 +232,7 @@ class TelemetryWebApp:
                 f"Web interface is missing: {WEB_DIST / 'index.html'}. "
                 "Build it with 'npm.cmd install' and 'npm.cmd run build' in web\\."
             )
+        self._keep_welcome_pending()
         self.thread = threading.Thread(target=self._run_server, name="telemetry-web-server", daemon=True)
         self.thread.start()
         if not self.ready.wait(timeout=10):
@@ -334,6 +343,8 @@ class TelemetryWebApp:
         app.router.add_post("/api/grid", self._save_grid)
         app.router.add_post("/api/dashboard-views", self._set_dashboard_views)
         app.router.add_post("/api/app-theme", self._set_app_theme)
+        app.router.add_post("/api/welcome", self._set_welcome)
+        app.router.add_post("/api/animations", self._set_animations)
         app.router.add_get("/api/controls", self._get_controls)
         app.router.add_post("/api/controls", self._save_controls)
         app.router.add_post("/api/controls/press", self._press_control)
@@ -601,6 +612,44 @@ class TelemetryWebApp:
         await self._broadcast_state()
         return web.json_response({"autoSwitch": enabled})
 
+    async def _set_animations(self, request: web.Request) -> web.Response:
+        """PC only: SETTINGS → ANIMATIONS, for every window and the phone."""
+        payload = await self._json_object(request)
+        enabled = payload.get("enabled") if payload is not None else None
+        if not isinstance(enabled, bool):
+            return web.json_response({"error": "'enabled' must be true or false."}, status=400)
+        try:
+            await asyncio.to_thread(save_animations, self.animations_path, enabled)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the setting: {error}"}, status=500)
+        self.animations = enabled
+        await self._broadcast_state()
+        return web.json_response({"enabled": enabled})
+
+    def _keep_welcome_pending(self) -> None:
+        """A new player's WELCOME stays until closed: written now, before this run adds other
+        settings that would make the next start take this PC for an older install."""
+        if self.welcome_done or self.welcome_path.exists():
+            return
+        try:
+            save_welcome_done(self.welcome_path, False)
+        except OSError as error:
+            print(f"Could not save the welcome screen setting: {error}", flush=True)
+
+    async def _set_welcome(self, request: web.Request) -> web.Response:
+        """PC only: the WELCOME screen was closed (done) or is asked for again from SETTINGS."""
+        payload = await self._json_object(request)
+        done = payload.get("done") if payload is not None else None
+        if not isinstance(done, bool):
+            return web.json_response({"error": "'done' must be true or false."}, status=400)
+        try:
+            await asyncio.to_thread(save_welcome_done, self.welcome_path, done)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the setting: {error}"}, status=500)
+        self.welcome_done = done
+        await self._broadcast_state()
+        return web.json_response({"done": done})
+
     async def _set_app_theme(self, request: web.Request) -> web.Response:
         """PC only (not routed on the phone's server): the whole app's theme, for every window."""
         try:
@@ -700,6 +749,7 @@ class TelemetryWebApp:
             },
             "settings": {
                 "appTheme": self.app_theme,
+                "animations": self.animations,
                 "shipImages": self.ship_images.enabled,
                 "dashboardAutoSwitch": self.dashboard_auto_switch,
                 "detachedTabs": self.windows.open_tabs(),
@@ -1563,6 +1613,8 @@ class TelemetryWebApp:
             "telemetrySchema": self._telemetry_schema_state(),
             "dashboardAutoSwitch": self.dashboard_auto_switch,
             "appTheme": self.app_theme,
+            "welcome": not self.welcome_done,
+            "animations": self.animations,
             "shipProfile": {"ship": self.ship, **self.active_profiles},
             "macro": self.macro,
             "missions": self.missions,

@@ -37,7 +37,9 @@
   import CockpitTab from "./CockpitTab.svelte";
   import PhoneAccessPanel from "./PhoneAccessPanel.svelte";
   import SettingsPanel from "./SettingsPanel.svelte";
+  import WelcomeScreen from "./WelcomeScreen.svelte";
   import { applyAppTheme, appTheme, DEFAULT_APP_THEME } from "./appThemes";
+  import { cardFlashes, motionMode, type CardFlash, type FlashTone } from "./motion";
   import PhonePairing from "./PhonePairing.svelte";
   import { parseShipProfile, type ShipProfileState } from "./profiles";
   import { parseRunningMacro, type RunningMacro } from "./cockpit";
@@ -450,6 +452,20 @@
   /** Saving a choice: state messages sent before the save still carry the old theme. */
   let appThemeSaving = 0;
   $: applyAppTheme(document.documentElement, appThemeId);
+  /** SETTINGS → ANIMATIONS (the state's `animations`), kept on this device to start in it. */
+  let animationsEnabled = storedAnimations();
+  let animationsSaving = 0;
+  const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+  let reducedBySystem = window.matchMedia(REDUCED_MOTION_QUERY).matches;
+  $: motion = motionMode(animationsEnabled, reducedBySystem);
+  $: document.documentElement.dataset.motion = motion;
+  /** The stream has been live since the last time it was not: the cards power up once on the way in. */
+  let streamLive = false;
+  let powerUp = false;
+  let powerUpTimer: number | undefined;
+  /** DASHBOARD cards flashing for a game event; `n` restarts the flash. */
+  let cardFlash: Record<string, { tone: FlashTone; n: number }> = {};
+  let flashCount = 0;
   let seenLocomotionView: DashboardView | null = null;
   let pendingAutoView: DashboardView | null = null;
   /** Which side the new view slides in from. */
@@ -487,6 +503,9 @@
   /** When the PC last cleared its picture cache: part of the picture URL. */
   let shipImagesCleared = 0;
   let showSettings = false;
+  /** WELCOME: the first-start screen (the state's `welcome`), PC main window only. */
+  let welcome = false;
+  let welcomeSaving = 0;
   let shipProfile: ShipProfileState = parseShipProfile(null);
   let runningMacro: RunningMacro | null = null;
   /** Missions from the game's Game.log (server side), for the MISSIONS card. */
@@ -621,9 +640,14 @@
     const uprightMedia = window.matchMedia(UPRIGHT_QUERY);
     const onTurn = () => (upright = uprightMedia.matches);
     uprightMedia.addEventListener("change", onTurn);
+    const motionMedia = window.matchMedia(REDUCED_MOTION_QUERY);
+    const onMotion = () => (reducedBySystem = motionMedia.matches);
+    motionMedia.addEventListener("change", onMotion);
 
     return () => {
       uprightMedia.removeEventListener("change", onTurn);
+      motionMedia.removeEventListener("change", onMotion);
+      window.clearTimeout(powerUpTimer);
       stopAllRepeatingSounds();
       socket?.close();
       stopPlayingSounds();
@@ -676,7 +700,7 @@
     if (clientMode !== "pc" || !windowsAvailable) return;
     // An Esc that closes a menu, a drag or the full dashboard does only that.
     const usedElsewhere =
-      event.defaultPrevented || (event.key === "Escape" && (dashboardFull || showAddMenu || showSettings || gridInteraction !== null));
+      event.defaultPrevented || (event.key === "Escape" && (dashboardFull || showAddMenu || showSettings || welcome || gridInteraction !== null));
     const want = fullscreenKey(event.key, usedElsewhere, windowFullscreen);
     if (want === null) return;
     event.preventDefault();
@@ -698,6 +722,62 @@
   }
 
   /** The last theme seen, to start in it on the next visit (phones keep it; the PC app may not). */
+  function storedAnimations(): boolean {
+    try {
+      return localStorage.getItem("app-animations") !== "off";
+    } catch {
+      return true;
+    }
+  }
+
+  function showAnimations(enabled: boolean): void {
+    animationsEnabled = enabled;
+    try {
+      localStorage.setItem("app-animations", enabled ? "on" : "off");
+    } catch {
+      // Storage refused: the setting still comes with each state message.
+    }
+  }
+
+  async function setAnimations(enabled: boolean): Promise<void> {
+    showAnimations(enabled);
+    animationsSaving += 1;
+    try {
+      const response = await fetch("/api/animations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (problem) {
+      console.warn("Could not save the animations setting.", problem);
+    } finally {
+      animationsSaving -= 1;
+    }
+  }
+
+  function startPowerUp(): void {
+    if (motion !== "full" || editLayout) return;
+    window.clearTimeout(powerUpTimer);
+    powerUp = true;
+    powerUpTimer = window.setTimeout(() => (powerUp = false), 1800);
+  }
+
+  function showFlashes(flashes: CardFlash[]): void {
+    if (motion !== "full") return;
+    const next = { ...cardFlash };
+    for (const { card, tone } of flashes) {
+      const n = ++flashCount;
+      next[card] = { tone, n };
+      window.setTimeout(() => {
+        if (cardFlash[card]?.n !== n) return;
+        const { [card]: _gone, ...rest } = cardFlash;
+        cardFlash = rest;
+      }, 1600);
+    }
+    cardFlash = next;
+  }
+
   function storedAppTheme(): string {
     try {
       return appTheme(localStorage.getItem("app-theme")).id;
@@ -854,6 +934,14 @@
         } else if (nextStatusTone !== "good") {
           stopAllRepeatingSounds();
         }
+        // ANIMATIONS: the cards power up when values start arriving (again).
+        const frameArrived = nextStatusTone === "good" && nextFrameCount > frameCount;
+        if (nextStatusTone !== "good") streamLive = false;
+        else if (frameArrived && !streamLive) {
+          streamLive = true;
+          startPowerUp();
+        }
+        const previousValues = values;
         values = nextValues;
         if (nextStatusTone === "good") {
           fuelTracker.update(
@@ -880,6 +968,8 @@
         if (differs(telemetrySchema, nextTelemetrySchema)) telemetrySchema = nextTelemetrySchema;
         shipImagesEnabled = message.shipImages !== false;
         dashboardAutoSwitch = message.dashboardAutoSwitch !== false;
+        if (welcomeSaving === 0) welcome = message.welcome === true;
+        if (animationsSaving === 0 && typeof message.animations === "boolean" && message.animations !== animationsEnabled) showAnimations(message.animations);
         if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
         shipImagesCleared = typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0;
         // Unchanged objects are kept, so what depends on them is not redrawn 20 times a second.
@@ -888,7 +978,11 @@
         const nextRunningMacro = parseRunningMacro(message.macro);
         if (differs(runningMacro, nextRunningMacro)) runningMacro = nextRunningMacro;
         const nextMissions = parseMissions(message.missions);
-        if (differs(missions, nextMissions)) missions = nextMissions;
+        // A flash only when there is one: a new object every message would redraw every card.
+        const missionsChanged = differs(missions, nextMissions);
+        const flashes = cardFlashes(previousValues, nextValues, missions.missions, missionsChanged ? nextMissions.missions : []);
+        if (flashes.length) showFlashes(flashes);
+        if (missionsChanged) missions = nextMissions;
         const nextItemNames = parseItemNames(message.itemNames);
         if (differs(itemNames, nextItemNames)) itemNames = nextItemNames;
         const nextShipSpecs = parseShipSpecs(message.shipSpecs);
@@ -1810,6 +1904,24 @@
     send("connect", { address });
   }
 
+  /** SKIP or START closes WELCOME for good (show=false); SETTINGS opens it again (show=true). */
+  async function setWelcome(show: boolean): Promise<void> {
+    welcome = show;
+    welcomeSaving += 1;
+    try {
+      const response = await fetch("/api/welcome", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ done: !show })
+      });
+      if (!response.ok) console.warn(`Could not save the welcome screen setting (HTTP ${response.status}).`);
+    } catch (problem) {
+      console.warn("Could not save the welcome screen setting.", problem);
+    } finally {
+      welcomeSaving -= 1;
+    }
+  }
+
   function disconnectTelemetry(): void {
     send("disconnect");
   }
@@ -1855,6 +1967,9 @@
 
   // Leaving the dashboard tab (or losing it to its own window) leaves the full screen too.
   $: if (dashboardFull && (activeTab !== "dashboard" || shownTabDetached)) closeDashboardFull();
+
+  /** ANIMATIONS: the order the cards power up in, top left first. */
+  $: powerOrder = new Map([...shownGrid].sort((a, b) => a.y - b.y || a.x - b.x).map((item, index) => [item.id, index]));
 
   function cardStyle(item: GridItem): string {
     return `grid-column:${item.x + 1} / span ${item.w};grid-row:${item.y + 1} / span ${item.h}`;
@@ -2072,7 +2187,23 @@
     {logStatus}
     logAvailable={socketConnected}
     ontogglelog={toggleLog}
+    onwelcome={() => { showSettings = false; void setWelcome(true); }}
+    animations={animationsEnabled}
+    onanimations={(enabled) => void setAnimations(enabled)}
     onclose={() => (showSettings = false)}
+  />
+{/if}
+
+{#if welcome && clientMode === "pc" && !detachedView && !showPhonePanel && !showSettings}
+  <WelcomeScreen
+    {statusTone}
+    {statusText}
+    {frameCount}
+    {connectionActive}
+    phonesPaired={phoneAccess.paired}
+    onconnect={connectTelemetry}
+    onphone={() => (showPhonePanel = true)}
+    onclose={() => void setWelcome(false)}
   />
 {/if}
 
@@ -2382,11 +2513,16 @@
       {#each shownGrid as item (item.id)}
         {@const cardId = item.id}
         {@const definition = CARD_CATALOG[cardId]}
+        {@const flash = cardFlash[cardId]}
         <article
           class="card"
           class:active-card={gridInteraction?.id === cardId}
-          style={cardStyle(item)}
+          class:power-up={powerUp}
+          style={`${cardStyle(item)};--power-index:${powerOrder.get(cardId) ?? 0}`}
         >
+          {#if flash}
+            {#key flash.n}<span class={`card-flash flash-${flash.tone}`} aria-hidden="true"></span>{/key}
+          {/if}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <header
             class="card-header"
