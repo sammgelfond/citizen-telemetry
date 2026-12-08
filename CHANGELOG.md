@@ -5,6 +5,16 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **Ready-made cockpit panels redone, and two new ones.** **+ PANEL** now offers FLIGHT (depart
+  and land, then cruise), COMBAT (weapons, shields and a targeting keypad, then the power levels),
+  SYSTEMS (the ship, then safety: eject, self-destruct, emergency exit), and new SALVAGE and
+  MINING panels. Each page is one moment of play, readings on the left and controls on the right,
+  and every button comes with the game's own default key: nothing marked NO KEY to fix first.
+  Mouse-only game actions (launch missile, fire the mining laser) are left out, since the app only
+  presses keys. INSERT gains these widgets too: targeting keypad, power level rockers (F5, F6, F7),
+  missile and decoy rockers, salvage heads and head focus, mining modules, spacebrake, star map,
+  port locks, night vision, wipe visor, cargo loading, hail, aim mode and more. Cruise, eject,
+  self-destruct and ping now come with their keys.
 - **Support the app.** **⚙ SETTINGS → SUPPORT THE APP** links to the Ko-fi page. The app stays
   free, with no paid features.
 - The window's full-screen button at the top now reads **⛶ FULL SCREEN** with its **F11** key

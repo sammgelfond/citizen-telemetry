@@ -707,7 +707,7 @@
     selected = null;
     capturing = false;
     say(
-      `${preset.title} panel added: ${panel.buttons.length} widgets on ${preset.pages.length} pages. Widgets marked NO KEY need one: pick it, then FROM GAME.`,
+      `${preset.title} panel added: ${panel.buttons.length} widgets on ${preset.pages.length} ${preset.pages.length === 1 ? "page" : "pages"}. Keys are the game's defaults: if you changed one, pick the widget, then FROM GAME.`,
       "good"
     );
   }

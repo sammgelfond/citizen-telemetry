@@ -196,11 +196,11 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
     tab: "dashboard",
     name: "Flight settings",
     size: { w: 3, h: 2 },
-    // G-safe and cruise have no default key the app knows: set theirs in ZONES.
+    // G-safe has no default key the app knows: set it in ZONES.
     widget: card("flight-settings", "FLIGHT SETTINGS", [
       zone("coupled", "FLIGHT MODE", key("KeyC", "C")),
       zone("g-safe", "G-SAFE", null),
-      zone("cruise", "CRUISE", null)
+      zone("cruise", "CRUISE", key("KeyC", "C", { alt: true }))
     ])
   },
   { id: "card-events", tab: "dashboard", name: "Events", size: { w: 3, h: 2 }, widget: card("events", "EVENTS") },
@@ -215,18 +215,18 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
   { id: "landed", tab: "screens", name: "Landed", size: { w: 1, h: 1 }, widget: { label: "LANDED", ...show(`${FLIGHT}.state.is_landed`, "lamp", null, null, "") } },
 
   // More buttons. The game has no default key the app knows for these: pick yours with FROM GAME.
-  { id: "target-cycle", tab: "buttons", name: "Cycle target", size: { w: 2, h: 1 }, widget: { label: "CYCLE TARGET", key: null } },
+  { id: "target-cycle", tab: "buttons", name: "Cycle target", size: { w: 2, h: 1 }, widget: { label: "CYCLE TARGET", key: key("KeyT", "T") } },
   { id: "target-lock", tab: "buttons", name: "Lock target", size: { w: 2, h: 1 }, widget: { label: "LOCK TARGET", key: null } },
   { id: "missile-launch", tab: "buttons", name: "Launch missile", size: { w: 2, h: 2 }, widget: { label: "LAUNCH MISSILE", key: null, style: BIG } },
   { id: "missile-next", tab: "buttons", name: "Next missile", size: { w: 2, h: 1 }, widget: { label: "NEXT MISSILE", key: null } },
-  { id: "scan-ping", tab: "buttons", name: "Scan ping", size: { w: 1, h: 1 }, widget: { label: "PING", key: null, style: ROUND } },
+  { id: "scan-ping", tab: "buttons", name: "Scan ping", size: { w: 1, h: 1 }, widget: { label: "PING", key: key("Tab", "TAB"), style: ROUND } },
   { id: "doors-open-all", tab: "buttons", name: "Open all doors", size: { w: 2, h: 1 }, widget: { label: "OPEN ALL DOORS", key: null } },
 
   // More switches: flight assists watch the setting the player turns on ("enabled").
   { id: "esp", tab: "switches", name: "ESP", size: { w: 2, h: 2 }, widget: { label: "ESP", type: "toggle", key: null, state: watch(`${FLIGHT}.settings.ifcs_esp.enabled`) } },
   { id: "g-safe", tab: "switches", name: "G-safe", size: { w: 2, h: 2 }, widget: { label: "G-SAFE", type: "toggle", key: null, state: watch(`${FLIGHT}.settings.ifcs_g_safe.enabled`) } },
   { id: "speed-limiter", tab: "switches", name: "Speed limiter", size: { w: 2, h: 2 }, widget: { label: "SPEED LIMITER", type: "toggle", key: null, state: watch(`${FLIGHT}.settings.ifcs_speed_limiter.enabled`) } },
-  { id: "cruise", tab: "switches", name: "Cruise control", size: { w: 2, h: 2 }, widget: { label: "CRUISE", type: "toggle", key: null, state: watch(`${FLIGHT}.settings.ifcs_cruise_mode.enabled`) } },
+  { id: "cruise", tab: "switches", name: "Cruise control", size: { w: 2, h: 2 }, widget: { label: "CRUISE", type: "toggle", key: key("KeyC", "C", { alt: true }), state: watch(`${FLIGHT}.settings.ifcs_cruise_mode.enabled`) } },
   { id: "master-mode", tab: "switches", name: "Master mode NAV / SCM", size: { w: 2, h: 2 }, widget: { label: "NAV MODE", type: "toggle", key: null, state: watch("vehicle.state.master_mode.mode", "VEHICLE_MASTER_MODE_NAVIGATION") } },
   { id: "engines-power", tab: "switches", name: "Engines power", size: { w: 2, h: 2 }, widget: { label: "ENGINES", type: "toggle", key: key("KeyI", "I"), state: watch("vehicle.state.power.engines") } },
   { id: "shields-power", tab: "switches", name: "Shields power", size: { w: 2, h: 2 }, widget: { label: "SHIELDS", type: "toggle", key: key("KeyO", "O"), state: watch("vehicle.state.power.shield_generators") } },
@@ -236,8 +236,9 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
   { id: "scan-mode", tab: "switches", name: "Scanning mode", size: { w: 2, h: 2 }, widget: { label: "SCAN", type: "toggle", key: key("KeyV", "V") } },
   { id: "missile-mode", tab: "switches", name: "Missile mode", size: { w: 2, h: 2 }, widget: { label: "MISSILES", type: "toggle", key: null } },
   { id: "salvage-mode", tab: "switches", name: "Salvage mode", size: { w: 2, h: 2 }, widget: { label: "SALVAGE", type: "toggle", key: null } },
-  { id: "eject", tab: "switches", name: "Eject (guarded)", size: { w: 2, h: 2 }, widget: { label: "EJECT", type: "guarded", key: null } },
-  { id: "self-destruct", tab: "switches", name: "Self-destruct (hold)", size: { w: 2, h: 2 }, widget: { label: "SELF-DESTRUCT", control: "hold-ring", key: null } },
+  { id: "eject", tab: "switches", name: "Eject (guarded)", size: { w: 2, h: 2 }, widget: { label: "EJECT", type: "guarded", key: key("KeyY", "Y", { rightAlt: true }) } },
+  // The game wants Backspace held 0.75 s: the ring's own hold, then a long press.
+  { id: "self-destruct", tab: "switches", name: "Self-destruct (hold)", size: { w: 2, h: 2 }, widget: { label: "SELF-DESTRUCT", control: "hold-ring", key: key("Backspace", "BKSP"), press: "hold", holdMs: 1000 } },
   { id: "speed-rocker", tab: "switches", name: "Speed rocker", size: { w: 1, h: 2 }, widget: { label: "SPEED", control: "rocker", key: null } },
 
   // More screens: values the game sends (vehicle.state.flight.instruments, actor.*).
@@ -257,6 +258,68 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
   { id: "breathable", tab: "screens", name: "Breathable air", size: { w: 1, h: 1 }, widget: { label: "AIR", ...show("actor.environment.breathable_atmosphere", "lamp", null, null, "") } },
   { id: "pressure", tab: "screens", name: "Pressure", size: { w: 2, h: 1 }, widget: { label: "PRESSURE", ...show("actor.vitals.pressure", "number", null, null, "") } },
   { id: "gravity", tab: "screens", name: "Gravity", size: { w: 2, h: 1 }, widget: { label: "GRAVITY", ...show("actor.vitals.gravity", "number", null, null, "G") } },
+
+  // Game actions with a default key in 4.10 (keyboard only: the app never presses mouse buttons).
+  { id: "spacebrake", tab: "buttons", name: "Spacebrake", size: { w: 2, h: 1 }, widget: { label: "SPACEBRAKE", key: key("KeyX", "X") } },
+  { id: "star-map", tab: "buttons", name: "Star map", size: { w: 2, h: 1 }, widget: { label: "STAR MAP", key: key("F2", "F2") } },
+  { id: "port-locks", tab: "buttons", name: "Port locks", size: { w: 2, h: 1 }, widget: { label: "PORT LOCKS", key: key("KeyK", "K", { rightAlt: true }) } },
+  { id: "visor-wipe", tab: "buttons", name: "Wipe visor", size: { w: 2, h: 1 }, widget: { label: "WIPE VISOR", key: key("KeyX", "X", { alt: true }) } },
+  { id: "cargo-loading", tab: "buttons", name: "Request cargo loading", size: { w: 2, h: 1 }, widget: { label: "CARGO LOADING", key: key("KeyN", "N", { rightAlt: true }) } },
+  { id: "hail", tab: "buttons", name: "Hail target", size: { w: 1, h: 1 }, widget: { label: "HAIL", key: key("Digit9", "9"), style: ROUND } },
+  { id: "aim-mode", tab: "buttons", name: "Aim mode", size: { w: 2, h: 1 }, widget: { label: "AIM MODE", key: key("KeyG", "G", { rightAlt: true }) } },
+  { id: "power-reset", tab: "buttons", name: "Reset power", size: { w: 2, h: 1 }, widget: { label: "RESET POWER", key: key("F8", "F8") } },
+  { id: "module-1", tab: "buttons", name: "Mining module 1", size: { w: 2, h: 1 }, widget: { label: "MODULE 1", key: key("Digit1", "1", { alt: true }) } },
+  { id: "module-2", tab: "buttons", name: "Mining module 2", size: { w: 2, h: 1 }, widget: { label: "MODULE 2", key: key("Digit2", "2", { alt: true }) } },
+  { id: "module-3", tab: "buttons", name: "Mining module 3", size: { w: 2, h: 1 }, widget: { label: "MODULE 3", key: key("Digit3", "3", { alt: true }) } },
+  { id: "focus-fracture", tab: "buttons", name: "Focus fracture tool", size: { w: 2, h: 1 }, widget: { label: "FOCUS FRACTURE", key: key("KeyW", "W", { alt: true }) } },
+  { id: "salvage-gimbal-reset", tab: "buttons", name: "Reset salvage gimbal", size: { w: 2, h: 1 }, widget: { label: "GIMBAL RESET", key: key("KeyG", "G", { alt: true }) } },
+  { id: "night-vision", tab: "switches", name: "Night vision", size: { w: 2, h: 2 }, widget: { label: "NIGHT VISION", type: "toggle", key: key("KeyL", "L", { rightAlt: true }) } },
+  { id: "emergency-exit", tab: "switches", name: "Emergency exit (guarded)", size: { w: 2, h: 2 }, widget: { label: "EMERGENCY EXIT", type: "guarded", key: key("KeyU", "U", { shift: true }) } },
+  { id: "gimbal-lock", tab: "switches", name: "Gimbal lock", size: { w: 2, h: 1 }, widget: { label: "GIMBAL LOCK", type: "toggle", key: key("KeyG", "G"), state: watch("weapons.settings.gimbals_locked") } },
+  { id: "mining-beam", tab: "switches", name: "Mining beam high / low", size: { w: 2, h: 2 }, widget: { label: "BEAM HIGH / LOW", type: "toggle", key: key("Digit4", "4", { alt: true }) } },
+  { id: "salvage-left", tab: "switches", name: "Salvage left head", size: { w: 2, h: 2 }, widget: { label: "LEFT HEAD", type: "toggle", key: key("KeyA", "A", { rightAlt: true }) } },
+  { id: "salvage-right", tab: "switches", name: "Salvage right head", size: { w: 2, h: 2 }, widget: { label: "RIGHT HEAD", type: "toggle", key: key("KeyD", "D", { rightAlt: true }) } },
+  { id: "salvage-fracture", tab: "switches", name: "Fracture tool", size: { w: 2, h: 2 }, widget: { label: "FRACTURE", type: "toggle", key: key("KeyW", "W", { rightAlt: true }) } },
+  { id: "salvage-disintegrate", tab: "switches", name: "Disintegrate tool", size: { w: 2, h: 2 }, widget: { label: "DISINTEGRATE", type: "toggle", key: key("KeyS", "S", { rightAlt: true }) } },
+  { id: "salvage-gimbal", tab: "switches", name: "Salvage gimbal", size: { w: 2, h: 1 }, widget: { label: "SALVAGE GIMBAL", type: "toggle", key: key("KeyG", "G") } },
+  // Controls whose parts each press one game key.
+  {
+    id: "target-pad",
+    tab: "buttons",
+    name: "Targeting keypad",
+    size: { w: 4, h: 3 },
+    widget: {
+      label: "TARGETING",
+      control: "keypad",
+      key: null,
+      actions: [
+        zone("key-1", "HOSTILE", key("Digit5", "5")),
+        zone("key-2", "ATTACK", key("Digit4", "4")),
+        zone("key-3", "FRIEND", key("Digit6", "6")),
+        zone("key-4", "ALL", key("Digit7", "7")),
+        zone("key-5", "IN VIEW", key("KeyT", "T")),
+        zone("key-6", "SUB", key("KeyR", "R")),
+        zone("key-7", "LOCK 1", key("Digit1", "1")),
+        zone("key-8", "LOCK 2", key("Digit2", "2")),
+        zone("key-9", "LOCK 3", key("Digit3", "3")),
+        zone("key-10", "PIN 1", key("Digit1", "1", { alt: true })),
+        zone("key-11", "UNLOCK", key("KeyT", "T", { alt: true })),
+        zone("key-12", "CLEAR", key("Digit0", "0"))
+      ]
+    }
+  },
+  { id: "missiles-arm", tab: "switches", name: "Armed missiles", size: { w: 1, h: 2 }, widget: { label: "MISSILES", control: "rocker", key: null, actions: [zone("up", "ARM +1", key("KeyG", "G")), zone("down", "RESET", key("KeyG", "G", { alt: true }))] } },
+  { id: "decoy-burst", tab: "switches", name: "Decoy burst size", size: { w: 1, h: 2 }, widget: { label: "DECOY BURST", control: "rocker", key: null, actions: [zone("up", "MORE", key("KeyH", "H", { rightAlt: true })), zone("down", "LESS", key("KeyH", "H", { alt: true }))] } },
+  { id: "weapons-level", tab: "switches", name: "Weapons power level", size: { w: 1, h: 2 }, widget: { label: "WEAPONS", control: "rocker", key: null, style: tint(RED), actions: [zone("up", "MORE", key("F5", "F5")), zone("down", "LESS", key("F5", "F5", { alt: true }))] } },
+  { id: "engines-level", tab: "switches", name: "Engines power level", size: { w: 1, h: 2 }, widget: { label: "ENGINES", control: "rocker", key: null, style: tint(AMBER), actions: [zone("up", "MORE", key("F6", "F6")), zone("down", "LESS", key("F6", "F6", { alt: true }))] } },
+  { id: "shields-level", tab: "switches", name: "Shields power level", size: { w: 1, h: 2 }, widget: { label: "SHIELDS", control: "rocker", key: null, style: tint(GREEN), actions: [zone("up", "MORE", key("F7", "F7")), zone("down", "LESS", key("F7", "F7", { alt: true }))] } },
+  {
+    id: "head-focus",
+    tab: "switches",
+    name: "Salvage head focus",
+    size: { w: 2, h: 2 },
+    widget: { label: "HEAD FOCUS", control: "rotary", key: null, actions: [zone("left", "LEFT", key("KeyA", "A", { alt: true })), zone("push", "ALL", key("KeyS", "S", { alt: true })), zone("right", "RIGHT", key("KeyD", "D", { alt: true }))] }
+  },
 
   // More decorations.
   { id: "decor-frame-weapons", tab: "decor", name: "Weapons frame", size: { w: 4, h: 3 }, widget: { ...decor("frame", "WEAPONS"), style: tint(RED) } },

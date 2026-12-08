@@ -7,7 +7,7 @@
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open;
 # cockpit-binds: the FROM GAME KEYBINDS list open; REALGAME=1 reads the installed game's binds, for a local check only),
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…e: the DASHBOARD tab's own cards, e has MISSIONS; cockpit-cards-list: three of them saved; cockpit-edit / cockpit-edit-folded: the editor, with its side columns open or folded;
-# cockpit-presets: the + PANEL menu; cockpit-preset-flight|combat|systems (add -2 for page 2): a ready-made panel added;
+# cockpit-presets: the + PANEL menu; cockpit-preset-flight|combat|systems|salvage|mining (add -2 for page 2): a ready-made panel added;
 # cockpit-panel-export / cockpit-panel-import: a panel written to a file, a panel file imported;
 # cockpit-trash / cockpit-trash-done: the HORN widget dragged over INSERT to delete it, then let go;
 # phone-cockpit / phone-cockpit-wide: the cockpit as a paired phone sees it, upright and sideways;
@@ -123,7 +123,7 @@ for name in "${NAMES[@]}"; do
     cockpit-trash-done) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-trash-done 1000 cockpit "EDIT%20PANELS" "TRASHDROP HORN" ;;
     cockpit-presets) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-presets 1000 cockpit "EDIT%20PANELS" "%2B PANEL" ;;
     cockpit-preset-*) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); PICK="${name#cockpit-preset-}"; PAGE="PAGE ${PICK##*-}"; [ "$PAGE" = "PAGE $PICK" ] && PAGE=""
-      case "${PICK%-*}" in flight) TEXT="Take off, fly" ;; combat) TEXT="Fight: weapons" ;; *) TEXT="Run the ship" ;; esac
+      case "${PICK%-*}" in flight) TEXT="depart and land" ;; combat) TEXT="fight: weapons" ;; systems) TEXT="the ship: power" ;; salvage) TEXT="Salvage: the heads" ;; *) TEXT="Mining: industrial" ;; esac
       shot "$name" 1000 cockpit "EDIT%20PANELS" "%2B PANEL,$TEXT${PAGE:+,$PAGE}" ;;
     cockpit-panel-export) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-panel-export 1000 cockpit "EDIT%20PANELS" "EXPORT" ;;
     cockpit-panel-import) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-panel-import 1000 cockpit "EDIT%20PANELS" "%2B PANEL,IMPORTPANEL" ;;

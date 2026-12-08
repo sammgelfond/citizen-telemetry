@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { PRESETS } from "../src/presets.ts";
 import { TEMPLATES } from "../src/templates.ts";
-import { canPlace, gridOf, isDecor, MAX_PAGES, pageLayout, panelFromPreset, smallestSize, THEMES } from "../src/cockpit.ts";
+import { canPlace, controlParts, gridOf, hasOwnKey, isDecor, MAX_PAGES, pageLayout, panelFromPreset, smallestSize, THEMES } from "../src/cockpit.ts";
 
 test("ready-made panels: known templates, inside the page, no overlap, never below a widget's minimum", () => {
   assert.ok(PRESETS.length >= 2);
@@ -33,4 +33,20 @@ test("ready-made panels: known templates, inside the page, no overlap, never bel
       if (!isDecor(button)) assert.ok(canPlace(placed, button.id, button.pos, grid), `${name} covers another widget or leaves the page`);
     }
   }
+});
+
+test("ready-made panels: every button presses a game key (no NO KEY to fix first)", () => {
+  for (const preset of PRESETS) {
+    const panel = panelFromPreset(preset, TEMPLATES, []);
+    for (const button of panel.buttons) {
+      const name = `${preset.id}: ${button.label}`;
+      if (button.type === "card" || button.type === "display" || isDecor(button)) continue;
+      if (hasOwnKey(button)) assert.ok(button.key, `${name} has no key`);
+      else for (const part of controlParts(button, button.control)) assert.ok(part.key, `${name} ${part.label} has no key`);
+    }
+  }
+});
+
+test("ready-made panels: FLIGHT, COMBAT, SYSTEMS, SALVAGE and MINING", () => {
+  assert.deepEqual(PRESETS.map((preset) => preset.id), ["flight", "combat", "systems", "salvage", "mining"]);
 });
