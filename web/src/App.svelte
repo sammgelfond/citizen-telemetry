@@ -40,6 +40,7 @@
   import WelcomeScreen from "./WelcomeScreen.svelte";
   import { applyAppTheme, appTheme, DEFAULT_APP_THEME } from "./appThemes";
   import { cardFlashes, motionMode, type CardFlash, type FlashTone } from "./motion";
+  import { NO_HUD_WINDOWS, parseHudWindows, type HudWindowsState } from "./huds";
   import PhonePairing from "./PhonePairing.svelte";
   import { parseShipProfile, type ShipProfileState } from "./profiles";
   import { parseRunningMacro, type RunningMacro } from "./cockpit";
@@ -515,8 +516,10 @@
   /** The flown ship's own specs, read from the game's files by the PC app. */
   let shipSpecs: ShipSpecs | null = null;
   let detachedTabs: Tab[] = [];
+  // HUD windows over the game: open ones and MOVE HUDS (SETTINGS → HUDS).
+  let hudWindows: HudWindowsState = NO_HUD_WINDOWS;
   let knownRevisions: Partial<Record<RevisionKey, number>> = {};
-  let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0 };
+  let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0, huds: 0 };
   let cockpitDirty = false;
   // New versions (app_updates.py): LATER hides the strip for that version until the next start.
   let update: UpdateState | null = null;
@@ -957,6 +960,8 @@
         logActive = message.logActive === true;
         connectionActive = message.connectionActive === true;
         windowsAvailable = message.windowsAvailable === true;
+        const nextHudWindows = parseHudWindows(message.hudWindows);
+        if (differs(hudWindows, nextHudWindows)) hudWindows = nextHudWindows;
         const nextDetachedTabs = parseTabs(message.detachedTabs);
         if (differs(detachedTabs, nextDetachedTabs)) detachedTabs = nextDetachedTabs;
         windowFullscreen = isWindowFullscreen(message.fullscreenWindows, detachedView);
@@ -2190,6 +2195,7 @@
     onwelcome={() => { showSettings = false; void setWelcome(true); }}
     animations={animationsEnabled}
     onanimations={(enabled) => void setAnimations(enabled)}
+    {hudWindows}
     onclose={() => (showSettings = false)}
   />
 {/if}

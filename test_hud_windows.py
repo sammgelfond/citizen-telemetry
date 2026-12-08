@@ -1,0 +1,155 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from aiohttp.test_utils import TestClient, TestServer
+
+from detached_windows import DetachedWindows
+from hud_layouts import default_huds, load_huds, set_shown
+from hud_windows import HudWindows
+from web_app import TelemetryWebApp
+
+
+class FakeHud:
+    def __init__(self, hud_id, url, size, place, click_through, on_closed) -> None:
+        self.hud_id = hud_id
+        self.url = url
+        self.size = size
+        self.place = place or (500, 32)
+        self.click_through = click_through
+        self.on_closed = on_closed
+        self.closed = False
+
+    def set_click_through(self, on: bool) -> None:
+        self.click_through = on
+
+    def position(self):
+        return self.place
+
+    def resize(self, width: int, height: int) -> None:
+        self.size = (width, height)
+
+    def close(self) -> None:
+        self.closed = True
+        self.on_closed()
+
+
+class FakeHudBackend:
+    def __init__(self) -> None:
+        self.opened: list[FakeHud] = []
+
+    def open_hud(self, hud_id, title, url, size, place, click_through, on_closed):
+        window = FakeHud(hud_id, url, size, place, click_through, on_closed)
+        self.opened.append(window)
+        return window
+
+
+def shown_huds(**changes):
+    hud = {**default_huds()["huds"][0], "shown": True, **changes}
+    return [hud]
+
+
+class HudWindowsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.backend = FakeHudBackend()
+        self.windows = HudWindows(self.backend)
+        self.windows.base_url = "http://127.0.0.1:1/"
+
+    def test_opens_shown_huds_click_through(self) -> None:
+        self.windows.sync(default_huds()["huds"])  # hidden: nothing opens
+        self.assertEqual(self.backend.opened, [])
+        self.windows.sync(shown_huds(x=10, y=20))
+        window = self.backend.opened[0]
+        self.assertEqual(window.url, "http://127.0.0.1:1/?hud=hud-flight")
+        self.assertEqual(window.place, (10, 20))
+        self.assertTrue(window.click_through)
+        self.assertEqual(self.windows.open_ids(), ["hud-flight"])
+        self.windows.sync(shown_huds())  # already open: not opened twice
+        self.assertEqual(len(self.backend.opened), 1)
+
+    def test_follows_size_and_closes_hidden_ones(self) -> None:
+        self.windows.sync(shown_huds())
+        self.windows.sync(shown_huds(width=300, height=90))
+        self.assertEqual(self.backend.opened[0].size, (300, 90))
+        self.windows.sync(default_huds()["huds"])
+        self.assertTrue(self.backend.opened[0].closed)
+        self.assertEqual(self.windows.open_ids(), [])
+
+    def test_move_turns_the_mouse_on_then_gives_the_places(self) -> None:
+        self.windows.sync(shown_huds())
+        self.assertEqual(self.windows.set_moving(True), {})
+        window = self.backend.opened[0]
+        self.assertFalse(window.click_through)
+        window.place = (-1500, 300)  # dragged to another screen
+        self.assertEqual(self.windows.set_moving(False), {"hud-flight": (-1500, 300)})
+        self.assertTrue(window.click_through)
+
+    def test_huds_opened_while_moving_take_the_mouse(self) -> None:
+        self.windows.set_moving(True)
+        self.windows.sync(shown_huds())
+        self.assertFalse(self.backend.opened[0].click_through)
+
+    def test_closing_the_main_window_closes_the_huds_and_keeps_a_move(self) -> None:
+        kept = []
+        self.windows.on_places = kept.append
+        self.windows.sync(shown_huds())
+        self.windows.set_moving(True)
+        self.backend.opened[0].place = (40, 50)
+        with tempfile.TemporaryDirectory() as directory:
+            main = DetachedWindows(Path(directory) / "windows.json")
+            main.on_close_all = self.windows.close_all
+            main.close_all()
+        self.assertTrue(self.backend.opened[0].closed)
+        self.assertEqual(kept, [{"hud-flight": (40, 50)}])
+        self.assertFalse(self.windows.moving)
+
+    def test_nothing_opens_outside_the_desktop_app(self) -> None:
+        windows = HudWindows()
+        windows.sync(shown_huds())
+        self.assertEqual(windows.open_ids(), [])
+        self.assertFalse(windows.available)
+
+
+class HudRouteTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.app = TelemetryWebApp()
+        self.app.huds_path = Path(self.directory.name) / "huds.json"
+        self.app.huds = default_huds()  # never the player's HUDs
+        self.backend = FakeHudBackend()
+        self.app.hud_windows.backend = self.backend
+        self.app.hud_windows.base_url = "http://127.0.0.1:1/"
+        self.client = TestClient(TestServer(self.app._create_http_app()))
+        await self.client.start_server()
+
+    async def asyncTearDown(self) -> None:
+        await self.client.close()
+        self.directory.cleanup()
+
+    async def test_show_a_hud(self) -> None:
+        data = await (await self.client.get("/api/huds")).json()
+        self.assertEqual(data["huds"][0]["id"], "hud-flight")
+        revision = self.app.revisions["huds"]["n"]
+        response = await self.client.post("/api/huds/shown", json={"id": "hud-flight", "shown": True})
+        self.assertEqual(response.status, 200)
+        self.assertTrue(load_huds(self.app.huds_path)["huds"][0]["shown"])
+        self.assertEqual(self.app._state()["hudWindows"]["open"], ["hud-flight"])
+        self.assertEqual(self.app.revisions["huds"]["n"], revision + 1)
+        self.assertEqual((await self.client.post("/api/huds/shown", json={"id": "nope", "shown": True})).status, 404)
+        for body in ({}, {"id": "hud-flight"}, {"id": 3, "shown": True}, []):
+            self.assertEqual((await self.client.post("/api/huds/shown", json=body)).status, 400, body)
+
+    async def test_move_saves_where_they_were_left(self) -> None:
+        self.app.huds = {**self.app.huds, "huds": set_shown(self.app.huds, "hud-flight", True)["huds"]}
+        self.app.hud_windows.sync(self.app.huds["huds"])
+        self.assertEqual((await self.client.post("/api/huds/move", json={"on": True})).status, 200)
+        self.assertTrue(self.app._state()["hudWindows"]["moving"])
+        self.backend.opened[0].place = (123, 45)
+        self.assertEqual((await self.client.post("/api/huds/move", json={"on": False})).status, 200)
+        hud = load_huds(self.app.huds_path)["huds"][0]
+        self.assertEqual((hud["x"], hud["y"]), (123, 45))
+        self.assertEqual((await self.client.post("/api/huds/move", json={"on": "yes"})).status, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

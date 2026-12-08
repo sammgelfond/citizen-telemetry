@@ -70,6 +70,8 @@ from game_schema import StreamSchema, game_executables, load_seen_fields, load_s
 from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
 from welcome import load_welcome_done, save_welcome_done, welcome_path
 from app_motion import animations_path, load_animations, save_animations
+from hud_layouts import huds_path, load_huds, save_huds, set_places, set_shown
+from hud_windows import HudWindows, Place
 
 
 # The web interface ships with the app; exports go where the player finds them (beside the .exe).
@@ -87,7 +89,7 @@ MACRO_BUSY_RETRIES = 10
 # A second press this soon after the start is a double-click, not a request to stop.
 MACRO_STOP_GRACE_SECONDS = 0.4
 MACRO_BUSY_WAIT_SECONDS = 0.1
-REVISION_KEYS = ("grid", "sounds", "controls")
+REVISION_KEYS = ("grid", "sounds", "controls", "huds")
 NO_FRAMES_STATUS = "SERVER REACHABLE · NO FRAMES YET, SPAWN IN GAME"
 
 
@@ -191,6 +193,14 @@ class TelemetryWebApp:
         self._remote_runner: web.AppRunner | None = None
         self.windows = DetachedWindows(windows_path())
         self.windows.on_change = self._broadcast_soon
+        # HUDs: see-through windows over the game (huds.json); they close with the main window.
+        self.huds_path = huds_path()
+        self.huds = load_huds(self.huds_path)
+        self._huds_lock = threading.Lock()
+        self.hud_windows = HudWindows()
+        self.hud_windows.on_change = self._broadcast_soon
+        self.hud_windows.on_places = self._keep_hud_places
+        self.windows.on_close_all = self.hud_windows.close_all
         self.updates.on_change = self._broadcast_soon
         # Bumped on every save so other windows know to reload; 'by' is the saving window.
         self.revisions: dict[str, dict[str, Any]] = {key: {"n": 0, "by": None} for key in REVISION_KEYS}
@@ -287,6 +297,7 @@ class TelemetryWebApp:
         port = server.sockets[0].getsockname()[1]
         self.url = f"http://127.0.0.1:{port}/"
         self.windows.base_url = self.url
+        self.hud_windows.base_url = self.url
         self.ready.set()
 
         if self.remote.enabled:
@@ -354,6 +365,9 @@ class TelemetryWebApp:
         app.router.add_post("/api/windows/open", self._open_window)
         app.router.add_post("/api/windows/close", self._close_window)
         app.router.add_post("/api/windows/fullscreen", self._set_window_fullscreen)
+        app.router.add_get("/api/huds", self._get_huds)
+        app.router.add_post("/api/huds/shown", self._set_hud_shown)
+        app.router.add_post("/api/huds/move", self._move_huds)
         app.router.add_get("/api/sound-alerts", self._get_current_sounds)
         app.router.add_post("/api/sound-alerts", self._save_current_sounds)
         app.router.add_get("/api/sound-profiles", self._get_sound_profiles)
@@ -754,6 +768,8 @@ class TelemetryWebApp:
                 "dashboardAutoSwitch": self.dashboard_auto_switch,
                 "detachedTabs": self.windows.open_tabs(),
                 "fullscreenWindows": self.windows.fullscreen_windows(),
+                "huds": len(self.huds["huds"]),
+                "hudsShown": self.hud_windows.open_ids(),
             },
             "phone": {
                 "enabled": self.remote.enabled,
@@ -1057,6 +1073,59 @@ class TelemetryWebApp:
         except Exception as error:  # noqa: BLE001 - report any window failure to the user
             return web.json_response({"error": f"Could not change full screen: {error}"}, status=500)
         return web.json_response({"fullscreen": self.windows.fullscreen_windows()})
+
+    async def _get_huds(self, _request: web.Request) -> web.Response:
+        """PC only: the HUDs, for SETTINGS and for each HUD window's own page."""
+        return web.json_response(self.huds)  # replaced whole on each save, never changed in place
+
+    async def _set_hud_shown(self, request: web.Request) -> web.Response:
+        """PC only: {id, shown}: open or close one HUD window, and remember it."""
+        payload = await self._json_object(request)
+        hud_id = payload.get("id") if payload is not None else None
+        shown = payload.get("shown") if payload is not None else None
+        if not isinstance(hud_id, str) or not isinstance(shown, bool):
+            return web.json_response({"error": "Give a HUD 'id' and 'shown' true or false."}, status=400)
+        try:
+            listed = await asyncio.to_thread(self._save_hud_shown, hud_id, shown)
+        except LookupError as error:
+            return web.json_response({"error": str(error)}, status=404)
+        except (OSError, ValueError) as error:
+            return web.json_response({"error": f"Could not save the HUDs: {error}"}, status=500)
+        error_text = None
+        try:
+            await asyncio.to_thread(self.hud_windows.sync, listed)
+        except Exception as error:  # noqa: BLE001 - report any window failure to the player
+            error_text = f"Could not open the HUD window: {error}"
+        await self._bump_revision("huds", request)
+        if error_text:
+            return web.json_response({"error": error_text}, status=500)
+        return web.json_response(self.huds)
+
+    async def _move_huds(self, request: web.Request) -> web.Response:
+        """PC only: {on}: MOVE HUDS. While on, the HUD windows take the mouse and can be dragged;
+        turning it off saves where they were left."""
+        payload = await self._json_object(request)
+        on = payload.get("on") if payload is not None else None
+        if not isinstance(on, bool):
+            return web.json_response({"error": "'on' must be true or false."}, status=400)
+        places = await asyncio.to_thread(self.hud_windows.set_moving, on)
+        if places:
+            try:
+                await asyncio.to_thread(self._keep_hud_places, places)
+            except (OSError, ValueError) as error:
+                return web.json_response({"error": f"Could not save where the HUDs are: {error}"}, status=500)
+        await self._broadcast_state()
+        return web.json_response({"moving": on})
+
+    def _save_hud_shown(self, hud_id: str, shown: bool) -> list[dict[str, Any]]:
+        with self._huds_lock:
+            self.huds = save_huds(self.huds_path, set_shown(self.huds, hud_id, shown))
+            return self.huds["huds"]
+
+    def _keep_hud_places(self, places: dict[str, Place]) -> None:
+        """Save the spots the player dragged the HUDs to (any thread)."""
+        with self._huds_lock:
+            self.huds = save_huds(self.huds_path, set_places(self.huds, places))
 
     def _broadcast_soon(self) -> None:
         """Called from window threads: schedule a state broadcast on the server loop."""
@@ -1606,6 +1675,11 @@ class TelemetryWebApp:
             "windowsAvailable": self.windows.available,
             "detachedTabs": self.windows.open_tabs(),
             "fullscreenWindows": self.windows.fullscreen_windows(),
+            "hudWindows": {
+                "available": self.hud_windows.available,
+                "open": self.hud_windows.open_ids(),
+                "moving": self.hud_windows.moving,
+            },
             "revisions": self.revisions,
             "shipImages": self.ship_images.enabled,
             "shipImagesCleared": self.ship_images.cleared,
@@ -1685,6 +1759,7 @@ def run_web_app(address: str) -> None:
     import webview
 
     from detached_windows import PyWebviewBackend
+    from hud_windows import PyWebviewHudBackend
 
     app = TelemetryWebApp(address)
     url = app.start()
@@ -1692,6 +1767,12 @@ def run_web_app(address: str) -> None:
         app.windows.backend = PyWebviewBackend()
         # Where the player left it, full screen if it was; closing it closes the detached ones too.
         app.windows.open_main(url)
+        # The HUDs shown last time, over whatever is in front (they never take the focus).
+        app.hud_windows.backend = PyWebviewHudBackend()
+        try:
+            app.hud_windows.sync(app.huds["huds"])
+        except Exception as error:  # noqa: BLE001 - the app still starts without its HUDs
+            print(f"HUD windows could not open: {error}")
         _use_own_taskbar_icon()
         icon = resource_dir() / "assets" / "app.ico"
         webview.start(icon=str(icon) if icon.is_file() else None)

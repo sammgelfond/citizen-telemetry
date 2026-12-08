@@ -184,6 +184,10 @@ app.animations = True
 # The WELCOME screen: hidden (never the player's file), unless WELCOME=1.
 app.welcome_path = demo / "welcome.json"
 app.welcome_done = not os.environ.get("WELCOME")
+# HUDs: the default one, shown (never the player's file).
+from hud_layouts import default_huds as _default_huds, set_shown as _set_shown
+app.huds_path = demo / "huds.json"
+app.huds = _set_shown(_default_huds(), "hud-flight", True)
 app.seen_fields_path = demo / "telemetry-schema.json"
 app.seen_fields = set()
 if os.environ.get("NEWTELEMETRY"):

@@ -137,6 +137,9 @@ class DetachedWindows:
         self.backend = backend
         self.base_url: str | None = None
         self.on_change: Callable[[], None] = lambda: None
+        # The main window closed: other windows the app owns (the HUDs) close too, or the app
+        # would keep running with no window to close it from.
+        self.on_close_all: Callable[[], None] = lambda: None
         self._lock = threading.Lock()
         self._open: dict[str, WindowHandle] = {}
         self._main: WindowHandle | None = None
@@ -278,6 +281,7 @@ class DetachedWindows:
                 handle.close()
             except Exception:  # noqa: BLE001 - the window may already be gone
                 pass
+        self.on_close_all()
 
     def _remember(self, tab: str, rect: Geometry) -> None:
         cleaned = clean_geometry(rect)
