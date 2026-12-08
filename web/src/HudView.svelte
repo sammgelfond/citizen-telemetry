@@ -1,5 +1,12 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, setContext } from "svelte";
+  import { CARD_DATA, NO_CARD_DATA, type CardData } from "./cards";
+  import { HYDROGEN_PATH, QUANTUM_PATH } from "./dashboard";
+  import { FuelTracker } from "./fuel";
+  import { parseMissions } from "./missions";
+  import { parseShipProfile } from "./profiles";
+  import { parseShipSpecs } from "./shipSpecs";
+  import { parseItemNames } from "./weapons";
   import { applyAppTheme } from "./appThemes";
   import HudFace from "./HudFace.svelte";
   import { parseHuds, parseHudWindows, type Hud } from "./huds";
@@ -15,6 +22,32 @@
   let values = $state.raw<Record<string, unknown>>({});
   let live = $state(false);
   let moving = $state(false);
+  // What dashboard cards need besides the values, from the same state message as the main window.
+  let cardData = $state.raw<CardData>(NO_CARD_DATA);
+  const fuelTracker = new FuelTracker();
+  setContext(CARD_DATA, {
+    get data(): CardData {
+      return cardData;
+    }
+  });
+
+  /** Replaced only when it changed: a new object 20 times a second would redraw every card. */
+  function updateCardData(message: Record<string, unknown>, next: Record<string, unknown>): void {
+    if (live) {
+      fuelTracker.update(Date.now(), next["vehicle.state.class_name"], next[HYDROGEN_PATH], next[QUANTUM_PATH]);
+    }
+    const data: CardData = {
+      live,
+      fuelEstimate: fuelTracker.estimate(),
+      shipImages: message.shipImages !== false,
+      shipImagesCleared: typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0,
+      ship: parseShipProfile(message.shipProfile).ship,
+      missions: parseMissions(message.missions),
+      itemNames: parseItemNames(message.itemNames),
+      shipSpecs: parseShipSpecs(message.shipSpecs)
+    };
+    if (JSON.stringify(data) !== JSON.stringify(cardData)) cardData = data;
+  }
   let themeId = "";
   let hudsRevision: number | null = null;
   let socket: WebSocket | null = null;
@@ -73,6 +106,7 @@
     if (typeof next === "object" && next !== null) values = next as Record<string, unknown>;
     live = message.statusTone === "good";
     moving = parseHudWindows(message.hudWindows).moving;
+    if (typeof next === "object" && next !== null) updateCardData(message, next as Record<string, unknown>);
     if (typeof message.appTheme === "string" && message.appTheme !== themeId) {
       themeId = message.appTheme;
       applyAppTheme(document.documentElement, themeId);

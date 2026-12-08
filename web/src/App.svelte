@@ -89,7 +89,7 @@
   import { NO_MISSIONS, parseMissions, type MissionsState } from "./missions";
   import { parseItemNames, type ItemNames } from "./weapons";
   import { parseShipSpecs, specsFor, type ShipSpecs } from "./shipSpecs";
-  import { SYSTEM_INDICATORS } from "./cards";
+  import { SYSTEM_INDICATORS, type CardData } from "./cards";
   import VitalsPanel from "./VitalsPanel.svelte";
   import EnvironmentPanel from "./EnvironmentPanel.svelte";
   import ShieldDiagram from "./visuals/ShieldDiagram.svelte";
@@ -592,6 +592,12 @@
   $: cockpitShown = activeTab === "cockpit" && !shownTabDetached;
   let cockpitValues: TelemetryValues = {};
   $: if (cockpitShown) cockpitValues = values;
+  // The HUDS tab's previews and editor draw cards too: same data, only while it is shown.
+  let hudsCardData: CardData = { ...cardDataNow(), ship: null };
+  $: if (activeTab === "huds" && !shownTabDetached) {
+    void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, itemNames, shipSpecs];
+    hudsCardData = { ...cardDataNow(), ship: shipProfile.ship };
+  }
   let cockpitCardData = cardDataNow();
   $: if (cockpitShown) {
     void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, itemNames, shipSpecs];
@@ -2645,6 +2651,7 @@
       fields={telemetryFields}
       enumLabels={ENUM_LABELS}
       ondirty={(dirty) => (hudDirty = dirty)}
+      cardData={hudsCardData}
     />
   {:else if activeTab === "alerts"}
     <div id="alerts-panel" class="sound-alerts-panel" role="tabpanel" aria-labelledby="alerts-tab" tabindex="0">

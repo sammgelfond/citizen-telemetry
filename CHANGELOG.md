@@ -25,6 +25,9 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   Leaving the tab keeps unsaved changes for when you come back.
 - **Resize HUDs over the game.** While **MOVE HUDS** is on, each HUD has a corner to drag: the
   window follows, and its new size is kept when you let go.
+- **Dashboard cards on HUDs show everything.** The ship picture (SHIP), the missions (MISSIONS),
+  the fuel time and jumps left (FUEL) and the game's names now reach the cards of a HUD, over the
+  game and in the HUDS tab, as on the DASHBOARD.
 - **Ready-made cockpit panels redone, and two new ones.** **+ PANEL** now offers FLIGHT (depart
   and land, then cruise), COMBAT (weapons, shields and a targeting keypad, then the power levels),
   SYSTEMS (the ship, then safety: eject, self-destruct, emergency exit), and new SALVAGE and

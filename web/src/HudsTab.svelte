@@ -4,7 +4,8 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, setContext } from "svelte";
+  import { CARD_DATA, type CardData } from "./cards";
   import { fromTemplate, gridOf, pageLayout, type CockpitPanel } from "./cockpit";
   import {
     duplicateHud,
@@ -38,7 +39,8 @@
     revision,
     fields,
     enumLabels,
-    ondirty = () => {}
+    ondirty = () => {},
+    cardData
   }: {
     hudWindows: HudWindowsState;
     values: Record<string, unknown>;
@@ -51,7 +53,16 @@
     enumLabels: Record<string, string>;
     /** The HUD editor holds unsaved changes. */
     ondirty?: (dirty: boolean) => void;
+    /** What dashboard cards need besides the values (ship picture, missions, fuel estimate…). */
+    cardData: CardData;
   } = $props();
+
+  // Every card in this tab (previews and the editor) reads it through CardFace.
+  setContext(CARD_DATA, {
+    get data(): CardData {
+      return cardData;
+    }
+  });
 
   let huds = $state.raw<Hud[]>([]);
   let busy = $state(false);
