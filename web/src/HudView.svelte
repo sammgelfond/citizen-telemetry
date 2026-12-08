@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { applyAppTheme } from "./appThemes";
-  import CockpitWidget from "./CockpitWidget.svelte";
-  import { formatHudValue, hudArea, parseHuds, parseHudWindows, type Hud } from "./huds";
+  import HudFace from "./HudFace.svelte";
+  import { parseHuds, parseHudWindows, type Hud } from "./huds";
 
   /**
    * One HUD window's page (`?hud=ID`, opened by hud_windows.py): the HUD's widgets on its 48×27
@@ -20,10 +20,6 @@
   let socket: WebSocket | null = null;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
-
-  const widgets = $derived((hud?.buttons ?? []).filter((button) => !button.hidden && hudArea(button) !== null));
-  // Decorations first: they sit under the widgets, as on the cockpit pages.
-  const ordered = $derived([...widgets.filter((button) => button.type === "decor"), ...widgets.filter((button) => button.type !== "decor")]);
 
   async function loadHud(): Promise<void> {
     try {
@@ -82,33 +78,8 @@
 </script>
 
 {#if hud}
-  <main
-    class={`hud background-${hud.background}`}
-    class:moving
-    class:waiting={!live}
-    style={`opacity:${hud.opacity / 100}`}
-    aria-label={hud.name}
-  >
-    <div class={`grid theme-${hud.theme}`}>
-      {#each ordered as button (button.id)}
-        <div class="cell" style={`grid-area:${hudArea(button)}`}>
-          <CockpitWidget
-            {button}
-            {values}
-            format={formatHudValue}
-            editing={false}
-            keyLabel=""
-            onpress={() => {}}
-            onselect={() => {}}
-          />
-        </div>
-      {/each}
-    </div>
-    {#if moving}
-      <p class="move-hint">{hud.name} · DRAG TO MOVE</p>
-    {:else if !live}
-      <p class="waiting-tag">WAITING FOR THE GAME</p>
-    {/if}
+  <main class="hud-window-page" aria-label={hud.name}>
+    <HudFace {hud} {values} {live} {moving} />
   </main>
 {/if}
 
@@ -125,75 +96,8 @@
     color-scheme: normal;
   }
 
-  .hud {
-    position: relative;
-    box-sizing: border-box;
+  .hud-window-page {
     width: 100vw;
     height: 100vh;
-    padding: 4px;
-    border: 1px solid transparent;
-    border-radius: calc(6px * var(--round, 1));
-    user-select: none;
-  }
-
-  .background-glass {
-    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
-    background: color-mix(in srgb, var(--panel) 72%, transparent);
-  }
-
-  .background-solid {
-    border-color: var(--edge);
-    background: var(--panel);
-  }
-
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(48, minmax(0, 1fr));
-    grid-template-rows: repeat(27, minmax(0, 1fr));
-    width: 100%;
-    height: 100%;
-  }
-
-  .cell {
-    display: grid;
-    min-width: 0;
-    min-height: 0;
-  }
-
-  /* No values from the game: the HUD stays, dimmed, so the player sees it is not live. */
-  .waiting .grid {
-    opacity: 0.45;
-  }
-
-  .moving {
-    outline: 2px dashed var(--accent);
-    outline-offset: -2px;
-    cursor: move;
-  }
-
-  .moving .grid {
-    pointer-events: none;
-  }
-
-  .move-hint,
-  .waiting-tag {
-    position: absolute;
-    right: 6px;
-    bottom: 4px;
-    margin: 0;
-    padding: 1px 5px;
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--shade, #000) 70%, transparent);
-    font: 700 9px var(--font-mono);
-    letter-spacing: 0.1em;
-    pointer-events: none;
-  }
-
-  .move-hint {
-    color: var(--accent);
-  }
-
-  .waiting-tag {
-    color: var(--muted);
   }
 </style>

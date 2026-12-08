@@ -5,12 +5,17 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
-- **HUD over the game (first step).** **⚙ SETTINGS → HUDS** shows a small see-through strip of
+- **HUD over the game (first step).** A new **HUDS** tab shows a small see-through strip of
   values (speed, G-force, hydrogen, quantum fuel) over the game. It is always on top, the mouse
   goes through it to the game, it never takes the focus and it stays out of the taskbar.
   **MOVE HUDS** lets you drag it where you want; **DONE MOVING** keeps that spot. It stays over
   the game only when Star Citizen's Window Mode is **Borderless**. Building your own HUDs comes
   next.
+- **Several HUDs.** The HUDS tab draws each HUD as it looks over the game, with live values, and
+  can open in its own window like the other tabs. **+ NEW HUD** starts one empty, from a ready-made STRIP, TILES or COLUMN, from
+  the screens and cards of a cockpit page (**FROM A PANEL…**), or from a file. Each HUD's **⋯**
+  menu duplicates, exports (to `config\saves\huds`, to share it) or deletes it. Up to 8 HUDs,
+  each shown or hidden on its own.
 - **Ready-made cockpit panels redone, and two new ones.** **+ PANEL** now offers FLIGHT (depart
   and land, then cruise), COMBAT (weapons, shields and a targeting keypad, then the power levels),
   SYSTEMS (the ship, then safety: eject, self-destruct, emergency exit), and new SALVAGE and

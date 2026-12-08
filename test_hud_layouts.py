@@ -4,10 +4,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from cockpit_images import CockpitImages
 from hud_layouts import (
     DEFAULT_HUD,
+    HUD_PACK_FORMAT,
     MAX_HUDS,
+    add_hud,
     default_huds,
+    export_hud,
+    import_hud,
+    keep_places,
     load_huds,
     save_huds,
     set_places,
@@ -93,6 +99,50 @@ class HudFileTests(unittest.TestCase):
             set_shown(data, "nope", True)
         moved = set_places(shown, {"hud-flight": (100, 20), "gone": (1, 1)})
         self.assertEqual((moved["huds"][0]["x"], moved["huds"][0]["y"]), (100, 20))
+
+
+    def test_a_saved_list_keeps_the_spots_it_has_here(self) -> None:
+        current = set_places(default_huds(), {"hud-flight": (700, 12)})
+        incoming = {"huds": [hud(x=None, y=None), hud(id="hud-new", buttons=[], x=5, y=5)]}
+        kept = validate_huds(keep_places(current, incoming))
+        self.assertEqual((kept["huds"][0]["x"], kept["huds"][0]["y"]), (700, 12))
+        self.assertEqual((kept["huds"][1]["x"], kept["huds"][1]["y"]), (5, 5))
+        self.assertEqual(keep_places(current, "junk"), "junk")
+
+    def test_at_most_eight(self) -> None:
+        data = validate_huds({"huds": [hud(id=f"hud-{n}", buttons=[]) for n in range(MAX_HUDS)]})
+        with self.assertRaises(ValueError):
+            add_hud(data, hud(id="hud-more", buttons=[]))
+
+
+class HudPackTests(unittest.TestCase):
+    def test_export_then_import_gives_a_new_hidden_hud(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            images = CockpitImages(Path(directory) / "images")
+            moved = hud(shown=True, x=40, y=50)
+            path = export_hud(moved, images, Path(directory))
+            pack = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(pack["format"], HUD_PACK_FORMAT)
+            self.assertEqual((pack["hud"]["shown"], pack["hud"]["x"]), (False, None))  # this PC's own
+            imported = import_hud(pack, images)
+            self.assertNotEqual(imported["id"], DEFAULT_HUD["id"])
+            self.assertFalse({button["id"] for button in imported["buttons"]} & {button["id"] for button in DEFAULT_HUD["buttons"]})
+            self.assertEqual([button["label"] for button in imported["buttons"]], [button["label"] for button in DEFAULT_HUD["buttons"]])
+            self.assertFalse(imported["shown"])
+
+    def test_bad_files_are_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            images = CockpitImages(Path(directory) / "images")
+            with self.assertRaises(ValueError):
+                export_hud(hud(buttons=[]), images, Path(directory))  # empty
+            for pack in (
+                {"format": "citizen-telemetry-cockpit-panel", "version": 1},
+                {"format": HUD_PACK_FORMAT, "version": 2, "hud": DEFAULT_HUD},
+                {"format": HUD_PACK_FORMAT, "version": 1, "hud": hud(width=1)},
+                {"format": HUD_PACK_FORMAT, "version": 1, "hud": hud(buttons=[])},
+            ):
+                with self.assertRaises(ValueError, msg=pack.get("format")):
+                    import_hud(pack, images)
 
 
 if __name__ == "__main__":

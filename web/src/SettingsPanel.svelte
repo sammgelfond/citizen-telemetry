@@ -3,7 +3,6 @@
   import { APP_THEMES, type AppTheme } from "./appThemes";
   import { updateStatusText, type UpdateState } from "./updates";
   import { telemetrySchemaText, type TelemetrySchemaState } from "./telemetrySchema";
-  import { parseHuds, type Hud, type HudWindowsState } from "./huds";
 
   /** SETTINGS (PC only): the app theme, ship pictures, the FleetYards cache, the game data read from Data.p4k, updates and the bug report file. */
   let {
@@ -26,7 +25,6 @@
     onwelcome,
     animations,
     onanimations,
-    hudWindows,
     onclose
   }: {
     /** The app theme in use (appThemes.ts). */
@@ -57,8 +55,6 @@
     /** ANIMATIONS: panels, tabs, the cards powering up and flashing on game events. */
     animations: boolean;
     onanimations: (enabled: boolean) => void;
-    /** The state's `hudWindows`: open HUD windows and MOVE HUDS. */
-    hudWindows: HudWindowsState;
     onclose: () => void;
   } = $props();
 
@@ -282,60 +278,10 @@
     }
   }
 
-  // HUDS: see-through windows over the game (hud_layouts.py), shown or not, and MOVE HUDS.
-  let huds = $state.raw<Hud[]>([]);
-  let hudBusy = $state(false);
-  let hudMessage = $state("");
-
-  async function postHuds(path: string, body: unknown): Promise<Record<string, unknown>> {
-    const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : `Request failed (${response.status}).`);
-    return data;
-  }
-
-  async function loadHuds() {
-    try {
-      huds = parseHuds(await request("/api/huds", "GET"));
-    } catch (problem) {
-      hudMessage = problem instanceof Error ? problem.message : String(problem);
-    }
-  }
-
-  async function showHud(id: string, shown: boolean) {
-    hudBusy = true;
-    hudMessage = "";
-    try {
-      huds = parseHuds(await postHuds("/api/huds/shown", { id, shown }));
-    } catch (problem) {
-      hudMessage = problem instanceof Error ? problem.message : String(problem);
-      await loadHuds();
-    } finally {
-      hudBusy = false;
-    }
-  }
-
-  async function moveHuds(on: boolean) {
-    hudBusy = true;
-    hudMessage = "";
-    try {
-      await postHuds("/api/huds/move", { on });
-    } catch (problem) {
-      hudMessage = problem instanceof Error ? problem.message : String(problem);
-    } finally {
-      hudBusy = false;
-    }
-  }
-
   onMount(() => {
     void load();
     void loadGameData();
     void loadFolder();
-    void loadHuds();
-    // Closing SETTINGS ends MOVE HUDS: the HUDs let the mouse through to the game again.
-    return () => {
-      if (hudWindows.moving) void moveHuds(false);
-    };
   });
 </script>
 
@@ -376,43 +322,6 @@
         <span>Animate panels, tabs and pages, power the cards up when the game connects and flash them on game events</span>
       </label>
       <p class="muted">On this PC and on a paired phone. Warning lights still blink when this is off, and nothing moves if Windows is set to show fewer animations.</p>
-    </section>
-
-    <section>
-      <h3>HUDS</h3>
-      <p class="muted">Small see-through windows that sit over the game and show values. The mouse goes through them to the game.</p>
-      {#if huds.length}
-        <ul class="hud-list">
-          {#each huds as hud (hud.id)}
-            <li>
-              <label class="toggle">
-                <input
-                  type="checkbox"
-                  checked={hud.shown}
-                  disabled={hudBusy || !hudWindows.available}
-                  onchange={(event) => void showHud(hud.id, event.currentTarget.checked)}
-                />
-                <span>Show <b>{hud.name}</b> <small>{hud.width} × {hud.height}</small></span>
-              </label>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-      <div class="row">
-        <button
-          class="button"
-          class:accent-button={hudWindows.moving}
-          aria-pressed={hudWindows.moving}
-          disabled={hudBusy || !hudWindows.available || (!hudWindows.moving && hudWindows.open.length === 0)}
-          onclick={() => void moveHuds(!hudWindows.moving)}
-        >{hudWindows.moving ? "✓ DONE MOVING" : "MOVE HUDS"}</button>
-        {#if hudMessage}<span class="message tone-error" role="status">{hudMessage}</span>{/if}
-      </div>
-      <p class="muted">
-        MOVE HUDS: drag each HUD where you want it, then DONE MOVING. They stay over the game only when
-        Star Citizen's <b>Window Mode</b> is <b>Borderless</b>; in full screen the game covers them.
-      </p>
-      {#if !hudWindows.available}<p class="muted">HUD windows open only in the desktop app.</p>{/if}
     </section>
 
     <section>
@@ -741,19 +650,6 @@
     display: inline-flex;
     align-items: center;
     text-decoration: none;
-  }
-
-  .hud-list {
-    display: grid;
-    gap: 6px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .hud-list small {
-    color: var(--muted);
-    font: 0.72rem var(--font-mono);
   }
 
   .message {

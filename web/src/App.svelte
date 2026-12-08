@@ -80,6 +80,7 @@
   import FlightSettingsPanel from "./FlightSettingsPanel.svelte";
   import ShipPanel from "./ShipPanel.svelte";
   import LogbookTab from "./LogbookTab.svelte";
+  import HudsTab from "./HudsTab.svelte";
   import { parseLogbookStatus, type LogbookStatus } from "./logbook";
   import FuelPanel from "./FuelPanel.svelte";
   import PowerPanel from "./PowerPanel.svelte";
@@ -516,7 +517,7 @@
   /** The flown ship's own specs, read from the game's files by the PC app. */
   let shipSpecs: ShipSpecs | null = null;
   let detachedTabs: Tab[] = [];
-  // HUD windows over the game: open ones and MOVE HUDS (SETTINGS → HUDS).
+  // HUD windows over the game: open ones and MOVE HUDS (the HUDS tab).
   let hudWindows: HudWindowsState = NO_HUD_WINDOWS;
   let knownRevisions: Partial<Record<RevisionKey, number>> = {};
   let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0, huds: 0 };
@@ -624,6 +625,7 @@
       if (location.hash === "#alerts") activeTab = "alerts";
       if (location.hash === "#cockpit") activeTab = "cockpit";
       if (location.hash === "#logbook") activeTab = "logbook";
+      if (location.hash === "#huds") activeTab = "huds";
     }
     // A detached window only loads what its tab needs, so it never saves anything else.
     if (!detachedView || detachedView === "dashboard") void loadGrid();
@@ -670,7 +672,7 @@
     for (const key of result.changed) {
       if (key === "grid" && !editLayout && (!detachedView || detachedView === "dashboard")) void loadGrid();
       if (key === "sounds" && usesSounds) void loadSavedSounds();
-      if (key === "controls") {
+      if (key === "controls" || key === "huds") {
         externalRevisions = { ...externalRevisions, [key]: externalRevisions[key] + 1 };
       }
     }
@@ -2195,7 +2197,6 @@
     onwelcome={() => { showSettings = false; void setWelcome(true); }}
     animations={animationsEnabled}
     onanimations={(enabled) => void setAnimations(enabled)}
-    {hudWindows}
     onclose={() => (showSettings = false)}
   />
 {/if}
@@ -2373,6 +2374,14 @@
       aria-controls="cockpit-panel"
       onclick={() => (activeTab = "cockpit")}
     >COCKPIT{#if detachedTabs.includes("cockpit")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
+    <button
+      id="huds-tab"
+      class:active={activeTab === "huds"}
+      role="tab"
+      aria-selected={activeTab === "huds"}
+      aria-controls="huds-panel"
+      onclick={() => (activeTab = "huds")}
+    >HUDS{#if hudWindows.open.length} <span title="HUDs over the game">{hudWindows.open.length}</span>{/if}{#if detachedTabs.includes("huds")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
     <button
       id="logbook-tab"
       class:active={activeTab === "logbook"}
@@ -2624,6 +2633,8 @@
     </div>
   {:else if activeTab === "logbook"}
     <LogbookTab status={logbookStatus} canEdit={!isPhone} />
+  {:else if activeTab === "huds" && !isPhone}
+    <HudsTab {hudWindows} {values} live={statusTone === "good"} revision={externalRevisions.huds} />
   {:else if activeTab === "alerts"}
     <div id="alerts-panel" class="sound-alerts-panel" role="tabpanel" aria-labelledby="alerts-tab" tabindex="0">
       <header class="sound-alerts-heading">

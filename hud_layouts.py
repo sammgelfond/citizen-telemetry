@@ -8,16 +8,24 @@ pixels; null until moved). Stored in `huds.json` beside the other settings.
 
 from __future__ import annotations
 
+import copy
 import json
+import uuid
 from pathlib import Path
 from typing import Any
 
+from cockpit_images import CockpitImages
 from controls import DEFAULT_THEME, validate_controls
 from dashboard import card_layout_path
+from panel_packs import pack_pictures, store_pictures
 from sound_profiles import _write_json_atomically
+from user_templates import _pack_file_name
 
 
 HUDS_FORMAT_VERSION = 1
+# HUD files (EXPORT, then + NEW HUD → IMPORT FILE): same as huds.ts.
+HUD_PACK_FORMAT = "citizen-telemetry-hud"
+HUD_PACK_VERSION = 1
 MAX_HUDS = 8
 HUD_GRID = "48x27"
 HUD_WIDGET_TYPES = ("display", "card", "decor")
@@ -190,3 +198,61 @@ def set_places(data: dict[str, Any], places: dict[str, tuple[int, int]]) -> dict
         ],
     }
 
+
+
+def keep_places(current: dict[str, Any], incoming: object) -> object:
+    """The HUD list a window sends, with the spots the HUDs already have here: only MOVE HUDS
+    moves them, and the list on screen may be older than the last move."""
+    if not isinstance(incoming, dict) or not isinstance(incoming.get("huds"), list):
+        return incoming
+    places = {hud["id"]: (hud["x"], hud["y"]) for hud in current["huds"]}
+    huds = []
+    for hud in incoming["huds"]:
+        if isinstance(hud, dict) and isinstance(hud.get("id"), str) and hud["id"] in places:
+            hud = {**hud, "x": places[hud["id"]][0], "y": places[hud["id"]][1]}
+        huds.append(hud)
+    return {**incoming, "huds": huds}
+
+
+def _one(hud: object) -> dict[str, Any]:
+    return validate_huds({"huds": [hud]})["huds"][0]
+
+
+def export_hud(hud: object, images: CockpitImages, directory: Path) -> Path:
+    """Write a file with this HUD and the pictures it uses; returns its path."""
+    cleaned = _one(hud)
+    if not cleaned["buttons"]:
+        raise ValueError("This HUD is empty: add widgets before exporting it.")
+    pictures = pack_pictures(cleaned, images)
+    # Where it sits and whether it is shown belong to this PC, not to the file.
+    shared = {**cleaned, "shown": False, "x": None, "y": None}
+    pack = {"format": HUD_PACK_FORMAT, "version": HUD_PACK_VERSION, "name": cleaned["name"], "hud": shared, "pictures": pictures}
+    path = directory / _pack_file_name(cleaned["name"], "hud")
+    _write_json_atomically(path, pack)
+    return path
+
+
+def import_hud(pack: object, images: CockpitImages) -> dict[str, Any]:
+    """The HUD of a HUD file: checked, hidden, not placed yet, with new identifiers and its
+    pictures stored on this PC."""
+    if not isinstance(pack, dict) or pack.get("format") != HUD_PACK_FORMAT:
+        raise ValueError("This file is not a Citizen Telemetry HUD.")
+    if pack.get("version") != HUD_PACK_VERSION:
+        raise ValueError("This HUD was made by a newer version of Citizen Telemetry.")
+    # Check the whole HUD before storing any picture.
+    hud = _one(pack.get("hud"))
+    if not hud["buttons"]:
+        raise ValueError("This HUD file is empty.")
+    store_pictures(hud, pack.get("pictures", {}), images)
+    fresh = copy.deepcopy(hud)
+    fresh.update({"id": f"hud-{uuid.uuid4().hex[:10]}", "shown": False, "x": None, "y": None})
+    for button in fresh["buttons"]:
+        button["id"] = f"button-{uuid.uuid4().hex[:10]}"
+    return _one(fresh)
+
+
+def add_hud(data: dict[str, Any], hud: dict[str, Any]) -> dict[str, Any]:
+    """A copy with one more HUD; ValueError when there are already as many as allowed."""
+    if len(data["huds"]) >= MAX_HUDS:
+        raise ValueError(f"At most {MAX_HUDS} HUDs are allowed: delete one first.")
+    return validate_huds({**data, "huds": [*data["huds"], hud]})

@@ -70,7 +70,7 @@ from game_schema import StreamSchema, game_executables, load_seen_fields, load_s
 from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
 from welcome import load_welcome_done, save_welcome_done, welcome_path
 from app_motion import animations_path, load_animations, save_animations
-from hud_layouts import huds_path, load_huds, save_huds, set_places, set_shown
+from hud_layouts import add_hud, export_hud, huds_path, import_hud, keep_places, load_huds, save_huds, set_places, set_shown
 from hud_windows import HudWindows, Place
 
 
@@ -82,6 +82,8 @@ SOUND_PROFILE_DIR = DATA_ROOT / "config" / "saves"
 TEMPLATE_EXPORT_DIR = SOUND_PROFILE_DIR / "templates"
 # Exported cockpit panels: a folder of their own, so the sound profile list never reads them.
 PANEL_EXPORT_DIR = SOUND_PROFILE_DIR / "panels"
+# Exported HUDs: a folder of their own too.
+HUD_EXPORT_DIR = SOUND_PROFILE_DIR / "huds"
 DEFAULT_ADDRESS = "127.0.0.1:2942"
 NO_FRAMES_HINT_SECONDS = 15
 CLIENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,64}$")
@@ -198,6 +200,8 @@ class TelemetryWebApp:
         self.huds = load_huds(self.huds_path)
         self._huds_lock = threading.Lock()
         self.hud_windows = HudWindows()
+        self.hud_export_dir = HUD_EXPORT_DIR
+        self.last_hud_export: Path | None = None  # SHOW FILE opens only this file
         self.hud_windows.on_change = self._broadcast_soon
         self.hud_windows.on_places = self._keep_hud_places
         self.windows.on_close_all = self.hud_windows.close_all
@@ -366,6 +370,10 @@ class TelemetryWebApp:
         app.router.add_post("/api/windows/close", self._close_window)
         app.router.add_post("/api/windows/fullscreen", self._set_window_fullscreen)
         app.router.add_get("/api/huds", self._get_huds)
+        app.router.add_post("/api/huds", self._save_huds)
+        app.router.add_post("/api/huds/export", self._export_hud)
+        app.router.add_post("/api/huds/show", self._show_hud_file)
+        app.router.add_post("/api/huds/import", self._import_hud)
         app.router.add_post("/api/huds/shown", self._set_hud_shown)
         app.router.add_post("/api/huds/move", self._move_huds)
         app.router.add_get("/api/sound-alerts", self._get_current_sounds)
@@ -1078,6 +1086,86 @@ class TelemetryWebApp:
         """PC only: the HUDs, for SETTINGS and for each HUD window's own page."""
         return web.json_response(self.huds)  # replaced whole on each save, never changed in place
 
+    async def _huds_changed(self, request: web.Request) -> web.Response:
+        """After a save: open and close the HUD windows to match, tell the other windows."""
+        error_text = None
+        try:
+            await asyncio.to_thread(self.hud_windows.sync, self.huds["huds"])
+        except Exception as error:  # noqa: BLE001 - report any window failure to the player
+            error_text = f"Saved, but a HUD window could not open: {error}"
+        await self._bump_revision("huds", request)
+        if error_text:
+            return web.json_response({"error": error_text}, status=500)
+        return web.json_response(self.huds)
+
+    async def _save_huds(self, request: web.Request) -> web.Response:
+        """PC only: the whole HUD list {huds} (new, duplicated, deleted ones); spots stay as they are."""
+        payload = await self._json_object(request)
+        if payload is None:
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+
+        def save() -> None:
+            with self._huds_lock:
+                self.huds = save_huds(self.huds_path, keep_places(self.huds, payload))
+
+        try:
+            await asyncio.to_thread(save)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the HUDs: {error}"}, status=500)
+        return await self._huds_changed(request)
+
+    async def _export_hud(self, request: web.Request) -> web.Response:
+        """PC only: {id}: write that saved HUD, with its pictures, to config/saves/huds."""
+        payload = await self._json_object(request)
+        hud_id = payload.get("id") if payload is not None else None
+        hud = next((item for item in self.huds["huds"] if item["id"] == hud_id), None)
+        if hud is None:
+            return web.json_response({"error": "There is no such HUD."}, status=404)
+        try:
+            path = await asyncio.to_thread(export_hud, hud, self.cockpit_images, self.hud_export_dir)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not export the HUD: {error}"}, status=500)
+        self.last_hud_export = path
+        try:
+            shown = str(path.relative_to(DATA_ROOT))
+        except ValueError:
+            shown = str(path)
+        return web.json_response({"file": shown})
+
+    async def _show_hud_file(self, _request: web.Request) -> web.Response:
+        """SHOW FILE: the last exported HUD file in Explorer. Never a path from the request."""
+        path = self.last_hud_export
+        if path is None or not path.is_file():
+            return web.json_response({"error": "Export a HUD first."}, status=404)
+        try:
+            self.reveal_file(path)
+        except OSError as error:
+            return web.json_response({"error": f"Could not open the folder: {error}"}, status=500)
+        return web.json_response({"ok": True})
+
+    async def _import_hud(self, request: web.Request) -> web.Response:
+        """PC only: {pack}: the HUD of a HUD file, checked, with new identifiers, added hidden."""
+        payload = await self._json_object(request)
+        if payload is None:
+            return web.json_response({"error": "This file is not a Citizen Telemetry HUD."}, status=400)
+
+        def add() -> None:
+            hud = import_hud(payload.get("pack"), self.cockpit_images)
+            with self._huds_lock:
+                self.huds = save_huds(self.huds_path, add_hud(self.huds, hud))
+
+        try:
+            await asyncio.to_thread(add)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not import the HUD: {error}"}, status=500)
+        return await self._huds_changed(request)
+
     async def _set_hud_shown(self, request: web.Request) -> web.Response:
         """PC only: {id, shown}: open or close one HUD window, and remember it."""
         payload = await self._json_object(request)
@@ -1086,20 +1174,12 @@ class TelemetryWebApp:
         if not isinstance(hud_id, str) or not isinstance(shown, bool):
             return web.json_response({"error": "Give a HUD 'id' and 'shown' true or false."}, status=400)
         try:
-            listed = await asyncio.to_thread(self._save_hud_shown, hud_id, shown)
+            await asyncio.to_thread(self._save_hud_shown, hud_id, shown)
         except LookupError as error:
             return web.json_response({"error": str(error)}, status=404)
         except (OSError, ValueError) as error:
             return web.json_response({"error": f"Could not save the HUDs: {error}"}, status=500)
-        error_text = None
-        try:
-            await asyncio.to_thread(self.hud_windows.sync, listed)
-        except Exception as error:  # noqa: BLE001 - report any window failure to the player
-            error_text = f"Could not open the HUD window: {error}"
-        await self._bump_revision("huds", request)
-        if error_text:
-            return web.json_response({"error": error_text}, status=500)
-        return web.json_response(self.huds)
+        return await self._huds_changed(request)
 
     async def _move_huds(self, request: web.Request) -> web.Response:
         """PC only: {on}: MOVE HUDS. While on, the HUD windows take the mouse and can be dragged;
@@ -1117,10 +1197,9 @@ class TelemetryWebApp:
         await self._broadcast_state()
         return web.json_response({"moving": on})
 
-    def _save_hud_shown(self, hud_id: str, shown: bool) -> list[dict[str, Any]]:
+    def _save_hud_shown(self, hud_id: str, shown: bool) -> None:
         with self._huds_lock:
             self.huds = save_huds(self.huds_path, set_shown(self.huds, hud_id, shown))
-            return self.huds["huds"]
 
     def _keep_hud_places(self, places: dict[str, Place]) -> None:
         """Save the spots the player dragged the HUDs to (any thread)."""

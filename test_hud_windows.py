@@ -5,7 +5,10 @@ from pathlib import Path
 from aiohttp.test_utils import TestClient, TestServer
 
 from detached_windows import DetachedWindows
-from hud_layouts import default_huds, load_huds, set_shown
+import json
+
+from cockpit_images import CockpitImages
+from hud_layouts import DEFAULT_HUD, default_huds, load_huds, set_shown
 from hud_windows import HudWindows
 from web_app import TelemetryWebApp
 
@@ -119,6 +122,10 @@ class HudRouteTests(unittest.IsolatedAsyncioTestCase):
         self.backend = FakeHudBackend()
         self.app.hud_windows.backend = self.backend
         self.app.hud_windows.base_url = "http://127.0.0.1:1/"
+        self.app.hud_export_dir = Path(self.directory.name) / "exports"
+        self.app.cockpit_images = CockpitImages(Path(self.directory.name) / "images")
+        self.revealed = []
+        self.app.reveal_file = self.revealed.append
         self.client = TestClient(TestServer(self.app._create_http_app()))
         await self.client.start_server()
 
@@ -149,6 +156,36 @@ class HudRouteTests(unittest.IsolatedAsyncioTestCase):
         hud = load_huds(self.app.huds_path)["huds"][0]
         self.assertEqual((hud["x"], hud["y"]), (123, 45))
         self.assertEqual((await self.client.post("/api/huds/move", json={"on": "yes"})).status, 400)
+
+
+    async def test_save_the_list_add_and_delete(self) -> None:
+        extra = {**DEFAULT_HUD, "id": "hud-two", "name": "TWO", "shown": True, "buttons": []}
+        response = await self.client.post("/api/huds", json={"huds": [DEFAULT_HUD, extra]})
+        self.assertEqual(response.status, 200)
+        self.assertEqual([hud["id"] for hud in load_huds(self.app.huds_path)["huds"]], ["hud-flight", "hud-two"])
+        self.assertEqual(self.app.hud_windows.open_ids(), ["hud-two"])  # shown: opened
+        response = await self.client.post("/api/huds", json={"huds": [DEFAULT_HUD]})
+        self.assertEqual(self.app.hud_windows.open_ids(), [])  # deleted: closed
+        self.assertTrue(self.backend.opened[0].closed)
+        self.assertEqual((await self.client.post("/api/huds", json={"huds": [{"id": "x"}]})).status, 400)
+
+    async def test_export_show_and_import(self) -> None:
+        self.assertEqual((await self.client.post("/api/huds/show", json={})).status, 404)
+        response = await self.client.post("/api/huds/export", json={"id": "hud-flight"})
+        self.assertEqual(response.status, 200)
+        self.assertEqual((await self.client.post("/api/huds/export", json={"id": "nope"})).status, 404)
+        exported = list((Path(self.directory.name) / "exports").glob("*.json"))
+        self.assertEqual(len(exported), 1)
+        self.assertEqual((await self.client.post("/api/huds/show", json={})).status, 200)
+        self.assertEqual(self.revealed, exported)
+        pack = json.loads(exported[0].read_text(encoding="utf-8"))
+        response = await self.client.post("/api/huds/import", json={"pack": pack})
+        self.assertEqual(response.status, 200)
+        huds = (await response.json())["huds"]
+        self.assertEqual(len(huds), 2)
+        self.assertEqual(huds[1]["name"], "FLIGHT HUD")
+        self.assertNotEqual(huds[1]["id"], "hud-flight")
+        self.assertEqual((await self.client.post("/api/huds/import", json={"pack": {"format": "x"}})).status, 400)
 
 
 if __name__ == "__main__":
