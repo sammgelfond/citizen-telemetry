@@ -18,6 +18,8 @@
     parseHuds,
     readHudPack,
     showsOnly,
+    hudVisible,
+    showText,
     withEditedHud,
     type Hud,
     type HudPreset,
@@ -265,6 +267,10 @@
     return width > 0 ? Math.min(1, width / hud.width, 220 / hud.height) : 0;
   }
 
+  /** The HUD's show condition in words, with the game's names for fields and values. */
+  const conditionText = (hud: Hud) =>
+    showText(hud.show, (field) => fields.find((item) => item.path === field)?.label ?? field.split(".").pop() ?? field, (value) => enumLabels[value] ?? value);
+
   const presetLabel = (preset: HudPreset) => (preset.id === "empty" ? "EMPTY" : preset.id.toUpperCase());
 
   onMount(() => {
@@ -340,7 +346,7 @@
                 onchange={(event) => show(hud, event.currentTarget.checked)}
               />
               <span class="hud-name">{hud.name}</span>
-              <small>{hud.shown ? (hudWindows.open.includes(hud.id) ? "OVER THE GAME" : "SHOWN") : "HIDDEN"}</small>
+              <small>{hud.shown ? (!hudWindows.open.includes(hud.id) ? "SHOWN" : hudVisible(hud.show, values) ? "OVER THE GAME" : "NOT NOW") : "HIDDEN"}</small>
             </label>
             <button class="button edit-button" disabled={busy} onclick={() => edit(hud)}>EDIT</button>
             <div class="hud-menu">
@@ -377,7 +383,7 @@
               </div>
             {/if}
           </div>
-          <small class="hud-facts">{hud.buttons.length} {hud.buttons.length === 1 ? "widget" : "widgets"} · {hud.width} × {hud.height} px · {hud.background} background · {hud.opacity} %</small>
+          <small class="hud-facts">{hud.buttons.length} {hud.buttons.length === 1 ? "widget" : "widgets"} · {hud.width} × {hud.height} px · {hud.background} background · {hud.opacity} %{conditionText(hud) ? ` · shows ${conditionText(hud)}` : ""}</small>
         </li>
       {/each}
     </ul>

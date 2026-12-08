@@ -16,6 +16,8 @@ import {
   hudFreeRect,
   hudIds,
   hudProblem,
+  hudVisible,
+  showText,
   MAX_NAME,
   NO_HUD_WINDOWS,
   parseHuds,
@@ -37,6 +39,7 @@ const hud = {
   x: null,
   y: null,
   theme: "standard",
+  show: { when: "always", field: null, equals: null },
   buttons: []
 };
 
@@ -180,4 +183,35 @@ test("a new widget shrinks to fit the free room of the HUD", () => {
   // Full: not even the smallest fits.
   assert.equal(hudFreeRect([{ x: 0, y: 0, w: 48, h: 27 }], { w: 10, h: 10 }), null);
   assert.equal(hudFreeRect([{ x: 0, y: 0, w: 46, h: 27 }], { w: 10, h: 10 }, { w: 3, h: 3 }), null);
+});
+
+test("a HUD shows in a ship, on foot or on a value; unknown means shown", () => {
+  const seated = { "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_SEATED" };
+  const eva = { "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_EVA" };
+  const ship = { when: "ship", field: null, equals: null };
+  const foot = { when: "foot", field: null, equals: null };
+  assert.equal(hudVisible(ship, seated), true);
+  assert.equal(hudVisible(ship, eva), false);
+  assert.equal(hudVisible(foot, eva), true);
+  assert.equal(hudVisible(foot, seated), false);
+  assert.equal(hudVisible(foot, {}), true);
+  const gear = { when: "value", field: "gear", equals: null };
+  assert.equal(hudVisible(gear, { gear: true }), true);
+  assert.equal(hudVisible(gear, { gear: false }), false);
+  assert.equal(hudVisible(gear, { gear: 0 }), false);
+  assert.equal(hudVisible(gear, { gear: "MODE_UNSPECIFIED" }), false);
+  assert.equal(hudVisible(gear, {}), true);
+  const nav = { when: "value", field: "mode", equals: "NAV" };
+  assert.equal(hudVisible(nav, { mode: "NAV" }), true);
+  assert.equal(hudVisible(nav, { mode: "SCM" }), false);
+});
+
+test("the show condition is read safely and said in words", () => {
+  assert.deepEqual(parseHuds({ huds: [{ ...hud, show: undefined }] })[0].show, { when: "always", field: null, equals: null });
+  assert.deepEqual(parseHuds({ huds: [{ ...hud, show: { when: "value", field: "" } }] })[0].show.when, "always");
+  assert.equal(showText({ when: "always", field: null, equals: null }), "");
+  assert.equal(showText({ when: "foot", field: null, equals: null }), "on foot");
+  assert.equal(showText({ when: "value", field: "a.b.gear", equals: null }), "when gear is on");
+  assert.equal(showText({ when: "value", field: "a.mode", equals: "NAV" }, () => "MODE", (value) => value.toLowerCase()), "when MODE is nav");
+  assert.match(hudProblem({ name: "HUD", buttons: [], show: { when: "value", field: null, equals: null } }), /value/);
 });

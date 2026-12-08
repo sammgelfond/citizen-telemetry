@@ -150,6 +150,24 @@ class HudPackTests(unittest.TestCase):
                     import_hud(pack, images)
 
 
+class HudShowConditionTests(unittest.TestCase):
+    def test_old_huds_show_always(self) -> None:
+        self.assertEqual(validate_huds({"huds": [hud()]})["huds"][0]["show"], {"when": "always", "field": None, "equals": None})
+
+    def test_conditions_are_checked_and_cleaned(self) -> None:
+        def show(rule):
+            return validate_huds({"huds": [hud(show=rule)]})["huds"][0]["show"]
+
+        self.assertEqual(show({"when": "foot", "field": "x", "equals": "y"}), {"when": "foot", "field": None, "equals": None})
+        self.assertEqual(show({"when": "value", "field": " vehicle.state.flight.state.gear ", "equals": ""}),
+                         {"when": "value", "field": "vehicle.state.flight.state.gear", "equals": None})
+        self.assertEqual(show({"when": "value", "field": "actor.state.locomotion", "equals": "ACTOR_LOCOMOTION_STATE_EVA"})["equals"],
+                         "ACTOR_LOCOMOTION_STATE_EVA")
+        for rule in ({"when": "sometimes"}, {"when": "value"}, {"when": "value", "field": ""}, {"when": "value", "field": "a", "equals": 3}, "always"):
+            with self.assertRaises(ValueError, msg=rule):
+                show(rule)
+
+
 class HudLimitsMatchTheEditorTests(unittest.TestCase):
     """The HUD editor (huds.ts) keeps sizes, opacity and names within what the server accepts."""
 

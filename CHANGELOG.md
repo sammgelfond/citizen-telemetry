@@ -28,6 +28,10 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 - **Dashboard cards on HUDs show everything.** The ship picture (SHIP), the missions (MISSIONS),
   the fuel time and jumps left (FUEL) and the game's names now reach the cards of a HUD, over the
   game and in the HUDS tab, as on the DASHBOARD.
+- **When a HUD shows.** In the HUD editor, **SHOW** picks ALWAYS, IN A SHIP (seated), ON FOOT
+  (or EVA), or ON A VALUE (while a value is on, or equal to the one you pick, such as the gear or
+  a flight mode). Outside that, the HUD draws nothing over the game. It still shows during
+  MOVE HUDS and while the game sends nothing. The condition travels with exported HUDs.
 - **Ready-made cockpit panels redone, and two new ones.** **+ PANEL** now offers FLIGHT (depart
   and land, then cruise), COMBAT (weapons, shields and a targeting keypad, then the power levels),
   SYSTEMS (the ship, then safety: eject, self-destruct, emergency exit), and new SALVAGE and

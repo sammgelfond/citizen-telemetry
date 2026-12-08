@@ -10,6 +10,14 @@ export type HudBackground = (typeof HUD_BACKGROUNDS)[number];
 /** Same as HUD_GRID in hud_layouts.py. */
 export const HUD_GRID = { columns: 48, rows: 27 } as const;
 
+/** When a HUD shows over the game (same as SHOW_WHEN in hud_layouts.py). */
+export const HUD_SHOW = ["always", "ship", "foot", "value"] as const;
+export type HudShowWhen = (typeof HUD_SHOW)[number];
+/** `field` and `equals` only for "value": shown while it is on, or equal to `equals` when set. */
+export type HudShow = { when: HudShowWhen; field: string | null; equals: string | null };
+export const SHOW_ALWAYS: HudShow = { when: "always", field: null, equals: null };
+const LOCOMOTION = "actor.state.locomotion";
+
 export type Hud = {
   id: string;
   name: string;
@@ -21,6 +29,7 @@ export type Hud = {
   x: number | null;
   y: number | null;
   theme: string;
+  show: HudShow;
   buttons: CockpitButton[];
 };
 
@@ -54,7 +63,49 @@ function isHud(raw: unknown): raw is Hud {
 /** The HUDs from GET /api/huds (the server checked them already; this only drops what is not one). */
 export function parseHuds(raw: unknown): Hud[] {
   const list = (raw as { huds?: unknown } | null)?.huds;
-  return Array.isArray(list) ? list.filter(isHud) : [];
+  return Array.isArray(list) ? list.filter(isHud).map((hud) => ({ ...hud, show: parseShow((hud as { show?: unknown }).show) })) : [];
+}
+
+function parseShow(raw: unknown): HudShow {
+  if (typeof raw !== "object" || raw === null) return SHOW_ALWAYS;
+  const { when, field, equals } = raw as Record<string, unknown>;
+  if (!(HUD_SHOW as readonly unknown[]).includes(when)) return SHOW_ALWAYS;
+  if (when !== "value") return { when: when as HudShowWhen, field: null, equals: null };
+  return typeof field === "string" && field ? { when, field, equals: typeof equals === "string" && equals ? equals : null } : SHOW_ALWAYS;
+}
+
+/**
+ * Whether the HUD shows now. A value the game does not send (no stream yet, or this game version
+ * lacks it) shows it: the player then sees it waiting rather than wonder where it went.
+ */
+export function hudVisible(show: HudShow, values: Record<string, unknown>): boolean {
+  if (show.when === "always") return true;
+  if (show.when === "ship" || show.when === "foot") {
+    const state = values[LOCOMOTION];
+    if (state === "ACTOR_LOCOMOTION_STATE_SEATED") return show.when === "ship";
+    if (state === "ACTOR_LOCOMOTION_STATE_ON_FOOT" || state === "ACTOR_LOCOMOTION_STATE_EVA") return show.when === "foot";
+    return true;
+  }
+  const value = show.field ? values[show.field] : undefined;
+  if (value === undefined || value === null) return true;
+  if (show.equals !== null) return String(value) === show.equals;
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0 && Math.abs(value) < 1e30;
+  return value !== "" && !String(value).endsWith("_UNSPECIFIED");
+}
+
+/** The condition in a few words, for the HUD's card ("" when it always shows). */
+export function showText(
+  show: HudShow,
+  label: (field: string) => string = (field) => field.split(".").pop() ?? field,
+  valueText: (value: string) => string = (value) => value
+): string {
+  if (show.when === "ship") return "in a ship";
+  if (show.when === "foot") return "on foot";
+  if (show.when === "value" && show.field) {
+    return show.equals ? `when ${label(show.field)} is ${valueText(show.equals)}` : `when ${label(show.field)} is on`;
+  }
+  return "";
 }
 
 export function parseHudWindows(raw: unknown): HudWindowsState {
@@ -164,7 +215,7 @@ export function freshId(prefix: string, taken: Set<string>): string {
 }
 
 function blankHud(name: string, width: number, height: number, background: HudBackground, taken: Set<string>): Hud {
-  return { id: freshId("hud", taken), name, shown: false, width, height, background, opacity: 90, x: null, y: null, theme: "standard", buttons: [] };
+  return { id: freshId("hud", taken), name, shown: false, width, height, background, opacity: 90, x: null, y: null, theme: "standard", show: SHOW_ALWAYS, buttons: [] };
 }
 
 /**
@@ -262,8 +313,9 @@ export function clampOpacity(value: number): number {
 }
 
 /** Why the HUD editor cannot save this HUD yet (the server would refuse it), or "" when it can. */
-export function hudProblem(hud: Pick<Hud, "name" | "buttons">): string {
+export function hudProblem(hud: Pick<Hud, "name" | "buttons"> & { show?: HudShow }): string {
   if (!hud.name.trim()) return "Give the HUD a name.";
+  if (hud.show?.when === "value" && !hud.show.field) return "Pick the value that shows the HUD, or show it ALWAYS.";
   for (const button of hud.buttons) {
     if (!showsOnly(button)) return "A HUD only shows values: displays, cards and decorations.";
     if (!button.pos || button.pos.page !== 0) return `${button.label || "A widget"} has no place on the HUD.`;

@@ -34,6 +34,11 @@ MIN_HUD_SIZE = (80, 40)
 MAX_HUD_SIZE = (3840, 2160)
 MIN_OPACITY = 30
 MAX_COORDINATE = 100_000
+# When a HUD shows over the game (same as HUD_SHOW in huds.ts): always, seated in a ship, on foot
+# (or in EVA), or while a value is on (or equals `equals`).
+SHOW_WHEN = ("always", "ship", "foot", "value")
+ALWAYS: dict[str, Any] = {"when": "always", "field": None, "equals": None}
+MAX_FIELD_LENGTH = 200
 
 FLIGHT = "vehicle.state.flight.instruments"
 # Same colours as the INSERT templates' LEVEL: red and blinking near empty, amber when low.
@@ -106,6 +111,22 @@ def _coordinate(value: object) -> int | None:
     return value
 
 
+def _show_rule(raw: object) -> dict[str, Any]:
+    """When the HUD shows; a HUD saved before this setting existed shows always."""
+    if raw is None:
+        return dict(ALWAYS)
+    if not isinstance(raw, dict) or raw.get("when") not in SHOW_WHEN:
+        raise ValueError("HUD show condition is not supported.")
+    if raw["when"] != "value":
+        return {"when": raw["when"], "field": None, "equals": None}
+    field, equals = raw.get("field"), raw.get("equals")
+    if not isinstance(field, str) or not field.strip() or len(field) > MAX_FIELD_LENGTH:
+        raise ValueError("Pick the value that shows the HUD.")
+    if equals is not None and (not isinstance(equals, str) or len(equals) > MAX_FIELD_LENGTH):
+        raise ValueError("HUD show value is invalid.")
+    return {"when": "value", "field": field.strip(), "equals": (equals or "").strip() or None}
+
+
 def _validate_hud(hud: object) -> dict[str, Any]:
     if not isinstance(hud, dict) or not isinstance(hud.get("buttons"), list):
         raise ValueError("A HUD is invalid.")
@@ -142,6 +163,7 @@ def _validate_hud(hud: object) -> dict[str, Any]:
         "x": _coordinate(hud.get("x")),
         "y": _coordinate(hud.get("y")),
         "theme": panel["theme"],
+        "show": _show_rule(hud.get("show")),
         "buttons": panel["buttons"],
     }
 

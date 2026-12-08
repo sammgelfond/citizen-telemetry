@@ -48,6 +48,8 @@
   } from "./cockpit";
   import {
     HUD_BACKGROUNDS,
+    HUD_SHOW,
+    type HudShowWhen,
     MAX_NAME,
     MAX_HUD_SIZE,
     MIN_HUD_SIZE,
@@ -322,6 +324,32 @@
     return fields.find((item) => item.path === field)?.kind === "string";
   }
 
+  // --- When the HUD shows ---
+  const SHOW_NAMES: Record<HudShowWhen, string> = { always: "ALWAYS", ship: "IN A SHIP", foot: "ON FOOT", value: "ON A VALUE" };
+  const SHOW_HINTS: Record<HudShowWhen, string> = {
+    always: "Over the game all the time.",
+    ship: "Only while you sit in a ship's seat.",
+    foot: "Only on foot or in EVA.",
+    value: "Only while the value picked is on (or equal to the value given)."
+  };
+
+  function setShow(when: HudShowWhen) {
+    draft.show = when === "value" ? { when, field: draft.show.field, equals: draft.show.equals } : { when, field: null, equals: null };
+  }
+
+  function showFieldGroups(): SearchGroup[] {
+    const current = draft.show.field;
+    const top: SearchOption[] = [{ value: "", label: "Pick a value" }];
+    if (current && !fields.some((field) => field.path === current)) top.push({ value: current, label: current });
+    return [
+      { label: "", options: top },
+      ...fieldGroups.map((group) => ({
+        label: group.label,
+        options: group.fields.map((field) => ({ value: field.path, label: field.label, search: field.path }))
+      }))
+    ];
+  }
+
   // --- The window ---
   function setSide(axis: "width" | "height", input: HTMLInputElement) {
     draft[axis] = clampHudSide(Number(input.value), axis);
@@ -437,6 +465,14 @@
         {#each THEMES as theme (theme)}<option value={theme}>{theme.toUpperCase()}</option>{/each}
       </select>
     </label>
+    <div class="field">
+      <span>SHOW</span>
+      <div class="segmented" role="group" aria-label="When the HUD shows">
+        {#each HUD_SHOW as when (when)}
+          <button class:active={draft.show.when === when} title={SHOW_HINTS[when]} onclick={() => setShow(when)}>{SHOW_NAMES[when]}</button>
+        {/each}
+      </div>
+    </div>
     <div class="actions">
       <button class="button" disabled={!canUndo} onclick={undo} title="Undo (Ctrl+Z)">↶ UNDO</button>
       <button class="button" disabled={!canRedo} onclick={redo} title="Redo (Ctrl+Y)">↷ REDO</button>
@@ -446,6 +482,38 @@
       </button>
     </div>
   </header>
+  {#if draft.show.when === "value"}
+    {@const choices = enumChoices(draft.show.field)}
+    <div class="show-row">
+      <label class="show-field">
+        <span>SHOWS WHILE</span>
+        <SearchSelect
+          groups={showFieldGroups()}
+          value={draft.show.field ?? ""}
+          onchange={(field) => (draft.show = { when: "value", field: field || null, equals: null })}
+          label="Value that shows the HUD"
+          placeholder="Search values…"
+        />
+      </label>
+      <label class="show-equals">
+        <span>IS</span>
+        {#if choices.length}
+          <select value={draft.show.equals ?? ""} aria-label="Shows when the value is"
+            onchange={(event) => (draft.show.equals = event.currentTarget.value || null)}>
+            <option value="">ON (any)</option>
+            {#each choices as choice (choice)}<option value={choice}>{enumLabels[choice] ?? choice}</option>{/each}
+          </select>
+        {:else}
+          <input value={draft.show.equals ?? ""} placeholder="ON (any)" aria-label="Shows when the value is"
+            onchange={(event) => (draft.show.equals = event.currentTarget.value.trim() || null)} />
+        {/if}
+      </label>
+      <small class="hint">
+        ON means true, a number other than 0, or a state. During MOVE HUDS every HUD shows, so you can place it;
+        without the game's values it shows too.
+      </small>
+    </div>
+  {/if}
   {#if message || problem}
     <p class={`message tone-${problem && !message ? "error" : tone}`} role="status">{message || problem}</p>
   {/if}
@@ -757,6 +825,54 @@
     display: flex;
     gap: 6px;
     margin-left: auto;
+  }
+
+  .show-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 8px 14px;
+    padding: 10px 12px;
+    border: 1px solid var(--edge);
+    border-radius: calc(7px * var(--round));
+    background: var(--panel);
+  }
+
+  .show-row label {
+    display: grid;
+    gap: 6px;
+  }
+
+  .show-row span {
+    color: var(--muted);
+    font: 700 0.64rem var(--font-mono);
+    letter-spacing: 0.08em;
+  }
+
+  .show-field {
+    width: 320px;
+  }
+
+  .show-row :global(.search-select > button) {
+    min-height: 34px;
+    padding: 0 10px;
+    font: 600 0.88rem var(--font-ui);
+  }
+
+  .show-row select,
+  .show-row input {
+    min-height: 34px;
+    min-width: 180px;
+    padding: 0 10px;
+    border: 1px solid var(--edge);
+    border-radius: calc(4px * var(--round));
+    background: var(--panel-deep);
+    color: var(--text);
+    font: 600 0.88rem var(--font-ui);
+  }
+
+  .show-row .hint {
+    flex: 1 1 260px;
   }
 
   .message {

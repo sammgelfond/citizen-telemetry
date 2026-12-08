@@ -9,7 +9,7 @@
   import { parseItemNames } from "./weapons";
   import { applyAppTheme } from "./appThemes";
   import HudFace from "./HudFace.svelte";
-  import { parseHuds, parseHudWindows, type Hud } from "./huds";
+  import { hudVisible, parseHuds, parseHudWindows, type Hud } from "./huds";
 
   /**
    * One HUD window's page (`?hud=ID`, opened by hud_windows.py): the HUD's widgets on its 48×27
@@ -141,7 +141,9 @@
   });
 </script>
 
-{#if hud}
+<!-- Its show condition false: nothing is drawn (the window stays, see-through), except during
+     MOVE HUDS, so that it can be placed. -->
+{#if hud && (moving || hudVisible(hud.show, values))}
   <main class="hud-window-page" aria-label={hud.name}>
     <HudFace {hud} {values} {live} {moving} onresize={resize} />
   </main>
