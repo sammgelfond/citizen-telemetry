@@ -461,6 +461,14 @@
       </div>
       <p class="muted">Writes every value the game sends, as it changes, to a file in the app's logs folder, until you stop it. It shows what the game really sends when a reading looks wrong. These files hold your own values (aUEC balance, ship, game identifiers): attach one only when asked.</p>
     </section>
+
+    <section>
+      <h3>SUPPORT THE APP</h3>
+      <p class="muted">Citizen Telemetry is free and will stay free, with no paid features. If it makes your flights better, you can buy me a coffee: it helps keep the app working after every patch.</p>
+      <div class="row">
+        <a class="button accent-button" href="https://ko-fi.com/sammgelfond" target="_blank" rel="noreferrer">♥ SUPPORT ON KO-FI</a>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -637,7 +645,10 @@
     gap: 12px;
   }
 
+  /* A link drawn as a button: its text centred like a real button's. */
   .row a.button {
+    display: inline-flex;
+    align-items: center;
     text-decoration: none;
   }
 

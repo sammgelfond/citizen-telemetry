@@ -83,7 +83,7 @@ Ce que le jeu envoie aujourd’hui décide de ce qui s’affiche. Vérifié sur 
 **Prérequis :** Windows 10 ou 11. Rien d’autre à installer.
 
 1. Téléchargez `CitizenTelemetry-VERSION-setup.exe` dans les [releases](../../releases) et lancez-le. La première fois, Windows SmartScreen peut dire qu’il ne connaît pas l’application (elle n’est pas signée) : cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Il installe pour votre compte Windows seulement (sans administrateur), dans `%LOCALAPPDATA%\Programs\CitizenTelemetry`, ajoute Citizen Telemetry au menu Démarrer et, si vous laissez la case cochée, sur le bureau. Désinstallez-le depuis **Paramètres → Applications** de Windows ; vos réglages restent.
-2. Lancez **Citizen Telemetry** depuis son raccourci.
+2. Lancez **Citizen Telemetry** depuis son raccourci. La première fois, un écran d’accueil vérifie que le jeu est trouvé et que sa télémétrie répond, et propose d’appairer un téléphone ; **SKIP** le ferme (**⚙ SETTINGS → WELCOME SCREEN** le réaffiche).
 
 **Vous préférez ne rien installer ?** Téléchargez plutôt `CitizenTelemetry-VERSION-windows.zip`, décompressez-le où vous voulez (pas dans `Program Files`) et double-cliquez sur `CitizenTelemetry.exe`. Les deux se mettent à jour de la même façon.
 

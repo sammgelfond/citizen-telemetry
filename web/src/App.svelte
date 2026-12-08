@@ -2245,9 +2245,9 @@
         <button
           class="button window-full-button"
           class:active={windowFullscreen}
-          title={windowFullscreen ? "Back to a normal window (F11 or Esc)" : "Fill the whole screen with this window (F11)"}
+          title={windowFullscreen ? "Back to a normal window (F11 or Esc)" : "The whole app fills the screen (F11)"}
           onclick={() => void setWindowFullscreen(!windowFullscreen)}
-        >{windowFullscreen ? "✕ EXIT FULL SCREEN" : "⛶ F11"}</button>
+        >{windowFullscreen ? "✕ EXIT FULL SCREEN" : "⛶ FULL SCREEN"} <kbd>{windowFullscreen ? "ESC" : "F11"}</kbd></button>
       {/if}
       <div class="header-readout">
         <small>SHIP</small>

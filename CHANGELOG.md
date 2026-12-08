@@ -5,6 +5,10 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **Support the app.** **⚙ SETTINGS → SUPPORT THE APP** links to the Ko-fi page. The app stays
+  free, with no paid features.
+- The window's full-screen button at the top now reads **⛶ FULL SCREEN** with its **F11** key
+  beside it, instead of just "F11".
 - **Animations.** Panels and menus open smoothly, tabs fade in, cockpit pages slide, and when the
   game starts sending values the dashboard cards power up one after the other. A card's edge glows
   once on a game event: shields down, quantum drive spooled, a mission completed or failed. The

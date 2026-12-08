@@ -324,10 +324,23 @@ button {
 }
 
 .window-full-button {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 8px;
   min-height: 30px;
   padding: 0 10px;
   white-space: nowrap;
+}
+
+/* The key that does the same, as a small keycap. */
+.window-full-button kbd {
+  padding: 2px 4px;
+  border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
+  border-radius: calc(3px * var(--round));
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.5rem;
 }
 
 .header-readout,
