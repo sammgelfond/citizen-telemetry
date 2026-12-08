@@ -9,13 +9,22 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   values (speed, G-force, hydrogen, quantum fuel) over the game. It is always on top, the mouse
   goes through it to the game, it never takes the focus and it stays out of the taskbar.
   **MOVE HUDS** lets you drag it where you want; **DONE MOVING** keeps that spot. It stays over
-  the game only when Star Citizen's Window Mode is **Borderless**. Building your own HUDs comes
-  next.
+  the game only when Star Citizen's Window Mode is **Borderless**.
 - **Several HUDs.** The HUDS tab draws each HUD as it looks over the game, with live values, and
   can open in its own window like the other tabs. **+ NEW HUD** starts one empty, from a ready-made STRIP, TILES or COLUMN, from
   the screens and cards of a cockpit page (**FROM A PANEL…**), or from a file. Each HUD's **⋯**
   menu duplicates, exports (to `config\saves\huds`, to share it) or deletes it. Up to 8 HUDs,
   each shown or hidden on its own.
+- **HUD editor.** **EDIT** on a HUD (or a new one, which opens there) sets its window (name,
+  width and height in pixels, background NONE, GLASS or SOLID, opacity, theme) and its widgets,
+  drawn in the HUD's own shape: INSERT offers only screens, dashboard cards, decorations and your
+  own templates, placed by drag or click (made smaller to fit the free room when needed) and
+  resized from the corner, with the same value,
+  SHOW AS, colour thresholds, style and look settings as the cockpit. UNDO and REDO work as in the
+  cockpit; **DONE** saves and the HUD over the game changes at once, **CANCEL** drops the changes.
+  Leaving the tab keeps unsaved changes for when you come back.
+- **Resize HUDs over the game.** While **MOVE HUDS** is on, each HUD has a corner to drag: the
+  window follows, and its new size is kept when you let go.
 - **Ready-made cockpit panels redone, and two new ones.** **+ PANEL** now offers FLIGHT (depart
   and land, then cruise), COMBAT (weapons, shields and a targeting keypad, then the power levels),
   SYSTEMS (the ship, then safety: eject, self-destruct, emergency exit), and new SALVAGE and

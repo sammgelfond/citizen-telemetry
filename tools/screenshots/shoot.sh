@@ -3,7 +3,7 @@
 #
 #   tools/screenshots/shoot.sh WORK_DIR [NAME...]
 #
-# NAME: new-telemetry / new-telemetry-settings (the NEW TELEMETRY notice, SETTINGS → TELEMETRY), dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared huds (the HUDS tab) huds-from-panel (+ NEW HUD → FROM A PANEL open) phone-panel (the PHONE window) welcome (the first-start screen) (default: all),
+# NAME: new-telemetry / new-telemetry-settings (the NEW TELEMETRY notice, SETTINGS → TELEMETRY), dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared huds (the HUDS tab) huds-from-panel (+ NEW HUD → FROM A PANEL open) huds-edit (the HUD editor, SPEED picked) phone-panel (the PHONE window) welcome (the first-start screen) (default: all),
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open;
 # cockpit-binds: the FROM GAME KEYBINDS list open; REALGAME=1 reads the installed game's binds, for a local check only),
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…e: the DASHBOARD tab's own cards, e has MISSIONS; cockpit-cards-list: three of them saved; cockpit-edit / cockpit-edit-folded: the editor, with its side columns open or folded;
@@ -135,6 +135,8 @@ for name in "${NAMES[@]}"; do
     settings-cleared) shot settings-cleared 900 "" "SETTINGS" "CLEAR CACHE" ;;
     huds) shot huds 900 huds NOCLICK ;;
     huds-from-panel) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot huds-from-panel 1600 huds "FROM A PANEL…" ;;
+    huds-edit) shot huds-edit 1100 huds EDIT "SPEED" ;;
+    huds-edit-empty) shot huds-edit-empty 900 huds EMPTY ;;
     sound-alerts-picker) shot sound-alerts-picker 900 alerts NOCLICK "What to listen for" ;;
     *) echo "Unknown picture: $name" >&2 ;;
   esac

@@ -157,6 +157,25 @@ class HudRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((hud["x"], hud["y"]), (123, 45))
         self.assertEqual((await self.client.post("/api/huds/move", json={"on": "yes"})).status, 400)
 
+    async def test_dragging_a_corner_resizes_then_saves(self) -> None:
+        self.app.huds = {**self.app.huds, "huds": set_shown(self.app.huds, "hud-flight", True)["huds"]}
+        self.app.hud_windows.sync(self.app.huds["huds"])
+        revision = self.app.revisions["huds"]["n"]
+        response = await self.client.post("/api/huds/size", json={"id": "hud-flight", "width": 600, "height": 90, "save": False})
+        self.assertEqual(response.status, 200)
+        self.assertEqual(self.backend.opened[0].size, (600, 90))  # the window follows at once
+        self.assertEqual(load_huds(self.app.huds_path)["huds"][0]["width"], 520)  # not saved yet
+        self.assertEqual(self.app.revisions["huds"]["n"], revision)
+        response = await self.client.post("/api/huds/size", json={"id": "hud-flight", "width": 610, "height": 95, "save": True})
+        self.assertEqual(response.status, 200)
+        hud = load_huds(self.app.huds_path)["huds"][0]
+        self.assertEqual((hud["width"], hud["height"]), (610, 95))
+        self.assertEqual(self.backend.opened[0].size, (610, 95))
+        self.assertEqual(self.app.revisions["huds"]["n"], revision + 1)
+        self.assertEqual((await self.client.post("/api/huds/size", json={"id": "nope", "width": 600, "height": 90, "save": True})).status, 404)
+        for body in ({"id": "hud-flight", "width": 10, "height": 90, "save": True}, {"id": "hud-flight", "width": 600, "height": 90}, {}):
+            self.assertEqual((await self.client.post("/api/huds/size", json=body)).status, 400, body)
+
 
     async def test_save_the_list_add_and_delete(self) -> None:
         extra = {**DEFAULT_HUD, "id": "hud-two", "name": "TWO", "shown": True, "buttons": []}

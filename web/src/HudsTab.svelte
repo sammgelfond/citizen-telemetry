@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  /** The HUD being edited when the tab closed: it opens again in the editor, changes kept. */
+  let reopen: Hud | null = null;
+</script>
+
 <script lang="ts">
   import { onMount } from "svelte";
   import { fromTemplate, gridOf, pageLayout, type CockpitPanel } from "./cockpit";
@@ -12,11 +17,13 @@
     parseHuds,
     readHudPack,
     showsOnly,
+    withEditedHud,
     type Hud,
     type HudPreset,
     type HudWindowsState
   } from "./huds";
   import HudFace from "./HudFace.svelte";
+  import HudEditor from "./HudEditor.svelte";
   import { TEMPLATES } from "./templates";
 
   /**
@@ -28,7 +35,10 @@
     hudWindows,
     values,
     live,
-    revision
+    revision,
+    fields,
+    enumLabels,
+    ondirty = () => {}
   }: {
     hudWindows: HudWindowsState;
     values: Record<string, unknown>;
@@ -36,6 +46,11 @@
     live: boolean;
     /** Bumped when another window saved the HUDs: read them again. */
     revision: number;
+    /** The telemetry fields seen so far, for VALUE SHOWN. */
+    fields: { path: string; label: string; kind: "number" | "boolean" | "string" }[];
+    enumLabels: Record<string, string>;
+    /** The HUD editor holds unsaved changes. */
+    ondirty?: (dirty: boolean) => void;
   } = $props();
 
   let huds = $state.raw<Hud[]>([]);
@@ -51,6 +66,9 @@
   let picking = $state(false);
   let panelId = $state("");
   let pageIndex = $state(0);
+  /** The HUD open in the editor, as it was when opened (the editor keeps its own copy). */
+  let editing = $state.raw<Hud | null>(reopen);
+  reopen = null;
   // Width of each preview's room, to scale the HUD drawn inside.
   let previewWidths = $state<Record<string, number>>({});
 
@@ -96,6 +114,33 @@
       say(done);
     });
 
+  function edit(hud: Hud) {
+    menuFor = null;
+    message = "";
+    // The editor and MOVE HUDS do not mix: the windows let the mouse through again.
+    if (hudWindows.moving) move(false);
+    editing = hud;
+  }
+
+  /** DONE: the edited HUD into the list as the server has it now (another window may have changed it). */
+  function saveEdit(hud: Hud) {
+    void run(async () => {
+      const current = parseHuds(await call("/api/huds"));
+      huds = parseHuds(await call("/api/huds", { huds: withEditedHud(current, hud) }));
+      editing = null;
+      ondirty(false);
+      say(`${hud.name} SAVED`);
+    });
+  }
+
+  /** Add a HUD, then open it in the editor. */
+  function addAndEdit(hud: Hud, done: string) {
+    void save([...huds, hud], done).then(() => {
+      const added = huds.find((item) => item.id === hud.id);
+      if (added) edit(added);
+    });
+  }
+
   function show(hud: Hud, shown: boolean) {
     void run(async () => {
       huds = parseHuds(await call("/api/huds/shown", { id: hud.id, shown }));
@@ -110,7 +155,7 @@
       return template ? fromTemplate(template.widget, taken) : null;
     };
     const hud = hudFromPreset(preset, make, taken);
-    void save([...huds, hud], `${hud.name} ADDED · tick it to show it over the game`);
+    addAndEdit(hud, `${hud.name} ADDED · DONE saves it, then tick it to show it over the game`);
   }
 
   function duplicate(hud: Hud) {
@@ -185,7 +230,7 @@
     const name = usablePages.length > 1 ? `${panel.title} ${pageIndex + 1}` : panel.title;
     const hud = hudFromPage(name, placed, gridOf(panel), panel.theme, hudIds(huds));
     picking = false;
-    void save([...huds, hud], `${hud.name} ADDED · ${hud.buttons.length} widgets from the cockpit`);
+    addAndEdit(hud, `${hud.name} ADDED · ${hud.buttons.length} widgets from the cockpit`);
   }
 
   function move(on: boolean) {
@@ -217,6 +262,7 @@
     });
     // Leaving the tab ends MOVE HUDS: the HUDs let the mouse through to the game again.
     return () => {
+      reopen = editing;
       if (hudWindows.moving) void call("/api/huds/move", { on: false }).catch(() => {});
     };
   });
@@ -239,7 +285,7 @@
         class="button"
         class:accent-button={hudWindows.moving}
         aria-pressed={hudWindows.moving}
-        disabled={busy || !hudWindows.available || (!hudWindows.moving && hudWindows.open.length === 0)}
+        disabled={busy || editing !== null || !hudWindows.available || (!hudWindows.moving && hudWindows.open.length === 0)}
         title={hudWindows.open.length ? "Drag the HUDs where you want them over the game" : "Show a HUD first"}
         onclick={() => move(!hudWindows.moving)}
       >{hudWindows.moving ? "✓ DONE MOVING" : "✥ MOVE HUDS"}</button>
@@ -247,9 +293,26 @@
   </header>
 
   {#if hudWindows.moving}
-    <p class="note moving-note">Drag each HUD where you want it on your screens, then <b>DONE MOVING</b>.</p>
+    <p class="note moving-note">Drag each HUD where you want it on your screens, drag its corner to resize it, then <b>DONE MOVING</b>.</p>
   {/if}
 
+  {#if editing}
+    {#key editing.id}
+      <HudEditor
+        hud={editing}
+        {values}
+        {fields}
+        {enumLabels}
+        saving={busy}
+        onsave={saveEdit}
+        oncancel={() => {
+          editing = null;
+          ondirty(false);
+        }}
+        {ondirty}
+      />
+    {/key}
+  {:else}
   {#if huds.length}
     <ul class="hud-cards">
       {#each huds as hud (hud.id)}
@@ -268,6 +331,7 @@
               <span class="hud-name">{hud.name}</span>
               <small>{hud.shown ? (hudWindows.open.includes(hud.id) ? "OVER THE GAME" : "SHOWN") : "HIDDEN"}</small>
             </label>
+            <button class="button edit-button" disabled={busy} onclick={() => edit(hud)}>EDIT</button>
             <div class="hud-menu">
               <button
                 class="icon-button"
@@ -296,7 +360,7 @@
                   {#if hud.buttons.length}
                     <HudFace {hud} {values} {live} tags={false} />
                   {:else}
-                    <div class="empty-hud">EMPTY · THE HUD EDITOR COMES NEXT</div>
+                    <button class="empty-hud" onclick={() => edit(hud)}>EMPTY · EDIT TO ADD WIDGETS</button>
                   {/if}
                 </div>
               </div>
@@ -351,6 +415,7 @@
       {/if}
     {/if}
   </section>
+  {/if}
 
   <p class="note">
     HUDs stay over the game only when Star Citizen's <b>Window Mode</b> is <b>Borderless</b>; in full
@@ -362,6 +427,7 @@
 <style>
   .huds {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 14px;
     padding: 14px;
@@ -440,6 +506,11 @@
     gap: 10px;
   }
 
+  .edit-button {
+    min-height: 28px;
+    padding: 0 12px;
+  }
+
   .hud-shown {
     display: flex;
     flex: 1;
@@ -502,7 +573,9 @@
     box-sizing: border-box;
     border: 1px dashed var(--edge);
     border-radius: 6px;
+    background: none;
     color: var(--muted);
+    cursor: pointer;
     font: 700 11px var(--font-mono);
     letter-spacing: 0.1em;
   }

@@ -71,6 +71,7 @@ from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_value
 from welcome import load_welcome_done, save_welcome_done, welcome_path
 from app_motion import animations_path, load_animations, save_animations
 from hud_layouts import add_hud, export_hud, huds_path, import_hud, keep_places, load_huds, save_huds, set_places, set_shown
+from hud_layouts import set_size as set_hud_size
 from hud_windows import HudWindows, Place
 
 
@@ -376,6 +377,7 @@ class TelemetryWebApp:
         app.router.add_post("/api/huds/import", self._import_hud)
         app.router.add_post("/api/huds/shown", self._set_hud_shown)
         app.router.add_post("/api/huds/move", self._move_huds)
+        app.router.add_post("/api/huds/size", self._size_hud)
         app.router.add_get("/api/sound-alerts", self._get_current_sounds)
         app.router.add_post("/api/sound-alerts", self._save_current_sounds)
         app.router.add_get("/api/sound-profiles", self._get_sound_profiles)
@@ -1196,6 +1198,36 @@ class TelemetryWebApp:
                 return web.json_response({"error": f"Could not save where the HUDs are: {error}"}, status=500)
         await self._broadcast_state()
         return web.json_response({"moving": on})
+
+    async def _size_hud(self, request: web.Request) -> web.Response:
+        """PC only: {id, width, height, save}: a HUD window's corner dragged during MOVE HUDS. The
+        window follows at once; `save` (the drag ended) keeps the size in huds.json."""
+        payload = await self._json_object(request)
+        if payload is None:
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        hud_id, width, height, save = (payload.get(key) for key in ("id", "width", "height", "save"))
+        if not isinstance(hud_id, str) or not isinstance(save, bool):
+            return web.json_response({"error": "Give a HUD 'id', its 'width' and 'height', and 'save'."}, status=400)
+        try:
+            set_hud_size(self.huds, hud_id, width, height)  # checks before the window changes
+        except LookupError as error:
+            return web.json_response({"error": str(error)}, status=404)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        assert isinstance(width, int) and isinstance(height, int)
+        await asyncio.to_thread(self.hud_windows.resize, hud_id, (width, height))
+        if not save:
+            return web.json_response({"width": width, "height": height})
+
+        def keep() -> None:
+            with self._huds_lock:
+                self.huds = save_huds(self.huds_path, set_hud_size(self.huds, hud_id, width, height))
+
+        try:
+            await asyncio.to_thread(keep)
+        except (LookupError, ValueError, OSError) as error:
+            return web.json_response({"error": f"Could not save the HUD size: {error}"}, status=500)
+        return await self._huds_changed(request)
 
     def _save_hud_shown(self, hud_id: str, shown: bool) -> None:
         with self._huds_lock:

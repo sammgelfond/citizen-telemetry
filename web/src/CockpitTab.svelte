@@ -87,6 +87,10 @@
     placeInPanel,
     MAX_PAGES,
     DECOR_KINDS,
+    DECOR_NAMES,
+    DECOR_HINTS,
+    DEPLOYMENT_FIELDS,
+    ENUM_PREFIXES,
     type DecorKind,
     frozenPlaces,
     panelFromPreset,
@@ -147,21 +151,6 @@
       return { ...NO_CARD_DATA, ...cardData, ship: shipProfile.ship };
     }
   });
-
-  const DEPLOYMENT_FIELDS = new Set([
-    "vehicle.state.flight.state.gear",
-    "vehicle.state.flight.state.vtol",
-    "vehicle.state.flight.state.transformation"
-  ]);
-  const ENUM_PREFIXES: [string, string][] = [
-    ["vehicle.state.doors.open_state", "DOOR_OPEN_STATE_"],
-    ["vehicle.state.doors.lock_state", "DOOR_LOCK_STATE_"],
-    ["vehicle.state.master_mode.mode", "VEHICLE_MASTER_MODE_"],
-    ["vehicle.state.annunciators.", "ANNUNCIATOR_STATE_"],
-    ["vehicle.state.type", "VEHICLE_TYPE_"],
-    ["actor.state.locomotion", "ACTOR_LOCOMOTION_STATE_"],
-    ["actor.state.crew_role", "ACTOR_CREW_ROLE_"]
-  ];
 
   let controls = $state<CockpitControls>({ version: 1, panels: [] });
   let saved = $state<CockpitControls>({ version: 1, panels: [] });
@@ -1028,23 +1017,6 @@
     selectedPanel.buttons[index] = withControl(selectedButton, control);
     capturing = false;
   }
-
-  const DECOR_NAMES: Record<DecorKind, string> = {
-    frame: "FRAME",
-    divider: "DIVIDER",
-    text: "TEXT",
-    stripe: "STRIPE",
-    plate: "PLATE",
-    image: "PICTURE"
-  };
-  const DECOR_HINTS: Record<DecorKind, string> = {
-    frame: "A border with its title, to group widgets.",
-    divider: "A line, with its text in the middle if it has one.",
-    text: "Text only: size, font and colour are in LOOK.",
-    stripe: "Hazard stripes in the ACCENT colour.",
-    plate: "A screwed plate, with engraved text if it has one.",
-    image: "Add the picture in LOOK → BACKGROUND."
-  };
 
   function setDecor(kind: DecorKind) {
     if (selectedButton) selectedButton.decor = kind;

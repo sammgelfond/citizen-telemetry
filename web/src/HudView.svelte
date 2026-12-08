@@ -21,6 +21,36 @@
   let retry: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
 
+  // MOVE HUDS → the corner: the window follows (one request at a time, the newest size wins),
+  // then the size is saved when the corner is let go.
+  let sizing = false;
+  let nextSize: { width: number; height: number; done: boolean } | null = null;
+
+  async function sendSize(): Promise<void> {
+    if (sizing) return;
+    sizing = true;
+    while (nextSize) {
+      const { width, height, done } = nextSize;
+      nextSize = null;
+      try {
+        await fetch("/api/huds/size", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: hudId, width, height, save: done })
+        });
+      } catch {
+        // the window keeps its size; the saved one comes back on the next load
+      }
+    }
+    sizing = false;
+  }
+
+  function resize(width: number, height: number, done: boolean): void {
+    // A size still waiting is replaced, but a save never is.
+    if (!nextSize?.done) nextSize = { width, height, done };
+    void sendSize();
+  }
+
   async function loadHud(): Promise<void> {
     try {
       const response = await fetch("/api/huds");
@@ -79,7 +109,7 @@
 
 {#if hud}
   <main class="hud-window-page" aria-label={hud.name}>
-    <HudFace {hud} {values} {live} {moving} />
+    <HudFace {hud} {values} {live} {moving} onresize={resize} />
   </main>
 {/if}
 

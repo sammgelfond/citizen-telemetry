@@ -139,7 +139,7 @@ class PhoneServerTests(unittest.IsolatedAsyncioTestCase):
     async def test_phone_cannot_change_settings_or_run_commands(self) -> None:
         await self.pair()
         for path in ("/api/controls", "/api/grid", "/api/grid?view=foot", "/api/dashboard-views", "/api/app-theme", "/api/welcome", "/api/animations",
-                     "/api/huds", "/api/huds/shown", "/api/huds/move", "/api/huds/export", "/api/huds/show", "/api/huds/import",
+                     "/api/huds", "/api/huds/shown", "/api/huds/move", "/api/huds/size", "/api/huds/export", "/api/huds/show", "/api/huds/import",
                      "/api/ship-images/cache/clear", "/api/windows/open", "/api/windows/fullscreen", "/api/updates", "/api/updates/check", "/api/updates/install", "/api/remote/enable", "/api/remote/code", "/api/sound-alerts"):
             response = await self.phone.post(path, json={})
             self.assertIn(response.status, (404, 405), path)

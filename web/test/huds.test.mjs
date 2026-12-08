@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  clampHudSide,
+  clampOpacity,
   duplicateHud,
   formatHudValue,
   HUD_GRID,
@@ -10,12 +12,17 @@ import {
   hudFromPage,
   hudFromPreset,
   hudIdFromSearch,
+  hudCellsFor,
+  hudFreeRect,
   hudIds,
+  hudProblem,
+  MAX_NAME,
   NO_HUD_WINDOWS,
   parseHuds,
   parseHudWindows,
   readHudPack,
-  scalePos
+  scalePos,
+  withEditedHud
 } from "../src/huds.ts";
 import { TEMPLATES } from "../src/templates.ts";
 
@@ -118,4 +125,59 @@ test("HUD files are told apart from other files", () => {
   assert.match(readHudPack("{").error, /not JSON/);
   assert.match(readHudPack(JSON.stringify({ format: "citizen-telemetry-cockpit-panel" })).error, /cockpit panel/);
   assert.match(readHudPack(JSON.stringify({ format: "citizen-telemetry-hud" })).error, /damaged/);
+});
+
+test("the editor keeps the window within the limits", () => {
+  assert.equal(clampHudSide(10, "width"), 80);
+  assert.equal(clampHudSide(10, "height"), 40);
+  assert.equal(clampHudSide(99999, "width"), 3840);
+  assert.equal(clampHudSide(520.4, "width"), 520);
+  assert.equal(clampHudSide(Number.NaN, "height"), 40);
+  assert.equal(clampOpacity(5), 30);
+  assert.equal(clampOpacity(120), 100);
+  assert.equal(clampOpacity(72), 72);
+  assert.equal(MAX_NAME, 40);
+});
+
+test("DONE waits for a name and every widget placed on the HUD", () => {
+  const speed = { id: "a", type: "display", label: "SPEED", pos: { page: 0, x: 0, y: 0, w: 12, h: 27 } };
+  assert.equal(hudProblem({ name: "HUD", buttons: [speed] }), "");
+  assert.match(hudProblem({ name: "  ", buttons: [speed] }), /name/);
+  assert.match(hudProblem({ name: "HUD", buttons: [{ ...speed, pos: null }] }), /no place/);
+  assert.match(hudProblem({ name: "HUD", buttons: [{ ...speed, pos: { ...speed.pos, page: 1 } }] }), /no place/);
+  assert.match(hudProblem({ name: "HUD", buttons: [{ ...speed, pos: { ...speed.pos, x: 40 } }] }), /outside/);
+  assert.match(hudProblem({ name: "HUD", buttons: [{ ...speed, type: "button" }] }), /only shows/);
+});
+
+test("an edited HUD replaces the saved one, keeping its shown state and spot", () => {
+  const other = { ...hud, id: "hud-other", name: "OTHER" };
+  const saved = [{ ...hud, shown: true, x: 10, y: 20 }, other];
+  const edited = { ...hud, name: "RENAMED", shown: false, x: null, y: null, width: 600 };
+  const list = withEditedHud(saved, edited);
+  assert.equal(list.length, 2);
+  assert.deepEqual(list[0], { ...edited, shown: true, x: 10, y: 20 });
+  assert.equal(list[1], other);
+  // Deleted meanwhile in another window: it comes back at the end.
+  assert.deepEqual(withEditedHud([other], edited).map((item) => item.id), ["hud-other", "hud-flight"]);
+});
+
+test("a new widget keeps its cockpit size in pixels on the HUD", () => {
+  // 2×1 cells of a 660×300 page: 165×60 px. On 400×120, 48×27 cells are 8.3×4.4 px.
+  assert.deepEqual(hudCellsFor({ w: 2, h: 1 }, { width: 400, height: 120 }), { w: 20, h: 14 });
+  // Never past the grid.
+  assert.deepEqual(hudCellsFor({ w: 4, h: 3 }, { width: 170, height: 300 }), { w: 48, h: 16 });
+  assert.deepEqual(hudCellsFor({ w: 8, h: 5 }, { width: 200, height: 100 }), { w: 48, h: 27 });
+});
+
+test("a new widget shrinks to fit the free room of the HUD", () => {
+  // Empty: its full size, top left.
+  assert.deepEqual(hudFreeRect([], { w: 20, h: 14 }), { x: 0, y: 0, w: 20, h: 14 });
+  // A card on the left third: the rest of the width, full height wanted.
+  const card = { x: 0, y: 0, w: 16, h: 27 };
+  assert.deepEqual(hudFreeRect([card], { w: 40, h: 14 }), { x: 16, y: 0, w: 32, h: 14 });
+  // Dropped: under the pointer, centred when there is room around it.
+  assert.deepEqual(hudFreeRect([card], { w: 10, h: 6 }, undefined, { x: 30, y: 20 }), { x: 25, y: 17, w: 10, h: 6 });
+  // Full: not even the smallest fits.
+  assert.equal(hudFreeRect([{ x: 0, y: 0, w: 48, h: 27 }], { w: 10, h: 10 }), null);
+  assert.equal(hudFreeRect([{ x: 0, y: 0, w: 46, h: 27 }], { w: 10, h: 10 }, { w: 3, h: 3 }), null);
 });

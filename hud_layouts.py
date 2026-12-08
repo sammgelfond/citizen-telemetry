@@ -188,6 +188,16 @@ def set_shown(data: dict[str, Any], hud_id: str, shown: bool) -> dict[str, Any]:
     return {**data, "huds": [{**hud, "shown": shown} if hud["id"] == hud_id else hud for hud in data["huds"]]}
 
 
+def set_size(data: dict[str, Any], hud_id: str, width: object, height: object) -> dict[str, Any]:
+    """A copy with one HUD's window size (CSS pixels), as the player dragged its corner;
+    ValueError when out of bounds, LookupError when there is no such HUD."""
+    width = _size(width, "HUD width", MIN_HUD_SIZE[0], MAX_HUD_SIZE[0])
+    height = _size(height, "HUD height", MIN_HUD_SIZE[1], MAX_HUD_SIZE[1])
+    if not any(hud["id"] == hud_id for hud in data["huds"]):
+        raise LookupError("There is no such HUD.")
+    return {**data, "huds": [{**hud, "width": width, "height": height} if hud["id"] == hud_id else hud for hud in data["huds"]]}
+
+
 def set_places(data: dict[str, Any], places: dict[str, tuple[int, int]]) -> dict[str, Any]:
     """A copy with the windows' new spots (physical pixels), as the player dragged them."""
     return {

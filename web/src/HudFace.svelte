@@ -1,6 +1,6 @@
 <script lang="ts">
   import CockpitWidget from "./CockpitWidget.svelte";
-  import { formatHudValue, hudArea, type Hud } from "./huds";
+  import { clampHudSide, formatHudValue, hudArea, type Hud } from "./huds";
 
   /**
    * A HUD as it shows over the game: its background and its widgets on the 48×27 grid, filling
@@ -11,7 +11,8 @@
     values,
     live,
     moving = false,
-    tags = true
+    tags = true,
+    onresize = null
   }: {
     hud: Hud;
     values: Record<string, unknown>;
@@ -21,7 +22,36 @@
     moving?: boolean;
     /** Show the WAITING / DRAG TO MOVE tags (the HUD window); previews leave them out. */
     tags?: boolean;
+    /**
+     * The HUD window: while MOVE HUDS is on, its corner resizes it. Called as the corner moves,
+     * then once more with `done` when it is let go.
+     */
+    onresize?: ((width: number, height: number, done: boolean) => void) | null;
   } = $props();
+
+  let resizing: { x: number; y: number; width: number; height: number; last: [number, number] } | null = null;
+
+  function startResize(event: PointerEvent) {
+    event.preventDefault();
+    event.currentTarget instanceof Element && event.currentTarget.setPointerCapture(event.pointerId);
+    resizing = { x: event.screenX, y: event.screenY, width: hud.width, height: hud.height, last: [hud.width, hud.height] };
+  }
+
+  function moveResize(event: PointerEvent) {
+    if (!resizing || !onresize) return;
+    const width = clampHudSide(resizing.width + event.screenX - resizing.x, "width");
+    const height = clampHudSide(resizing.height + event.screenY - resizing.y, "height");
+    if (width === resizing.last[0] && height === resizing.last[1]) return;
+    resizing.last = [width, height];
+    onresize(width, height, false);
+  }
+
+  function endResize() {
+    if (!resizing) return;
+    const [width, height] = resizing.last;
+    resizing = null;
+    onresize?.(width, height, true);
+  }
 
   const widgets = $derived(hud.buttons.filter((button) => !button.hidden && hudArea(button) !== null));
   // Decorations first: they sit under the widgets, as on the cockpit pages.
@@ -36,8 +66,21 @@
       </div>
     {/each}
   </div>
+  {#if tags && moving && onresize}
+    <!-- Its own mousedown stops there: pywebview's easy drag would move the window instead. -->
+    <span
+      class="resize-grip"
+      role="presentation"
+      title="Drag to resize"
+      onmousedown={(event) => event.stopPropagation()}
+      onpointerdown={startResize}
+      onpointermove={moveResize}
+      onpointerup={endResize}
+      onpointercancel={endResize}
+    ></span>
+  {/if}
   {#if tags && moving}
-    <p class="tag move-hint">{hud.name} · DRAG TO MOVE</p>
+    <p class="tag move-hint">{hud.name} · DRAG TO MOVE{onresize ? " · CORNER TO RESIZE" : ""}</p>
   {:else if tags && !live}
     <p class="tag waiting-tag">WAITING FOR THE GAME</p>
   {/if}
@@ -105,6 +148,26 @@
     font: 700 9px var(--font-mono);
     letter-spacing: 0.1em;
     pointer-events: none;
+  }
+
+  .move-hint {
+    right: 22px;
+  }
+
+  /* MOVE HUDS: the corner that resizes the window. */
+  .resize-grip {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    width: 18px;
+    height: 18px;
+    border-right: 3px solid var(--accent);
+    border-bottom: 3px solid var(--accent);
+    border-bottom-right-radius: calc(6px * var(--round, 1));
+    background: color-mix(in srgb, var(--accent) 25%, transparent);
+    cursor: nwse-resize;
+    touch-action: none;
   }
 
   .move-hint {

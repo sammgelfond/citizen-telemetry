@@ -91,7 +91,12 @@ export const MAX_HUDS = 8;
 /** HUD files (EXPORT, then + NEW HUD → IMPORT FILE): same as hud_layouts.py. */
 export const HUD_PACK_FORMAT = "citizen-telemetry-hud";
 export const MAX_HUD_FILE_BYTES = 48 * 1024 * 1024;
-const MAX_NAME = 40;
+/** Longest HUD name (MAX_TEXT_LENGTH in controls.py). */
+export const MAX_NAME = 40;
+/** Window size limits in CSS pixels and the faintest opacity: same as hud_layouts.py. */
+export const MIN_HUD_SIZE = { width: 80, height: 40 } as const;
+export const MAX_HUD_SIZE = { width: 3840, height: 2160 } as const;
+export const MIN_OPACITY = 30;
 /** Widget types a HUD may hold: it only shows (same as HUD_WIDGET_TYPES in hud_layouts.py). */
 export const HUD_WIDGET_TYPES = ["display", "card", "decor"] as const;
 
@@ -243,4 +248,118 @@ export function readHudPack(text: string): { pack: Record<string, unknown> } | {
   const hud = (data as { hud?: unknown }).hud;
   if (typeof hud !== "object" || hud === null) return { error: "This HUD file is damaged." };
   return { pack: data as Record<string, unknown> };
+}
+
+/** A window side typed in the editor, kept within the limits (whole pixels). */
+export function clampHudSide(value: number, axis: "width" | "height"): number {
+  const low = MIN_HUD_SIZE[axis];
+  const high = MAX_HUD_SIZE[axis];
+  return Number.isFinite(value) ? Math.min(high, Math.max(low, Math.round(value))) : low;
+}
+
+export function clampOpacity(value: number): number {
+  return Number.isFinite(value) ? Math.min(100, Math.max(MIN_OPACITY, Math.round(value))) : 100;
+}
+
+/** Why the HUD editor cannot save this HUD yet (the server would refuse it), or "" when it can. */
+export function hudProblem(hud: Pick<Hud, "name" | "buttons">): string {
+  if (!hud.name.trim()) return "Give the HUD a name.";
+  for (const button of hud.buttons) {
+    if (!showsOnly(button)) return "A HUD only shows values: displays, cards and decorations.";
+    if (!button.pos || button.pos.page !== 0) return `${button.label || "A widget"} has no place on the HUD.`;
+    const { x, y, w, h } = button.pos;
+    if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > HUD_GRID.columns || y + h > HUD_GRID.rows) {
+      return `${button.label || "A widget"} is outside the HUD.`;
+    }
+  }
+  return "";
+}
+
+/**
+ * The list to save after editing one HUD: the edited one in place of the saved one (the list as
+ * the server has it now, so changes made meanwhile in another window are kept). Whether it is
+ * shown and where it sits stay as saved: the editor changes neither. A HUD deleted meanwhile
+ * comes back at the end.
+ */
+export function withEditedHud(saved: readonly Hud[], edited: Hud): Hud[] {
+  const current = saved.find((hud) => hud.id === edited.id);
+  if (!current) return [...saved, edited];
+  const merged = { ...edited, shown: current.shown, x: current.x, y: current.y };
+  return saved.map((hud) => (hud.id === edited.id ? merged : hud));
+}
+
+/** A cockpit page as the INSERT sizes mean it: 8×5 cells of about 82 × 60 CSS pixels (a 660 × 300 page). */
+const TEMPLATE_CELL_PX = { width: 660 / 8, height: 300 / 5 } as const;
+
+/**
+ * The cells of the HUD's 48×27 grid a new widget takes: the INSERT size (8×5 cells) at the pixel
+ * size it has on a cockpit page, on this HUD's window, kept within the grid.
+ */
+export function hudCellsFor(size: { w: number; h: number }, hud: Pick<Hud, "width" | "height">): { w: number; h: number } {
+  const across = (size.w * TEMPLATE_CELL_PX.width) / (hud.width / HUD_GRID.columns);
+  const down = (size.h * TEMPLATE_CELL_PX.height) / (hud.height / HUD_GRID.rows);
+  return {
+    w: Math.min(HUD_GRID.columns, Math.max(1, Math.round(across))),
+    h: Math.min(HUD_GRID.rows, Math.max(1, Math.round(down)))
+  };
+}
+
+type Rect = { x: number; y: number; w: number; h: number };
+
+/** The smallest a HUD widget may be: nothing on a HUD is pressed, so only readability limits it. */
+export const HUD_MIN_CELLS = { w: 3, h: 3 } as const;
+
+/**
+ * Room on the HUD for a new widget that wants `want` cells: the biggest free rectangle up to that
+ * size (and at least `min`), so a widget shrinks to fit rather than being refused. With `at` (the
+ * pointer, in cells) it is one that covers that point if any, the closest to it otherwise; else
+ * the top left first. `taken` are the other widgets (decorations excepted: they cover nothing).
+ * Null when not even `min` fits anywhere.
+ */
+export function hudFreeRect(
+  taken: readonly Rect[],
+  want: { w: number; h: number },
+  min: { w: number; h: number } = HUD_MIN_CELLS,
+  at: { x: number; y: number } | null = null
+): Rect | null {
+  const { columns, rows } = HUD_GRID;
+  const used = Array.from({ length: rows }, () => Array<boolean>(columns).fill(false));
+  for (const { x, y, w, h } of taken) {
+    for (let row = Math.max(0, y); row < Math.min(rows, y + h); row++) {
+      for (let column = Math.max(0, x); column < Math.min(columns, x + w); column++) used[row][column] = true;
+    }
+  }
+  const wantW = Math.min(columns, Math.max(1, want.w));
+  const wantH = Math.min(rows, Math.max(1, want.h));
+  const minW = Math.min(wantW, Math.max(1, min.w));
+  const minH = Math.min(wantH, Math.max(1, min.h));
+  // Free cells to the right of each cell, on its row.
+  const run = used.map((line) => {
+    const out = Array<number>(columns).fill(0);
+    for (let column = columns - 1; column >= 0; column--) out[column] = line[column] ? 0 : 1 + (out[column + 1] ?? 0);
+    return out;
+  });
+  const covers = (rect: Rect) => at !== null && at.x >= rect.x && at.x < rect.x + rect.w && at.y >= rect.y && at.y < rect.y + rect.h;
+  const distance = (rect: Rect) => (at ? Math.hypot(rect.x + rect.w / 2 - at.x, rect.y + rect.h / 2 - at.y) : rect.y * columns + rect.x);
+  let best: Rect | null = null;
+  const better = (rect: Rect, than: Rect) => {
+    if (at && covers(rect) !== covers(than)) return covers(rect);
+    const area = rect.w * rect.h;
+    const other = than.w * than.h;
+    if (area !== other) return area > other;
+    return distance(rect) < distance(than);
+  };
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < columns; x++) {
+      let width = wantW;
+      for (let h = 1; h <= wantH && y + h <= rows; h++) {
+        width = Math.min(width, run[y + h - 1][x]);
+        if (width < minW) break;
+        if (h < minH) continue;
+        const rect = { x, y, w: width, h };
+        if (!best || better(rect, best)) best = rect;
+      }
+    }
+  }
+  return best;
 }

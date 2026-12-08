@@ -1,14 +1,19 @@
 import copy
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
 from cockpit_images import CockpitImages
+from controls import MAX_TEXT_LENGTH
 from hud_layouts import (
     DEFAULT_HUD,
     HUD_PACK_FORMAT,
+    MAX_HUD_SIZE,
     MAX_HUDS,
+    MIN_HUD_SIZE,
+    MIN_OPACITY,
     add_hud,
     default_huds,
     export_hud,
@@ -143,6 +148,27 @@ class HudPackTests(unittest.TestCase):
             ):
                 with self.assertRaises(ValueError, msg=pack.get("format")):
                     import_hud(pack, images)
+
+
+class HudLimitsMatchTheEditorTests(unittest.TestCase):
+    """The HUD editor (huds.ts) keeps sizes, opacity and names within what the server accepts."""
+
+    def test_same_limits_as_huds_ts(self) -> None:
+        text = (Path(__file__).parent / "web" / "src" / "huds.ts").read_text(encoding="utf-8")
+
+        def number(pattern: str) -> int:
+            found = re.search(pattern, text)
+            self.assertIsNotNone(found, pattern)
+            assert found is not None
+            return int(found.group(1))
+
+        self.assertEqual(number(r"MIN_HUD_SIZE = \{ width: (\d+)"), MIN_HUD_SIZE[0])
+        self.assertEqual(number(r"MIN_HUD_SIZE = \{ width: \d+, height: (\d+)"), MIN_HUD_SIZE[1])
+        self.assertEqual(number(r"MAX_HUD_SIZE = \{ width: (\d+)"), MAX_HUD_SIZE[0])
+        self.assertEqual(number(r"MAX_HUD_SIZE = \{ width: \d+, height: (\d+)"), MAX_HUD_SIZE[1])
+        self.assertEqual(number(r"MIN_OPACITY = (\d+)"), MIN_OPACITY)
+        self.assertEqual(number(r"MAX_HUDS = (\d+)"), MAX_HUDS)
+        self.assertEqual(number(r"MAX_NAME = (\d+)"), MAX_TEXT_LENGTH)
 
 
 if __name__ == "__main__":

@@ -118,6 +118,16 @@ class HudWindows:
         self.on_change()
         return places
 
+    def resize(self, hud_id: str, size: tuple[int, int]) -> bool:
+        """One open HUD window to this size (CSS pixels) now, while its corner is dragged."""
+        with self._lock:
+            handle = self._open.get(hud_id)
+            if handle is None:
+                return False
+            self._sizes[hud_id] = size
+        handle.resize(*size)
+        return True
+
     def close_all(self) -> None:
         """The main window closed: keep the spots of a move in progress, then close every HUD."""
         if self._moving:

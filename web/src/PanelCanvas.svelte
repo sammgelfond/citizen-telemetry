@@ -40,7 +40,10 @@
     incoming = null,
     ondrop = () => {},
     ontrash = () => {},
-    ondelete = () => {}
+    ondelete = () => {},
+    hud = null,
+    smallest = null,
+    placeDrop = null
   }: {
     panel: CockpitPanel;
     values: Record<string, unknown>;
@@ -63,7 +66,21 @@
     ontrash?: (state: "off" | "ready" | "over") => void;
     /** A widget was dropped on the gallery: delete it. */
     ondelete?: (buttonId: string) => void;
+    /**
+     * A HUD (one page, 48×27, every widget placed): its window's shape and background, drawn over
+     * a dark backdrop like the game; no pages, no grid choice, no automatic layout.
+     */
+    hud?: { width: number; height: number; background: string } | null;
+    /** The smallest a widget may be made by hand (default: the cockpit's, big enough to tap). */
+    smallest?: ((button: CockpitButton) => { w: number; h: number }) | null;
+    /**
+     * Where a dragged template lands, for a pointer at `at` (in cells) and a wished size in cells of
+     * this grid (default: dropPlace, centred, moved or shrunk a little).
+     */
+    placeDrop?: ((at: { x: number; y: number }, size: { w: number; h: number }, button: CockpitButton) => { pos: WidgetPos; valid: boolean }) | null;
   } = $props();
+
+  const smallestOf = (button: CockpitButton) => (smallest ? smallest(button) : smallestSize(button, grid));
 
   type Drag = {
     id: string;
@@ -82,6 +99,12 @@
   const NO_GUIDES: SnapGuides = { x: [], y: [] };
 
   const grid = $derived(gridOf(panel));
+  /**
+   * A HUD is laid out at its window's own size in CSS pixels (cards and text fit as they will over
+   * the game), then zoomed to fill the room, at most 420 px tall.
+   */
+  let roomWidth = $state(0);
+  const hudZoom = $derived(hud && roomWidth > 30 ? Math.min((roomWidth - 28) / hud.width, 420 / hud.height) : 1);
   /** 48×27: no gap between cells (it would eat the page), each widget keeps a thin margin instead. */
   const fine = $derived(grid.columns > 16);
   const pages = $derived(pageLayout(panel.buttons, grid));
@@ -126,7 +149,7 @@
   /** Smallest size of one widget here: a card keeps room for its zones. */
   function minOf(id: string) {
     const button = panel.buttons.find((item) => item.id === id);
-    return button ? smallestSize(button, grid) : undefined;
+    return button ? smallestOf(button) : undefined;
   }
 
   function area(pos: WidgetPos): string {
@@ -224,7 +247,10 @@
       x: (event.clientX - rect.left) / (rect.width / grid.columns),
       y: (event.clientY - rect.top) / (rect.height / grid.rows)
     };
-    const result = dropPlace(placed, at, cellsOn(incoming.size, grid), smallestSize(incoming.button, grid), grid, page, isDecor(incoming.button));
+    const size = cellsOn(incoming.size, grid);
+    const result = placeDrop
+      ? placeDrop(at, size, incoming.button)
+      : dropPlace(placed, at, size, smallestOf(incoming.button), grid, page, isDecor(incoming.button));
     if (event.dataTransfer) event.dataTransfer.dropEffect = result.valid ? "copy" : "none";
     dropping = result;
   }
@@ -267,7 +293,7 @@
       onmessage(`${button.label || "This widget"} is locked: unlock it in LAYERS to move it.`);
       return;
     }
-    const free = findFreePlace(placed, button.id, target, pos.w, pos.h, grid, smallestSize(button, grid), isDecor(button));
+    const free = findFreePlace(placed, button.id, target, pos.w, pos.h, grid, smallestOf(button), isDecor(button));
     if (!free) {
       onmessage(`Page ${target + 1} is full: make room there first.`);
       return;
@@ -306,7 +332,8 @@
   }
 </script>
 
-<div class="layout-editor">
+<div class="layout-editor" class:hud-mode={hud}>
+  {#if !hud}
   <div class="page-bar">
     <div class="pages" role="tablist" aria-label="Pages">
       {#each Array(pageCount) as _, index (index)}
@@ -324,9 +351,13 @@
       {/each}
     </div>
   </div>
+  {/if}
 
-  <div class="phone">
-    <div class="screen">
+  <div class="phone" bind:clientWidth={roomWidth}>
+    <div
+      class={hud ? `screen hud-screen hud-background-${hud.background}` : "screen"}
+      style={hud ? `width:${hud.width}px;height:${hud.height}px;zoom:${hudZoom}` : undefined}
+    >
     <div
       class={`canvas theme-${panel.theme ?? "standard"}`}
       class:fine
@@ -406,7 +437,7 @@
         </div>
       {/if}
       {#if shown.length === 0 && !dropping}
-        <p class="empty">Empty page. Pick a button, then MOVE TO PAGE {page + 1}.</p>
+        <p class="empty">{hud ? "Empty HUD. Click a widget in INSERT, or drag it here." : `Empty page. Pick a button, then MOVE TO PAGE ${page + 1}.`}</p>
       {/if}
     </div>
     </div>
@@ -414,11 +445,15 @@
 
   <div class="layout-tools">
     <small>
+      {#if hud}
+      Drag a widget to move it, drag its corner to resize it, drag it onto INSERT to delete it.
+      {:else}
       Drag a button to move it, drag its corner to resize it, drag it onto INSERT to delete it. Dashed outlines are placed automatically.
+      {/if}
       {#if fine}On this fine grid, edges snap to the page and to other widgets: hold Alt to place freely.{/if}
     </small>
     <div class="tool-buttons">
-      {#if selectedPlace && pageCount > 1}
+      {#if selectedPlace && pageCount > 1 && !hud}
         <label class="move-page">
           <span>MOVE TO</span>
           <select
@@ -430,13 +465,15 @@
           </select>
         </label>
       {/if}
+      {#if !hud}
       <button class="button" disabled={!anyPlaced} onclick={resetLayout} title="Let every button be placed automatically again (locked ones stay)">AUTO LAYOUT</button>
+      {/if}
     </div>
   </div>
 
   {#if shown.length > 0}
     <section class="layers" aria-label={`Layers of page ${page + 1}`}>
-      <h4>LAYERS · PAGE {page + 1}</h4>
+      <h4>{hud ? "LAYERS" : `LAYERS · PAGE ${page + 1}`}</h4>
       {#each [{ title: "WIDGETS", rows: layers.widgets }, { title: "DECORATIONS · UNDER THE WIDGETS", rows: layers.decorations }] as group (group.title)}
         {#if group.rows.length > 0}
           <span class="layer-group">{group.title}</span>
@@ -484,7 +521,43 @@
   /* The height follows the width, like a phone screen. */
   .screen {
     position: relative;
-    padding-top: calc(100% / 2.2);
+    padding-top: calc(100% / var(--aspect, 2.2));
+  }
+
+  /* A HUD: its own shape, centred over a dark backdrop that stands for the game. */
+  .hud-mode .phone {
+    border-radius: 8px;
+    background:
+      radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%),
+      linear-gradient(160deg, color-mix(in srgb, var(--panel-deep) 55%, black), color-mix(in srgb, var(--panel-deep) 12%, black));
+  }
+
+  /* Same frame as HudFace: a 1 px border and 4 px of padding around the grid. */
+  .hud-screen {
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding-top: 0;
+    border: 1px solid transparent;
+    border-radius: calc(6px * var(--round, 1));
+  }
+
+  .hud-screen .canvas {
+    inset: 4px;
+  }
+
+  .hud-background-glass {
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+    background: color-mix(in srgb, var(--panel) 72%, transparent);
+  }
+
+  .hud-background-solid {
+    border-color: var(--edge);
+    background: var(--panel);
+  }
+
+  /* No background over the game: the window's edge is drawn only here. */
+  .hud-background-none {
+    outline: 1px dashed color-mix(in srgb, var(--muted) 45%, transparent);
   }
 
   .canvas {

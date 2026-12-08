@@ -522,6 +522,8 @@
   let knownRevisions: Partial<Record<RevisionKey, number>> = {};
   let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0, huds: 0 };
   let cockpitDirty = false;
+  /** The HUD editor (HUDS tab) holds unsaved changes. */
+  let hudDirty = false;
   // New versions (app_updates.py): LATER hides the strip for that version until the next start.
   let update: UpdateState | null = null;
   let updateDismissed: string | null = null;
@@ -664,6 +666,7 @@
   $: shownTabDetached = !detachedView && !isPhone && detachedTabs.includes(activeTab);
   $: activeTabDirty =
     (activeTab === "cockpit" && cockpitDirty) ||
+    (activeTab === "huds" && hudDirty) ||
     (activeTab === "dashboard" && editLayout);
 
   function applyRevisions(raw: unknown): void {
@@ -877,7 +880,7 @@
     }
   }
   // Installing closes every window: finish the edits on screen first.
-  $: updateBlocked = cockpitDirty || editLayout;
+  $: updateBlocked = cockpitDirty || hudDirty || editLayout;
 
   async function setShipImages(enabled: boolean): Promise<void> {
     shipImagesEnabled = enabled;
@@ -2634,7 +2637,15 @@
   {:else if activeTab === "logbook"}
     <LogbookTab status={logbookStatus} canEdit={!isPhone} />
   {:else if activeTab === "huds" && !isPhone}
-    <HudsTab {hudWindows} {values} live={statusTone === "good"} revision={externalRevisions.huds} />
+    <HudsTab
+      {hudWindows}
+      {values}
+      live={statusTone === "good"}
+      revision={externalRevisions.huds}
+      fields={telemetryFields}
+      enumLabels={ENUM_LABELS}
+      ondirty={(dirty) => (hudDirty = dirty)}
+    />
   {:else if activeTab === "alerts"}
     <div id="alerts-panel" class="sound-alerts-panel" role="tabpanel" aria-labelledby="alerts-tab" tabindex="0">
       <header class="sound-alerts-heading">

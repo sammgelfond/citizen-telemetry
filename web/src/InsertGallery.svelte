@@ -19,7 +19,9 @@
     onimport = () => {},
     busy = false,
     onpick,
-    ondrag = () => {}
+    ondrag = () => {},
+    allow = () => true,
+    keys = true
   }: {
     theme: ThemeName;
     /** Name of the panel that receives the widget, or null when there is none yet. */
@@ -37,6 +39,10 @@
     busy?: boolean;
     onpick: (template: WidgetTemplate) => void;
     ondrag?: (template: WidgetTemplate | null) => void;
+    /** Only these templates are offered, in every tab (MINE too); tabs left empty are not shown. */
+    allow?: (template: WidgetTemplate) => boolean;
+    /** The widgets press keys (the cockpit): say that READY ones use the game's default keys. */
+    keys?: boolean;
   } = $props();
 
   function dragStart(event: DragEvent, template: WidgetTemplate) {
@@ -45,10 +51,11 @@
     if (event.dataTransfer) event.dataTransfer.effectAllowed = "copy";
   }
 
-  let tab = $state<GalleryTab>("buttons");
-  const current = $derived(GALLERY_TABS.find((item) => item.id === tab) ?? GALLERY_TABS[0]);
-  // Previews are made once: templates never change.
-  const previews = TEMPLATES.map((template) => ({ template, button: fromTemplate(template.widget, []) }));
+  // Previews are made once: templates never change (nor does `allow`).
+  const previews = TEMPLATES.filter((template) => allow(template)).map((template) => ({ template, button: fromTemplate(template.widget, []) }));
+  const tabs = GALLERY_TABS.filter((item) => item.id === "mine" || previews.some((preview) => preview.template.tab === item.id));
+  let tab = $state<GalleryTab>(tabs[0]?.id ?? "buttons");
+  const current = $derived(tabs.find((item) => item.id === tab) ?? tabs[0]);
   /**
    * Templates already wired to a key or a game value come first, then the blank ones. A dashboard
    * card always shows the game's values, so it is ready even with no part to press.
@@ -60,7 +67,7 @@
         template.widget.state?.field ||
         template.widget.actions?.some((action) => action.key)
     );
-  const minePreviews = $derived(mine.map((template) => ({ template, button: fromTemplate(template.widget, []) })));
+  const minePreviews = $derived(mine.filter((template) => allow(template)).map((template) => ({ template, button: fromTemplate(template.widget, []) })));
   const shown = $derived(tab === "mine" ? minePreviews : previews.filter((item) => item.template.tab === tab));
   const groups = $derived(
     [
@@ -75,7 +82,7 @@
 <aside class="gallery" aria-label="Insert a widget">
   <h3>INSERT</h3>
   <div class="tabs" role="tablist" aria-label="Kind of widget">
-    {#each GALLERY_TABS as item (item.id)}
+    {#each tabs as item (item.id)}
       <button role="tab" aria-label={`${item.label} widgets`} aria-selected={tab === item.id} class:active={tab === item.id} onclick={() => (tab = item.id)}>{item.label}</button>
     {/each}
   </div>
@@ -125,7 +132,7 @@
       {/each}
     </div>
   {:else}
-    {#if groups.some((group) => group.label === "READY") && tab !== "screens"}
+    {#if groups.some((group) => group.label === "READY") && tab !== "screens" && keys}
       <small class="hint">READY widgets use the game's default keys. If you changed yours, pick it with FROM GAME.</small>
     {/if}
     {#each groups as group (group.label)}
