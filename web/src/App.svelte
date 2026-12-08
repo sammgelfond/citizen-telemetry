@@ -2061,6 +2061,10 @@
     onupdates={(enabled) => void setUpdates(enabled)}
     oncheckupdates={() => void checkUpdates()}
     oninstallupdate={() => void installUpdate()}
+    {logActive}
+    {logStatus}
+    logAvailable={socketConnected}
+    ontogglelog={toggleLog}
     onclose={() => (showSettings = false)}
   />
 {/if}
@@ -2156,17 +2160,13 @@
     />
     <button class="button" onclick={connectTelemetry} disabled={!socketConnected || connectionActive}>CONNECT</button>
     <button class="button" onclick={disconnectTelemetry} disabled={!socketConnected || !connectionActive}>DISCONNECT</button>
-    <button class:active={logActive} class="button" onclick={toggleLog} disabled={!socketConnected}>
-      {logActive ? "STOP LOG" : "START LOG"}
-    </button>
-    <span class="log-status">{logStatus}</span>
     <button
       class="button phone-button"
       class:active={phoneAccess.listening}
       title="Use a phone on the same Wi-Fi as a second screen"
       onclick={() => (showPhonePanel = true)}
     >PHONE{phoneAccess.listening ? " · ON" : ""}</button>
-    <button class="button settings-button" title="Theme, ship pictures, game data and updates" onclick={() => (showSettings = true)}>⚙ SETTINGS</button>
+    <button class="button settings-button" class:active={logActive} title={logActive ? "Recording telemetry: stop it in SETTINGS → BUG REPORT" : "Theme, ship pictures, game data, updates and bug reports"} onclick={() => (showSettings = true)}>⚙ SETTINGS{logActive ? " · REC" : ""}</button>
   </section>
 
   {#if updateNotice && update}

@@ -5,6 +5,15 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **Bug report file.** **⚙ SETTINGS → BUG REPORT → SAVE DIAGNOSTIC FILE** writes a small zip
+  beside the app and opens its folder: attach it to your bug report on GitHub. It holds the app's
+  version, Windows' version, how the app sees the game and the app's log. Your Windows user name,
+  PC name, e-mail and network addresses are taken out, and your telemetry values, Game.log,
+  layouts and phones are never in it. Nothing is sent by the app.
+- **START LOG moved to SETTINGS.** Recording the telemetry to a file is now **⚙ SETTINGS → BUG
+  REPORT → RECORD TELEMETRY**, which frees the top bar. While it records, the SETTINGS button
+  reads **⚙ SETTINGS · REC**.
+
 ## 1.0.0-rc.4 (2026-12-08)
 
 - **Installer.** Releases now also come as `CitizenTelemetry-VERSION-setup.exe`: it installs the

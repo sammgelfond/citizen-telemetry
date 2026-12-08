@@ -63,6 +63,7 @@ from grid_layout import (
 )
 from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore
 from panel_packs import export_panel, import_panel, reveal_file
+from diagnostics import write_diagnostic
 from user_templates import TemplateStore, export_pack, import_pack, templates_path
 from game_schema import StreamSchema, game_executables, load_seen_fields, load_stream_schema, save_seen_fields
 from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
@@ -169,6 +170,9 @@ class TelemetryWebApp:
         self.panel_export_dir = PANEL_EXPORT_DIR
         self.last_panel_export: Path | None = None  # SHOW FILE opens only this file
         self.reveal_file = reveal_file
+        # SETTINGS → BUG REPORT: the app's log is read there, the zip written beside it.
+        self.logs_dir = DATA_ROOT / "logs"
+        self.diagnostics_dir = self.logs_dir / "diagnostics"
         self.remote_port = REMOTE_PORT
         self.remote_bind = "0.0.0.0"  # every interface; the guard still only answers home-network devices
         self.remote_hosts: set[str] | None = None  # LAN addresses the phone may use as Host
@@ -299,6 +303,7 @@ class TelemetryWebApp:
         app.router.add_get("/api/game-data", self._get_game_data)
         app.router.add_post("/api/game-data/reload", self._reload_game_data)
         app.router.add_post("/api/telemetry-schema/seen", self._see_new_fields)
+        app.router.add_post("/api/diagnostics", self._save_diagnostic)
         app.router.add_get("/api/game-folder", self._get_game_folder)
         app.router.add_post("/api/game-folder", self._set_game_folder)
         app.router.add_post("/api/game-folder/browse", self._browse_game_folder)
@@ -604,6 +609,58 @@ class TelemetryWebApp:
             "newFields": fields,
             "unseen": [field for field in fields if field not in self.seen_fields],
         }
+
+    def _diagnostic_summary(self) -> dict[str, Any]:
+        """What a bug report needs to know about the app now: never a telemetry value, a phone's
+        name or the player's layouts (diagnostics.py scrubs the rest)."""
+        log = self.game_log.path
+        missions = self.missions.get("missions") if isinstance(self.missions, dict) else None
+        return {
+            "app": {"version": self.updates.version, "update": self.updates.snapshot()},
+            "connection": {
+                "address": self.current_address,
+                "active": self.connection is not None,
+                "status": self.status_text,
+                "frames": self.frame_count,
+                "log": self.log_writer.is_active,
+            },
+            # The names of the values the game sends now, not what they hold.
+            "telemetryFields": sorted(self.latest_values),
+            "telemetrySchema": self._telemetry_schema_state(),
+            "game": {
+                **self._game_folder_view(),
+                "followedLog": str(log) if log is not None else None,
+                "missions": len(missions) if isinstance(missions, list) else None,
+                "data": game_data_summary(self.game_data_dir),
+            },
+            "settings": {
+                "appTheme": self.app_theme,
+                "shipImages": self.ship_images.enabled,
+                "dashboardAutoSwitch": self.dashboard_auto_switch,
+                "detachedTabs": self.windows.open_tabs(),
+                "fullscreenWindows": self.windows.fullscreen_windows(),
+            },
+            "phone": {
+                "enabled": self.remote.enabled,
+                "listening": self._remote_runner is not None,
+                "paired": len(self.remote.devices),
+                "connected": len(set(self.remote_sockets.values())),
+                "error": self.remote_error,
+            },
+        }
+
+    async def _save_diagnostic(self, _request: web.Request) -> web.Response:
+        """PC only: SETTINGS → BUG REPORT writes the diagnostic zip and shows it in Explorer."""
+        try:
+            summary = await asyncio.to_thread(self._diagnostic_summary)
+            path = await asyncio.to_thread(write_diagnostic, summary, self.logs_dir, self.diagnostics_dir)
+        except OSError as error:
+            return web.json_response({"error": f"Could not write the file: {error}"}, status=500)
+        try:
+            self.reveal_file(path)
+        except OSError:
+            pass  # the file is there; its name is shown in SETTINGS
+        return web.json_response({"file": path.name})
 
     async def _see_new_fields(self, request: web.Request) -> web.Response:
         """PC only: OK on the NEW TELEMETRY notice. Only values still new are kept, so a value the

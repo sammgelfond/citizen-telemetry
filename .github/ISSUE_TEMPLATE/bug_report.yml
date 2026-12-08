@@ -98,12 +98,24 @@ body:
       required: false
 
   - type: textarea
+    id: diagnostic
+    attributes:
+      label: Diagnostic file
+      description: |
+        From 1.0.0-rc.5: SETTINGS → BUG REPORT → SAVE DIAGNOSTIC FILE, after the problem, then drag
+        the zip here. It holds the app's log and state, with your user name, PC name and addresses
+        taken out.
+    validations:
+      required: false
+
+  - type: textarea
     id: log
     attributes:
       label: App log
       description: |
-        With the .exe: the end of `logs\app.log`, in the app's folder (beside CitizenTelemetry.exe).
-        Paste the last lines, after the problem. Hide your user name in the paths.
+        Only if you cannot attach the diagnostic file. With the .exe: the end of `logs\app.log`,
+        in the app's folder (beside CitizenTelemetry.exe). Paste the last lines, after the problem.
+        Hide your user name in the paths.
         Never paste your game's Game.log whole: it holds your handle.
       render: text
     validations:

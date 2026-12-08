@@ -409,7 +409,6 @@ button {
 
 .connection-bar label,
 .hint,
-.log-status,
 .notice,
 .layout-bar,
 .telemetry-footer {
@@ -1185,7 +1184,6 @@ button {
   color: var(--accent-bright);
 }
 
-.log-status,
 .notice {
   margin-left: auto;
   overflow: hidden;
@@ -2331,11 +2329,6 @@ input:focus-visible {
     flex: 1;
   }
 
-  .connection-bar .log-status {
-    width: 100%;
-    margin: 2px 0 0;
-  }
-
   .section-tabs button {
     flex: 1;
     justify-content: center;
@@ -2869,11 +2862,6 @@ input:focus-visible {
 
 .connection-bar .phone-button {
   margin-left: auto;
-}
-
-/* Beside START LOG, not floating in the middle of the bar. */
-.connection-bar .log-status {
-  margin-left: 2px;
 }
 
 .connection-bar .phone-button.active {

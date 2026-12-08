@@ -144,7 +144,7 @@ From the phone you can view telemetry and press COCKPIT buttons. Panels, alerts 
 - Phone access is off until you turn it on. It then listens on port 2950 of your home network, answers only devices with a private (home-network) address, and only phones paired with a one-time code that expires after 5 minutes; only a hash of each phone's key is saved. The connection is plain HTTP on your Wi-Fi: use it on a network you trust, and turn it off when you do not need it.
 - Ship images: the app downloads the public FleetYards.net ship list about once a week and the top view of a ship the first time you fly it, then keeps them in `%LOCALAPPDATA%\CitizenTelemetry\ship-images`. These requests contain nothing about you. To stay fully offline, click **⚙ SETTINGS** and untick **SHIP IMAGES**.
 - Updates: the packaged app asks GitHub (`api.github.com`, then GitHub's download servers) for this project's releases at start and every 6 hours. These requests contain nothing about you, and a download is installed only when you click **INSTALL & RESTART**, after its SHA-256 checksum matched the one GitHub publishes. To turn it off, click **⚙ SETTINGS** and untick it under **UPDATES**.
-- Logging is off until you choose **START LOG**. Logs can contain your aUEC balance, ship name, and game-provided identifiers; treat them as private.
+- Logging is off until you choose **⚙ SETTINGS → BUG REPORT → RECORD TELEMETRY**. Logs can contain your aUEC balance, ship name, and game-provided identifiers; treat them as private.
 
 ## Troubleshooting
 
@@ -191,7 +191,7 @@ Players share their COCKPIT panels in the [Panels discussions](../../discussions
 
 ## Report a bug or suggest an idea
 
-- **Bug or idea:** [open an issue](../../issues/new/choose) and pick **Bug report** or **Idea or request**. The form asks for what helps: your version (**⚙ SETTINGS → UPDATES**), where it happens and how to make it happen again. Hide your Windows user name and your handle in logs and screenshots.
+- **Bug or idea:** [open an issue](../../issues/new/choose) and pick **Bug report** or **Idea or request**. The form asks for what helps: your version (**⚙ SETTINGS → UPDATES**), where it happens and how to make it happen again. Attach the diagnostic file from **⚙ SETTINGS → BUG REPORT → SAVE DIAGNOSTIC FILE**: it holds the app's log and state, with your Windows user name, PC name and addresses taken out. Hide your Windows user name and your handle in screenshots.
 - **What changed in each version:** [CHANGELOG.md](CHANGELOG.md).
 - **A security problem:** please report it privately, as [SECURITY.md](SECURITY.md) explains, not in a public issue.
 

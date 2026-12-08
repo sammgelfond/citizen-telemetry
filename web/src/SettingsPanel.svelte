@@ -4,7 +4,7 @@
   import { updateStatusText, type UpdateState } from "./updates";
   import { telemetrySchemaText, type TelemetrySchemaState } from "./telemetrySchema";
 
-  /** SETTINGS (PC only): the app theme, ship pictures, the FleetYards cache, the game data read from Data.p4k, and updates. */
+  /** SETTINGS (PC only): the app theme, ship pictures, the FleetYards cache, the game data read from Data.p4k, updates and the bug report file. */
   let {
     appThemeId,
     onapptheme,
@@ -18,6 +18,10 @@
     onupdates,
     oncheckupdates,
     oninstallupdate,
+    logActive,
+    logStatus,
+    logAvailable,
+    ontogglelog,
     onclose
   }: {
     /** The app theme in use (appThemes.ts). */
@@ -37,6 +41,12 @@
     onupdates: (enabled: boolean) => void;
     oncheckupdates: () => void;
     oninstallupdate: () => void;
+    /** RECORD TELEMETRY: the values the game sends, written to logs/telemetry-*.jsonl. */
+    logActive: boolean;
+    logStatus: string;
+    /** The window is connected to the app (the server starts and stops the recording). */
+    logAvailable: boolean;
+    ontogglelog: () => void;
     onclose: () => void;
   } = $props();
 
@@ -240,6 +250,26 @@
     }
   }
 
+  // BUG REPORT: a zip for a GitHub issue (diagnostics.py), written beside the app and shown in Explorer.
+  let reportBusy = $state(false);
+  let reportMessage = $state("");
+  let reportTone = $state<"muted" | "good" | "error">("muted");
+
+  async function saveDiagnostic() {
+    reportBusy = true;
+    reportMessage = "";
+    try {
+      const file = (await request("/api/diagnostics", "POST")).file;
+      reportMessage = typeof file === "string" ? `SAVED · logs\\diagnostics\\${file}` : "SAVED";
+      reportTone = "good";
+    } catch (problem) {
+      reportMessage = problem instanceof Error ? problem.message : String(problem);
+      reportTone = "error";
+    } finally {
+      reportBusy = false;
+    }
+  }
+
   onMount(() => {
     void load();
     void loadGameData();
@@ -389,6 +419,22 @@
         </ul>
         <p class="muted">These come from a game patch. They are under “Other” in the ALERTS & SOUNDS and COCKPIT value lists, and in the telemetry logs. A card of their own needs an app update.</p>
       {/if}
+    </section>
+
+    <section>
+      <h3>BUG REPORT</h3>
+      <p class="muted">Something went wrong? Save a diagnostic file and attach it to your report: it tells which version you run, how the app sees the game and what went wrong in its log.</p>
+      <div class="row">
+        <button class="button" disabled={reportBusy} onclick={saveDiagnostic}>{reportBusy ? "SAVING…" : "SAVE DIAGNOSTIC FILE"}</button>
+        <a class="button" href="https://github.com/sammgelfond/citizen-telemetry/issues/new/choose" target="_blank" rel="noreferrer">REPORT A BUG</a>
+        {#if reportMessage}<span class={`message tone-${reportTone}`} role="status">{reportMessage}</span>{/if}
+      </div>
+      <p class="muted">The file is a zip beside the app, opened in Explorer for you. Your Windows user name, PC name, e-mail and network addresses are taken out, and your telemetry values, Game.log, layouts and phones are never in it. Nothing is sent: you choose to attach it.</p>
+      <div class="row">
+        <button class="button" class:active={logActive} disabled={!logAvailable} onclick={ontogglelog}>{logActive ? "STOP RECORDING" : "RECORD TELEMETRY"}</button>
+        <span class="message tone-muted" role="status">{logStatus}</span>
+      </div>
+      <p class="muted">Writes every value the game sends, as it changes, to a file in the app's logs folder, until you stop it. It shows what the game really sends when a reading looks wrong. These files hold your own values (aUEC balance, ship, game identifiers): attach one only when asked.</p>
     </section>
   </div>
 </div>
