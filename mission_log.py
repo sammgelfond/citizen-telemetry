@@ -398,8 +398,13 @@ class GameLogReader:
         folders: list[Path] | None = None,
         scan: Callable[[], list[Path]] = game_folders,
         texts: Callable[[Path], dict[str, dict[str, str]] | None] | None = None,
+        session: Callable[[], Any] | None = None,
     ) -> None:
         self.folders = folders
+        # Makes a reader fed the same lines (the LOGBOOK's SessionReader), new for each log.
+        self._new_session = session
+        self.session: Any = None
+        self.logs_seen = 0  # counts the logs followed, so a new session can be noticed
         # Mission briefs for a branch folder, or None while they are not ready (never waits).
         self.texts = texts
         self._scan = scan
@@ -423,6 +428,8 @@ class GameLogReader:
         self._rest = b""
         self._previous = None
         self._looked_up = set()
+        self.session = self._new_session() if self._new_session is not None and path is not None else None
+        self.logs_seen += 1
 
     def rescan(self) -> None:
         """Look for the game again at the next poll (the player picked another folder)."""
@@ -464,7 +471,10 @@ class GameLogReader:
                     lines = (self._rest + chunk).split(b"\n")
                     self._rest = lines.pop()
                     for raw in lines:
-                        self.tracker.feed(raw.decode("utf-8", "replace").rstrip("\r"))
+                        line = raw.decode("utf-8", "replace").rstrip("\r")
+                        self.tracker.feed(line)
+                        if self.session is not None:
+                            self.session.feed(line)
         except OSError:
             return
         self._recover_titles()
@@ -514,9 +524,17 @@ class GameLogReader:
 class GameLogWatcher:
     """Polls the reader on a thread and hands each new snapshot to on_change."""
 
-    def __init__(self, reader: GameLogReader, on_change: Callable[[dict[str, Any]], None], interval: float = POLL_SECONDS) -> None:
+    def __init__(
+        self,
+        reader: GameLogReader,
+        on_change: Callable[[dict[str, Any]], None],
+        interval: float = POLL_SECONDS,
+        after_poll: Callable[[GameLogReader], None] | None = None,
+    ) -> None:
         self.reader = reader
         self.on_change = on_change
+        # Run on this thread after each poll (the LOGBOOK's live session), never at the same time.
+        self.after_poll = after_poll
         self.interval = interval
         self.stop_event = threading.Event()
         self.thread = threading.Thread(target=self._run, name="game-log-watcher", daemon=True)
@@ -532,6 +550,8 @@ class GameLogWatcher:
         while not self.stop_event.is_set():
             try:
                 self.reader.poll()
+                if self.after_poll is not None:
+                    self.after_poll(self.reader)
                 snapshot = self.reader.snapshot()
                 if snapshot != self._last:
                     self._last = snapshot

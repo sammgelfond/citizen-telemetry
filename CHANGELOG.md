@@ -5,6 +5,14 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **LOGBOOK tab.** Every game session, read from Star Citizen's own logs on this PC, past ones
+  included: when and how long you played, the ships you flew and lost, your missions and how they
+  ended, quantum jumps, and what you bought and sold at the terminals. Totals sit on top. Click a
+  session for its details and to write a note. Filter by branch (LIVE, PTU…); sessions that never
+  joined the universe are hidden unless you ask for them. The session you are playing fills in as you go. The
+  first start reads your past logs in the background (about half a minute for a few hundred
+  sessions). Mission rewards in aUEC are not in the game's logs, so they are not shown. Your phone
+  shows the logbook too (notes are written on the PC). Nothing leaves your PC.
 - **Bug report file.** **⚙ SETTINGS → BUG REPORT → SAVE DIAGNOSTIC FILE** writes a small zip
   beside the app and opens its folder: attach it to your bug report on GitHub. It holds the app's
   version, Windows' version, how the app sees the game and the app's log. Your Windows user name,

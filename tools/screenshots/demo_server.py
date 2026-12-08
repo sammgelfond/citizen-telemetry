@@ -60,6 +60,53 @@ app.app_theme_path = demo / "app-theme.json"
 app.app_theme = os.environ.get("APPTHEME", "brass") if os.environ.get("APPTHEME", "brass") in APP_THEMES else "brass"
 app.dashboard_auto_switch = True  # not the player's own choice
 app.layout_path = demo / "layout.json"
+# The LOGBOOK: its own file (never the player's), filled from the made-up logs below only.
+from logbook import Logbook  # noqa: E402
+
+app.logbook = Logbook(demo / "logbook.json")
+app.logbook.on_change = lambda: app.messages.put(("logbook", None))
+
+
+def demo_logbook() -> None:
+    """Made-up past sessions for the LOGBOOK tab (never read from the player's logs)."""
+    from datetime import datetime, timedelta, timezone
+
+    today = datetime.now(timezone.utc).replace(hour=19, minute=0, second=0, microsecond=0)
+
+    def session(days_ago, minutes, ships, missions=(), lost=(), quantum=0, buys=(), sells=(), quit=True, note="",
+                branch="LIVE", universe=True):
+        start = today - timedelta(days=days_ago)
+        entry_id = f"{branch}/Build(1) demo {days_ago}"
+        app.logbook.sessions[entry_id] = {
+            "id": entry_id, "branch": branch, "version": "4.10.201" if branch == "LIVE" else "5.0.204",
+            "started": start.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+            "ended": (start + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+            "quit": quit, "universe": universe, "live": False, "ships": list(ships),
+            "lost": [{"ship": ship, "reason": reason} for ship, reason in lost], "quantum": quantum,
+            "missions": [{"title": title, "type": None, "organization": None, "definitionId": None, "state": state,
+                          "acceptedAt": None, "endedAt": None} for title, state in missions],
+            "purchases": [{"shop": shop, "item": item, "quantity": quantity, "price": price} for shop, item, quantity, price in buys],
+            "sales": [{"shop": shop, "quantity": quantity, "amount": amount} for shop, quantity, amount in sells],
+            "reader": 1,
+        }
+        if note:
+            app.logbook.notes[entry_id] = note
+
+    session(0, 142, ["DRAK_Marauder", "ANVL_Gladiator"], [("Outpost Under Siege: Wave Defense", "completed"),
+            ("Patrol: Aberdeen Orbit", "completed"), ("Medical Supplies to Lorville", "failed")],
+            lost=[("ANVL_Gladiator", "Combat")], quantum=7,
+            buys=[("SCShop_Demo_Pharmacy", "medpen", 6, 1500), ("SCShop_Demo_Weapons", "missile rack", 2, 42500)],
+            note="Lost the Gladiator to the third wave. Bring more missiles next time.")
+    session(1, 63, ["MISC_Starlancer"], [("Cargo Haul: Port Tressler to Everus", "completed")], quantum=4,
+            sells=[("SCShop_Demo_Admin", 96, 204100)])
+    session(3, 18, [], [("Bounty: Rogue Pilot", "interrupted")], quit=False)
+    session(4, 95, ["DRAK_Marauder"], [("Salvage Contract", "abandoned"), ("Defend the Station", "completed")], quantum=3)
+    session(2, 2, [], universe=False)
+    session(5, 48, ["ANVL_Gladiator"], [("Test Flight: New Flight Model", "completed")], quantum=2, branch="PTU")
+    session(6, 201, ["RSI_Perseus", "DRAK_Marauder"], [("Combat Gauntlet: Scenario 5", "completed")] * 3, quantum=11)
+
+
+demo_logbook()
 
 
 def demo_game_log(folder: Path) -> Path:

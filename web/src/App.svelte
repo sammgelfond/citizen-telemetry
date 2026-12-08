@@ -76,6 +76,8 @@
   import FlightPanel from "./FlightPanel.svelte";
   import FlightSettingsPanel from "./FlightSettingsPanel.svelte";
   import ShipPanel from "./ShipPanel.svelte";
+  import LogbookTab from "./LogbookTab.svelte";
+  import { parseLogbookStatus, type LogbookStatus } from "./logbook";
   import FuelPanel from "./FuelPanel.svelte";
   import PowerPanel from "./PowerPanel.svelte";
   import ActivityPanel from "./ActivityPanel.svelte";
@@ -502,6 +504,8 @@
   let updateDismissed: string | null = null;
   /** The game's telemetry schema at the last connection (NEW TELEMETRY notice, SETTINGS). */
   let telemetrySchema: TelemetrySchemaState | null = null;
+  // The LOGBOOK's revision and import progress: the tab fetches the sessions when it changes.
+  let logbookStatus: LogbookStatus | null = null;
   let telemetrySeenSaving = false;
   let updateInstalling = false;
   let updateError = "";
@@ -589,7 +593,7 @@
     if (clientMode === "pair") return;
     if (clientMode === "phone") {
       // A phone shows the dashboard and the cockpit buttons; everything else stays on the PC.
-      activeTab = location.hash === "#dashboard" ? "dashboard" : "cockpit";
+      activeTab = location.hash === "#dashboard" ? "dashboard" : location.hash === "#logbook" ? "logbook" : "cockpit";
       void loadGrid();
       connectSocket();
       return;
@@ -597,6 +601,7 @@
     if (!detachedView) {
       if (location.hash === "#alerts") activeTab = "alerts";
       if (location.hash === "#cockpit") activeTab = "cockpit";
+      if (location.hash === "#logbook") activeTab = "logbook";
     }
     // A detached window only loads what its tab needs, so it never saves anything else.
     if (!detachedView || detachedView === "dashboard") void loadGrid();
@@ -869,6 +874,8 @@
         windowFullscreen = isWindowFullscreen(message.fullscreenWindows, detachedView);
         const nextUpdate = parseUpdate(message.update);
         if (differs(update, nextUpdate)) update = nextUpdate;
+        const nextLogbookStatus = parseLogbookStatus(message.logbook);
+        if (differs(logbookStatus, nextLogbookStatus)) logbookStatus = nextLogbookStatus;
         const nextTelemetrySchema = parseTelemetrySchema(message.telemetrySchema);
         if (differs(telemetrySchema, nextTelemetrySchema)) telemetrySchema = nextTelemetrySchema;
         shipImagesEnabled = message.shipImages !== false;
@@ -2145,6 +2152,14 @@
       aria-controls="dashboard-panel"
       onclick={() => (activeTab = "dashboard")}
     >DASHBOARD</button>
+    <button
+      id="logbook-tab"
+      class:active={activeTab === "logbook"}
+      role="tab"
+      aria-selected={activeTab === "logbook"}
+      aria-controls="logbook-panel"
+      onclick={() => (activeTab = "logbook")}
+    >LOGBOOK</button>
   </div>
   {:else if !detachedView}
   <section class="connection-bar" aria-label="Telemetry connection">
@@ -2221,6 +2236,14 @@
       aria-controls="cockpit-panel"
       onclick={() => (activeTab = "cockpit")}
     >COCKPIT{#if detachedTabs.includes("cockpit")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
+    <button
+      id="logbook-tab"
+      class:active={activeTab === "logbook"}
+      role="tab"
+      aria-selected={activeTab === "logbook"}
+      aria-controls="logbook-panel"
+      onclick={() => (activeTab = "logbook")}
+    >LOGBOOK{#if logbookStatus?.importing} <span title="Reading past sessions">…</span>{/if}{#if detachedTabs.includes("logbook")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
     {#if windowsAvailable}
       <div class="window-actions">
         {#if windowError}<small class="window-error">{windowError}</small>{/if}
@@ -2457,6 +2480,8 @@
     {/key}
     </div>
     </div>
+  {:else if activeTab === "logbook"}
+    <LogbookTab status={logbookStatus} canEdit={!isPhone} />
   {:else if activeTab === "alerts"}
     <div id="alerts-panel" class="sound-alerts-panel" role="tabpanel" aria-labelledby="alerts-tab" tabindex="0">
       <header class="sound-alerts-heading">

@@ -51,11 +51,12 @@ The screenshots show illustrative preview data.
   Start from a ready-made panel (FLIGHT, COMBAT, SYSTEMS) or the **INSERT** gallery: drag a widget onto the grid, and drag it back onto INSERT to delete it. Save your own widgets as templates, and share a whole panel as a file with **EXPORT** and **+ PANEL → IMPORT FROM FILE**.
 - Read in the FUEL card how long your hydrogen lasts at the current burn rate, and how many quantum jumps like your last one the tank still allows.
 - See your actual ship from above in the SHIELDS and SHIP & SYSTEMS cards, tinted to match the app; in SHIELDS it turns green, amber or red with your shield level. Images come from [FleetYards.net](https://fleetyards.net). If a ship shows the wrong picture or none, click **⚙ SETTINGS → CLEAR CACHE**.
+- Look back at every session in the **LOGBOOK** tab: when and how long you played, the ships you flew and lost, your missions and how they ended, quantum jumps, and what you bought and sold at the terminals, with totals on top and a note of your own on each session. The app reads them from the game's own logs (`Game.log` and `logbackups`, read only), past sessions included, so it fills in from the first start. Filter by branch (LIVE, PTU…); sessions that never joined the universe are hidden unless you ask for them. Mission rewards in aUEC are not in the game's logs.
 - Follow your missions in the MISSIONS card: the app reads the game's `Game.log` (read only) and shows the mission you are most likely tracking, with its objectives and the game's brief, then your other active missions.
 - See the real names of your ship and weapons, and your ship's specs (career and role, crew, size, speeds, fuel tank sizes) in the SHIP, FLIGHT, FUEL and WEAPONS cards. The app reads them from the game's `Data.p4k` on your PC; after a patch, **⚙ SETTINGS → RELOAD GAME DATA** reads them again.
 - Pick a look for the whole app in **⚙ SETTINGS → THEME**: BRASS (the default), five other dark themes and two light ones. The phone follows the PC.
 - Optionally record telemetry changes to timestamped JSONL log files.
-- Use an Android phone on the same Wi-Fi as a second screen: click **PHONE**, turn access on, and scan the QR code. The phone shows the dashboard and your COCKPIT buttons. See [Phone access](#phone-access).
+- Use an Android phone on the same Wi-Fi as a second screen: click **PHONE**, turn access on, and scan the QR code. The phone shows the dashboard, your COCKPIT buttons and the LOGBOOK. See [Phone access](#phone-access).
 
 The telemetry API is **read-only**. The COCKPIT tab does not use it to control the game: it brings the Star Citizen window to the front and simulates the key you bound in the game, exactly like your keyboard would. It works best with the game in borderless window mode and this app on a second screen. If Star Citizen runs as administrator, run this app the same way, or Windows blocks the key. The telemetry API does not provide ammunition counts or firing history.
 
@@ -68,7 +69,7 @@ What the game sends today decides what shows. Checked on Star Citizen LIVE build
 | ✅ | Flight instruments: speed, vertical speed, G-force, altitude, heading, boost, air density |
 | ✅ | Landing gear and VTOL, ship systems, power, fuel and quantum fuel, weapons, decoys and noise |
 | ✅ | On foot: pilot vitals (health, oxygen, hunger, thirst, temperature), environment, recent activity |
-| ✅ | Missions (from `Game.log`), real ship and weapon names, ship specs (from `Data.p4k`) |
+| ✅ | Missions and the LOGBOOK (from `Game.log`), real ship and weapon names, ship specs (from `Data.p4k`) |
 | ✅ | COCKPIT buttons and panels, keybinds, sound alerts, phone, full screen, themes |
 | ⏳ | **Shields**: the SHIELDS card, the shield bar in SHIP & SYSTEMS, the ship's shield tint, shield alerts and screens stay empty |
 | ⏳ | **Hull**: the hull bar in SHIP & SYSTEMS, hull alerts and screens stay empty |
@@ -140,7 +141,7 @@ From the phone you can view telemetry and press COCKPIT buttons. Panels, alerts 
 - The telemetry server binds to `127.0.0.1` by default. Keep it local; do not expose it to your network.
 - Sound files, alert rules, and dashboard layout are saved on your computer (in `%LOCALAPPDATA%\CitizenTelemetry`) and restored at every launch.
 - The COCKPIT tab only sends the keys saved on its buttons, and only to the Star Citizen window.
-- The app reads some of Star Citizen's own files and never changes them: your keybinds (`actionmaps.xml`), the game's log (`Game.log`) for missions, and `Data.p4k` for default keys, mission briefs, names and ship specs. What it reads stays on your PC (cached in `%LOCALAPPDATA%\CitizenTelemetry\game-data`).
+- The app reads some of Star Citizen's own files and never changes them: your keybinds (`actionmaps.xml`), the game's logs (`Game.log` and its `logbackups`) for missions and the LOGBOOK, and `Data.p4k` for default keys, mission briefs, names and ship specs. What it reads stays on your PC (cached in `%LOCALAPPDATA%\CitizenTelemetry\game-data`; the LOGBOOK in `logbook.json` there). The LOGBOOK never keeps your handle, your player ids or the server addresses the log also holds.
 - Phone access is off until you turn it on. It then listens on port 2950 of your home network, answers only devices with a private (home-network) address, and only phones paired with a one-time code that expires after 5 minutes; only a hash of each phone's key is saved. The connection is plain HTTP on your Wi-Fi: use it on a network you trust, and turn it off when you do not need it.
 - Ship images: the app downloads the public FleetYards.net ship list about once a week and the top view of a ship the first time you fly it, then keeps them in `%LOCALAPPDATA%\CitizenTelemetry\ship-images`. These requests contain nothing about you. To stay fully offline, click **⚙ SETTINGS** and untick **SHIP IMAGES**.
 - Updates: the packaged app asks GitHub (`api.github.com`, then GitHub's download servers) for this project's releases at start and every 6 hours. These requests contain nothing about you, and a download is installed only when you click **INSTALL & RESTART**, after its SHA-256 checksum matched the one GitHub publishes. To turn it off, click **⚙ SETTINGS** and untick it under **UPDATES**.

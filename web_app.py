@@ -64,6 +64,7 @@ from grid_layout import (
 from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore
 from panel_packs import export_panel, import_panel, reveal_file
 from diagnostics import write_diagnostic
+from logbook import MAX_NOTE, Logbook, LogbookImporter, SessionReader, logbook_path
 from user_templates import TemplateStore, export_pack, import_pack, templates_path
 from game_schema import StreamSchema, game_executables, load_seen_fields, load_stream_schema, save_seen_fields
 from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
@@ -200,7 +201,12 @@ class TelemetryWebApp:
         self.item_names = GameTable(self.game_data_dir, load_item_names, "item names")
         # The flown ship's own specs (crew, size, speeds, tanks), from the same branch.
         self.ship_specs = GameTable(self.game_data_dir, load_ship_specs, "ship specs")
-        self.game_log = GameLogReader(scan=self._scan_game_folders, texts=self.mission_texts)
+        # The LOGBOOK: past sessions from logbackups, the one being played from the same reader.
+        self.logbook = Logbook(logbook_path())
+        self.logbook.on_change = lambda: self.messages.put(("logbook", None))
+        self.logbook_importer: LogbookImporter | None = None
+        self._logbook_logs_seen = 0
+        self.game_log = GameLogReader(scan=self._scan_game_folders, texts=self.mission_texts, session=SessionReader)
         self._reloading_game_data = False
         self.game_log_watcher: GameLogWatcher | None = None
         self.missions: dict[str, Any] = self.game_log.snapshot()
@@ -234,6 +240,12 @@ class TelemetryWebApp:
             self.connection.stop()
         if self.game_log_watcher is not None:
             self.game_log_watcher.stop()
+        if self.logbook_importer is not None:
+            self.logbook_importer.stop()
+        try:
+            self.logbook.save_if_changed()  # the live session as it is now
+        except OSError:
+            pass
         if self.log_writer.is_active:
             try:
                 self.log_writer.stop()
@@ -270,7 +282,11 @@ class TelemetryWebApp:
 
         if self.remote.enabled:
             await self._start_remote()
-        self.game_log_watcher = GameLogWatcher(self.game_log, lambda snapshot: self.messages.put(("missions", snapshot)))
+        self.logbook_importer = LogbookImporter(self.logbook, self._find_game_folders)
+        self.logbook_importer.start()
+        self.game_log_watcher = GameLogWatcher(
+            self.game_log, lambda snapshot: self.messages.put(("missions", snapshot)), after_poll=self._logbook_poll
+        )
         self.game_log_watcher.start()
         poll_task = asyncio.create_task(self._poll_telemetry())
         update_task = asyncio.create_task(self.updates.run())
@@ -304,6 +320,8 @@ class TelemetryWebApp:
         app.router.add_post("/api/game-data/reload", self._reload_game_data)
         app.router.add_post("/api/telemetry-schema/seen", self._see_new_fields)
         app.router.add_post("/api/diagnostics", self._save_diagnostic)
+        app.router.add_get("/api/logbook", self._get_logbook)
+        app.router.add_post("/api/logbook/note", self._set_logbook_note)
         app.router.add_get("/api/game-folder", self._get_game_folder)
         app.router.add_post("/api/game-folder", self._set_game_folder)
         app.router.add_post("/api/game-folder/browse", self._browse_game_folder)
@@ -354,6 +372,7 @@ class TelemetryWebApp:
         app.router.add_post("/api/controls/press", self._press_control)
         app.router.add_get("/api/ship-image/{name}", self._get_ship_image)
         app.router.add_get("/api/cockpit-images/{name}", self._get_cockpit_image)
+        app.router.add_get("/api/logbook", self._get_logbook)  # read only on the phone
         app.router.add_get("/{path:.*}", self._serve_file)
         return app
 
@@ -609,6 +628,52 @@ class TelemetryWebApp:
             "newFields": fields,
             "unseen": [field for field in fields if field not in self.seen_fields],
         }
+
+    # --- LOGBOOK -----------------------------------------------------------------------------
+
+    def _logbook_poll(self, reader: GameLogReader) -> None:
+        """On the Game.log watcher's thread: the session being played, and a new one noticed."""
+        if reader.logs_seen != self._logbook_logs_seen:
+            self._logbook_logs_seen = reader.logs_seen
+            if self.logbook_importer is not None:
+                self.logbook_importer.rescan()  # the session before is in logbackups now
+        if reader.session is not None and reader.branch is not None:
+            self.logbook.update_live(reader.session.entry(reader.branch, finished=False))
+
+    async def _get_logbook(self, _request: web.Request) -> web.Response:
+        """Every session, newest first, with the player's notes (PC and phone), and the names the
+        game shows for the ships and items in it (from the followed Game.log's branch, when already
+        read)."""
+        view = await asyncio.to_thread(self.logbook.view)
+        log = self.game_log.path
+        table = self.item_names(log.parent) if log is not None else None
+        names: dict[str, str] = {}
+        if table:
+            for session in view["sessions"]:
+                classes = [
+                    *session.get("ships", []),
+                    *(lost.get("ship") for lost in session.get("lost", [])),
+                    *(buy.get("item") for buy in session.get("purchases", [])),
+                ]
+                for raw in classes:
+                    if isinstance(raw, str) and raw not in names and (found := item_name(table, raw)):
+                        names[raw] = found["name"]
+        return web.json_response({**view, "names": names})
+
+    async def _set_logbook_note(self, request: web.Request) -> web.Response:
+        """PC only: the player's own note on a session; empty text removes it."""
+        payload = await self._json_object(request)
+        if payload is None or not isinstance(payload.get("id"), str) or not isinstance(payload.get("text"), str):
+            return web.json_response({"error": "Expected {id, text}."}, status=400)
+        if len(payload["text"]) > MAX_NOTE:
+            return web.json_response({"error": f"A note holds at most {MAX_NOTE} characters."}, status=400)
+        try:
+            await asyncio.to_thread(self.logbook.set_note, payload["id"], payload["text"])
+        except KeyError:
+            return web.json_response({"error": "No such session."}, status=404)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the note: {error}"}, status=500)
+        return web.json_response({"ok": True})
 
     def _diagnostic_summary(self) -> dict[str, Any]:
         """What a bug report needs to know about the app now: never a telemetry value, a phone's
@@ -1426,6 +1491,8 @@ class TelemetryWebApp:
                     self.telemetry_schema = payload
                 elif kind == "missions" and isinstance(payload, dict):
                     self.missions = payload
+                elif kind == "logbook":
+                    pass  # the state's logbook status changed: windows fetch it again
                 elif kind in {"error", "ended"}:
                     self.connected_at = None
                     self.status_text = str(payload)
@@ -1499,6 +1566,7 @@ class TelemetryWebApp:
             "shipProfile": {"ship": self.ship, **self.active_profiles},
             "macro": self.macro,
             "missions": self.missions,
+            "logbook": self.logbook.status(),
             "itemNames": self._item_names(),
             "shipSpecs": self._ship_specs(),
             "phoneAccess": {

@@ -65,6 +65,9 @@ for name in "${NAMES[@]}"; do
   DEMO_ENV=("${BASE_ENV[@]}")  # what one picture adds never leaks into the next
   case "$name" in
     dashboard) shot dashboard 1180 "" NOCLICK ;;
+    logbook) shot logbook 900 logbook NOCLICK ;;
+    logbook-open) shot logbook-open 1100 logbook "Gladiator" ;;
+    logbook-ptu) shot logbook-ptu 700 logbook "PTU" ;;
     new-telemetry) DEMO_ENV+=(NEWTELEMETRY=1); shot new-telemetry 700 "" NOCLICK ;;
     new-telemetry-settings) DEMO_ENV+=(NEWTELEMETRY=1); shot new-telemetry-settings 2100 "" "SETTINGS" ;;
     dashboard-tall) shot dashboard-tall 1900 "" NOCLICK ;;
