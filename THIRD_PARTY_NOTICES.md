@@ -145,6 +145,10 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
+### Spoken alert lines
+
+The voice files in `web/public/voices` (ALERTS & SOUNDS → VOICE) were made with the [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) text-to-speech model and its voices af_heart, af_bella and bf_emma (Copyright hexgrad, [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)), through [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) (MIT). Only the sound files ship; the model does not.
+
 ## Included in `CitizenTelemetry.exe`
 
 The packaged app (the `CitizenTelemetry-VERSION-windows.zip` download) bundles a Python runtime and the Python packages below, built with [PyInstaller](https://pyinstaller.org). The license files of Python, of each Python package and of the WebView2 SDK are in the app's `licenses` folder (proxy_tools ships none: MIT, as listed). The other components are covered by the licenses named here.
@@ -185,6 +189,8 @@ When the app is run from its source files instead, these Python packages are not
 ## Development tools
 
 Vite, TypeScript and svelte-check are used only to build and check the dashboard. They are not part of the app.
+
+kokoro-onnx (MIT), the Kokoro model (Apache-2.0) and espeak-ng (GPL-3.0, through espeakng-loader) are used only by `tools/voices/make_voices.py` to make the voice files once. They are not part of the app.
 
 ## Other content
 

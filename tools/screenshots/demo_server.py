@@ -37,7 +37,7 @@ alerts = [
      "sourceType": "field", "fieldPath": "vehicle.state.shields.level", "valueKind": "number", "operator": "below",
      "threshold": 30, "repeat": True, "repeatIntervalSeconds": 3, "volume": 70, "fileName": "shield-warning.wav", "audio": audio()},
     {"id": "custom-0b7a5f6e-1c51-4b55-9a0d-6a1f0c1e0002", "custom": True, "label": "Gear down", "enabled": True,
-     "sourceType": "gear_deployed", "volume": 80, "fileName": "gear-down.wav", "audio": audio()},
+     "sourceType": "gear_deployed", "volume": 80, "voice": {"line": "gear-down", "speaker": "heart", "style": "chime"}},
     {"id": "custom-0b7a5f6e-1c51-4b55-9a0d-6a1f0c1e0003", "custom": True, "label": "High G warning", "enabled": False,
      "sourceType": "field", "fieldPath": "vehicle.state.flight.instruments.g_meter.current", "valueKind": "number",
      "operator": "above", "threshold": 6, "volume": 55, "fileName": "g-limit.wav", "audio": audio()},

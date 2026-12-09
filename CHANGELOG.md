@@ -5,6 +5,19 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **ALERTS & SOUNDS in two columns.** On a wide window your alerts now sit side by side, so
+  you see twice as many without scrolling; a narrow window keeps one column.
+- **Voice alerts.** In **ALERTS & SOUNDS**, each alert can now say a line instead of playing an
+  audio file: **VOICE** picks one of 49 lines ("Shields down", "Fuel low", "Gear down", "Quantum
+  drive ready", "Missile warning"…), **SPEAKER** one of three voices (Heart and Bella, American;
+  Emma, British) and **SOUND** how it plays: **PLAIN**, **COCKPIT CHIME** (a two-tone chime first,
+  its notes following how serious the line is) or **RADIO** (like a helmet radio); **SAY TWICE**
+  repeats the line once more (off unless you tick it). The voices come with the app and
+  work without internet. Lines never talk over each other: they wait their turn, and a line already
+  waiting is not queued again. Nothing changes until you pick a voice: your sound files stay as they
+  are. Picking a file replaces the voice, and the other way round. Sound profiles keep the voice;
+  older versions load such an alert without its sound.
+
 - **Ready-made HUDs for what you are doing.** In the HUDS tab, **+ NEW HUD → READY FOR** adds a
   HUD already set up for one moment of play, with its SHOW rule set: **COMBAT** (weapons,
   countermeasures, speed, G-force, shields and hull; in a ship), **LANDING** (height above the

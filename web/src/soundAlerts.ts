@@ -68,6 +68,121 @@ export const SOUND_ALERTS: readonly BuiltInSoundAlert[] = [
   }
 ];
 
+/**
+ * Spoken alerts: fixed lines made once with Kokoro (tools/voices/make_voices.py, Apache-2.0
+ * voices) and shipped as `web/public/voices/<speaker>/<line>.ogg`. No numbers: a line cannot say
+ * a reading. `level` picks the chime.
+ */
+export const VOICE_SPEAKERS = [
+  { id: "heart", name: "Heart", about: "US", kokoro: "af_heart" },
+  { id: "bella", name: "Bella", about: "US", kokoro: "af_bella" },
+  { id: "emma", name: "Emma", about: "UK", kokoro: "bf_emma" }
+] as const;
+export type VoiceSpeaker = (typeof VOICE_SPEAKERS)[number]["id"];
+
+export const VOICE_STYLES = [
+  { id: "plain", name: "PLAIN" },
+  { id: "chime", name: "COCKPIT CHIME" },
+  { id: "radio", name: "RADIO" }
+] as const;
+export type VoiceStyle = (typeof VOICE_STYLES)[number]["id"];
+
+export type VoiceLevel = "major" | "minor" | "info";
+export type VoiceLine = { id: string; text: string; level: VoiceLevel; group: string };
+
+export const VOICE_LINES: readonly VoiceLine[] = [
+  { id: "warning", text: "Warning.", level: "major", group: "Warnings" },
+  { id: "caution", text: "Caution.", level: "minor", group: "Warnings" },
+  { id: "shields-down", text: "Shields down.", level: "major", group: "Warnings" },
+  { id: "shields-low", text: "Shields low.", level: "minor", group: "Warnings" },
+  { id: "hull-damaged", text: "Hull damaged.", level: "minor", group: "Warnings" },
+  { id: "hull-critical", text: "Warning. Hull critical.", level: "major", group: "Warnings" },
+  { id: "missile-warning", text: "Missile warning.", level: "major", group: "Warnings" },
+  { id: "proximity-warning", text: "Proximity warning.", level: "major", group: "Warnings" },
+  { id: "pull-up", text: "Pull up.", level: "major", group: "Warnings" },
+  { id: "high-g", text: "High G.", level: "minor", group: "Warnings" },
+  { id: "system-failure", text: "System failure.", level: "major", group: "Warnings" },
+  { id: "power-failure", text: "Power failure.", level: "major", group: "Warnings" },
+  { id: "fuel-low", text: "Fuel low.", level: "minor", group: "Fuel" },
+  { id: "fuel-critical", text: "Fuel critical.", level: "major", group: "Fuel" },
+  { id: "quantum-fuel-low", text: "Quantum fuel low.", level: "minor", group: "Fuel" },
+  { id: "oxygen-low", text: "Oxygen low.", level: "major", group: "Pilot" },
+  { id: "health-low", text: "Health low.", level: "minor", group: "Pilot" },
+  { id: "health-critical", text: "Health critical.", level: "major", group: "Pilot" },
+  { id: "temperature-warning", text: "Temperature warning.", level: "minor", group: "Pilot" },
+  { id: "radiation-warning", text: "Radiation warning.", level: "major", group: "Pilot" },
+  { id: "pilot-down", text: "Pilot down.", level: "major", group: "Pilot" },
+  { id: "shields-restored", text: "Shields restored.", level: "info", group: "Ship" },
+  { id: "quantum-ready", text: "Quantum drive ready.", level: "info", group: "Ship" },
+  { id: "gear-down", text: "Gear down.", level: "info", group: "Ship" },
+  { id: "gear-up", text: "Gear up.", level: "info", group: "Ship" },
+  { id: "touchdown", text: "Touchdown.", level: "info", group: "Ship" },
+  { id: "lift-off", text: "Lift off.", level: "info", group: "Ship" },
+  { id: "vtol-on", text: "VTOL on.", level: "info", group: "Ship" },
+  { id: "vtol-off", text: "VTOL off.", level: "info", group: "Ship" },
+  { id: "lights-on", text: "Lights on.", level: "info", group: "Ship" },
+  { id: "lights-off", text: "Lights off.", level: "info", group: "Ship" },
+  { id: "power-on", text: "Power on.", level: "info", group: "Ship" },
+  { id: "power-off", text: "Power off.", level: "info", group: "Ship" },
+  { id: "doors-open", text: "Doors open.", level: "info", group: "Ship" },
+  { id: "doors-closed", text: "Doors closed.", level: "info", group: "Ship" },
+  { id: "decoupled", text: "Decoupled.", level: "info", group: "Flight" },
+  { id: "coupled", text: "Coupled.", level: "info", group: "Flight" },
+  { id: "cruise-on", text: "Cruise control on.", level: "info", group: "Flight" },
+  { id: "cruise-off", text: "Cruise control off.", level: "info", group: "Flight" },
+  { id: "gimbals-locked", text: "Gimbals locked.", level: "info", group: "Flight" },
+  { id: "gimbals-free", text: "Gimbals free.", level: "info", group: "Flight" },
+  { id: "boost", text: "Boost.", level: "info", group: "Flight" },
+  { id: "countermeasures-low", text: "Countermeasures low.", level: "minor", group: "Combat" },
+  { id: "weapons-online", text: "Weapons online.", level: "info", group: "Combat" },
+  { id: "weapons-offline", text: "Weapons offline.", level: "info", group: "Combat" },
+  { id: "contract-complete", text: "Contract complete.", level: "info", group: "Other" },
+  { id: "contract-failed", text: "Contract failed.", level: "minor", group: "Other" },
+  { id: "attention", text: "Attention.", level: "minor", group: "Other" },
+  { id: "all-clear", text: "All clear.", level: "info", group: "Other" }
+];
+
+/**
+ * A rule's spoken line, instead of an audio file (a rule has one or the other, never both).
+ * `twice`: the line is said twice (the player's choice; missing = once).
+ */
+export type VoiceChoice = { line: string; speaker: VoiceSpeaker; style: VoiceStyle; twice?: boolean };
+
+export function isVoiceChoice(value: unknown): value is VoiceChoice {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const { line, speaker, style, twice } = value as Record<string, unknown>;
+  return (
+    (twice === undefined || typeof twice === "boolean") &&
+    VOICE_LINES.some((entry) => entry.id === line) &&
+    VOICE_SPEAKERS.some((entry) => entry.id === speaker) &&
+    VOICE_STYLES.some((entry) => entry.id === style)
+  );
+}
+
+export function voiceLine(id: string): VoiceLine | undefined {
+  return VOICE_LINES.find((entry) => entry.id === id);
+}
+
+/** The shipped file of a line, served from web/dist. */
+export function voiceUrl(choice: Pick<VoiceChoice, "line" | "speaker">): string {
+  return `/voices/${choice.speaker}/${choice.line}.ogg`;
+}
+
+/** What a rule plays: its audio file or its voice. */
+export function hasSound(rule: Pick<StoredSoundAlert, "audio" | "voice"> | undefined): boolean {
+  return Boolean(rule?.audio || rule?.voice);
+}
+
+/** What a rule plays, in words: the file name or the spoken line. */
+export function soundName(rule: Pick<StoredSoundAlert, "fileName" | "voice"> | undefined): string {
+  if (rule?.voice) {
+    const line = voiceLine(rule.voice.line);
+    const speaker = VOICE_SPEAKERS.find((entry) => entry.id === rule.voice?.speaker);
+    return `"${line?.text ?? rule.voice.line}" · ${speaker?.name ?? rule.voice.speaker}`;
+  }
+  return rule?.fileName ?? "";
+}
+
 export type SoundAlertId = string;
 export type ThresholdOperator = "below" | "above" | "changes" | "equals";
 export type TelemetryValueKind = "number" | "boolean" | "string";
@@ -83,6 +198,8 @@ export interface StoredSoundAlert {
   id: SoundAlertId;
   fileName?: string;
   audio?: Blob;
+  /** A shipped spoken line instead of a file (never with `audio`). */
+  voice?: VoiceChoice;
   enabled: boolean;
   custom?: true;
   label?: string;
@@ -156,6 +273,7 @@ function isStoredSoundAlert(value: unknown): value is StoredSoundAlert {
   const hasFileName = record.fileName !== undefined;
   if (hasAudio !== hasFileName) return false;
   if (hasAudio && (!(record.audio instanceof Blob) || typeof record.fileName !== "string")) return false;
+  if (record.voice !== undefined && (hasAudio || !isVoiceChoice(record.voice))) return false;
   if (record.repeat !== undefined && typeof record.repeat !== "boolean") return false;
   if (
     record.repeatIntervalSeconds !== undefined &&

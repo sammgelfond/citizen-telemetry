@@ -865,7 +865,8 @@ button {
 .sound-rule-builder-fields > label,
 .custom-rule-settings > label,
 .custom-rule-settings > .custom-rule-source,
-.custom-rule-match-value {
+.custom-rule-match-value,
+.voice-picker > label {
   display: grid;
   min-width: 0;
   gap: 5px;
@@ -878,7 +879,8 @@ button {
 .custom-rule-settings input,
 .custom-rule-settings select,
 .custom-rule-match-value input,
-.custom-rule-match-value select {
+.custom-rule-match-value select,
+.voice-picker select {
   width: 100%;
   min-width: 0;
   min-height: 29px;
@@ -892,8 +894,34 @@ button {
 
 .sound-rule-builder-fields select,
 .custom-rule-settings select,
-.custom-rule-match-value select {
+.custom-rule-match-value select,
+.voice-picker select {
   text-overflow: ellipsis;
+}
+
+/* A rule's spoken line (VoicePicker): line, speaker, sound. */
+.voice-picker {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(220px, 2fr) minmax(130px, 1fr) minmax(130px, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.voice-picker > .voice-twice {
+  display: flex;
+  min-height: 29px;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.voice-picker > .voice-twice input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent-bright);
 }
 
 .sound-rule-threshold {
@@ -945,6 +973,25 @@ button {
 .sound-alert-rules {
   display: grid;
   gap: 6px;
+}
+
+/* Wide windows: the rules side by side (a row takes its tallest card's height). */
+@media (min-width: 1300px) {
+  .sound-alert-rules {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sound-alert-rules > .sound-alert-rule {
+    align-content: start;
+  }
+
+  .sound-alert-rules > .sound-alerts-empty {
+    grid-column: 1 / -1;
+  }
+
+  .sound-alert-rules .custom-rule-settings {
+    grid-template-columns: minmax(120px, 0.7fr) minmax(190px, 1.3fr) minmax(190px, 1fr);
+  }
 }
 
 .sound-alerts-empty {
@@ -2382,7 +2429,8 @@ input:focus-visible {
   }
 
   .sound-rule-builder-fields,
-  .custom-rule-settings {
+  .custom-rule-settings,
+  .voice-picker {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -2503,6 +2551,7 @@ input:focus-visible {
 .sound-alerts-panel .custom-rule-settings > label,
 .sound-alerts-panel .custom-rule-settings > .custom-rule-source,
 .sound-alerts-panel .custom-rule-match-value,
+.sound-alerts-panel .voice-picker > label,
 .sound-alerts-panel .custom-rule-repeat,
 .sound-alerts-panel .sound-volume-control,
 .sound-alerts-panel .sound-alert-toggle,

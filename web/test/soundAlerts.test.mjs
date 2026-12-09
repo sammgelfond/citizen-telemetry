@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { existsSync, statSync } from "node:fs";
+
 import {
   createSoundProfileData,
   createSoundProfileBlob,
   detectSoundAlerts,
+  hasSound,
   isSoundAlertConditionActive,
+  isVoiceChoice,
   parseSoundProfileData,
-  parseSoundProfileFile
+  parseSoundProfileFile,
+  soundName,
+  VOICE_LINES,
+  VOICE_SPEAKERS,
+  voiceUrl
 } from "../src/soundAlerts.ts";
 
 test("detects landing gear state changes without repeating unchanged states", () => {
@@ -252,5 +260,49 @@ test("detects new major system warnings and player death events", () => {
   assert.deepEqual(
     detectSoundAlerts(current, { ...current, "vehicle.state.annunciators.prox": "ANNUNCIATOR_STATE_MAJOR_ON" }),
     []
+  );
+});
+
+test("every spoken line has a file for every speaker", () => {
+  const ids = new Set();
+  for (const line of VOICE_LINES) {
+    assert.match(line.id, /^[a-z0-9-]+$/, line.id);
+    assert.ok(!ids.has(line.id), line.id);
+    ids.add(line.id);
+    assert.ok(!/\d/.test(line.text), `${line.id}: a line never says a number`);
+    assert.ok(["major", "minor", "info"].includes(line.level), line.id);
+    for (const speaker of VOICE_SPEAKERS) {
+      const file = new URL(`../public${voiceUrl({ line: line.id, speaker: speaker.id })}`, import.meta.url);
+      assert.ok(existsSync(file), `${speaker.id}/${line.id}.ogg is missing: run tools/voices/make_voices.py`);
+      assert.ok(statSync(file).size > 1000, `${speaker.id}/${line.id}.ogg is empty`);
+    }
+  }
+});
+
+test("a rule speaks a known line or plays a file, never both", () => {
+  const voice = { line: "shields-down", speaker: "heart", style: "chime" };
+  assert.ok(isVoiceChoice(voice));
+  assert.ok(!isVoiceChoice({ ...voice, line: "launch-missiles" }));
+  assert.ok(!isVoiceChoice({ ...voice, speaker: "aria" }));
+  assert.ok(!isVoiceChoice({ ...voice, style: "loud" }));
+  assert.ok(isVoiceChoice({ ...voice, twice: true }));
+  assert.ok(!isVoiceChoice({ ...voice, twice: "yes" }));
+  assert.ok(hasSound({ voice }));
+  assert.ok(!hasSound({}));
+  assert.equal(soundName({ voice }), '"Shields down." · Heart');
+
+  const rule = { id: "custom-shields", custom: true, label: "Shields", sourceType: "pilot_death", enabled: true, voice };
+  const parsed = parseSoundProfileData({ format: "citizen-telemetry-sound-profile", version: 1, name: "Voices", alerts: [rule] });
+  assert.deepEqual(parsed.alerts[0].voice, voice);
+  assert.throws(() =>
+    parseSoundProfileData({
+      format: "citizen-telemetry-sound-profile",
+      version: 1,
+      name: "Both",
+      alerts: [{ ...rule, fileName: "a.wav", audio: { type: "audio/wav", base64: "AAAA" } }]
+    })
+  );
+  assert.throws(() =>
+    parseSoundProfileData({ format: "citizen-telemetry-sound-profile", version: 1, name: "Bad", alerts: [{ ...rule, voice: { ...voice, speaker: "x" } }] })
   );
 });

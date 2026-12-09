@@ -3,12 +3,17 @@
   import {
     createSoundProfileData,
     detectSoundAlerts,
+    hasSound,
     isSoundAlertConditionActive,
     loadSoundAlerts,
     parseSoundProfileData,
     removeSoundAlert,
     replaceSoundAlerts,
     saveSoundAlert,
+    soundName,
+    voiceLine,
+    voiceUrl,
+    type VoiceChoice,
     SOUND_ALERTS,
     type SoundAlertId,
     type SoundAlertSourceType,
@@ -16,6 +21,8 @@
     type TelemetryValueKind,
     type ThresholdOperator
   } from "./soundAlerts";
+  import { createVoicePlayer } from "./voicePlayer";
+  import VoicePicker from "./VoicePicker.svelte";
   import {
     GRID_COLUMNS,
     bottomRow,
@@ -557,6 +564,7 @@
   let showAddMenu = false;
   let notice = "LOCAL LAYOUT";
   const playingSounds: { audio: HTMLAudioElement; url: string }[] = [];
+  const voicePlayer = createVoicePlayer((message) => setSoundStatus(`COULD NOT PLAY VOICE · ${message}`, true));
   const repeatTimers = new Map<SoundAlertId, number>();
   let activeRepeatAlertIds = new Set<SoundAlertId>();
 
@@ -572,7 +580,7 @@
   $: shownGrid = upright && !editLayout ? portraitGrid(orderedGrid) : orderedGrid;
   $: gridRows = Math.max(1, bottomRow(shownGrid) + (editLayout ? EDIT_SPARE_ROWS : 0));
   $: fieldCount = Object.keys(values).length;
-  $: enabledSoundCount = Object.values(savedSounds).filter((sound) => sound.enabled && sound.audio).length;
+  $: enabledSoundCount = Object.values(savedSounds).filter((sound) => sound.enabled && hasSound(sound)).length;
   $: customSoundRules = Object.values(savedSounds).filter(
     (sound): sound is StoredSoundAlert & { custom: true } => sound.custom === true
   );
@@ -603,7 +611,7 @@
     void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, itemNames, shipSpecs];
     cockpitCardData = cardDataNow();
   }
-  $: legacySoundAlerts = SOUND_ALERTS.filter((alert) => Boolean(savedSounds[alert.id]?.audio));
+  $: legacySoundAlerts = SOUND_ALERTS.filter((alert) => hasSound(savedSounds[alert.id]));
 
   async function detectClientMode(): Promise<ClientMode> {
     // On the PC a failure can only mean the app is closing; a phone keeps asking until it gets an answer.
@@ -1071,7 +1079,7 @@
       setSoundStatus(`COULD NOT LOAD SAVED ALERTS · ${String(serverError)}`, true);
       return;
     }
-    const soundCount = sounds.filter((sound) => sound.audio).length;
+    const soundCount = sounds.filter(hasSound).length;
     setSoundStatus(soundCount ? `${soundCount} CUSTOM SOUND(S) LOADED` : "NO CUSTOM SOUNDS ASSIGNED");
   }
 
@@ -1181,7 +1189,7 @@
     const updated = { ...sound, volume };
     savedSounds = { ...savedSounds, [alertId]: updated };
     void storeSound(updated)
-      .then(() => setSoundStatus(`VOLUME SAVED · ${sound.label ?? sound.fileName ?? alertId} · ${volume}%`))
+      .then(() => setSoundStatus(`VOLUME SAVED · ${sound.label ?? (soundName(sound) || alertId)} · ${volume}%`))
       .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE VOLUME · ${String(error)}`, true));
   }
 
@@ -1278,20 +1286,44 @@
       audio: file,
       enabled: true
     };
+    delete sound.voice;
     savedSounds = { ...savedSounds, [alertId]: sound };
     void storeSound(sound)
       .then(() => setSoundStatus(`SAVED · ${file.name}`))
       .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE SOUND · ${String(error)}`, true));
   }
 
+  /** A spoken line replaces the audio file; null goes back to no sound (pick a file again). */
+  function setSoundVoice(alertId: SoundAlertId, voice: VoiceChoice | null): void {
+    const sound = savedSounds[alertId];
+    if (!sound && !voice) return;
+    stopRepeatingSound(alertId);
+    const updated: StoredSoundAlert = { ...sound, id: alertId, enabled: voice ? true : (sound?.enabled ?? false) };
+    if (voice) {
+      updated.voice = voice;
+      delete updated.audio;
+      delete updated.fileName;
+    } else {
+      delete updated.voice;
+      if (!updated.audio) updated.enabled = false;
+    }
+    savedSounds = { ...savedSounds, [alertId]: updated };
+    void storeSound(updated)
+      .then(() => {
+        setSoundStatus(voice ? `VOICE SAVED · ${soundName(updated)}` : "VOICE OFF · CHOOSE AN AUDIO FILE");
+        if (voice) playSound(alertId);
+      })
+      .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE VOICE · ${String(error)}`, true));
+  }
+
   function setSoundEnabled(alertId: SoundAlertId, enabled: boolean): void {
     const sound = savedSounds[alertId];
-    if (!sound?.audio) return;
+    if (!hasSound(sound)) return;
     if (!enabled) stopRepeatingSound(alertId);
     const updated = { ...sound, enabled };
     savedSounds = { ...savedSounds, [alertId]: updated };
     void storeSound(updated)
-      .then(() => setSoundStatus(`${enabled ? "ENABLED" : "DISABLED"} · ${sound.fileName}`))
+      .then(() => setSoundStatus(`${enabled ? "ENABLED" : "DISABLED"} · ${soundName(sound)}`))
       .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE SOUND SETTING · ${String(error)}`, true));
   }
 
@@ -1311,6 +1343,18 @@
 
   function playSound(alertId: SoundAlertId): void {
     const sound = savedSounds[alertId];
+    if (sound?.voice) {
+      voicePlayer.play({
+        key: alertId,
+        url: voiceUrl(sound.voice),
+        level: voiceLine(sound.voice.line)?.level ?? "info",
+        style: sound.voice.style,
+        twice: sound.voice.twice === true,
+        volume: (sound.volume ?? 80) / 100
+      });
+      setSoundStatus(`PLAYING · ${soundName(sound)}`);
+      return;
+    }
     if (!sound?.audio) return;
     const url = URL.createObjectURL(sound.audio);
     const audio = new Audio(url);
@@ -1341,6 +1385,7 @@
   }
 
   function stopPlayingSounds(): void {
+    voicePlayer.stop();
     for (const playing of playingSounds) {
       playing.audio.pause();
       URL.revokeObjectURL(playing.url);
@@ -1363,13 +1408,13 @@
 
   function scheduleSoundRepeat(alertId: SoundAlertId): void {
     const sound = savedSounds[alertId];
-    if (!sound?.enabled || !sound.audio || !sound.repeat || !activeRepeatAlertIds.has(alertId)) return;
+    if (!sound?.enabled || !hasSound(sound) || !sound.repeat || !activeRepeatAlertIds.has(alertId)) return;
     const intervalSeconds = sound.repeatIntervalSeconds ?? 5;
     const timer = window.setTimeout(() => {
       repeatTimers.delete(alertId);
       const currentSound = savedSounds[alertId];
       if (!activeRepeatAlertIds.has(alertId)) return;
-      if (!currentSound?.enabled || !currentSound.audio || !currentSound.repeat) {
+      if (!currentSound?.enabled || !hasSound(currentSound) || !currentSound.repeat) {
         stopRepeatingSound(alertId);
         return;
       }
@@ -1387,7 +1432,7 @@
       (rule) =>
         rule.repeat === true &&
         rule.enabled &&
-        Boolean(rule.audio) &&
+        hasSound(rule) &&
         isSoundAlertConditionActive(currentValues, rule)
     );
     const activeIds = new Set(activeRules.map((rule) => rule.id));
@@ -2927,7 +2972,7 @@
                 max="100"
                 step="1"
                 value={rule.volume ?? 80}
-                disabled={!rule.audio}
+                disabled={!hasSound(rule)}
                 aria-label={`${rule.label} volume`}
                 onchange={(event) => setSoundVolume(rule.id, event)}
               />
@@ -2936,13 +2981,14 @@
               <input
                 type="checkbox"
                 checked={rule.enabled}
-                disabled={!rule.audio}
+                disabled={!hasSound(rule)}
                 onchange={(event) => setSoundEnabled(rule.id, event.currentTarget.checked)}
               />
               <span>ENABLED</span>
             </label>
+            <VoicePicker voice={rule.voice} label={rule.label ?? "Alert"} onchange={(voice) => setSoundVoice(rule.id, voice)} />
             <label class="sound-file-picker" title={rule.fileName ?? "Choose a local audio file"}>
-              <span>{rule.fileName ?? "CHOOSE AUDIO FILE"}</span>
+              <span>{rule.fileName ?? (rule.voice ? "OR AN AUDIO FILE INSTEAD" : "CHOOSE AUDIO FILE")}</span>
               <input
                 type="file"
                 accept="audio/*"
@@ -2950,7 +2996,7 @@
                 onchange={(event) => selectSound(rule.id, event)}
               />
             </label>
-            <button class="button" disabled={!rule.audio} onclick={() => playSound(rule.id)}>PREVIEW</button>
+            <button class="button" disabled={!hasSound(rule)} onclick={() => playSound(rule.id)}>PREVIEW</button>
             <button class="button remove-sound-button" onclick={() => removeCustomRule(rule.id)}>DELETE</button>
           </article>
         {/each}
@@ -2972,7 +3018,7 @@
                 max="100"
                 step="1"
                 value={sound?.volume ?? 80}
-                disabled={!sound?.audio}
+                disabled={!hasSound(sound)}
                 aria-label={`${alert.label} volume`}
                 onchange={(event) => setSoundVolume(alert.id, event)}
               />
@@ -2981,13 +3027,14 @@
               <input
                 type="checkbox"
                 checked={sound?.enabled ?? false}
-                disabled={!sound?.audio}
+                disabled={!hasSound(sound)}
                 onchange={(event) => setSoundEnabled(alert.id, event.currentTarget.checked)}
               />
               <span>ENABLED</span>
             </label>
+            <VoicePicker voice={sound?.voice} label={alert.label} onchange={(voice) => setSoundVoice(alert.id, voice)} />
             <label class="sound-file-picker" title={sound?.fileName ?? "Choose a local audio file"}>
-              <span>{sound?.fileName ?? "CHOOSE AUDIO FILE"}</span>
+              <span>{sound?.fileName ?? (sound?.voice ? "OR AN AUDIO FILE INSTEAD" : "CHOOSE AUDIO FILE")}</span>
               <input
                 type="file"
                 accept="audio/*"
@@ -2995,8 +3042,8 @@
                 onchange={(event) => selectSound(alert.id, event)}
               />
             </label>
-            <button class="button" disabled={!sound?.audio} onclick={() => playSound(alert.id)}>PREVIEW</button>
-            <button class="button remove-sound-button" disabled={!sound?.audio} onclick={() => deleteSound(alert.id)}>REMOVE</button>
+            <button class="button" disabled={!hasSound(sound)} onclick={() => playSound(alert.id)}>PREVIEW</button>
+            <button class="button remove-sound-button" disabled={!hasSound(sound)} onclick={() => deleteSound(alert.id)}>REMOVE</button>
           </article>
         {/each}
         {#if !customSoundRules.length && !legacySoundAlerts.length}
