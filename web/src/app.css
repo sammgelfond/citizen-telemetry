@@ -746,6 +746,23 @@ button {
   font: 0.64rem var(--font-mono);
 }
 
+.sound-alerts-heading .voices-tool-hint {
+  display: block;
+  margin-top: 6px;
+}
+
+.voices-tool-hint a {
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.voices-tool-hint a:hover,
+.voices-tool-hint a:focus-visible {
+  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+}
+
 .sound-alerts-status {
   max-width: 42%;
   color: var(--signal);

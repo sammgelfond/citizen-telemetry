@@ -4,7 +4,7 @@
 
 **Tableau de bord en direct et panneaux de cockpit pour Star Citizen, sur votre PC et votre téléphone.**
 
-[English](README.md) · [Français](README.fr.md) · [Feuille de route](ROADMAP.md) · [![Me soutenir sur Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
+[English](README.md) · [Français](README.fr.md) · [Feuille de route](ROADMAP.md) · [Outil de voix](https://github.com/sammgelfond/citizen-telemetry-voices) · [![Me soutenir sur Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
 
 https://github.com/user-attachments/assets/d4108955-4509-4c8d-be7f-8c3f2d3e6972
 
@@ -36,6 +36,7 @@ Les captures montrent des données de démonstration.
 - Cliquez sur **⛶ FULL SCREEN** pour afficher le tableau de bord seul sur tout l’écran, comme les pages du COCKPIT.
 - Appuyez sur **F11** (ou cliquez sur **⛶ F11** en haut à droite) pour mettre n’importe quelle fenêtre de l’application en plein écran, sans barre de titre ; **F11** ou **Échap** la remet comme avant. Chaque fenêtre se rouvre là où vous l’aviez laissée, en plein écran si elle l’était.
 - Créez des alertes sonores à partir des valeurs télémétriques et des événements du jeu, avec répétition et volume par alerte. Tapez dans le champ de recherche de la liste pour trouver une valeur rapidement.
+- Faites parler une alerte au lieu d'un bip : choisissez une des 49 phrases prêtes (« Shields down », « Fuel low », « Gear down »…) avec trois voix, seule, après un carillon cockpit ou façon radio. Il vous faut une autre phrase ? Créez-la avec **[Citizen Telemetry Voices](https://github.com/sammgelfond/citizen-telemetry-voices)**, un outil compagnon gratuit avec les mêmes voix : un clic et elle apparaît sous **MY LINES**.
 - Enregistrez et rechargez des profils d’alertes.
 - Cliquez sur **⧉ OPEN … IN NEW WINDOW** pour ouvrir un onglet dans sa propre fenêtre, par exemple le COCKPIT sur un second écran. Seule la fenêtre principale s’ouvre au lancement ; une fenêtre détachée se rouvre là où vous l’aviez laissée.
 - Créez vos propres panneaux de boutons dans l’onglet **COCKPIT** : chaque bouton appuie sur une de vos touches Star Citizen (appui court ou maintenu, avec Ctrl/Maj/Alt) et s’allume selon l’état réel du jeu, par exemple LANDING GEAR s’allume quand le train est sorti et clignote pendant qu’il bouge.

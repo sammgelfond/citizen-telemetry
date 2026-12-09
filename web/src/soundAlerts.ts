@@ -154,6 +154,8 @@ export type VoiceChoice = { line: string; speaker: VoiceSpeaker; style: VoiceSty
  * not used (the file already has a voice).
  */
 export const MY_VOICE_PREFIX = "my:";
+/** Where players get the tool that makes MY LINES (linked from ALERTS & SOUNDS). */
+export const VOICES_TOOL_URL = "https://github.com/sammgelfond/citizen-telemetry-voices";
 export type MyVoiceLine = { id: string; text: string; voice: string };
 const MY_VOICE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 

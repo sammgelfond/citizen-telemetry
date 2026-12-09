@@ -4,7 +4,7 @@
 
 **Live dashboard and cockpit panels for Star Citizen, on your PC and your phone.**
 
-[English](README.md) · [Français](README.fr.md) · [Roadmap](ROADMAP.md) · [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
+[English](README.md) · [Français](README.fr.md) · [Roadmap](ROADMAP.md) · [Voices tool](https://github.com/sammgelfond/citizen-telemetry-voices) · [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
 
 https://github.com/user-attachments/assets/35ad87e8-4510-4528-97db-61b1f9aa054d
 
@@ -36,6 +36,7 @@ The screenshots show illustrative preview data.
 - Click **⛶ FULL SCREEN** to show the dashboard alone on the whole screen, like the COCKPIT pages.
 - Press **F11** (or click **⛶ F11** at the top right) to put any window of the app full screen, with no title bar; **F11** or **Esc** brings it back. Each window opens again where you left it, full screen if it was.
 - Create sound alerts for telemetry values and game events, with repeat intervals and per-alert volume. Type in the list's search box to find a value fast.
+- Make an alert speak instead of beeping: pick one of 49 ready-made lines ("Shields down", "Fuel low", "Gear down"…) in three voices, plain, after a cockpit chime or over the radio. Need another line? Make it with **[Citizen Telemetry Voices](https://github.com/sammgelfond/citizen-telemetry-voices)**, a free companion tool with the same voices: one click and it shows up under **MY LINES**.
 - Save and load named sound profiles.
 - Click **⧉ OPEN … IN NEW WINDOW** to move any tab to its own window, for example the COCKPIT on a second screen. Only the main window opens at launch; a detached window reopens where you last left it.
 - Build your own button panels in the **COCKPIT** tab: each button presses one of your Star Citizen keybinds (tap or hold, with Ctrl/Shift/Alt) and lights up from the real game state, for example LANDING GEAR glows when the gear is down and blinks while it moves.

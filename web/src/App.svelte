@@ -11,6 +11,7 @@
     replaceSoundAlerts,
     saveSoundAlert,
     isMyVoiceLines,
+    VOICES_TOOL_URL,
     soundName,
     voiceLine,
     type MyVoiceLine,
@@ -2723,6 +2724,11 @@
           <p>ONE PICKER · YOUR RULES · LOCAL AUDIO</p>
           <h2>SOUND ALERTS</h2>
           <span>Choose any telemetry field or game event, then decide when its sound should play.</span>
+          <span class="voices-tool-hint">
+            Want a line that is not in the VOICE list? Make it with
+            <a href={VOICES_TOOL_URL} target="_blank" rel="noreferrer">CITIZEN TELEMETRY VOICES ↗</a>
+            (free, same voices): it shows up under MY LINES.
+          </span>
         </div>
         <div class="sound-alerts-status" class:error={soundStatusTone === "error"} aria-live="polite">
           {soundStatus}
