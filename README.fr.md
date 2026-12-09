@@ -4,7 +4,7 @@
 
 **Tableau de bord en direct et panneaux de cockpit pour Star Citizen, sur votre PC et votre téléphone.**
 
-[English](README.md) · [Français](README.fr.md) · [![Me soutenir sur Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
+[English](README.md) · [Français](README.fr.md) · [Feuille de route](ROADMAP.md) · [![Me soutenir sur Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
 
 https://github.com/user-attachments/assets/d4108955-4509-4c8d-be7f-8c3f2d3e6972
 
@@ -194,6 +194,7 @@ Les joueurs partagent leurs panneaux COCKPIT dans les [discussions Panels](../..
 
 - **Un bug ou une idée :** [ouvrez une issue](../../issues/new/choose) et choisissez **Bug report** ou **Idea or request** (formulaires en anglais, mais vous pouvez écrire en français). Le formulaire demande ce qui aide : votre version (**⚙ SETTINGS → UPDATES**), où ça se passe et comment le reproduire. Joignez le fichier de diagnostic de **⚙ SETTINGS → BUG REPORT → SAVE DIAGNOSTIC FILE** : il contient le journal et l’état de l’application, sans votre nom d’utilisateur Windows, le nom du PC ni vos adresses. Cachez votre nom d’utilisateur Windows et votre pseudo dans les captures.
 - **Ce qui a changé à chaque version :** [CHANGELOG.md](CHANGELOG.md) (en anglais).
+- **Ce qui est prévu :** [ROADMAP.md](ROADMAP.md) (en anglais).
 - **Un problème de sécurité :** signalez-le en privé, comme l’explique [SECURITY.md](SECURITY.md), et non dans une issue publique.
 
 ## Soutenir le projet

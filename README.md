@@ -4,7 +4,7 @@
 
 **Live dashboard and cockpit panels for Star Citizen, on your PC and your phone.**
 
-[English](README.md) · [Français](README.fr.md) · [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
+[English](README.md) · [Français](README.fr.md) · [Roadmap](ROADMAP.md) · [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
 
 https://github.com/user-attachments/assets/35ad87e8-4510-4528-97db-61b1f9aa054d
 
@@ -194,6 +194,7 @@ Players share their COCKPIT panels in the [Panels discussions](../../discussions
 
 - **Bug or idea:** [open an issue](../../issues/new/choose) and pick **Bug report** or **Idea or request**. The form asks for what helps: your version (**⚙ SETTINGS → UPDATES**), where it happens and how to make it happen again. Attach the diagnostic file from **⚙ SETTINGS → BUG REPORT → SAVE DIAGNOSTIC FILE**: it holds the app's log and state, with your Windows user name, PC name and addresses taken out. Hide your Windows user name and your handle in screenshots.
 - **What changed in each version:** [CHANGELOG.md](CHANGELOG.md).
+- **What is planned next:** [ROADMAP.md](ROADMAP.md).
 - **A security problem:** please report it privately, as [SECURITY.md](SECURITY.md) explains, not in a public issue.
 
 ## Support the project
