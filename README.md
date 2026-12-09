@@ -26,7 +26,11 @@ The screenshots show illustrative preview data.
 
 | Sound alerts | Alert rule |
 | --- | --- |
-| ![Sound alerts and saved profiles](screenshots/sound-alerts.png) | ![Sound alert repeat and volume controls](screenshots/sound-alert-rule.png) |
+| ![Sound alerts and saved profiles](screenshots/sound-alerts.png) | ![A sound alert that speaks: the Gear down line in Heart's voice, after a cockpit chime](screenshots/sound-alert-rule.png) |
+
+| HUDs over the game | Logbook |
+| --- | --- |
+| ![The HUDS tab: a see-through FLIGHT HUD, the HUD key and the ready-made HUDs](screenshots/huds.png) | ![The LOGBOOK: every session read from the game's logs, with totals](screenshots/logbook.png) |
 
 ## What you can do
 

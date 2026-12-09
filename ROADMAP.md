@@ -5,8 +5,8 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>1.0.0-rc.5 in testing<br/><br/>HUDs over the game<br/>LOGBOOK<br/>New cockpit panels"]
-    NEXT["🎯 <b>NEXT</b><br/>1.0.0<br/><br/>Ready-made HUDs ✅<br/>Voice alerts ✅<br/>Fixes from your reports<br/>Fresh screenshots<br/>First stable release"]
+    NOW["🧪 <b>NOW</b><br/>1.0.0 released<br/><br/>Voice alerts and MY LINES<br/>HUDs over the game<br/>LOGBOOK"]
+    NEXT["🎯 <b>NEXT</b><br/>1.0.x<br/><br/>Fixes from your reports"]
     LATER["💡 <b>AFTER 1.0</b><br/><br/>LOGBOOK export and stats<br/>Phone vibration<br/>Flight charts"]
     GAME["⏳ <b>WHEN THE GAME SENDS IT</b><br/><br/>Quantum travel, location<br/>Tracked contract<br/>Shields, hull, NAV / SCM"]
 
@@ -31,22 +31,23 @@ flowchart LR
 | ⏳ | Ready or planned, but waiting for Star Citizen to send the values |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: testing 1.0.0-rc.5
+## 🧪 Now: 1.0.0
 
-The newest release. These parts have not been tried much in real play yet, so your reports count most here.
+The first stable release. These parts have not been tried much in real play yet, so your reports count most here.
+
+- [ ] **Voice alerts** in real play: the lines, the COCKPIT CHIME and RADIO sounds, SAY TWICE, and your own lines from [Citizen Telemetry Voices](https://github.com/sammgelfond/citizen-telemetry-voices) under MY LINES. Tell us if a word sounds wrong.
+- [ ] **Ready-made HUDs** (COMBAT, LANDING, ON FOOT, MISSION) showing at the right moment.
 
 - [ ] **HUDs over the game** with Star Citizen in **Borderless** window mode: they stay on top (also after Alt+Tab), clicks reach the game, the game keeps the focus, MOVE HUDS drags and resizes them, the HUD key hides and shows them, and ON FOOT / IN A SHIP HUDs appear and disappear when they should.
 - [ ] **LOGBOOK** with your own past sessions, in its own window and on the phone.
 - [ ] **New cockpit panels** (FLIGHT, COMBAT, SYSTEMS, SALVAGE, MINING): every button pressing the right key in game, the targeting keypad and power rockers included.
-- [ ] **The update from 1.0.0-rc.4** (INSTALL & RESTART).
+- [ ] **The update from 1.0.0-rc.5** (INSTALL & RESTART).
 
-## 🎯 Next: 1.0.0
+## 🎯 Next: 1.0.x
 
-- [x] **Ready-made HUDs** for COMBAT, LANDING, ON FOOT and MISSION, each shown at the right moment (done, in the next version).
-- [x] **Voice alerts**: an alert can say a line ("Shields down", "Fuel low") in one of three voices, offline (done, in the next version).
-- [ ] Fix what the rc.5 testing turns up.
-- [ ] New screenshots in the README, showing the HUDs and the LOGBOOK.
-- [ ] **1.0.0**, the first stable release, once no serious bug is left.
+- [ ] Fix what the 1.0.0 testing turns up, in small 1.0.x updates.
+
+Done in 1.0.0: ready-made HUDs, voice alerts with your own lines, the two-column ALERTS & SOUNDS, new README screenshots with the HUDs and the LOGBOOK.
 
 ## 💡 After 1.0
 

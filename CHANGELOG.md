@@ -5,6 +5,10 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+## 1.0.0 (2026-12-09)
+
+The first stable version. Everything from the release candidates, plus:
+
 - **ALERTS & SOUNDS in two columns.** On a wide window your alerts now sit side by side, so
   you see twice as many without scrolling; a narrow window keeps one column.
 - **Voice alerts.** In **ALERTS & SOUNDS**, each alert can now say a line instead of playing an

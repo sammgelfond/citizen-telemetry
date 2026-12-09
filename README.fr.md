@@ -26,7 +26,11 @@ Les captures montrent des données de démonstration.
 
 | Alertes sonores | Règle d’alerte |
 | --- | --- |
-| ![Alertes sonores et profils enregistrés](screenshots/sound-alerts.png) | ![Répétition et volume des alertes sonores](screenshots/sound-alert-rule.png) |
+| ![Alertes sonores et profils enregistrés](screenshots/sound-alerts.png) | ![Une alerte qui parle : la phrase Gear down avec la voix de Heart, après un carillon cockpit](screenshots/sound-alert-rule.png) |
+
+| HUDs par-dessus le jeu | Journal de bord |
+| --- | --- |
+| ![L’onglet HUDS : un HUD FLIGHT transparent, la touche des HUDs et les HUDs prêts à l’emploi](screenshots/huds.png) | ![Le LOGBOOK : chaque session lue dans les journaux du jeu, avec les totaux](screenshots/logbook.png) |
 
 ## Fonctionnalités
 
