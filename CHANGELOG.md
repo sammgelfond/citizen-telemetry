@@ -5,6 +5,14 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **Ready-made HUDs for what you are doing.** In the HUDS tab, **+ NEW HUD → READY FOR** adds a
+  HUD already set up for one moment of play, with its SHOW rule set: **COMBAT** (weapons,
+  countermeasures, speed, G-force, shields and hull; in a ship), **LANDING** (height above the
+  ground, vertical speed, speed and LANDED; in a ship), **ON FOOT** (health, oxygen, radiation,
+  body and outside temperature, breathable air; on foot and in EVA) and **MISSION** (the mission
+  you track; always). Hover a button to see what it holds. Each opens in the HUD editor to change
+  at will. The game sends nothing about mining or salvage, so there is no HUD for them.
+
 ## 1.0.0-rc.5 (2026-12-09)
 
 - **HUD over the game.** A new **HUDS** tab shows a small see-through strip of

@@ -309,7 +309,7 @@
   const conditionText = (hud: Hud) =>
     showText(hud.show, (field) => fields.find((item) => item.path === field)?.label ?? field.split(".").pop() ?? field, (value) => enumLabels[value] ?? value);
 
-  const presetLabel = (preset: HudPreset) => (preset.id === "empty" ? "EMPTY" : preset.id.toUpperCase());
+  const presetLabel = (preset: HudPreset) => (preset.id === "empty" ? "EMPTY" : preset.name.replace(/ HUD$/, ""));
 
   onMount(() => {
     void run(async () => {
@@ -462,12 +462,18 @@
   <section class="new-section" aria-label="New HUD">
     <h3>+ NEW HUD{full ? ` · ${MAX_HUDS} AT MOST` : ""}</h3>
     <div class="row">
-      {#each HUD_PRESETS as preset (preset.id)}
+      {#each HUD_PRESETS.filter((preset) => preset.kind === "shape") as preset (preset.id)}
         <button class="button" disabled={busy || full} onclick={() => addPreset(preset)}>{presetLabel(preset)}</button>
       {/each}
       <button class="button" disabled={busy || full} aria-expanded={picking} onclick={() => void startPicking()}>FROM A PANEL…</button>
       <button class="button" disabled={busy || full} onclick={() => fileInput?.click()}>IMPORT FILE…</button>
       <input bind:this={fileInput} type="file" accept=".json,application/json" hidden onchange={importFile} />
+    </div>
+    <div class="row">
+      <span class="row-label">READY FOR</span>
+      {#each HUD_PRESETS.filter((preset) => preset.kind === "activity") as preset (preset.id)}
+        <button class="button" disabled={busy || full} title={preset.hint} onclick={() => addPreset(preset)}>{presetLabel(preset)}</button>
+      {/each}
     </div>
 
     {#if picking && panels}
@@ -551,7 +557,8 @@
     letter-spacing: 0.12em;
   }
 
-  h3 {
+  h3,
+  .row-label {
     color: var(--muted);
     font: 700 0.7rem var(--font-mono);
     letter-spacing: 0.12em;

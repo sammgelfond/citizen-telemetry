@@ -108,6 +108,30 @@ test("a ready-made HUD gets fresh ids and keeps its places", () => {
   assert.ok(taken.has(hud.id));
 });
 
+test("ready-made activity HUDs come with a hint and their show rule", () => {
+  const make = (id) => ({ id: "x", type: "display", label: id, pos: null });
+  const ids = new Set();
+  for (const preset of HUD_PRESETS) {
+    assert.ok(!ids.has(preset.id), preset.id);
+    ids.add(preset.id);
+    assert.ok(["shape", "activity"].includes(preset.kind), preset.id);
+    assert.ok(preset.name.length <= MAX_NAME, preset.id);
+    const hud = hudFromPreset(preset, make, new Set());
+    assert.deepEqual(hud.show, preset.show ?? { when: "always", field: null, equals: null }, preset.id);
+    if (preset.kind !== "activity") continue;
+    assert.ok(preset.hint, preset.id);
+    assert.ok(preset.widgets.length > 0, preset.id);
+  }
+  const shows = Object.fromEntries(HUD_PRESETS.map((preset) => [preset.id, preset.show?.when ?? "always"]));
+  assert.equal(shows["combat"], "ship");
+  assert.equal(shows["landing"], "ship");
+  assert.equal(shows["on-foot"], "foot");
+  assert.equal(shows["mission"], "always");
+  // The HUD gets its own copy of the rule.
+  const combat = HUD_PRESETS.find((preset) => preset.id === "combat");
+  assert.notEqual(hudFromPreset(combat, make, new Set()).show, combat.show);
+});
+
 test("a duplicate is hidden, not placed, under new ids", () => {
   const original = { ...hud, x: 10, y: 20, buttons: [{ id: "w1", type: "display", label: "S", pos: { page: 0, x: 0, y: 0, w: 4, h: 4 } }] };
   const copy = duplicateHud(original, hudIds([original]));

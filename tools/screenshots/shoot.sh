@@ -7,6 +7,7 @@
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open;
 # cockpit-binds: the FROM GAME KEYBINDS list open; REALGAME=1 reads the installed game's binds, for a local check only),
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…e: the DASHBOARD tab's own cards, e has MISSIONS; cockpit-cards-list: three of them saved; cockpit-edit / cockpit-edit-folded: the editor, with its side columns open or folded;
+# huds-preset-combat|landing|on-foot|mission: a ready-made HUD added (it opens in the HUD editor);
 # cockpit-presets: the + PANEL menu; cockpit-preset-flight|combat|systems|salvage|mining (add -2 for page 2): a ready-made panel added;
 # cockpit-panel-export / cockpit-panel-import: a panel written to a file, a panel file imported;
 # cockpit-trash / cockpit-trash-done: the HORN widget dragged over INSERT to delete it, then let go;
@@ -137,6 +138,7 @@ for name in "${NAMES[@]}"; do
     huds-from-panel) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot huds-from-panel 1600 huds "FROM A PANEL…" ;;
     huds-edit) shot huds-edit 1100 huds EDIT "SPEED" ;;
     huds-edit-empty) shot huds-edit-empty 900 huds EMPTY ;;
+    huds-preset-*) PRESET=${name#huds-preset-}; shot "$name" 900 huds "$(printf %s "${PRESET//-/ }" | tr a-z A-Z)" ;;
     huds-edit-show) shot huds-edit-show 700 huds EDIT "ON A VALUE" ;;
     sound-alerts-picker) shot sound-alerts-picker 900 alerts NOCLICK "What to listen for" ;;
     *) echo "Unknown picture: $name" >&2 ;;

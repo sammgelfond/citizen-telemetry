@@ -167,14 +167,29 @@ export const HUD_WIDGET_TYPES = ["display", "card", "decor"] as const;
 
 /** A widget of a ready-made HUD: an INSERT template (templates.ts) at a place on the 48×27 grid. */
 type PresetWidget = { template: string; x: number; y: number; w: number; h: number };
-export type HudPreset = { id: string; name: string; width: number; height: number; background: HudBackground; widgets: PresetWidget[] };
+/**
+ * `kind`: "shape" (a layout of flight values to change at will) or "activity" (one moment of play,
+ * with its SHOW rule already set and a `hint` for the button). A missing `show` means always.
+ */
+export type HudPreset = {
+  id: string;
+  name: string;
+  kind: "shape" | "activity";
+  hint?: string;
+  width: number;
+  height: number;
+  background: HudBackground;
+  show?: HudShow;
+  widgets: PresetWidget[];
+};
 
 /** + NEW HUD starting points; every one opens in the HUD editor to be changed at will. */
 export const HUD_PRESETS: readonly HudPreset[] = [
-  { id: "empty", name: "NEW HUD", width: 400, height: 120, background: "glass", widgets: [] },
+  { id: "empty", name: "NEW HUD", kind: "shape", width: 400, height: 120, background: "glass", widgets: [] },
   {
     id: "strip",
     name: "STRIP HUD",
+    kind: "shape",
     width: 520,
     height: 76,
     background: "glass",
@@ -188,6 +203,7 @@ export const HUD_PRESETS: readonly HudPreset[] = [
   {
     id: "tiles",
     name: "TILES HUD",
+    kind: "shape",
     width: 300,
     height: 200,
     background: "solid",
@@ -201,6 +217,7 @@ export const HUD_PRESETS: readonly HudPreset[] = [
   {
     id: "column",
     name: "COLUMN HUD",
+    kind: "shape",
     width: 170,
     height: 300,
     background: "glass",
@@ -210,6 +227,67 @@ export const HUD_PRESETS: readonly HudPreset[] = [
       { template: "hydrogen-bar", x: 0, y: 14, w: 48, h: 7 },
       { template: "quantum-bar", x: 0, y: 21, w: 48, h: 6 }
     ]
+  },
+  {
+    id: "combat",
+    name: "COMBAT HUD",
+    kind: "activity",
+    hint: "Weapons, countermeasures, speed, G-force, shields and hull. Shows in a ship.",
+    width: 600,
+    height: 270,
+    background: "glass",
+    show: { when: "ship", field: null, equals: null },
+    widgets: [
+      { template: "card-weapons", x: 0, y: 0, w: 30, h: 27 },
+      { template: "speed", x: 30, y: 0, w: 18, h: 7 },
+      { template: "g-gauge", x: 30, y: 7, w: 18, h: 9 },
+      { template: "shields-segments", x: 30, y: 16, w: 18, h: 5 },
+      { template: "hull-bar", x: 30, y: 21, w: 18, h: 6 }
+    ]
+  },
+  {
+    id: "landing",
+    name: "LANDING HUD",
+    kind: "activity",
+    hint: "Height above the ground, vertical speed, speed and LANDED. Shows in a ship.",
+    width: 520,
+    height: 76,
+    background: "glass",
+    show: { when: "ship", field: null, equals: null },
+    widgets: [
+      { template: "radar-altitude", x: 0, y: 0, w: 14, h: 27 },
+      { template: "vertical-speed", x: 14, y: 0, w: 13, h: 27 },
+      { template: "speed", x: 27, y: 0, w: 12, h: 27 },
+      { template: "landed", x: 39, y: 0, w: 9, h: 27 }
+    ]
+  },
+  {
+    id: "on-foot",
+    name: "ON FOOT HUD",
+    kind: "activity",
+    hint: "Health, oxygen, radiation, body and outside temperature, breathable air. Shows on foot and in EVA.",
+    width: 390,
+    height: 150,
+    background: "glass",
+    show: { when: "foot", field: null, equals: null },
+    widgets: [
+      { template: "pilot-health", x: 0, y: 0, w: 16, h: 13 },
+      { template: "oxygen", x: 16, y: 0, w: 16, h: 13 },
+      { template: "radiation", x: 32, y: 0, w: 16, h: 13 },
+      { template: "body-temp", x: 0, y: 13, w: 16, h: 14 },
+      { template: "outside-temp", x: 16, y: 13, w: 16, h: 14 },
+      { template: "breathable", x: 32, y: 13, w: 16, h: 14 }
+    ]
+  },
+  {
+    id: "mission",
+    name: "MISSION HUD",
+    kind: "activity",
+    hint: "The mission you track and its objectives. Always shown.",
+    width: 300,
+    height: 280,
+    background: "glass",
+    widgets: [{ template: "card-missions", x: 0, y: 0, w: 48, h: 27 }]
   }
 ];
 
@@ -237,7 +315,7 @@ function blankHud(name: string, width: number, height: number, background: HudBa
  * passed in: this module cannot import them); null when the template is gone.
  */
 export function hudFromPreset(preset: HudPreset, make: (template: string) => CockpitButton | null, taken: Set<string>): Hud {
-  const hud = blankHud(preset.name, preset.width, preset.height, preset.background, taken);
+  const hud = { ...blankHud(preset.name, preset.width, preset.height, preset.background, taken), show: { ...(preset.show ?? SHOW_ALWAYS) } };
   for (const { template, x, y, w, h } of preset.widgets) {
     const button = make(template);
     if (!button) continue;

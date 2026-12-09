@@ -6,8 +6,8 @@ feedback and with Star Citizen's patches: nothing here has a date.
 ```mermaid
 flowchart LR
     NOW["🧪 <b>NOW</b><br/>1.0.0-rc.5 in testing<br/><br/>HUDs over the game<br/>LOGBOOK<br/>New cockpit panels"]
-    NEXT["🎯 <b>NEXT</b><br/>1.0.0<br/><br/>Fixes from your reports<br/>Fresh screenshots<br/>First stable release"]
-    LATER["💡 <b>AFTER 1.0</b><br/><br/>LOGBOOK export and stats<br/>Ready-made HUDs<br/>Voice alerts<br/>Phone vibration<br/>Flight charts"]
+    NEXT["🎯 <b>NEXT</b><br/>1.0.0<br/><br/>Ready-made HUDs ✅<br/>Fixes from your reports<br/>Fresh screenshots<br/>First stable release"]
+    LATER["💡 <b>AFTER 1.0</b><br/><br/>LOGBOOK export and stats<br/>Voice alerts<br/>Phone vibration<br/>Flight charts"]
     GAME["⏳ <b>WHEN THE GAME SENDS IT</b><br/><br/>Quantum travel, location<br/>Tracked contract<br/>Shields, hull, NAV / SCM"]
 
     NOW --> NEXT --> LATER
@@ -42,6 +42,7 @@ The newest release. These parts have not been tried much in real play yet, so yo
 
 ## 🎯 Next: 1.0.0
 
+- [x] **Ready-made HUDs** for COMBAT, LANDING, ON FOOT and MISSION, each shown at the right moment (done, in the next version).
 - [ ] Fix what the rc.5 testing turns up.
 - [ ] New screenshots in the README, showing the HUDs and the LOGBOOK.
 - [ ] **1.0.0**, the first stable release, once no serious bug is left.
@@ -52,7 +53,6 @@ The newest release. These parts have not been tried much in real play yet, so yo
 | --- | --- |
 | **LOGBOOK export** | Save your sessions to a file, or copy a session summary ready to paste on Discord (no handle, no ids). |
 | **LOGBOOK stats** | Hours played per week, the ships you fly most, missions completed and failed by type. |
-| **Ready-made HUDs** | MINING, SALVAGE and COMBAT HUDs to start from, like the cockpit's ready-made panels. |
 | **Voice alerts** | A spoken line beside the alert sounds ("Shields down", "Fuel low"), made by Windows, without internet. |
 | **Phone vibration** | A short buzz when you press a cockpit button on the phone, with a switch to turn it off. |
 | **Flight charts** | Curves of a recorded flight (speed, fuel, quantum jumps), read from RECORD TELEMETRY files. |
