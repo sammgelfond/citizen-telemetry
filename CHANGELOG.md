@@ -5,7 +5,9 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
-- **HUD over the game (first step).** A new **HUDS** tab shows a small see-through strip of
+## 1.0.0-rc.5 (2026-12-09)
+
+- **HUD over the game.** A new **HUDS** tab shows a small see-through strip of
   values (speed, G-force, hydrogen, quantum fuel) over the game. It is always on top, the mouse
   goes through it to the game, it never takes the focus and it stays out of the taskbar.
   **MOVE HUDS** lets you drag it where you want; **DONE MOVING** keeps that spot. It stays over
