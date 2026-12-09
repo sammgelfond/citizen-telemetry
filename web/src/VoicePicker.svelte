@@ -1,8 +1,28 @@
 <script lang="ts">
-  import { VOICE_LINES, VOICE_SPEAKERS, VOICE_STYLES, type VoiceChoice, type VoiceSpeaker, type VoiceStyle } from "./soundAlerts";
+  import {
+    MY_VOICE_PREFIX,
+    myVoiceName,
+    VOICE_LINES,
+    VOICE_SPEAKERS,
+    VOICE_STYLES,
+    type MyVoiceLine,
+    type VoiceChoice,
+    type VoiceSpeaker,
+    type VoiceStyle
+  } from "./soundAlerts";
 
   // A rule's spoken line: OFF keeps its audio file; picking a line replaces the file.
-  let { voice, label, onchange }: { voice: VoiceChoice | undefined; label: string; onchange: (voice: VoiceChoice | null) => void } = $props();
+  // MY LINES: the player's own, made with Citizen Telemetry Voices (no speaker to pick: the file has one).
+  let {
+    voice,
+    label,
+    myLines = [],
+    onchange
+  }: { voice: VoiceChoice | undefined; label: string; myLines?: readonly MyVoiceLine[]; onchange: (voice: VoiceChoice | null) => void } = $props();
+
+  const mine = $derived(myVoiceName(voice?.line));
+  // A line of mine that left the folder stays chosen (it plays nothing) until the player picks another.
+  const missing = $derived(mine !== null && !myLines.some((line) => line.id === mine) ? mine : null);
 
   const groups = [...new Set(VOICE_LINES.map((line) => line.group))].map((group) => ({
     group,
@@ -35,6 +55,16 @@
     <span>VOICE</span>
     <select value={voice?.line ?? ""} aria-label={`${label} spoken line`} onchange={pickLine}>
       <option value="">OFF · use an audio file</option>
+      {#if myLines.length || missing}
+        <optgroup label="MY LINES">
+          {#each myLines as line (line.id)}
+            <option value={MY_VOICE_PREFIX + line.id}>"{line.text}"{line.voice ? ` · ${line.voice}` : ""}</option>
+          {/each}
+          {#if missing}
+            <option value={MY_VOICE_PREFIX + missing}>{missing} · FILE MISSING</option>
+          {/if}
+        </optgroup>
+      {/if}
       {#each groups as { group, lines } (group)}
         <optgroup label={group}>
           {#each lines as line (line.id)}
@@ -45,6 +75,7 @@
     </select>
   </label>
   {#if voice}
+    {#if mine === null}
     <label>
       <span>SPEAKER</span>
       <select value={voice.speaker} aria-label={`${label} speaker`} onchange={pickSpeaker}>
@@ -53,6 +84,7 @@
         {/each}
       </select>
     </label>
+    {/if}
     <label>
       <span>SOUND</span>
       <select value={voice.style} aria-label={`${label} voice style`} onchange={pickStyle}>

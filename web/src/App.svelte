@@ -10,8 +10,10 @@
     removeSoundAlert,
     replaceSoundAlerts,
     saveSoundAlert,
+    isMyVoiceLines,
     soundName,
     voiceLine,
+    type MyVoiceLine,
     voiceUrl,
     type VoiceChoice,
     SOUND_ALERTS,
@@ -595,6 +597,19 @@
   // The search box matches the name and the field path. The labels show the live values,
   // so the groups are built only while the ALERTS tab is shown.
   $: alertsShown = activeTab === "alerts" && !shownTabDetached;
+  // MY LINES (Citizen Telemetry Voices writes them): read again each time ALERTS & SOUNDS shows,
+  // and when the window comes back to the front (the player may have just made one).
+  let myVoiceLines: MyVoiceLine[] = [];
+  $: if (alertsShown && usesSounds) void refreshMyVoiceLines();
+  async function refreshMyVoiceLines(): Promise<void> {
+    try {
+      const response = await fetch("/api/my-voices", { cache: "no-store" });
+      const lines = response.ok ? (await response.json())?.lines : null;
+      if (isMyVoiceLines(lines) && JSON.stringify(lines) !== JSON.stringify(myVoiceLines)) myVoiceLines = lines;
+    } catch {
+      // The list stays as it was; a chosen line still plays.
+    }
+  }
   $: alertSourceGroups = alertsShown ? getAlertSourceGroups(telemetryFields, values) : [];
   // The hidden cockpit stays mounted (unsaved edits) but does not follow the stream.
   $: cockpitShown = activeTab === "cockpit" && !shownTabDetached;
@@ -1189,7 +1204,7 @@
     const updated = { ...sound, volume };
     savedSounds = { ...savedSounds, [alertId]: updated };
     void storeSound(updated)
-      .then(() => setSoundStatus(`VOLUME SAVED · ${sound.label ?? (soundName(sound) || alertId)} · ${volume}%`))
+      .then(() => setSoundStatus(`VOLUME SAVED · ${sound.label ?? (soundName(sound, myVoiceLines) || alertId)} · ${volume}%`))
       .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE VOLUME · ${String(error)}`, true));
   }
 
@@ -1310,7 +1325,7 @@
     savedSounds = { ...savedSounds, [alertId]: updated };
     void storeSound(updated)
       .then(() => {
-        setSoundStatus(voice ? `VOICE SAVED · ${soundName(updated)}` : "VOICE OFF · CHOOSE AN AUDIO FILE");
+        setSoundStatus(voice ? `VOICE SAVED · ${soundName(updated, myVoiceLines)}` : "VOICE OFF · CHOOSE AN AUDIO FILE");
         if (voice) playSound(alertId);
       })
       .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE VOICE · ${String(error)}`, true));
@@ -1323,7 +1338,7 @@
     const updated = { ...sound, enabled };
     savedSounds = { ...savedSounds, [alertId]: updated };
     void storeSound(updated)
-      .then(() => setSoundStatus(`${enabled ? "ENABLED" : "DISABLED"} · ${soundName(sound)}`))
+      .then(() => setSoundStatus(`${enabled ? "ENABLED" : "DISABLED"} · ${soundName(sound, myVoiceLines)}`))
       .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE SOUND SETTING · ${String(error)}`, true));
   }
 
@@ -1352,7 +1367,7 @@
         twice: sound.voice.twice === true,
         volume: (sound.volume ?? 80) / 100
       });
-      setSoundStatus(`PLAYING · ${soundName(sound)}`);
+      setSoundStatus(`PLAYING · ${soundName(sound, myVoiceLines)}`);
       return;
     }
     if (!sound?.audio) return;
@@ -2210,6 +2225,9 @@
 </svelte:head>
 
 <svelte:window
+  onfocus={() => {
+    if (alertsShown && usesSounds) void refreshMyVoiceLines();
+  }}
   onkeydown={(event) => {
     onWindowFullscreenKey(event);
     if (event.key === "Escape") {
@@ -2986,7 +3004,7 @@
               />
               <span>ENABLED</span>
             </label>
-            <VoicePicker voice={rule.voice} label={rule.label ?? "Alert"} onchange={(voice) => setSoundVoice(rule.id, voice)} />
+            <VoicePicker voice={rule.voice} label={rule.label ?? "Alert"} myLines={myVoiceLines} onchange={(voice) => setSoundVoice(rule.id, voice)} />
             <label class="sound-file-picker" title={rule.fileName ?? "Choose a local audio file"}>
               <span>{rule.fileName ?? (rule.voice ? "OR AN AUDIO FILE INSTEAD" : "CHOOSE AUDIO FILE")}</span>
               <input
@@ -3032,7 +3050,7 @@
               />
               <span>ENABLED</span>
             </label>
-            <VoicePicker voice={sound?.voice} label={alert.label} onchange={(voice) => setSoundVoice(alert.id, voice)} />
+            <VoicePicker voice={sound?.voice} label={alert.label} myLines={myVoiceLines} onchange={(voice) => setSoundVoice(alert.id, voice)} />
             <label class="sound-file-picker" title={sound?.fileName ?? "Choose a local audio file"}>
               <span>{sound?.fileName ?? (sound?.voice ? "OR AN AUDIO FILE INSTEAD" : "CHOOSE AUDIO FILE")}</span>
               <input

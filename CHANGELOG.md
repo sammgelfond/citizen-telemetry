@@ -17,6 +17,11 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   waiting is not queued again. Nothing changes until you pick a voice: your sound files stay as they
   are. Picking a file replaces the voice, and the other way round. Sound profiles keep the voice;
   older versions load such an alert without its sound.
+- **Your own voice lines.** Make any line you like with
+  [Citizen Telemetry Voices](https://github.com/sammgelfond/citizen-telemetry-voices) (a separate
+  tool, same voices) and click **+ ADD TO CITIZEN TELEMETRY**: it shows up in **VOICE** under
+  **MY LINES**, with the same **SOUND** and **SAY TWICE** choices. The list updates when you come
+  back to the app.
 
 - **Ready-made HUDs for what you are doing.** In the HUDS tab, **+ NEW HUD → READY FOR** adds a
   HUD already set up for one moment of play, with its SHOW rule set: **COMBAT** (weapons,

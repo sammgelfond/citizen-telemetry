@@ -148,12 +148,42 @@ export const VOICE_LINES: readonly VoiceLine[] = [
  */
 export type VoiceChoice = { line: string; speaker: VoiceSpeaker; style: VoiceStyle; twice?: boolean };
 
+/**
+ * The player's own lines, made with Citizen Telemetry Voices and listed by `GET /api/my-voices`
+ * (`my_voices.py`, same name rule). A choice names one as `my:<name>`; its speaker is kept but
+ * not used (the file already has a voice).
+ */
+export const MY_VOICE_PREFIX = "my:";
+export type MyVoiceLine = { id: string; text: string; voice: string };
+const MY_VOICE_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+/** The file name of a `my:` line, else null (a shipped line or not a valid name). */
+export function myVoiceName(line: unknown): string | null {
+  if (typeof line !== "string" || !line.startsWith(MY_VOICE_PREFIX)) return null;
+  const name = line.slice(MY_VOICE_PREFIX.length);
+  return MY_VOICE_NAME.test(name) ? name : null;
+}
+
+export function isMyVoiceLines(value: unknown): value is MyVoiceLine[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (line) =>
+        typeof line === "object" &&
+        line !== null &&
+        MY_VOICE_NAME.test((line as MyVoiceLine).id) &&
+        typeof (line as MyVoiceLine).text === "string" &&
+        typeof (line as MyVoiceLine).voice === "string"
+    )
+  );
+}
+
 export function isVoiceChoice(value: unknown): value is VoiceChoice {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const { line, speaker, style, twice } = value as Record<string, unknown>;
   return (
     (twice === undefined || typeof twice === "boolean") &&
-    VOICE_LINES.some((entry) => entry.id === line) &&
+    (VOICE_LINES.some((entry) => entry.id === line) || myVoiceName(line) !== null) &&
     VOICE_SPEAKERS.some((entry) => entry.id === speaker) &&
     VOICE_STYLES.some((entry) => entry.id === style)
   );
@@ -163,8 +193,10 @@ export function voiceLine(id: string): VoiceLine | undefined {
   return VOICE_LINES.find((entry) => entry.id === id);
 }
 
-/** The shipped file of a line, served from web/dist. */
+/** The file of a line: shipped ones from web/dist, the player's own from the settings folder. */
 export function voiceUrl(choice: Pick<VoiceChoice, "line" | "speaker">): string {
+  const mine = myVoiceName(choice.line);
+  if (mine !== null) return `/api/my-voices/${mine}`;
   return `/voices/${choice.speaker}/${choice.line}.ogg`;
 }
 
@@ -174,7 +206,12 @@ export function hasSound(rule: Pick<StoredSoundAlert, "audio" | "voice"> | undef
 }
 
 /** What a rule plays, in words: the file name or the spoken line. */
-export function soundName(rule: Pick<StoredSoundAlert, "fileName" | "voice"> | undefined): string {
+export function soundName(rule: Pick<StoredSoundAlert, "fileName" | "voice"> | undefined, myLines: readonly MyVoiceLine[] = []): string {
+  const mine = myVoiceName(rule?.voice?.line);
+  if (mine !== null) {
+    const line = myLines.find((entry) => entry.id === mine);
+    return `"${line?.text ?? mine}" · MY LINE`;
+  }
   if (rule?.voice) {
     const line = voiceLine(rule.voice.line);
     const speaker = VOICE_SPEAKERS.find((entry) => entry.id === rule.voice?.speaker);

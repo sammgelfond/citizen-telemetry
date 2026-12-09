@@ -9,7 +9,9 @@ import {
   detectSoundAlerts,
   hasSound,
   isSoundAlertConditionActive,
+  isMyVoiceLines,
   isVoiceChoice,
+  myVoiceName,
   parseSoundProfileData,
   parseSoundProfileFile,
   soundName,
@@ -305,4 +307,20 @@ test("a rule speaks a known line or plays a file, never both", () => {
   assert.throws(() =>
     parseSoundProfileData({ format: "citizen-telemetry-sound-profile", version: 1, name: "Bad", alerts: [{ ...rule, voice: { ...voice, speaker: "x" } }] })
   );
+});
+
+test("a rule can speak one of the player's own lines", () => {
+  const voice = { line: "my:shields-down-heart", speaker: "heart", style: "radio" };
+  assert.ok(isVoiceChoice(voice));
+  assert.equal(myVoiceName(voice.line), "shields-down-heart");
+  assert.equal(voiceUrl(voice), "/api/my-voices/shields-down-heart");
+  for (const line of ["my:", "my:../x", "my:Shields", "my:a/b", "shields-down-heart"]) {
+    assert.equal(myVoiceName(line), null, line);
+  }
+  assert.ok(!isVoiceChoice({ ...voice, line: "my:../secret" }));
+  assert.equal(soundName({ voice }, [{ id: "shields-down-heart", text: "Shields down!", voice: "Heart" }]), '"Shields down!" · MY LINE');
+  assert.equal(soundName({ voice }), '"shields-down-heart" · MY LINE');
+  assert.ok(isMyVoiceLines([{ id: "a-1", text: "A", voice: "" }]));
+  assert.ok(!isMyVoiceLines([{ id: "../a", text: "A", voice: "" }]));
+  assert.ok(!isMyVoiceLines({ lines: [] }));
 });

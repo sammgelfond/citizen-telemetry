@@ -358,6 +358,7 @@ app.remote = _DemoRemote(demo / "phone.json")
 app.templates = _DemoTemplates(demo / "templates.json")
 app.template_export_dir = demo / "saves" / "templates"
 app.panel_export_dir = demo / "saves" / "panels"
+app.my_voices_dir = demo / "voices"  # never the player's own lines
 save_controls(app.controls_path, {"panels": [
     {"id": "landing", "title": "LANDING", "buttons": [
         button("gear", "LANDING GEAR", key("KeyN", "N"), "vehicle.state.flight.state.gear"),

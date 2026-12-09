@@ -20,6 +20,7 @@ from app_updates import AppUpdates, updates_settings_path
 
 from app_themes import app_theme_path, load_app_theme, save_app_theme, APP_THEMES
 from cockpit_images import CockpitImages, cockpit_images_directory
+from my_voices import list_lines, my_voices_directory, read_line
 from controls import MAIN_ACTION, DEFAULT_CONTROLS, controls_path, find_action, find_button, validate_controls
 from sc_keybinds import (
     BRANCHES,
@@ -180,6 +181,8 @@ class TelemetryWebApp:
         self.updates = AppUpdates(updates_settings_path())
         self._tasks: set[asyncio.Task[Any]] = set()
         self.cockpit_images = CockpitImages(cockpit_images_directory())
+        # The player's own spoken lines (Citizen Telemetry Voices writes them; read only here).
+        self.my_voices_dir = my_voices_directory()
         self.templates = TemplateStore(templates_path())
         self.template_export_dir = TEMPLATE_EXPORT_DIR
         self.panel_export_dir = PANEL_EXPORT_DIR
@@ -390,6 +393,8 @@ class TelemetryWebApp:
         app.router.add_get("/api/sound-profiles", self._get_sound_profiles)
         app.router.add_post("/api/sound-profiles", self._save_sound_profile)
         app.router.add_get("/api/sound-profiles/{profile_id}", self._load_sound_profile)
+        app.router.add_get("/api/my-voices", self._get_my_voices)
+        app.router.add_get("/api/my-voices/{name}", self._get_my_voice)
         # The player's widget templates: edited on the PC only, never from a phone.
         app.router.add_get("/api/templates", self._get_templates)
         app.router.add_post("/api/templates", self._save_templates)
@@ -1291,6 +1296,17 @@ class TelemetryWebApp:
             return web.json_response({"error": "No image for this ship."}, status=404)
         data, content_type = found
         return web.Response(body=data, content_type=content_type, headers={"Cache-Control": "private, max-age=86400"})
+
+    async def _get_my_voices(self, _request: web.Request) -> web.Response:
+        lines = await asyncio.to_thread(list_lines, self.my_voices_dir)
+        return web.json_response({"lines": lines}, headers={"Cache-Control": "no-store"})
+
+    async def _get_my_voice(self, request: web.Request) -> web.Response:
+        data = await asyncio.to_thread(read_line, self.my_voices_dir, request.match_info.get("name"))
+        if data is None:
+            return web.json_response({"error": "No such line."}, status=404)
+        # The tool may write a line again under the same name: never keep an old copy.
+        return web.Response(body=data, content_type="audio/ogg", headers={"Cache-Control": "no-cache"})
 
     async def _get_cockpit_image(self, request: web.Request) -> web.Response:
         found = await asyncio.to_thread(self.cockpit_images.read, request.match_info.get("name"))
