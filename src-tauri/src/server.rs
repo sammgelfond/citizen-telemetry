@@ -22,7 +22,7 @@ use axum::{
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
-use tauri::WebviewWindow;
+use tauri::{AppHandle, WebviewWindow};
 use tokio::{
     net::TcpListener,
     sync::{Notify, watch},
@@ -34,6 +34,7 @@ use crate::{
     frame::Values,
     game, game_log,
     game_tables::{self, GameTables, Tables},
+    hud_key::HudKey,
     hud_windows::HudWindows,
     huds,
     injuries::{self, Cleared, Injury},
@@ -50,6 +51,7 @@ use crate::{
     ship_images::{self, ShipImages},
     sounds,
     telemetry::{self, End, News, Prepared, Refusal},
+    windows::{self, AppWindows, TauriBackend, Windows},
 };
 
 const MAX_BODY: usize = 64 * 1024 * 1024;
@@ -104,6 +106,8 @@ pub struct App {
     pub keys: Arc<Sender>,
     huds: Mutex<Value>,
     hud_windows: OnceLock<HudWindows>,
+    pub hud_key: HudKey,
+    windows: OnceLock<AppWindows>,
     /// Held while a cockpit file is read, changed and written back.
     writing: Mutex<()>,
     /// The last file exported of each kind: SHOW FILE opens only these.
@@ -130,7 +134,13 @@ impl Live {
         })
     }
 
-    fn message(&self, tables: &Arc<GameTables>, hud_windows: Value, logbook: Value, (ship_images, images_cleared): (bool, i64)) -> String {
+    fn message(
+        &self,
+        tables: &Arc<GameTables>,
+        (windows, hud_windows): (Value, Value),
+        logbook: Value,
+        (ship_images, images_cleared): (bool, i64),
+    ) -> String {
         // The first reading takes a while: only once there is something to name.
         let named = game_tables::classes_on_screen(&self.values).next().is_some();
         let tables = self.branch.as_ref().filter(|_| named).and_then(|branch| tables.get(branch));
@@ -168,10 +178,10 @@ impl Live {
             "shipSpecs": tables.as_ref().map_or(Value::Null, |tables| tables.specs_on_screen(&self.values)),
             "shipImages": ship_images,
             "shipImagesCleared": images_cleared,
+            "windowsAvailable": windows["available"],
+            "detachedTabs": windows["tabs"],
+            "fullscreenWindows": windows["fullscreen"],
             // What follows is not ported yet: each says "nothing" the way the interface expects.
-            "windowsAvailable": false,
-            "detachedTabs": [],
-            "fullscreenWindows": [],
             "update": null,
             "phoneAccess": {"enabled": false, "listening": false, "phones": 0, "paired": 0, "pairing": false, "error": null},
         })
@@ -201,16 +211,20 @@ impl App {
     }
 
     fn message(&self) -> String {
-        let no_windows = || {
-            json!({
-                "available": false, "open": [], "moving": false, "off": false,
-                "toggleKey": null, "toggleKeyProblem": null,
-            })
-        };
+        let no_windows = || json!({"available": false, "open": [], "moving": false, "off": false});
         // Each has a lock of its own: never taken while the state's is held.
-        let hud_windows = self.hud_windows.get().map_or_else(no_windows, HudWindows::state);
+        let mut hud_windows = self.hud_windows.get().map_or_else(no_windows, HudWindows::state);
+        let (key, problem) = self.hud_key.state();
+        hud_windows["toggleKey"] = key;
+        hud_windows["toggleKeyProblem"] = problem.into();
+        let windows = self.windows.get();
+        let windows = json!({
+            "available": windows.is_some(),
+            "tabs": windows.map(Windows::open_tabs).unwrap_or_default(),
+            "fullscreen": windows.map(Windows::fullscreen).unwrap_or_default(),
+        });
         let (logbook, images) = (self.logbook.status(), self.ship_images.status());
-        self.live().message(&self.tables, hud_windows, logbook, images)
+        self.live().message(&self.tables, (windows, hud_windows), logbook, images)
     }
 
     /// The passphrase to send (typed, else the game's) with where it comes from.
@@ -278,9 +292,26 @@ impl App {
         self.hud_windows.get().and_then(HudWindows::main_window)
     }
 
-    /// The windows can open now: show the HUDs of last time. Not on the main thread.
-    pub fn attach_windows(&self, windows: HudWindows) {
+    /// The windows can open now: the main one, where it was. On the main thread.
+    pub fn open_main_window(&self, app: AppHandle, url: String) -> Result<(), String> {
+        let path = self.folder.join("windows.json");
+        self.windows.get_or_init(|| Windows::new(TauriBackend(app), url, path, self.changed.clone())).open_main()
+    }
+
+    pub fn windows(&self) -> Option<&AppWindows> {
+        self.windows.get()
+    }
+
+    /// Show the HUDs of last time and listen to their key. Not on the main thread.
+    pub fn attach_huds(self: &Arc<Self>, windows: HudWindows) {
         let _ = self.hud_windows.set(windows);
+        let app = self.clone();
+        self.hud_key.start(move || {
+            if let Some(windows) = app.hud_windows() {
+                windows.toggle_off();
+                app.changed.notify_one();
+            }
+        });
         if let Err(problem) = self.sync_huds() {
             eprintln!("{problem}");
         }
@@ -668,6 +699,7 @@ fn router(app: Shared) -> Router {
         .merge(keybinds::routes())
         .merge(packs::routes())
         .merge(huds::routes())
+        .merge(windows::routes())
         .merge(injuries::routes())
         .merge(logbook::routes())
         .merge(game_tables::routes())
@@ -714,6 +746,8 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         keys: Arc::new(keys),
         huds: Mutex::new(huds::load(&folder)),
         hud_windows: OnceLock::new(),
+        hud_key: HudKey::load(&folder),
+        windows: OnceLock::new(),
         writing: Mutex::new(()),
         exports: Mutex::default(),
         folder,

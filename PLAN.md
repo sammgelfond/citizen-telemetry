@@ -42,7 +42,9 @@ The Python app stays the one players get until the Rust one does everything it d
       Unlike the Python app, the database is read once for the three tables, kept in one file (`game-tables-LIVE.json`).
       Memory: the whole database is held during that reading, after a patch; then 7 to 16 MB (private), the most with
       30,000 made-up names.
-- [ ] 9. Detached windows, every HUD feature, the HUD key.
+- [x] 9. Detached windows, every HUD feature, the HUD key (2026-12-18). Windows come back where they were, full screen
+  too; same `windows.json` and `hud-hotkey.json` as the Python app. Never Tauri's `set_focus()` nor a window built full
+  screen: both may press Alt. Not tried yet: the HUD key pressed by hand in game, two screens with different scales.
 - [ ] 10. Phone access.
 - [ ] 11. Bug report, packaging, installer. Measure against the Python app, in the same session.
 - [ ] 12. Updates from the Python app: same asset names, `--apply-update PID DIR`, settings kept.

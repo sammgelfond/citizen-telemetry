@@ -8,6 +8,7 @@ mod frame;
 mod game;
 mod game_log;
 mod game_tables;
+mod hud_key;
 mod hud_windows;
 mod huds;
 mod injuries;
@@ -26,10 +27,11 @@ mod settings;
 mod ship_images;
 mod sounds;
 mod telemetry;
+mod windows;
 
 use std::{path::PathBuf, thread};
 
-use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 
 const DEFAULT_ADDRESS: &str = "127.0.0.1:2942";
 
@@ -66,31 +68,32 @@ fn main() {
     let closing = server.clone();
     tauri::Builder::default()
         .setup(move |app| {
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.parse()?))
-                .title("Star Citizen | Flight Telemetry")
-                .inner_size(1440.0, 920.0)
-                .min_inner_size(960.0, 640.0)
-                // Tauri's own file drop would take the page's drag and drop (the editors) away.
-                .disable_drag_drop_handler()
-                .data_directory(webview_folder())
-                .incognito(true)
-                .build()?;
+            server.open_main_window(app.handle().clone(), url.clone())?;
             let windows = hud_windows::HudWindows::new(app.handle().clone(), url.clone());
-            thread::spawn(move || server.attach_windows(windows));
+            thread::spawn(move || server.attach_huds(windows));
             Ok(())
         })
         .on_window_event(move |window, event| {
-            // The HUDs close with the main window; a move in progress keeps its spots.
-            if window.label() == "main" && matches!(event, WindowEvent::Destroyed) {
-                let (server, app) = (closing.clone(), window.app_handle().clone());
-                thread::spawn(move || {
-                    if let Err(server::Failure(_, problem)) = server.move_huds(false) {
-                        eprintln!("{problem}");
-                    }
-                    server.keys.close();
-                    server.logbook.close();
-                    app.exit(0);
-                });
+            let (Some(windows), label) = (closing.windows(), window.label()) else { return };
+            match event {
+                WindowEvent::Moved(_) | WindowEvent::Resized(_) => windows.moved(label),
+                WindowEvent::Destroyed if label != windows::MAIN => windows.closed(label),
+                // The others close with the main window; a move of the HUDs in progress keeps its spots.
+                WindowEvent::Destroyed => {
+                    let (server, app) = (closing.clone(), window.app_handle().clone());
+                    thread::spawn(move || {
+                        if let Err(server::Failure(_, problem)) = server.move_huds(false) {
+                            eprintln!("{problem}");
+                        }
+                        if let Some(windows) = server.windows() {
+                            windows.close_all();
+                        }
+                        server.keys.close();
+                        server.logbook.close();
+                        app.exit(0);
+                    });
+                }
+                _ => {}
             }
         })
         .build(tauri::generate_context!())

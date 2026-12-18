@@ -5,7 +5,10 @@
 
 use std::{
     collections::HashMap,
-    sync::{Mutex, MutexGuard},
+    sync::{
+        Mutex, MutexGuard,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use serde_json::{Value, json};
@@ -44,6 +47,8 @@ struct Windows {
 /// Call it from any thread but the main one, which the windows need to answer.
 pub struct HudWindows {
     app: AppHandle,
+    /// In each window's label: a HUD hidden then shown at once does not meet its closing window's.
+    numbers: AtomicU64,
     base_url: String,
     windows: Mutex<Windows>,
 }
@@ -93,7 +98,7 @@ fn on_screen((x, y): (i32, i32)) -> bool {
 
 impl HudWindows {
     pub fn new(app: AppHandle, base_url: String) -> Self {
-        Self { app, base_url, windows: Mutex::default() }
+        Self { app, numbers: AtomicU64::new(0), base_url, windows: Mutex::default() }
     }
 
     fn windows(&self) -> MutexGuard<'_, Windows> {
@@ -108,10 +113,7 @@ impl HudWindows {
         let windows = self.windows();
         let mut open: Vec<_> = windows.open.keys().collect();
         open.sort();
-        json!({
-            "available": true, "open": open, "moving": windows.moving, "off": windows.off,
-            "toggleKey": null, "toggleKeyProblem": null,
-        })
+        json!({"available": true, "open": open, "moving": windows.moving, "off": windows.off})
     }
 
     /// Open the shown HUDs, close the others, follow size changes.
@@ -142,7 +144,8 @@ impl HudWindows {
 
     fn open(&self, hud: &HudWindow, click_through: bool) -> Result<WebviewWindow, Box<dyn std::error::Error>> {
         let url = format!("{}?hud={}", self.base_url, hud.id).parse()?;
-        let window = WebviewWindowBuilder::new(&self.app, format!("hud-{}", hud.id), WebviewUrl::External(url))
+        let label = format!("hud-{}-{}", hud.id, self.numbers.fetch_add(1, Ordering::Relaxed));
+        let window = WebviewWindowBuilder::new(&self.app, label, WebviewUrl::External(url))
             .title(format!("Star Citizen | HUD {}", hud.id))
             .inner_size(f64::from(hud.size.0), f64::from(hud.size.1))
             .decorations(false)
@@ -176,8 +179,15 @@ impl HudWindows {
         Ok(window)
     }
 
+    /// Every HUD hidden for now, or shown again. Not saved: they are on at each start.
     pub fn set_off(&self, off: bool) {
         self.windows().off = off;
+    }
+
+    /// The HUD key.
+    pub fn toggle_off(&self) {
+        let mut windows = self.windows();
+        windows.off = !windows.off;
     }
 
     /// MOVE HUDS on or off; turning it off returns where each HUD was left.

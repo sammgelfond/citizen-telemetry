@@ -52,6 +52,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/huds/drag", post(drag_hud))
         .route("/api/huds/size", post(size_hud))
         .route("/api/huds/off", post(set_huds_off))
+        .route("/api/huds/toggle-key", post(set_toggle_key))
 }
 
 // --- checks -----------------------------------------------------------------------------------------------
@@ -354,6 +355,17 @@ async fn set_huds_off(State(app): State<Shared>, Body(body): Body) -> Answer {
     }
     app.update(|_| ());
     Ok(Json(json!({"off": off})))
+}
+
+/// `{key}`: the key that hides and shows every HUD (null: none).
+async fn set_toggle_key(State(app): State<Shared>, Body(body): Body) -> Answer {
+    let key = body.get("key").cloned().ok_or("Give a 'key' (or null).")?;
+    let worker = app.clone();
+    let changed = tokio::task::spawn_blocking(move || worker.hud_key.change(&key)).await;
+    changed.map_err(|_| Failure::broken("Could not change the HUD key", "Windows did not answer"))??;
+    app.update(|_| ());
+    let (key, problem) = app.hud_key.state();
+    Ok(Json(json!({"key": key, "problem": problem})))
 }
 
 #[cfg(test)]
