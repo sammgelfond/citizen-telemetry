@@ -162,6 +162,9 @@ class TelemetryWebApp:
         self.foot_grid_path = foot_grid_layout_path()
         self.dashboard_views_path = dashboard_views_path()
         self.dashboard_auto_switch = load_auto_switch(self.dashboard_views_path)
+        # Cockpit AUTO: panels with a SHOW WHEN rule turn up by themselves (same file format).
+        self.cockpit_auto_path = self.dashboard_views_path.with_name("cockpit-auto.json")
+        self.cockpit_auto_switch = load_auto_switch(self.cockpit_auto_path)
         self.app_theme_path = app_theme_path()
         self.app_theme = load_app_theme(self.app_theme_path)
         # SETTINGS → ANIMATIONS: decorative motion on every window and the phone.
@@ -384,6 +387,7 @@ class TelemetryWebApp:
         app.router.add_get("/api/grid", self._get_grid)
         app.router.add_post("/api/grid", self._save_grid)
         app.router.add_post("/api/dashboard-views", self._set_dashboard_views)
+        app.router.add_post("/api/cockpit-auto", self._set_cockpit_auto)
         app.router.add_post("/api/app-theme", self._set_app_theme)
         app.router.add_post("/api/welcome", self._set_welcome)
         app.router.add_post("/api/animations", self._set_animations)
@@ -654,6 +658,12 @@ class TelemetryWebApp:
         return web.json_response({"grid": grid})
 
     async def _set_dashboard_views(self, request: web.Request) -> web.Response:
+        return await self._set_auto_switch(request, "dashboard")
+
+    async def _set_cockpit_auto(self, request: web.Request) -> web.Response:
+        return await self._set_auto_switch(request, "cockpit")
+
+    async def _set_auto_switch(self, request: web.Request, which: str) -> web.Response:
         try:
             payload = await request.json()
         except (json.JSONDecodeError, web.HTTPBadRequest):
@@ -661,11 +671,15 @@ class TelemetryWebApp:
         enabled = payload.get("autoSwitch") if isinstance(payload, dict) else None
         if not isinstance(enabled, bool):
             return web.json_response({"error": "'autoSwitch' must be true or false."}, status=400)
+        path = self.dashboard_views_path if which == "dashboard" else self.cockpit_auto_path
         try:
-            await asyncio.to_thread(save_auto_switch, self.dashboard_views_path, enabled)
+            await asyncio.to_thread(save_auto_switch, path, enabled)
         except OSError as error:
             return web.json_response({"error": f"Could not save the setting: {error}"}, status=500)
-        self.dashboard_auto_switch = enabled
+        if which == "dashboard":
+            self.dashboard_auto_switch = enabled
+        else:
+            self.cockpit_auto_switch = enabled
         await self._broadcast_state()
         return web.json_response({"autoSwitch": enabled})
 
@@ -809,6 +823,7 @@ class TelemetryWebApp:
                 "animations": self.animations,
                 "shipImages": self.ship_images.enabled,
                 "dashboardAutoSwitch": self.dashboard_auto_switch,
+                "cockpitAutoSwitch": self.cockpit_auto_switch,
                 "detachedTabs": self.windows.open_tabs(),
                 "fullscreenWindows": self.windows.fullscreen_windows(),
                 "huds": len(self.huds["huds"]),
@@ -1975,6 +1990,7 @@ class TelemetryWebApp:
             "update": self.updates.snapshot(),
             "telemetrySchema": self._telemetry_schema_state(),
             "dashboardAutoSwitch": self.dashboard_auto_switch,
+            "cockpitAutoSwitch": self.cockpit_auto_switch,
             "appTheme": self.app_theme,
             "welcome": not self.welcome_done,
             "animations": self.animations,

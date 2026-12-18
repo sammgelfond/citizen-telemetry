@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
-  import { gridOf, pageLayout, type CockpitButton, type CockpitPanel } from "./cockpit";
+  import { gridOf, pageLayout, PANEL_SHOW_NAMES, PANEL_SHOW_TAGS, type CockpitButton, type CockpitPanel } from "./cockpit";
   import { openFullView } from "./fullView";
 
   /**
@@ -24,7 +24,9 @@
     keyLabel,
     onpress,
     onclose = () => {},
-    embedded = false
+    embedded = false,
+    goToPanel = null,
+    auto = false
   }: {
     panels: CockpitPanel[];
     values: Record<string, unknown>;
@@ -42,6 +44,10 @@
     onclose?: () => void;
     /** Shown inside the COCKPIT tab instead of full screen. */
     embedded?: boolean;
+    /** SHOW WHEN: the panel the player's context turned to; a new seq turns to it again. */
+    goToPanel?: { panelId: string; seq: number } | null;
+    /** AUTO is on: the tabs of panels with a rule show it. */
+    auto?: boolean;
   } = $props();
 
   const pages = $derived(
@@ -73,9 +79,25 @@
     current = Math.round(scroller.scrollLeft / scroller.clientWidth);
   }
 
-  function goTo(index: number) {
-    scroller?.scrollTo({ left: index * scroller.clientWidth, behavior: document.documentElement.dataset.motion === "full" ? "smooth" : "auto" });
+  function goTo(index: number, smooth = true) {
+    const motion = smooth && document.documentElement.dataset.motion === "full";
+    scroller?.scrollTo({ left: index * scroller.clientWidth, behavior: motion ? "smooth" : "auto" });
   }
+
+  // SHOW WHEN: turn to the first page of the panel the context asks for, unless it is shown
+  // already. The first turn is straight away (the cockpit opens on it), later ones smoothly.
+  let turned = false;
+  $effect(() => {
+    const target = goToPanel;
+    untrack(() => {
+      if (!target || !scroller || pages[current]?.panelId === target.panelId) return;
+      const index = pages.findIndex((page) => page.panelId === target.panelId);
+      if (index < 0) return;
+      goTo(index, turned);
+      turned = true;
+      current = index;
+    });
+  });
 
   /** Embedded: the height left in the window under the bars above the pages, in pixels. */
   let roomHeight = $state(0);
@@ -127,7 +149,13 @@
   <div class="tabs">
     <div class="tab-group" role="group" aria-label="Panels">
       {#each panelStarts as { panel, index } (panel.id)}
-        <button class="tab" class:active={shown?.panelId === panel.id} onclick={() => goTo(index)}>{panel.title || "PANEL"}</button>
+        <button
+          class="tab"
+          class:active={shown?.panelId === panel.id}
+          onclick={() => goTo(index)}
+          title={auto && panel.show ? `Turns up by itself: ${PANEL_SHOW_NAMES[panel.show]}` : undefined}
+          >{panel.title || "PANEL"}{#if auto && panel.show}<small class="rule">{PANEL_SHOW_TAGS[panel.show]}</small>{/if}</button
+        >
       {/each}
     </div>
     {#if panelPages.length > 1}
@@ -274,6 +302,12 @@
     font: 700 0.7rem var(--font-mono);
     letter-spacing: 0.06em;
     cursor: pointer;
+  }
+
+  .tab .rule {
+    margin-left: 7px;
+    font-size: 0.85em;
+    opacity: 0.7;
   }
 
   .tab.active {

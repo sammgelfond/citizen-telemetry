@@ -460,6 +460,8 @@
   let grids: Record<DashboardView, GridItem[]> = { ship: defaultGrid("ship"), foot: defaultGrid("foot") };
   /** AUTO: ON FOOT when the player leaves a seat, SHIP when they sit down (saved on the PC). */
   let dashboardAutoSwitch = true;
+  /** Cockpit AUTO: panels with a SHOW WHEN rule turn up by themselves (saved on the PC). */
+  let cockpitAutoSwitch = true;
   /** The whole app's theme, chosen in SETTINGS on the PC and sent to every window and phone. */
   let appThemeId = storedAppTheme();
   /** Saving a choice: state messages sent before the save still carry the old theme. */
@@ -1012,6 +1014,7 @@
         if (differs(telemetrySchema, nextTelemetrySchema)) telemetrySchema = nextTelemetrySchema;
         shipImagesEnabled = message.shipImages !== false;
         dashboardAutoSwitch = message.dashboardAutoSwitch !== false;
+        if (cockpitAutoSaving === 0) cockpitAutoSwitch = message.cockpitAutoSwitch !== false;
         if (welcomeSaving === 0) welcome = message.welcome === true;
         if (animationsSaving === 0 && typeof message.animations === "boolean" && message.animations !== animationsEnabled) showAnimations(message.animations);
         if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
@@ -1961,6 +1964,25 @@
     } catch (error) {
       dashboardAutoSwitch = !enabled;
       notice = `AUTO · ${String(error instanceof Error ? error.message : error)}`;
+    }
+  }
+
+  let cockpitAutoSaving = 0;
+  async function setCockpitAutoSwitch(enabled: boolean): Promise<void> {
+    cockpitAutoSwitch = enabled;
+    cockpitAutoSaving += 1;
+    try {
+      const response = await fetch("/api/cockpit-auto", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ autoSwitch: enabled })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (error) {
+      cockpitAutoSwitch = !enabled;
+      notice = `AUTO · ${String(error instanceof Error ? error.message : error)}`;
+    } finally {
+      cockpitAutoSaving -= 1;
     }
   }
 
@@ -3107,6 +3129,8 @@
       {shipProfile}
       macro={runningMacro}
       cardData={cockpitCardData}
+      autoSwitch={cockpitAutoSwitch}
+      onautoswitch={setCockpitAutoSwitch}
     />
   </div>
   {/if}

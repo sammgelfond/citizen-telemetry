@@ -21,7 +21,7 @@ from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore  # noqa: E
 from web_app import TelemetryWebApp  # noqa: E402
 from aiohttp import web  # noqa: E402
 from game_input import GameKeySender  # noqa: E402
-from controls import save_controls  # noqa: E402
+from controls import load_controls, save_controls  # noqa: E402
 
 demo = scratch / "demo-data"
 demo.mkdir(exist_ok=True)
@@ -53,6 +53,7 @@ app.sound_profiles = SoundProfileStore(profiles_dir)
 app.grid_path = demo / "grid.json"
 app.foot_grid_path = demo / "grid-foot.json"
 app.dashboard_views_path = demo / "dashboard-views.json"
+app.cockpit_auto_path = demo / "cockpit-auto.json"
 # The app theme: BRASS, or APPTHEME=salvage etc. (never the player's own choice).
 from app_themes import APP_THEMES  # noqa: E402
 
@@ -469,6 +470,13 @@ if os.environ.get("LOCOMOTION"):
     if os.environ["LOCOMOTION"] != "SEATED":
         for _path in ("actor.state.crew_role", "actor.state.seat_name"):
             app.latest_values.pop(_path, None)
+# SHOWWHEN=1: SHOW WHEN rules on the demo panels (LANDING on foot, SYSTEMS in SCM, which the demo
+# ship is in), so the cockpit's AUTO opens SYSTEMS, or LANDING with LOCOMOTION=ON_FOOT.
+if os.environ.get("SHOWWHEN"):
+    _c = load_controls(app.controls_path)
+    for _panel in _c["panels"]:
+        _panel["show"] = {"landing": "foot", "systems": "scm"}.get(_panel["id"])
+    save_controls(app.controls_path, _c)
 app.frame_count = 1
 app.status_text = "LIVE TELEMETRY"
 app.status_tone = "good"

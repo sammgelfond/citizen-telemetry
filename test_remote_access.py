@@ -90,6 +90,7 @@ class PhoneServerTests(unittest.IsolatedAsyncioTestCase):
         self.app.grid_path = base / "grid.json"
         self.app.foot_grid_path = base / "grid-foot.json"
         self.app.dashboard_views_path = base / "dashboard-views.json"
+        self.app.cockpit_auto_path = base / "cockpit-auto.json"
         self.app.dashboard_auto_switch = True
         self.app.app_theme_path = base / "app-theme.json"
         # The test client connects from 127.0.0.1; treat it as a phone on the home network.
@@ -138,7 +139,7 @@ class PhoneServerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_phone_cannot_change_settings_or_run_commands(self) -> None:
         await self.pair()
-        for path in ("/api/controls", "/api/grid", "/api/grid?view=foot", "/api/dashboard-views", "/api/app-theme", "/api/welcome", "/api/animations",
+        for path in ("/api/controls", "/api/grid", "/api/grid?view=foot", "/api/dashboard-views", "/api/cockpit-auto", "/api/app-theme", "/api/welcome", "/api/animations",
                      "/api/huds", "/api/huds/shown", "/api/huds/move", "/api/huds/size", "/api/huds/off", "/api/huds/toggle-key", "/api/huds/export", "/api/huds/show", "/api/huds/import",
                      "/api/ship-images/cache/clear", "/api/windows/open", "/api/windows/fullscreen", "/api/updates", "/api/updates/check", "/api/updates/install", "/api/remote/enable", "/api/remote/code", "/api/sound-alerts"):
             response = await self.phone.post(path, json={})

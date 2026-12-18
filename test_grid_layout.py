@@ -114,6 +114,27 @@ class GridLayoutApiTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 await client.close()
 
+    async def test_cockpit_auto_is_its_own_setting_on_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            app = TelemetryWebApp()
+            app.dashboard_views_path = Path(directory) / "dashboard-views.json"
+            app.dashboard_auto_switch = load_auto_switch(app.dashboard_views_path)
+            app.cockpit_auto_path = Path(directory) / "cockpit-auto.json"
+            app.cockpit_auto_switch = load_auto_switch(app.cockpit_auto_path)  # not the player's choice
+            client = TestClient(TestServer(app._create_http_app()))
+            await client.start_server()
+            try:
+                self.assertTrue(app._state()["cockpitAutoSwitch"])
+                response = await client.post("/api/cockpit-auto", json={"autoSwitch": False})
+                self.assertEqual(response.status, 200)
+                self.assertFalse(app._state()["cockpitAutoSwitch"])
+                self.assertTrue(app._state()["dashboardAutoSwitch"])  # the DASHBOARD keeps its own
+                self.assertFalse(load_auto_switch(app.cockpit_auto_path))
+                self.assertFalse(app.dashboard_views_path.exists())
+                self.assertEqual((await client.post("/api/cockpit-auto", json={"autoSwitch": 0})).status, 400)
+            finally:
+                await client.close()
+
 
 if __name__ == "__main__":
     unittest.main()

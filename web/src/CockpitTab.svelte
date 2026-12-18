@@ -108,6 +108,9 @@
     vibrationFor,
     gameActionLabel,
     canPress,
+    autoPanel,
+    playContext,
+    type PanelShow,
     type LookStateName,
     type WidgetLook,
     type WidgetStyle
@@ -127,7 +130,9 @@
     remote = false,
     shipProfile = { ship: null, controls: DEFAULT_PROFILE },
     macro = null,
-    cardData = {}
+    cardData = {},
+    autoSwitch = true,
+    onautoswitch = () => {}
   }: {
     active: boolean;
     clientId: string;
@@ -146,6 +151,9 @@
     macro?: RunningMacro | null;
     /** What dashboard cards need besides the values (fuel estimate, ship pictures, live stream). */
     cardData?: Partial<Omit<CardData, "ship">>;
+    /** AUTO (saved on the PC): panels with a SHOW WHEN rule turn up by themselves in play. */
+    autoSwitch?: boolean;
+    onautoswitch?: (enabled: boolean) => void;
   } = $props();
 
   // Every card in this tab (panels, phone pages, previews) reads it through CardFace.
@@ -160,6 +168,28 @@
   let loaded = $state(false);
   let info = $state<ProfileInfo>({ profile: DEFAULT_PROFILE, active: DEFAULT_PROFILE, ship: null, ships: [] });
   let editing = $state(false);
+
+  // SHOW WHEN: the context last followed (plain, not reactive) and the panel it turned to, for
+  // both pagers. Nothing moves while editing or with AUTO off; a change seen meanwhile is
+  // followed once play comes back, and turning AUTO on follows the context of the moment.
+  let followed: PanelShow | null = null;
+  let autoTarget = $state<{ panelId: string; seq: number } | null>(null);
+  const playing = $derived(playContext(values));
+  const hasRules = $derived(controls.panels.some((panel) => panel.show));
+  $effect(() => {
+    const context = playing;
+    const on = autoSwitch;
+    const paused = editing;
+    const ready = loaded;
+    untrack(() => {
+      if (!on) followed = null;
+      // Before the panels load there is nothing to turn to: the context waits for them.
+      if (!on || paused || !ready) return;
+      const panelId = autoPanel(followed, context, controls.panels);
+      followed = context;
+      if (panelId) autoTarget = { panelId, seq: (autoTarget?.seq ?? 0) + 1 };
+    });
+  });
   /** Full-screen pages, made for a phone held sideways. */
   let fullscreen = $state(false);
   /** Panel shown in the editor (one at a time, picked with the panel tabs). */
@@ -1138,6 +1168,7 @@
     keyLabel={(button) => pressText(button, macro)}
     onpress={press}
     onclose={() => (fullscreen = false)}
+    goToPanel={autoSwitch ? autoTarget : null}
   />
 {/if}
 
@@ -1273,6 +1304,16 @@
     {#if !editing && loaded && controls.panels.length > 0}
       <button class="button accent-button" onclick={() => (fullscreen = true)} title="One page per panel; swipe to change page">FULL SCREEN</button>
     {/if}
+    {#if !editing && loaded && hasRules}
+      {#if remote}
+        {#if autoSwitch}<span class="profile-chip" title="Panels with a SHOW WHEN rule turn up by themselves">AUTO</span>{/if}
+      {:else}
+        <label class="ship-images-toggle" title="Turn to a panel by itself when you stand up, man a turret or switch NAV / SCM (its SHOW WHEN rule)">
+          <input type="checkbox" checked={autoSwitch} onchange={(event) => onautoswitch(event.currentTarget.checked)} />
+          AUTO
+        </label>
+      {/if}
+    {/if}
     {#if !editing && info.ships.length > 0}
       <span class="profile-chip" title="Panels in use for this ship">{profileLabel(info.profile)}</span>
     {/if}
@@ -1355,6 +1396,8 @@
           {pressDisabled}
           keyLabel={(button) => pressText(button, macro)}
           onpress={press}
+          goToPanel={autoSwitch ? autoTarget : null}
+          auto={autoSwitch}
         />
       </div>
     {:else if editing}

@@ -8,6 +8,7 @@
 # cockpit-binds: the FROM GAME KEYBINDS list open; REALGAME=1 reads the installed game's binds, for a local check only),
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…e: the DASHBOARD tab's own cards, e has MISSIONS; cockpit-cards-list: three of them saved; cockpit-edit / cockpit-edit-folded: the editor, with its side columns open or folded;
 # huds-preset-combat|landing|on-foot|mission: a ready-made HUD added (it opens in the HUD editor);
+# cockpit-show-when / cockpit-show-when-foot: SHOW WHEN rules, AUTO opens SYSTEMS (SCM) or LANDING (on foot);
 # cockpit-presets: the + PANEL menu; cockpit-preset-flight|combat|systems|salvage|mining (add -2 for page 2): a ready-made panel added;
 # cockpit-panel-export / cockpit-panel-import: a panel written to a file, a panel file imported;
 # cockpit-trash / cockpit-trash-done: the HORN widget dragged over INSERT to delete it, then let go;
@@ -82,6 +83,8 @@ for name in "${NAMES[@]}"; do
     dashboard-ptu) DEMO_ENV+=(PTUDATA=1); shot dashboard-ptu 1180 "" NOCLICK ;;
     dashboard-ptu-menu) DEMO_ENV+=(PTUDATA=1 GAMESTATE=MENU LOCOMOTION=ON_FOOT); shot dashboard-ptu-menu 900 "" NOCLICK ;;
     cockpit) shot cockpit 760 cockpit NOCLICK ;;
+    cockpit-show-when) DEMO_ENV+=(SHOWWHEN=1); shot cockpit-show-when 760 cockpit NOCLICK ;;
+    cockpit-show-when-foot) DEMO_ENV+=(SHOWWHEN=1 LOCOMOTION=ON_FOOT); shot cockpit-show-when-foot 760 cockpit NOCLICK ;;
     cockpit-sequence) shot cockpit-sequence 1000 cockpit "EDIT%20PANELS" "TAKEOFF" ;;
     cockpit-widgets) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-widgets 900 cockpit NOCLICK ;;
     cockpit-widgets-edit) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-widgets-edit 1000 cockpit "EDIT%20PANELS" "SHIELDS" ;;

@@ -258,6 +258,8 @@ export const PANEL_SHOW_NAMES: Record<PanelShow, string> = {
   nav: "NAV MODE",
   scm: "SCM MODE"
 };
+/** The rule in a word, on the panel's tab in play. */
+export const PANEL_SHOW_TAGS: Record<PanelShow, string> = { foot: "FOOT", turret: "TURRET", nav: "NAV", scm: "SCM" };
 
 /**
  * What the player is doing, as far as a panel's SHOW WHEN rule goes, or null when no rule fits
