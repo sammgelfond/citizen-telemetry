@@ -68,6 +68,7 @@ from diagnostics import write_diagnostic
 from logbook import MAX_NOTE, Logbook, LogbookImporter, SessionReader, logbook_path
 from user_templates import TemplateStore, export_pack, import_pack, templates_path
 from game_schema import StreamSchema, game_executables, load_seen_fields, load_stream_schema, save_seen_fields
+from game_actions import KEY_FALLBACK, GameActions, GrpcActionsClient, Result as ActionResult
 from telemetry_app import RETRIED_AUTH_PROBLEMS, TelemetryConnection, TelemetryLogWriter, changed_values
 from telemetry_passphrase import (
     MAX_LENGTH as MAX_PASSPHRASE, game_passphrase, load_typed_passphrase, passphrase_path, save_typed_passphrase, sendable,
@@ -179,6 +180,10 @@ class TelemetryWebApp:
         self.passphrase_source: dict[str, str | None] = {"source": None, "branch": None}
         self.auth_retries = 0
         self.auth_retry_at: float | None = None
+        # In-game actions a cockpit button can send instead of its key (5.0): the list is asked once
+        # the stream is live. Tests and the demo server replace the client: never the real game there.
+        self.game_actions = GameActions(GrpcActionsClient(lambda: self.current_address, self._telemetry_passphrase))
+        self._actions_listed = False
         self.controls_path = controls_path()
         self.key_sender: GameKeySender | None = None
         # Ship flown last (profile key); kept while the game reports no class name.
@@ -383,6 +388,7 @@ class TelemetryWebApp:
         app.router.add_post("/api/welcome", self._set_welcome)
         app.router.add_post("/api/animations", self._set_animations)
         app.router.add_get("/api/telemetry-passphrase", self._get_telemetry_passphrase)
+        app.router.add_get("/api/game-actions", self._get_game_actions)
         app.router.add_post("/api/telemetry-passphrase", self._set_telemetry_passphrase)
         app.router.add_get("/api/controls", self._get_controls)
         app.router.add_post("/api/controls", self._save_controls)
@@ -962,14 +968,7 @@ class TelemetryWebApp:
             return await self._run_sequence(button, from_phone)
         if self.macro is not None:
             return web.json_response({"error": "A sequence is running. Press it again to stop it."}, status=409)
-        key = button["key"]
-        if key is None:
-            return web.json_response({"error": "No key is bound to this button."}, status=400)
-        try:
-            await self._press_key(key, button["holdMs"] if button["press"] == "hold" else None, from_phone)
-        except GameInputError as error:
-            return web.json_response({"error": str(error)}, status=409)
-        return web.json_response({"pressed": button_id})
+        return await self._press_target(button, from_phone, {"pressed": button_id}, "button")
 
     async def _press_zone(self, button: dict[str, Any], action_id: str, from_phone: bool) -> web.Response:
         """One zone of a widget: its own key, tapped or held, and nothing else."""
@@ -978,13 +977,35 @@ class TelemetryWebApp:
             return web.json_response({"error": "This zone no longer exists. Save the panel first."}, status=404)
         if self.macro is not None:
             return web.json_response({"error": "A sequence is running. Press it again to stop it."}, status=409)
-        if action["key"] is None:
-            return web.json_response({"error": "No key is bound to this zone."}, status=400)
+        return await self._press_target(action, from_phone, {"pressed": button["id"], "action": action_id}, "zone")
+
+    def _actions_live(self) -> bool:
+        """The game is streaming: an action can be sent now."""
+        return self.connection is not None and self.frame_count > 0
+
+    async def _press_target(self, target: dict[str, Any], from_phone: bool, reply: dict[str, Any], what: str) -> web.Response:
+        """One press of a widget or a zone: its in-game action when it has one and the game takes it,
+        else its key. Exactly one of the two, once."""
+        hold_ms = target["holdMs"] if target["press"] == "hold" else None
+        action = target.get("gameAction")
+        result: ActionResult | None = None
+        if action is not None and self._actions_live():
+            result = await asyncio.to_thread(self.game_actions.trigger, action, hold_ms)
+            if result.ok:
+                return web.json_response({**reply, "via": "game"})
+            if result.status not in KEY_FALLBACK:
+                return web.json_response({"error": result.message, "status": result.status}, status=409)
+        key = target["key"]
+        if key is None:
+            if action is not None:
+                problem = result.message if result is not None else "The game is not connected: connect first."
+                return web.json_response({"error": problem}, status=409)
+            return web.json_response({"error": f"No key is bound to this {what}."}, status=400)
         try:
-            await self._press_key(action["key"], action["holdMs"] if action["press"] == "hold" else None, from_phone)
+            await self._press_key(key, hold_ms, from_phone)
         except GameInputError as error:
             return web.json_response({"error": str(error)}, status=409)
-        return web.json_response({"pressed": button["id"], "action": action_id})
+        return web.json_response({**reply, "via": "key"})
 
     async def _press_key(self, key: dict[str, Any], hold_ms: int | None, require_foreground: bool) -> None:
         await asyncio.to_thread(
@@ -1473,7 +1494,18 @@ class TelemetryWebApp:
         await asyncio.to_thread(self._telemetry_passphrase)
         return web.json_response(self.passphrase_source)
 
+    async def _list_game_actions(self) -> None:
+        await asyncio.to_thread(self.game_actions.refresh)
+
+    async def _get_game_actions(self, _request: web.Request) -> web.Response:
+        """PC only: the actions the game lets the cockpit send ({actions|null, problem})."""
+        if self.game_actions.view()["actions"] is None and self._actions_live():
+            await asyncio.to_thread(self.game_actions.refresh)
+        return web.json_response(self.game_actions.view())
+
     def _connect(self) -> None:
+        self._actions_listed = False
+        self.game_actions.forget()
         self.latest_values = {}
         self.connected_at = None
         self.frame_count = 0
@@ -1822,6 +1854,9 @@ class TelemetryWebApp:
                 elif kind == "frame" and isinstance(payload, dict):
                     self.frame_count += 1
                     self.auth_retries = 0
+                    if not self._actions_listed:
+                        self._actions_listed = True
+                        asyncio.create_task(self._list_game_actions())
                     changes = changed_values(payload, self.latest_values)
                     self.latest_values = payload
                     self._on_ship(payload.get("vehicle.state.class_name"))

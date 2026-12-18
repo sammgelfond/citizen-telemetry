@@ -61,7 +61,7 @@
   class:open
   {disabled}
   tabindex={editing ? -1 : undefined}
-  title={open ? `Press ${keyLabel} in Star Citizen` : button.key ? "Lift the guard first" : "No key bound"}
+  title={open ? `Press ${keyLabel} in Star Citizen` : (button.key || button.gameAction) ? "Lift the guard first" : "No key bound"}
   onclick={click}
 >
   <span class="label">{label}</span>

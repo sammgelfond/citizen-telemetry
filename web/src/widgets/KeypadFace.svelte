@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { controlParts, keyText, type ButtonState, type CockpitButton } from "../cockpit";
+  import { controlParts, type ButtonState, type CockpitButton } from "../cockpit";
 
   /**
    * Keypad: twelve keys, each pressing its own zone's key, once. There is no "type a code" mode:
@@ -35,14 +35,14 @@
     {#each keys as part (part.id)}
       <button
         class="pad-key"
-        disabled={editing || busy || !part.key}
+        disabled={editing || busy || !part.ready}
         tabindex={editing ? -1 : undefined}
         aria-label={`${label} ${part.label}`}
-        title={part.key ? `${part.label}: press ${keyText(part.key)} in Star Citizen` : `${part.label}: no key bound`}
+        title={part.chip ? `${part.label}: press ${part.chip} in Star Citizen` : `${part.label}: no key bound`}
         onclick={() => press(part.id)}
       >
         <span class="part">{part.label}</span>
-        <span class="key">{part.key ? `${keyText(part.key)}${part.hold ? " · HOLD" : ""}` : "—"}</span>
+        <span class="key">{part.chip ? part.chip : "—"}</span>
       </button>
     {/each}
   </span>

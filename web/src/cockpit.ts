@@ -85,7 +85,7 @@ export type WidgetLook = { idle: LookState; active: LookState };
  * An extra key of one widget, pressed by one zone of its face. "main" is the widget's own key and
  * is never a zone. A press of a zone sends that zone's key only.
  */
-export type ZoneAction = { id: string; label: string; key: BoundKey | null; press: "tap" | "hold"; holdMs: number };
+export type ZoneAction = { id: string; label: string; key: BoundKey | null; press: "tap" | "hold"; holdMs: number; /** In-game action sent instead of the key (5.0). */ gameAction?: string | null };
 export type GridName = "8x5" | "16x10" | "48x27";
 export type ThemeName = "standard" | "industrial" | "luxury" | "military" | "holo";
 export type Grid = { columns: number; rows: number };
@@ -96,6 +96,11 @@ export type CockpitButton = {
   key: BoundKey | null;
   press: "tap" | "hold" | "sequence";
   holdMs: number;
+  /**
+   * The in-game action a press sends (Star Citizen 5.0, `ListTriggerableActions`); the key is
+   * pressed when the game cannot take it. Missing in older files: none.
+   */
+  gameAction?: string | null;
   /** Only used with press "sequence". */
   steps: MacroStep[];
   state: StateSource;
@@ -197,7 +202,12 @@ export const CONTROL_ZONE_LIST: Readonly<Record<ControlKind, readonly { id: stri
 export function controlParts(button: CockpitButton, control: ControlKind) {
   return CONTROL_ZONE_LIST[control].map((part) => {
     const zone = button.actions.find((action) => action.id === part.id);
-    return { id: part.id, label: zone?.label || part.label, key: zone?.key ?? null, hold: zone?.press === "hold" };
+    const key = zone?.key ?? null;
+    const action = zone?.gameAction ?? null;
+    const hold = zone?.press === "hold";
+    // What the part shows: its key, else the game action it sends (5.0); null when it presses nothing.
+    const chip = key ? keyText(key) : action ? gameActionLabel(action) : null;
+    return { id: part.id, label: zone?.label || part.label, key, action, hold, ready: chip !== null, chip: chip && `${chip}${hold ? " · HOLD" : ""}` };
   });
 }
 /** How long a hold ring must be kept pressed before it presses its key. */
@@ -668,6 +678,7 @@ export function newButton(taken: Iterable<string>): CockpitButton {
     key: null,
     press: "tap",
     holdMs: DEFAULT_HOLD_MS,
+    gameAction: null,
     steps: [],
     state: { field: null, activeValue: null },
     type: "button",
@@ -919,7 +930,7 @@ export function vibrationFor(type: WidgetType): number[] {
   return [15];
 }
 
-export type PressTarget = { label: string; key: BoundKey | null; press: "tap" | "hold" | "sequence"; holdMs: number };
+export type PressTarget = { label: string; key: BoundKey | null; press: "tap" | "hold" | "sequence"; holdMs: number; gameAction: string | null };
 
 /**
  * What a press of one zone sends: the widget's own key for "main", else that zone's key. Null
@@ -930,14 +941,14 @@ export function pressTarget(button: CockpitButton, action: string = MAIN_ACTION)
   if (action === MAIN_ACTION) {
     // A card or a rocker has no key of its own: only its zones press.
     if (!hasOwnKey(button)) return null;
-    return { label: button.label, key: button.key, press: button.press, holdMs: button.holdMs };
+    return { label: button.label, key: button.key, press: button.press, holdMs: button.holdMs, gameAction: button.press === "sequence" ? null : button.gameAction ?? null };
   }
   const zone = (button.actions ?? []).find((item) => item.id === action);
   if (!zone) return null;
-  return { label: zone.label ? `${button.label} · ${zone.label}` : button.label, key: zone.key, press: zone.press, holdMs: zone.holdMs };
+  return { label: zone.label ? `${button.label} · ${zone.label}` : button.label, key: zone.key, press: zone.press, holdMs: zone.holdMs, gameAction: zone.gameAction ?? null };
 }
 
-export type ZonePatch = Partial<Pick<ZoneAction, "key" | "press" | "holdMs" | "label">>;
+export type ZonePatch = Partial<Pick<ZoneAction, "key" | "press" | "holdMs" | "label" | "gameAction">>;
 
 /**
  * Change one zone of a widget: a patch adds the zone (named `label`) or updates it; null removes
@@ -959,7 +970,7 @@ export function setZone(button: CockpitButton, id: string, patch: ZonePatch | nu
     return true;
   }
   if (button.actions.length >= MAX_ACTIONS || id === MAIN_ACTION || !ACTION_ID_PATTERN.test(id)) return false;
-  button.actions = [...button.actions, { id, label, key: null, press: "tap", holdMs: DEFAULT_HOLD_MS, ...clean }];
+  button.actions = [...button.actions, { id, label, key: null, press: "tap", holdMs: DEFAULT_HOLD_MS, gameAction: null, ...clean }];
   return true;
 }
 
@@ -973,13 +984,14 @@ export function withType(button: CockpitButton, type: WidgetType): CockpitButton
   const decor = type === "decor" ? button.decor ?? "plate" : null;
   if (type === "decor") {
     const state = { field: null, activeValue: null };
-    return { ...button, type, key: null, press: "tap", steps: [], actions: [], card, decor, control: null, state };
+    return { ...button, type, key: null, gameAction: null, press: "tap", steps: [], actions: [], card, decor, control: null, state };
   }
-  if (type === "display") return { ...button, type, key: null, press: "tap", steps: [], actions: [], card, decor, control: null };
+  if (type === "display") return { ...button, type, key: null, gameAction: null, press: "tap", steps: [], actions: [], card, decor, control: null };
   if (type === "button") return { ...button, type, card, decor };
   // Only a button is drawn as another control; its zones go with it.
   const actions = button.type === "button" && button.control ? [] : button.actions;
-  return { ...button, type, card, decor, control: null, actions };
+  // A card has no press of its own: only its zones send keys or game actions.
+  return { ...button, type, card, decor, control: null, actions, gameAction: type === "card" ? null : button.gameAction ?? null };
 }
 
 /**
@@ -991,7 +1003,7 @@ export function withControl(button: CockpitButton, control: ControlKind | null):
   const ids = new Set((control ? CONTROL_ZONE_LIST[control] : []).map((zone) => zone.id));
   const actions = button.actions.filter((zone) => ids.has(zone.id));
   if (control && ZONE_ONLY_CONTROLS.includes(control)) {
-    return { ...button, control, key: null, press: "tap", steps: [], actions };
+    return { ...button, control, key: null, gameAction: null, press: "tap", steps: [], actions };
   }
   return { ...button, control, actions };
 }
@@ -1089,6 +1101,9 @@ export function parseRunningMacro(raw: unknown): RunningMacro | null {
   return { buttonId: data.buttonId, step: data.step, steps: data.steps };
 }
 
+/** Whether a press sends something: a key, or a game action the server tries first (5.0). */
+export const canPress = (target: { key: BoundKey | null; gameAction?: string | null }) => !!(target.key || target.gameAction);
+
 /** What a button shows instead of its key. */
 export function pressText(button: CockpitButton, running: RunningMacro | null): string {
   if (button.press === "sequence") {
@@ -1097,7 +1112,8 @@ export function pressText(button: CockpitButton, running: RunningMacro | null): 
     return `${button.steps.length} STEP${button.steps.length === 1 ? "" : "S"} · ${seconds.toFixed(1)} S`;
   }
   // Seconds, not milliseconds: "Y · HOLD 0.8 S" fits a key chip where "HOLD 800 MS" was cut off.
-  return `${keyText(button.key)}${button.press === "hold" ? ` · HOLD ${Number((button.holdMs / 1000).toFixed(2))} S` : ""}`;
+  const chip = !button.key && button.gameAction ? gameActionLabel(button.gameAction) : keyText(button.key);
+  return `${chip}${button.press === "hold" ? ` · HOLD ${Number((button.holdMs / 1000).toFixed(2))} S` : ""}`;
 }
 
 export function allButtonIds(controls: CockpitControls): string[] {
@@ -1606,4 +1622,63 @@ export function findFreePlace(
     }
     if (width <= min.w && height <= min.h) return null;
   }
+}
+
+// --- In-game actions (Star Citizen 5.0): sent by a press instead of the key ---
+
+export type GameAction = { action: string; category: string; holdable: boolean };
+export type GameActionList = { actions: GameAction[] | null; problem: string | null };
+
+/** The server's answer to /api/game-actions, checked. */
+export function parseGameActions(raw: unknown): GameActionList {
+  const data = (raw ?? {}) as Record<string, unknown>;
+  const list = Array.isArray(data.actions)
+    ? data.actions.flatMap((item) => {
+        const entry = item as Record<string, unknown> | null;
+        if (!entry || typeof entry.action !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,95}$/.test(entry.action)) return [];
+        return [{ action: entry.action, category: typeof entry.category === "string" ? entry.category : "", holdable: entry.holdable === true }];
+      })
+    : null;
+  return { actions: list, problem: typeof data.problem === "string" ? data.problem : null };
+}
+
+const ACTION_WORDS: Record<string, string> = {
+  ifcs: "", gsafe: "G-SAFE", esp: "ESP", vtol: "VTOL", qdrive: "QUANTUM DRIVE", atc: "ATC", hmd: "HEADSET",
+  foip: "FOIP", pc: "", pit: "", nav: "NAV", scm: "SCM", gmeter: "G-METER", ui: "UI", pip: "PIP"
+};
+
+/** A readable name for a game action: "v_ifcs_gsafe_on" → "GSAFE ON", "toggleEquipHelmet" → "TOGGLE EQUIP HELMET". */
+export function gameActionLabel(action: string): string {
+  const words = action
+    .replace(/([a-z])([A-Z])/g, "$1_$2")
+    .split("_")
+    .filter(Boolean);
+  if (words[0] === "v" && words.length > 1) words.shift();
+  return words
+    .map((word) => (word.toLowerCase() in ACTION_WORDS ? ACTION_WORDS[word.toLowerCase()] : word.toUpperCase()))
+    .filter(Boolean)
+    .join(" ");
+}
+
+const CATEGORY_NAMES: Record<string, string> = {
+  spaceship_movement: "FLIGHT", seat_general: "SEAT & DOORS", spaceship_power: "POWER", spaceship_weapons: "WEAPONS",
+  spaceship_salvage: "SALVAGE", spaceship_mining: "MINING", spaceship_scanning: "SCANNING", spaceship_radar: "RADAR",
+  spaceship_quantum: "QUANTUM", spaceship_docking: "DOCKING", spaceship_general: "SHIP", spaceship_target_hailing: "COMMS",
+  lights_controller: "LIGHTS", player: "PLAYER", player_choice: "PLAYER", player_emotes: "EMOTES",
+  player_input_optical_tracking: "HEAD TRACKING"
+};
+
+/** The heading of a game category ("spaceship_power" → "POWER"). */
+export function gameCategoryLabel(category: string): string {
+  return CATEGORY_NAMES[category] ?? (category.replace(/_/g, " ").toUpperCase() || "OTHER");
+}
+
+/** Actions grouped under their category's heading, groups in the order first met. */
+export function gameActionGroups(actions: readonly GameAction[]): { label: string; actions: GameAction[] }[] {
+  const groups = new Map<string, GameAction[]>();
+  for (const action of actions) {
+    const label = gameCategoryLabel(action.category);
+    groups.set(label, [...(groups.get(label) ?? []), action]);
+  }
+  return [...groups].map(([label, list]) => ({ label, actions: list }));
 }

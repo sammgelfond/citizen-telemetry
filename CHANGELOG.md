@@ -5,6 +5,15 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **Game actions (Star Citizen 5.0).** In WIDGET SETTINGS, SEND now chooses between KEY and GAME
+  ACTION: a button (and each zone of a rocker, knob, selector, keypad or card) can pick an action
+  from the list the game allows: VTOL,
+  landing gear, doors, power, G-SAFE, ESP… A press asks the game itself to do it, once, even if you
+  changed your keybinds. When the game cannot (actions turned off in its options, an older game, not
+  connected), the key is pressed instead. There are no game actions for firing, missiles,
+  countermeasures or power allocation: the game does not allow them.
+- **`lister_actions_jeu.bat`** writes the list of actions your game allows to
+  `logs\game-actions`, without triggering any.
 - **Shorter seat names.** VITALS showed the game's raw seat name (such as
   `DRAK_Marauder_Seat_Pilot_200000303037`); it now shows only the seat (TURRET TOP), and nothing
   when that only repeats your role (SEATED · PILOT).

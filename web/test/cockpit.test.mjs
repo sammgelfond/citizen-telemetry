@@ -382,8 +382,8 @@ test("zones: same limits as controls.py, and each press names one key", async ()
   const k = { code: "KeyK", label: "K", ctrl: false, shift: false, alt: false };
   const button = { ...make([]), label: "GEAR", key: n, actions: [{ id: "vtol", label: "VTOL", key: k, press: "hold", holdMs: 700 }] };
   assert.deepEqual(make([]).actions, [], "same default as controls.py");
-  assert.deepEqual(pressTarget(button), { label: "GEAR", key: n, press: "tap", holdMs: 500 });
-  assert.deepEqual(pressTarget(button, "vtol"), { label: "GEAR · VTOL", key: k, press: "hold", holdMs: 700 });
+  assert.deepEqual(pressTarget(button), { label: "GEAR", key: n, press: "tap", holdMs: 500, gameAction: null });
+  assert.deepEqual(pressTarget(button, "vtol"), { label: "GEAR · VTOL", key: k, press: "hold", holdMs: 700, gameAction: null });
   assert.equal(pressTarget(button, "missing"), null);
   // A display never presses anything, and loses its zones when a widget becomes one.
   const display = withType(button, "display");
@@ -417,10 +417,10 @@ test("setZone adds, changes and removes one zone, never the widget's own key", a
   const card = { ...make([]), type: "card", card: "ship-systems", key: null, actions: [] };
 
   assert.equal(setZone(card, "cool", { key: c }, "COOLING"), true);
-  assert.deepEqual(card.actions, [{ id: "cool", label: "COOLING", key: c, press: "tap", holdMs: 500 }]);
+  assert.deepEqual(card.actions, [{ id: "cool", label: "COOLING", key: c, press: "tap", holdMs: 500, gameAction: null }]);
   assert.notEqual(card.actions[0].key, c, "the key is copied");
   assert.equal(setZone(card, "cool", { press: "hold", holdMs: 99999 }), true);
-  assert.deepEqual(pressTarget(card, "cool"), { label: "NEW BUTTON · COOLING", key: c, press: "hold", holdMs: 3000 });
+  assert.deepEqual(pressTarget(card, "cool"), { label: "NEW BUTTON · COOLING", key: c, press: "hold", holdMs: 3000, gameAction: null });
   assert.equal(setZone(card, "pwr", { key: u }, "POWER"), true);
   assert.deepEqual(card.actions.map((zone) => zone.id), ["cool", "pwr"]);
   assert.equal(card.key, null, "a card never gets a key of its own");
@@ -778,7 +778,7 @@ test("a control's parts can be renamed: the name shows on the face, the key stay
 
   // A name alone makes the zone, without a key.
   assert.equal(setZone(selector, "pos-2", { label: "  AUTO " }, "2"), true);
-  assert.deepEqual(selector.actions, [{ id: "pos-2", label: "AUTO", key: null, press: "tap", holdMs: 500 }]);
+  assert.deepEqual(selector.actions, [{ id: "pos-2", label: "AUTO", key: null, press: "tap", holdMs: 500, gameAction: null }]);
   setZone(selector, "pos-2", { key: u });
   setZone(selector, "pos-2", { label: "x".repeat(60) });
   const parts = controlParts(selector, "selector");
@@ -900,4 +900,36 @@ test("captures Right Alt, Ctrl and Shift as themselves, and drops the Ctrl that 
   // Without knowing the held keys, or with the left ones, modifiers stay the left ones.
   assert.deepEqual(captureKey({ code: "KeyN", key: "n", ctrlKey: false, shiftKey: false, altKey: true }).key, { code: "KeyN", label: "N", ctrl: false, shift: false, alt: true });
   assert.equal(captureKey({ code: "KeyN", key: "n", ctrlKey: false, shiftKey: false, altKey: true }, new Set(["AltLeft"])).key.rightAlt, undefined);
+});
+
+test("game actions (5.0): sent instead of the key, never by what cannot press", async () => {
+  const { newButton: make, pressTarget, pressText, canPress, withType, withControl, setZone, controlParts, parseGameActions, gameActionLabel, gameActionGroups } =
+    await import("../src/cockpit.ts");
+  const python = readFileSync(new URL("../../controls.py", import.meta.url), "utf-8");
+  assert.match(python, /"gameAction": None/, "same default as controls.py");
+  assert.equal(make([]).gameAction, null);
+
+  const vtol = { ...make([]), label: "VTOL", key: null, gameAction: "v_vtol_toggle" };
+  assert.equal(pressTarget(vtol).gameAction, "v_vtol_toggle");
+  assert.equal(canPress(pressTarget(vtol)), true, "an action alone can be pressed");
+  assert.equal(canPress(pressTarget(make([]))), false);
+  assert.equal(pressText(vtol, null), "VTOL TOGGLE");
+  assert.equal(pressTarget({ ...vtol, press: "sequence" }).gameAction, null, "a sequence sends its keys");
+  assert.equal(withType(vtol, "display").gameAction, null);
+  assert.equal(withType(vtol, "card").gameAction, null);
+  assert.equal(withType(vtol, "toggle").gameAction, "v_vtol_toggle");
+  assert.equal(withControl(vtol, "rocker").gameAction, null, "a rocker presses through its halves only");
+
+  const rocker = withControl(make([]), "rocker");
+  setZone(rocker, "up", { gameAction: "v_ifcs_speed_limiter_up", press: "hold" }, "UP");
+  assert.equal(pressTarget(rocker, "up").gameAction, "v_ifcs_speed_limiter_up");
+  const [up, down] = controlParts(rocker, "rocker");
+  assert.deepEqual([up.ready, up.chip, down.ready, down.chip], [true, "SPEED LIMITER UP · HOLD", false, null]);
+
+  assert.equal(gameActionLabel("v_ifcs_gsafe_on"), "G-SAFE ON");
+  assert.equal(gameActionLabel("toggleEquipHelmet"), "TOGGLE EQUIP HELMET");
+  const list = parseGameActions({ actions: [{ action: "v_eject", category: "seat_general", holdable: true }, { action: "bad name" }, null], problem: null });
+  assert.deepEqual(list.actions, [{ action: "v_eject", category: "seat_general", holdable: true }]);
+  assert.deepEqual(parseGameActions({ actions: null, problem: "Not connected." }), { actions: null, problem: "Not connected." });
+  assert.deepEqual(gameActionGroups(list.actions).map((group) => group.label), ["SEAT & DOORS"]);
 });

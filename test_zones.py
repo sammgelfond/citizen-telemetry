@@ -140,7 +140,7 @@ class ZonePressTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_zone_sends_its_own_key_only(self) -> None:
         response = await self.pc.post("/api/controls/press", json={"buttonId": "gear", "action": "vtol"})
         self.assertEqual(response.status, 200)
-        self.assertEqual(await response.json(), {"pressed": "gear", "action": "vtol"})
+        self.assertEqual(await response.json(), {"pressed": "gear", "action": "vtol", "via": "key"})
         k = SCAN_CODES["KeyK"][0]
         self.assertEqual(self.pressed(), [(k, False), (k, True)])
 

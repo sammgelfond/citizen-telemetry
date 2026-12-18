@@ -26,7 +26,7 @@
   class="face"
   {disabled}
   tabindex={editing ? -1 : undefined}
-  title={button.press === "sequence" ? `Press ${keyLabel}` : button.key ? `Press ${keyLabel} in Star Citizen` : "No key bound"}
+  title={button.press === "sequence" ? `Press ${keyLabel}` : (button.key || button.gameAction) ? `Press ${keyLabel} in Star Citizen` : "No key bound"}
   onclick={() => press()}
 >
   <span class="label">{label}</span>

@@ -15,7 +15,7 @@
   import ShipSystems from "../cards/ShipSystems.svelte";
   import { CARD_DATA, CARD_LAYOUT_WIDTH, NO_CARD_DATA, type CardData } from "../cards";
   import { specsFor } from "../shipSpecs";
-  import { keyText, type CockpitButton } from "../cockpit";
+  import { keyText, gameActionLabel, canPress, type CockpitButton } from "../cockpit";
 
   /**
    * Dashboard card: the same drawing as on the DASHBOARD tab. The card has no key of its own;
@@ -50,8 +50,8 @@
       button.actions.map((action) => [
         action.id,
         {
-          title: action.key ? `Press ${keyText(action.key)} in Star Citizen` : "No key bound to this zone",
-          disabled: editing || busy || !action.key
+          title: action.key ? `Press ${keyText(action.key)} in Star Citizen` : action.gameAction ? `${gameActionLabel(action.gameAction)} in Star Citizen` : "No key bound to this zone",
+          disabled: editing || busy || !canPress(action)
         }
       ])
     )

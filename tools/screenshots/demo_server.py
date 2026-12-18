@@ -341,6 +341,27 @@ class NoKeys:
 
 app.key_sender = GameKeySender(NoKeys(), sleep=lambda s: None)
 
+
+class NoGameActions:
+    """A made-up list of in-game actions; triggering one does nothing (never the real game)."""
+    def list(self):
+        return [
+            {"action": "v_ifcs_gsafe_on", "category": "spaceship_movement", "holdable": False},
+            {"action": "v_ifcs_gsafe_off", "category": "spaceship_movement", "holdable": False},
+            {"action": "v_toggle_landing_system", "category": "spaceship_movement", "holdable": False},
+            {"action": "v_vtol_toggle", "category": "spaceship_movement", "holdable": False},
+            {"action": "v_open_all_doors", "category": "seat_general", "holdable": False},
+            {"action": "v_power_toggle_shields", "category": "spaceship_power", "holdable": False},
+            {"action": "v_invoke_ping", "category": "spaceship_radar", "holdable": True},
+        ]
+    def trigger(self, action, hold_ms):
+        from game_actions import Result
+        return Result("OK")
+
+from game_actions import GameActions
+app.game_actions = GameActions(NoGameActions())
+app.game_actions.refresh()
+
 def key(code, label, **mods):
     return {"code": code, "label": label, "ctrl": mods.get("ctrl", False), "shift": mods.get("shift", False), "alt": mods.get("alt", False)}
 

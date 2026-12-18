@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { controlParts, keyText, type ButtonState, type CockpitButton } from "../cockpit";
+  import { controlParts, type ButtonState, type CockpitButton } from "../cockpit";
 
   /**
    * Three-position selector: each position presses its own key, once. Going from the first to the
@@ -48,15 +48,15 @@
       <button
         class="stop"
         class:pressed={pressed === stop.id}
-        disabled={editing || busy || !stop.key}
+        disabled={editing || busy || !stop.ready}
         tabindex={editing ? -1 : undefined}
         aria-label={`${label} ${stop.label}`}
-        title={stop.key ? `${stop.label}: press ${keyText(stop.key)} in Star Citizen` : `${stop.label}: no key bound`}
+        title={stop.chip ? `${stop.label}: press ${stop.chip} in Star Citizen` : `${stop.label}: no key bound`}
         onclick={() => pick(stop.id)}
       >
         <span class="detent" aria-hidden="true"></span>
         <span class="part">{stop.label}</span>
-        <span class="key">{stop.key ? `${keyText(stop.key)}${stop.hold ? " · HOLD" : ""}` : "NO KEY"}</span>
+        <span class="key">{stop.chip ? stop.chip : "NO KEY"}</span>
       </button>
     {/each}
   </span>

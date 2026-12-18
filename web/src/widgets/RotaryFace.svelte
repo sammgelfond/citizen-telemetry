@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { controlParts, keyText, type ButtonState, type CockpitButton } from "../cockpit";
+  import { controlParts, type ButtonState, type CockpitButton } from "../cockpit";
 
   /**
    * Rotary knob: a tap on its left or right side turns it one step (that side's key, once), and a
@@ -39,8 +39,8 @@
     nodTimer = setTimeout(() => (nod = null), 260);
   }
 
-  const keyTitle = (part: { label: string; key: CockpitButton["key"] }) =>
-    part.key ? `${part.label}: press ${keyText(part.key)} in Star Citizen` : `${part.label}: no key bound`;
+  const keyTitle = (part: { label: string; chip: string | null }) =>
+    part.chip ? `${part.label}: press ${part.chip} in Star Citizen` : `${part.label}: no key bound`;
 </script>
 
 <div class="face rotary-face">
@@ -52,7 +52,7 @@
     {#each [left, right] as side (side.id)}
       <button
         class={`side side-${side.id}`}
-        disabled={editing || busy || !side.key}
+        disabled={editing || busy || !side.ready}
         tabindex={editing ? -1 : undefined}
         aria-label={`${label} ${side.label}`}
         title={keyTitle(side)}
@@ -60,15 +60,15 @@
       >
         <span class="arrow" aria-hidden="true">{side.id === "left" ? "↺" : "↻"}</span>
         <span class="part">{side.label}</span>
-        <span class="key">{side.key ? `${keyText(side.key)}${side.hold ? " · HOLD" : ""}` : "NO KEY"}</span>
+        <span class="key">{side.chip ? side.chip : "NO KEY"}</span>
       </button>
     {/each}
     <button
       class="knob"
       class:nod-left={nod === "left"}
       class:nod-right={nod === "right"}
-      class:pushable={!!push.key}
-      disabled={editing || busy || !push.key}
+      class:pushable={!!push.ready}
+      disabled={editing || busy || !push.ready}
       tabindex={editing ? -1 : undefined}
       aria-label={`${label} ${push.label}`}
       title={keyTitle(push)}
@@ -76,7 +76,7 @@
     >
       <span class="grip" aria-hidden="true"></span>
       <span class="pointer" aria-hidden="true"></span>
-      {#if push.key}<span class="push">{push.label}</span>{/if}
+      {#if push.ready}<span class="push">{push.label}</span>{/if}
     </button>
   </span>
 </div>

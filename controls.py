@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from dashboard import card_layout_path
+from game_actions import action_name
 from game_input import MAX_HOLD_MS, MIN_HOLD_MS, SCAN_CODES, TAP_HOLD_SECONDS
 from sound_profiles import _write_json_atomically
 
@@ -106,6 +107,7 @@ def _button(button_id: str, label: str, code: str, key_label: str, field: str) -
         "key": {"code": code, "label": key_label, "ctrl": False, "shift": False, "alt": False},
         "press": "tap",
         "holdMs": DEFAULT_HOLD_MS,
+        "gameAction": None,
         "steps": [],
         "state": {"field": field, "activeValue": None},
         "type": "button",
@@ -482,7 +484,16 @@ def _validate_action(action: object, number: int) -> dict[str, Any]:
         "key": _validate_key(action.get("key")),
         "press": press,
         "holdMs": _hold(action.get("holdMs", DEFAULT_HOLD_MS)),
+        # The in-game action this zone sends (Star Citizen 5.0); its key is the fallback.
+        "gameAction": _game_action(action.get("gameAction"), f"Zone {number}"),
     }
+
+
+def _game_action(value: object, what: str) -> str | None:
+    try:
+        return action_name(value)
+    except ValueError:
+        raise ValueError(f"{what}: the game action is invalid.") from None
 
 
 def _validate_actions(actions: object) -> list[dict[str, Any]]:
@@ -513,11 +524,13 @@ def _validate_button(button: object) -> dict[str, Any]:
     if press not in ("tap", "hold", "sequence"):
         raise ValueError("Button press must be 'tap', 'hold' or 'sequence'.")
     key = _validate_key(button.get("key"))
+    # A sequence presses its own steps' keys.
+    game_action = _game_action(button.get("gameAction"), "Button") if press != "sequence" else None
     state = _validate_state(button.get("state"))
     actions = _validate_actions(button.get("actions"))
     if kind == "display":
         # A display only shows a value: it can never press anything.
-        if key is not None or press != "tap" or actions:
+        if key is not None or game_action is not None or press != "tap" or actions:
             raise ValueError("A display cannot press a key.")
         if state["field"] is None:
             raise ValueError("A display needs a telemetry value to show.")
@@ -526,7 +539,7 @@ def _validate_button(button: object) -> dict[str, Any]:
         # Only its zones press keys: one press of a zone, that zone's key.
         if card not in CARDS:
             raise ValueError("Dashboard card is not supported.")
-        if key is not None or press != "tap":
+        if key is not None or game_action is not None or press != "tap":
             raise ValueError("A dashboard card has no key of its own: its zones have keys.")
     else:
         card = None
@@ -535,7 +548,7 @@ def _validate_button(button: object) -> dict[str, Any]:
         # A decoration only shows: no key, no zone, no light.
         if decor not in DECOR_KINDS:
             raise ValueError("Decoration is not supported.")
-        if key is not None or press != "tap" or actions or state["field"] is not None:
+        if key is not None or game_action is not None or press != "tap" or actions or state["field"] is not None:
             raise ValueError("A decoration cannot press a key or show a value.")
     else:
         decor = None
@@ -543,7 +556,7 @@ def _validate_button(button: object) -> dict[str, Any]:
     if kind == "button" and control is not None:
         if control not in CONTROL_KINDS:
             raise ValueError("Control is not supported.")
-        if control in ZONE_ONLY_CONTROLS and (key is not None or press != "tap"):
+        if control in ZONE_ONLY_CONTROLS and (key is not None or game_action is not None or press != "tap"):
             raise ValueError("This control has no key of its own: its zones have keys.")
     else:
         control = None
@@ -555,6 +568,8 @@ def _validate_button(button: object) -> dict[str, Any]:
         "key": key,
         "press": press,
         "holdMs": _hold(button.get("holdMs", DEFAULT_HOLD_MS)),
+        # The in-game action a press sends (Star Citizen 5.0); the key is pressed when the game cannot.
+        "gameAction": game_action,
         "steps": _validate_steps(button.get("steps")) if press == "sequence" else [],
         "state": state,
         "display": _validate_display(button.get("display")),

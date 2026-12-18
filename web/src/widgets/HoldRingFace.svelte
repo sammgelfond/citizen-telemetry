@@ -74,7 +74,7 @@
   {disabled}
   tabindex={editing ? -1 : undefined}
   style={`--ring-ms:${HOLD_RING_MS}ms`}
-  title={button.press === "sequence" || button.key ? `Keep pressed for ${HOLD_RING_MS / 1000} s to press ${keyLabel}` : "No key bound"}
+  title={button.press === "sequence" || (button.key || button.gameAction) ? `Keep pressed for ${HOLD_RING_MS / 1000} s to press ${keyLabel}` : "No key bound"}
   onpointerdown={(event) => {
     if (event.button === 0) start();
   }}

@@ -5,6 +5,7 @@
   import SearchSelect, { type SearchGroup, type SearchOption } from "./SearchSelect.svelte";
   import ProfileBar from "./ProfileBar.svelte";
   import GameBindPicker from "./GameBindPicker.svelte";
+  import GameActionPicker from "./GameActionPicker.svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
   import LookEditor from "./LookEditor.svelte";
   import InsertGallery from "./InsertGallery.svelte";
@@ -24,7 +25,7 @@
   import { CARD_DATA, CARD_ZONE_LIST, NO_CARD_DATA, type CardData } from "./cards";
   import CockpitPager from "./CockpitPager.svelte";
   import PanelCanvas from "./PanelCanvas.svelte";
-  import type { GameBind } from "./cockpit";
+  import type { GameAction, GameBind } from "./cockpit";
   import { DEFAULT_PROFILE, parseProfileInfo, profileLabel, type ProfileInfo, type ShipProfileState } from "./profiles";
   import {
     allButtonIds,
@@ -105,6 +106,8 @@
     TEXT_SIZES,
     THEMES,
     vibrationFor,
+    gameActionLabel,
+    canPress,
     type LookStateName,
     type WidgetLook,
     type WidgetStyle
@@ -367,7 +370,7 @@
     const target = pressTarget(button, action);
     if (!target) return;
     if (target.press === "sequence") return pressSequence(button);
-    if (pressing || !target.key) return;
+    if (pressing || !canPress(target)) return;
     pressing = button.id;
     let ok = false;
     if (remote) navigator.vibrate?.(vibrationFor(button.type));
@@ -385,7 +388,9 @@
       }
       ok = true;
       if (remote) navigator.vibrate?.(5);
-      say(`${target.label} · ${keyText(target.key)} sent to Star Citizen.`, "good");
+      // "game": the game took the action itself; "key": the key was pressed (no game, or it refused).
+      const sent = body.via === "game" && target.gameAction ? gameActionLabel(target.gameAction) : keyText(target.key);
+      say(`${target.label} · ${sent} sent to Star Citizen.`, "good");
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
     } finally {
@@ -921,8 +926,47 @@
   /** ✕ takes the key away; a part keeps the name the player gave it. */
   function clearZoneKey(id: string) {
     const zone = zoneOf(id);
-    if (zone && renamableZones && zone.label && zone.label !== zoneLabel(id)) changeZone(id, { key: null });
+    // A zone that still sends a game action, or keeps its own name, stays without its key.
+    if (zone && (zone.gameAction || (renamableZones && zone.label && zone.label !== zoneLabel(id)))) changeZone(id, { key: null });
     else changeZone(id, null);
+  }
+
+  /** The zone whose GAME ACTION is being picked (one at a time, under the list). */
+  let actionZone = $state<string | null>(null);
+
+  function pickZoneAction(id: string, action: GameAction | null) {
+    const zone = zoneOf(id);
+    if (action) changeZone(id, { gameAction: action.action });
+    else if (zone?.key || (renamableZones && zone?.label && zone.label !== zoneLabel(id))) changeZone(id, { gameAction: null });
+    else changeZone(id, null);
+    actionZone = null;
+  }
+
+  // SEND: KEY or GAME ACTION. GAME ACTION picked but no action chosen yet stays shown (per widget),
+  // and an action left for KEY comes back when GAME ACTION is picked again.
+  let gameSendChosen = $state<Record<string, boolean>>({});
+  const lastGameAction: Record<string, string> = {};
+  const sendsGameAction = $derived(
+    !!selectedButton && (!!selectedButton.gameAction || gameSendChosen[selectedButton.id] === true)
+  );
+
+  function setSend(game: boolean) {
+    if (!selectedButton) return;
+    const id = selectedButton.id;
+    if (game) {
+      if (!selectedButton.gameAction && lastGameAction[id]) selectedButton.gameAction = lastGameAction[id];
+    } else if (selectedButton.gameAction) {
+      lastGameAction[id] = selectedButton.gameAction;
+      selectedButton.gameAction = null;
+    }
+    gameSendChosen = { ...gameSendChosen, [id]: game };
+  }
+
+  function pickAction(action: GameAction | null) {
+    if (!selectedButton) return;
+    if (!action) return setSend(false);
+    selectedButton.gameAction = action.action;
+    if (action && selectedButton.label === "NEW BUTTON") selectedButton.label = gameActionLabel(action.action).slice(0, MAX_LABEL_LENGTH);
   }
 
   function zoneOf(id: string) {
@@ -1029,7 +1073,7 @@
     if (button.type === "decor") return true;
     return button.press === "sequence"
       ? button.steps.length === 0 || (macro !== null && macro.buttonId !== button.id)
-      : !button.key || pressing !== null || macro !== null;
+      : !canPress(button) || pressing !== null || macro !== null;
   }
 
   /** "None" first (and a field this stream does not send, kept as it is), then the categories. */
@@ -1104,7 +1148,7 @@
               {#each zoneRows as row (row.id)}
                 {@const zone = zoneOf(row.id)}
                 {@const listening = capturingZone(row.id)}
-                <li class="step-row zone-row" class:unbound={!zone?.key}>
+                <li class="step-row zone-row" class:unbound={!zone?.key && !zone?.gameAction}>
                   {#if renamableZones}
                     <input class="zone-name zone-name-input" value={zone?.label || row.label} maxlength={MAX_LABEL_LENGTH}
                       aria-label={`Name of ${row.label}`} title="The name shown on this part"
@@ -1122,7 +1166,12 @@
                   >
                     {listening ? "PRESS A KEY…" : zone?.key ? keyText(zone.key) : "SET KEY"}
                   </button>
-                  {#if zone?.key}
+                  <button class="keycap step-key game-action-chip" class:chosen={!!zone?.gameAction} class:listening={actionZone === row.id}
+                    aria-label={`Game action of ${row.label}`} title="The in-game action this part sends (Star Citizen 5.0)"
+                    onclick={() => { capturing = false; actionZone = actionZone === row.id ? null : row.id; }}>
+                    {zone?.gameAction ? gameActionLabel(zone.gameAction) : "ACTION"}
+                  </button>
+                  {#if zone?.key || zone?.gameAction}
                     <select
                       aria-label={`${row.label} press`}
                       value={zone.press}
@@ -1150,6 +1199,11 @@
             {#if capturing && captureTarget.kind === "zone"}
               <small>{zoneLabel(captureTarget.id)}: {captureHint}</small>
               <GameBindPicker onpick={applyZoneBind} />
+            {/if}
+            {#if actionZone && zoneRows.some((row) => row.id === actionZone)}
+              {@const id = actionZone}
+              <small>{zoneLabel(id)}: the game action it sends; its key is pressed when the game cannot take it.</small>
+              <GameActionPicker value={zoneOf(id)?.gameAction ?? null} label={`Game action of ${zoneLabel(id)}`} onpick={(action) => pickZoneAction(id, action)} />
             {/if}
             <small class="hint">{hint}</small>
           </div>
@@ -1474,7 +1528,23 @@
 
           {#if hasOwnKey(selectedButton) && selectedButton.press !== "sequence"}
           <div class="editor-field">
-            <span>KEY IN STAR CITIZEN</span>
+            <span>SEND</span>
+            <div class="segmented">
+              <button class:active={!sendsGameAction} onclick={() => setSend(false)}>KEY</button>
+              <button class:active={sendsGameAction} onclick={() => setSend(true)}>GAME ACTION</button>
+            </div>
+            <small class="hint">{sendsGameAction
+              ? "Star Citizen 5.0 and later: the game does the action itself, once, whatever your keybinds. The backup key is pressed only when the game cannot (actions off in its options, an older game, not connected)."
+              : "Presses the key below, like your keyboard would."}</small>
+          </div>
+          {#if sendsGameAction}
+          <div class="editor-field">
+            <span>GAME ACTION</span>
+            <GameActionPicker value={selectedButton.gameAction ?? null} onpick={pickAction} />
+          </div>
+          {/if}
+          <div class="editor-field">
+            <span>{sendsGameAction ? "BACKUP KEY (OPTIONAL)" : "KEY IN STAR CITIZEN"}</span>
             <div class="key-row">
               <strong class="keycap big" class:listening={capturing}>
                 {capturing ? "WAITING…" : keyText(selectedButton.key)}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { controlParts, keyText, type ButtonState, type CockpitButton } from "../cockpit";
+  import { controlParts, type ButtonState, type CockpitButton } from "../cockpit";
 
   /**
    * Rocker switch: two halves, each pressing its own key (zones "up" and "down"), one key per
@@ -36,15 +36,15 @@
     {#each halves as half (half.id)}
       <button
         class={`half half-${half.id}`}
-        disabled={editing || busy || !half.key}
+        disabled={editing || busy || !half.ready}
         tabindex={editing ? -1 : undefined}
         aria-label={`${label} ${half.label}`}
-        title={half.key ? `Press ${keyText(half.key)} in Star Citizen` : "No key bound to this half"}
+        title={half.chip ? `Press ${half.chip} in Star Citizen` : "No key bound to this half"}
         onclick={() => press(half.id)}
       >
         <span class="arrow" aria-hidden="true">{half.id === "up" ? "▲" : "▼"}</span>
         <span class="part">{half.label}</span>
-        <span class="key">{half.key ? `${keyText(half.key)}${half.hold ? " · HOLD" : ""}` : "NO KEY"}</span>
+        <span class="key">{half.chip ? half.chip : "NO KEY"}</span>
       </button>
     {/each}
   </span>
