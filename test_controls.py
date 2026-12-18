@@ -148,20 +148,31 @@ class ControlsStorageTests(unittest.TestCase):
 
 
 class PanelShowTests(unittest.TestCase):
-    def test_a_panel_turns_up_by_hand_unless_it_has_a_rule(self) -> None:
-        panels = validate_controls(DEFAULT_CONTROLS)["panels"]
-        self.assertTrue(all(panel["show"] is None for panel in panels))
+    def _with(self, **fields):
+        data = copy.deepcopy(DEFAULT_CONTROLS)
+        data["panels"][0].update(fields)
+        return data
 
-    def test_each_rule_is_kept_and_an_unknown_one_refused(self) -> None:
-        for rule in ("foot", "turret", "nav", "scm"):
-            data = copy.deepcopy(DEFAULT_CONTROLS)
-            data["panels"][0]["show"] = rule
-            self.assertEqual(validate_controls(data)["panels"][0]["show"], rule)
-        for rule in ("ship", "", 1, True):
-            data = copy.deepcopy(DEFAULT_CONTROLS)
-            data["panels"][0]["show"] = rule
-            with self.assertRaises(ValueError):
-                validate_controls(data)
+    def test_pages_turn_up_by_hand_unless_they_have_a_rule(self) -> None:
+        panels = validate_controls(DEFAULT_CONTROLS)["panels"]
+        self.assertTrue(all(panel["pageShow"] == [] for panel in panels))
+
+    def test_one_rule_per_page_kept_trailing_empties_dropped_unknown_refused(self) -> None:
+        rules = [None, "foot", "ship", "turret", "nav", "scm"]
+        panel = validate_controls(self._with(pageShow=rules))["panels"][0]
+        self.assertEqual(panel["pageShow"], rules)
+        panel = validate_controls(self._with(pageShow=["scm", None, None]))["panels"][0]
+        self.assertEqual(panel["pageShow"], ["scm"])
+        for bad in (["vehicle"], [""], [1], "scm", [None] * 7):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                validate_controls(self._with(pageShow=bad))
+
+    def test_a_test_builds_panel_rule_becomes_its_first_pages(self) -> None:
+        panel = validate_controls(self._with(show="scm"))["panels"][0]
+        self.assertEqual(panel["pageShow"], ["scm"])
+        self.assertNotIn("show", panel)
+        with self.assertRaises(ValueError):
+            validate_controls(self._with(show="vehicle"))
 
 
 class ControlsApiTests(unittest.IsolatedAsyncioTestCase):

@@ -78,11 +78,12 @@ MAX_PAGES = 6
 # Look of a whole panel: materials, fonts and default colours. "standard" is the original look.
 THEMES = ("standard", "industrial", "luxury", "military", "holo")
 DEFAULT_THEME = "standard"
-# When the cockpit turns to a panel by itself in play (None: only by hand). The pager goes to the
-# first panel whose rule matches when the player's context changes, and stays put when none does.
-# A field added to format 1 without a version change: 1.0.0 and older ignore it and drop it when
-# they save. Must match PANEL_SHOW in cockpit.ts.
-PANEL_SHOW = ("foot", "turret", "nav", "scm")
+# When the cockpit turns to a page by itself in play: a panel's "pageShow" holds one rule per page
+# (by page number; None: only by hand). The pager goes to the first page whose rule matches when
+# the player's context changes, and stays put when none does. A field added to format 1 without a
+# version change: 1.0.0 and older ignore it and drop it when they save. Must match PANEL_SHOW in
+# cockpit.ts.
+PANEL_SHOW = ("foot", "ship", "turret", "nav", "scm")
 # Look of one widget. None colours follow the panel's theme.
 TEXT_SIZES = ("small", "normal", "large", "huge")
 SHAPES = ("rounded", "square", "round")
@@ -597,6 +598,23 @@ def _flag(value: object, what: str) -> bool:
     return value
 
 
+def _page_show(panel: dict[str, Any]) -> list[str | None]:
+    """A panel's SHOW WHEN rules, one per page, without the empty ones at the end."""
+    rules = panel.get("pageShow")
+    if rules is None:
+        # A test build kept one rule for the whole panel: it becomes its first page's.
+        rules = [panel["show"]] if panel.get("show") is not None else []
+    if not isinstance(rules, list) or len(rules) > MAX_PAGES:
+        raise ValueError("Panel page rules are invalid.")
+    for rule in rules:
+        if rule is not None and rule not in PANEL_SHOW:
+            raise ValueError("Panel show rule is not supported.")
+    rules = list(rules)
+    while rules and rules[-1] is None:
+        rules.pop()
+    return rules
+
+
 def validate_controls(data: object) -> dict[str, Any]:
     """Return a clean copy of the cockpit configuration or raise ValueError."""
     if not isinstance(data, dict) or not isinstance(data.get("panels"), list):
@@ -622,9 +640,7 @@ def validate_controls(data: object) -> dict[str, Any]:
         theme = panel.get("theme", DEFAULT_THEME)
         if theme not in THEMES:
             raise ValueError("Panel theme is not supported.")
-        show = panel.get("show")
-        if show is not None and show not in PANEL_SHOW:
-            raise ValueError("Panel show rule is not supported.")
+        page_show = _page_show(panel)
         buttons = []
         for raw_button in panel["buttons"]:
             button = _validate_button(raw_button)
@@ -633,7 +649,7 @@ def validate_controls(data: object) -> dict[str, Any]:
             button_ids.add(button["id"])
             buttons.append(button)
         _check_places(buttons, grid)
-        cleaned.append({"id": panel_id, "title": _text(panel.get("title"), "Panel name"), "grid": grid, "theme": theme, "show": show, "buttons": buttons})
+        cleaned.append({"id": panel_id, "title": _text(panel.get("title"), "Panel name"), "grid": grid, "theme": theme, "pageShow": page_show, "buttons": buttons})
     return {"version": CONTROLS_FORMAT_VERSION, "panels": cleaned}
 
 

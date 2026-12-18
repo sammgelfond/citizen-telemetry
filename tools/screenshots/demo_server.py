@@ -475,7 +475,7 @@ if os.environ.get("LOCOMOTION"):
 if os.environ.get("SHOWWHEN"):
     _c = load_controls(app.controls_path)
     for _panel in _c["panels"]:
-        _panel["show"] = {"landing": "foot", "systems": "scm"}.get(_panel["id"])
+        _panel["pageShow"] = {"landing": ["foot"], "systems": ["scm"]}.get(_panel["id"], [])
     save_controls(app.controls_path, _c)
 app.frame_count = 1
 app.status_text = "LIVE TELEMETRY"

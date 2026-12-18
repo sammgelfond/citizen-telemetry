@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
-  import { gridOf, pageLayout, PANEL_SHOW_NAMES, PANEL_SHOW_TAGS, type CockpitButton, type CockpitPanel } from "./cockpit";
+  import { gridOf, pageLayout, pageRule, panelRules, PANEL_SHOW_NAMES, PANEL_SHOW_TAGS, type CockpitButton, type CockpitPanel } from "./cockpit";
   import { openFullView } from "./fullView";
 
   /**
@@ -44,9 +44,9 @@
     onclose?: () => void;
     /** Shown inside the COCKPIT tab instead of full screen. */
     embedded?: boolean;
-    /** SHOW WHEN: the panel the player's context turned to; a new seq turns to it again. */
-    goToPanel?: { panelId: string; seq: number } | null;
-    /** AUTO is on: the tabs of panels with a rule show it. */
+    /** SHOW WHEN: the page the player's context turned to; a new seq turns to it again. */
+    goToPanel?: { panelId: string; page: number; seq: number } | null;
+    /** AUTO is on: the tabs of panels and pages with a rule show it. */
     auto?: boolean;
   } = $props();
 
@@ -63,6 +63,7 @@
         title: layouts.length > 1 ? `${panel.title} ${index + 1}/${layouts.length}` : panel.title,
         grid,
         theme: panel.theme ?? "standard",
+        rule: pageRule(panel, index),
         widgets
       }));
     })
@@ -84,15 +85,15 @@
     scroller?.scrollTo({ left: index * scroller.clientWidth, behavior: motion ? "smooth" : "auto" });
   }
 
-  // SHOW WHEN: turn to the first page of the panel the context asks for, unless it is shown
-  // already. The first turn is straight away (the cockpit opens on it), later ones smoothly.
+  // SHOW WHEN: turn to the page the context asks for, unless it is shown already. The first turn
+  // is straight away (the cockpit opens on it), later ones smoothly.
   let turned = false;
   $effect(() => {
     const target = goToPanel;
     untrack(() => {
-      if (!target || !scroller || pages[current]?.panelId === target.panelId) return;
-      const index = pages.findIndex((page) => page.panelId === target.panelId);
-      if (index < 0) return;
+      if (!target || !scroller) return;
+      const index = pages.findIndex((page) => page.panelId === target.panelId && page.page === target.page);
+      if (index < 0 || index === current) return;
       goTo(index, turned);
       turned = true;
       current = index;
@@ -153,15 +154,21 @@
           class="tab"
           class:active={shown?.panelId === panel.id}
           onclick={() => goTo(index)}
-          title={auto && panel.show ? `Turns up by itself: ${PANEL_SHOW_NAMES[panel.show]}` : undefined}
-          >{panel.title || "PANEL"}{#if auto && panel.show}<small class="rule">{PANEL_SHOW_TAGS[panel.show]}</small>{/if}</button
+          title={auto && panelRules(panel).length > 0 ? `Turns up by itself: ${panelRules(panel).map((rule) => PANEL_SHOW_NAMES[rule]).join(", ")}` : undefined}
+          >{panel.title || "PANEL"}{#if auto}{#each panelRules(panel) as rule (rule)}<small class="rule">{PANEL_SHOW_TAGS[rule]}</small>{/each}{/if}</button
         >
       {/each}
     </div>
     {#if panelPages.length > 1}
       <div class="tab-group" role="group" aria-label="Pages">
         {#each panelPages as { page, index } (page.key)}
-          <button class="tab" class:active={index === current} onclick={() => goTo(index)}>PAGE {page.page + 1}</button>
+          <button
+            class="tab"
+            class:active={index === current}
+            onclick={() => goTo(index)}
+            title={auto && page.rule ? `Turns up by itself: ${PANEL_SHOW_NAMES[page.rule]}` : undefined}
+            >PAGE {page.page + 1}{#if auto && page.rule}<small class="rule">{PANEL_SHOW_TAGS[page.rule]}</small>{/if}</button
+          >
         {/each}
       </div>
     {/if}

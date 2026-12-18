@@ -10,6 +10,12 @@
     gridOf,
     GRIDS,
     MAX_PAGES,
+    PANEL_SHOW,
+    PANEL_SHOW_NAMES,
+    PANEL_SHOW_TAGS,
+    pageRule,
+    withPageRule,
+    type PanelShow,
     smallestSize,
     layerRows,
     moveLayer,
@@ -340,9 +346,20 @@
         <button role="tab" aria-selected={index === page} class:active={index === page} onclick={() => (page = index)}>
           PAGE {index + 1}
           {#if (pages[index]?.length ?? 0) > 0}<small>{pages[index].length}</small>{/if}
+          {#if pageRule(panel, index)}<em class="rule">{PANEL_SHOW_TAGS[pageRule(panel, index) as PanelShow]}</em>{/if}
         </button>
       {/each}
       <button class="add-page" disabled={pageCount >= MAX_PAGES} onclick={addPage} title={`Up to ${MAX_PAGES} pages`}>+ PAGE</button>
+      <select
+        class="show-select"
+        value={pageRule(panel, page) ?? ""}
+        onchange={(event) => (panel.pageShow = withPageRule(panel.pageShow, page, (event.currentTarget.value || null) as PanelShow | null))}
+        aria-label={`Show page ${page + 1} when`}
+        title="In play (AUTO on), the cockpit turns to this page by itself when this happens"
+      >
+        <option value="">PAGE {page + 1}: MANUAL</option>
+        {#each PANEL_SHOW as rule (rule)}<option value={rule}>PAGE {page + 1}: {PANEL_SHOW_NAMES[rule]}</option>{/each}
+      </select>
     </div>
     <div class="grid-choice" role="group" aria-label="Grid">
       <span>GRID</span>
@@ -915,6 +932,24 @@
   .pages small {
     margin-left: 4px;
     color: var(--muted);
+  }
+
+  .pages .rule {
+    margin-left: 5px;
+    color: var(--accent);
+    font-style: normal;
+  }
+
+  .show-select {
+    min-height: 26px;
+    margin-left: 6px;
+    padding: 0 6px;
+    border: 1px solid var(--edge);
+    border-radius: calc(4px * var(--round));
+    background: color-mix(in srgb, var(--background) 30%, var(--panel-raised));
+    color: var(--accent-bright);
+    font: 700 0.64rem var(--font-mono);
+    letter-spacing: 0.06em;
   }
 
   .pages .add-page {

@@ -108,7 +108,7 @@
     vibrationFor,
     gameActionLabel,
     canPress,
-    autoPanel,
+    autoPage,
     playContext,
     type PanelShow,
     type LookStateName,
@@ -172,22 +172,23 @@
   // SHOW WHEN: the context last followed (plain, not reactive) and the panel it turned to, for
   // both pagers. Nothing moves while editing or with AUTO off; a change seen meanwhile is
   // followed once play comes back, and turning AUTO on follows the context of the moment.
-  let followed: PanelShow | null = null;
-  let autoTarget = $state<{ panelId: string; seq: number } | null>(null);
-  const playing = $derived(playContext(values));
-  const hasRules = $derived(controls.panels.some((panel) => panel.show));
+  let followed: PanelShow[] = [];
+  let autoTarget = $state<{ panelId: string; page: number; seq: number } | null>(null);
+  // A string, so the effect below runs only when the context changes, not at each frame.
+  const playing = $derived(playContext(values).join(" "));
+  const hasRules = $derived(controls.panels.some((panel) => (panel.pageShow ?? []).some((rule) => rule !== null)));
   $effect(() => {
-    const context = playing;
+    const context = (playing ? playing.split(" ") : []) as PanelShow[];
     const on = autoSwitch;
     const paused = editing;
     const ready = loaded;
     untrack(() => {
-      if (!on) followed = null;
+      if (!on) followed = [];
       // Before the panels load there is nothing to turn to: the context waits for them.
       if (!on || paused || !ready) return;
-      const panelId = autoPanel(followed, context, controls.panels);
+      const target = autoPage(followed, context, controls.panels);
       followed = context;
-      if (panelId) autoTarget = { panelId, seq: (autoTarget?.seq ?? 0) + 1 };
+      if (target) autoTarget = { ...target, seq: (autoTarget?.seq ?? 0) + 1 };
     });
   });
   /** Full-screen pages, made for a phone held sideways. */

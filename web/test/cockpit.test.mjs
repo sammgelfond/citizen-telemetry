@@ -10,7 +10,9 @@ import {
   moveItem,
   newButton,
   SUPPORTED_KEY_CODES,
-  autoPanel,
+  autoPage,
+  panelRules,
+  withPageRule,
   newPanel,
   PANEL_SHOW,
   playContext
@@ -938,40 +940,50 @@ test("game actions (5.0): sent instead of the key, never by what cannot press", 
   assert.deepEqual(gameActionGroups(list.actions).map((group) => group.label), ["SEAT & DOORS"]);
 });
 
-test("a panel's SHOW WHEN rules match controls.py and a new panel turns up only by hand", () => {
+test("SHOW WHEN rules match controls.py and a new panel's pages turn up only by hand", () => {
   const python = readFileSync(new URL("../../controls.py", import.meta.url), "utf-8");
   const listed = python.match(/^PANEL_SHOW = \(([^)]*)\)/m)[1].match(/"([a-z]+)"/g).map((item) => item.slice(1, -1));
   assert.deepEqual(listed, [...PANEL_SHOW]);
-  assert.equal(newPanel([]).show, null);
+  assert.deepEqual(newPanel([]).pageShow, []);
 });
 
-test("the play context: on foot first, then a turret, then the ship's master mode", () => {
+test("the play context: on foot alone; seated, the precise rule first, then IN A SHIP", () => {
   const seated = { "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_SEATED" };
-  assert.equal(playContext({}), null);
-  assert.equal(playContext({ "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT", "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_SCM" }), "foot");
-  assert.equal(playContext({ "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_EVA" }), "foot");
-  assert.equal(playContext({ ...seated, "actor.state.operator_mode": "ACTOR_OPERATOR_MODE_TURRET", "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_SCM" }), "turret");
-  assert.equal(playContext({ ...seated, "actor.state.crew_role": "ACTOR_CREW_ROLE_GUNNER" }), "turret");
-  assert.equal(playContext({ ...seated, "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_NAVIGATION" }), "nav");
-  assert.equal(playContext({ ...seated, "actor.state.crew_role": "ACTOR_CREW_ROLE_PILOT", "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_SCM" }), "scm");
-  // LIVE sends no master mode; STEALTH and UNSPECIFIED have no rule.
-  assert.equal(playContext(seated), null);
-  assert.equal(playContext({ ...seated, "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_STEALTH" }), null);
-  assert.equal(playContext({ ...seated, "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_UNSPECIFIED" }), null);
+  assert.deepEqual(playContext({}), []);
+  assert.deepEqual(playContext({ "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT", "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_SCM" }), ["foot"]);
+  assert.deepEqual(playContext({ "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_EVA" }), ["foot"]);
+  assert.deepEqual(playContext({ ...seated, "actor.state.operator_mode": "ACTOR_OPERATOR_MODE_TURRET", "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_SCM" }), ["turret", "ship"]);
+  assert.deepEqual(playContext({ ...seated, "actor.state.crew_role": "ACTOR_CREW_ROLE_GUNNER" }), ["turret", "ship"]);
+  assert.deepEqual(playContext({ ...seated, "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_NAVIGATION" }), ["nav", "ship"]);
+  assert.deepEqual(playContext({ ...seated, "actor.state.crew_role": "ACTOR_CREW_ROLE_PILOT", "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_SCM" }), ["scm", "ship"]);
+  // LIVE sends no master mode: a seat is IN A SHIP; STEALTH and UNSPECIFIED have no rule of their own.
+  assert.deepEqual(playContext(seated), ["ship"]);
+  assert.deepEqual(playContext({ ...seated, "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_STEALTH" }), ["ship"]);
+  assert.deepEqual(playContext({ "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_UNSPECIFIED" }), []);
 });
 
-test("the cockpit turns to the first matching panel only when the context changes, else stays", () => {
+test("the cockpit turns to the first matching page only when the context changes, else stays", () => {
   const panels = [
-    { id: "flight", show: "scm" },
+    { id: "flight", pageShow: [null, "scm"] },
     { id: "systems" },
-    { id: "foot-a", show: "foot" },
-    { id: "foot-b", show: "foot" }
+    { id: "deck", pageShow: ["foot", "ship"] },
+    { id: "deck-2", pageShow: ["foot", "foot"] }
   ];
-  assert.equal(autoPanel(null, "foot", panels), "foot-a");
-  assert.equal(autoPanel("foot", "scm", panels), "flight");
-  // Same context (the player picked another panel by hand meanwhile): stay.
-  assert.equal(autoPanel("scm", "scm", panels), null);
-  // No panel for it, or no context: stay.
-  assert.equal(autoPanel("scm", "turret", panels), null);
-  assert.equal(autoPanel("scm", null, panels), null);
+  assert.deepEqual(autoPage([], ["foot"], panels), { panelId: "deck", page: 0 });
+  assert.deepEqual(autoPage(["foot"], ["scm", "ship"], panels), { panelId: "flight", page: 1 });
+  // No NAV page: the IN A SHIP one.
+  assert.deepEqual(autoPage(["scm", "ship"], ["nav", "ship"], panels), { panelId: "deck", page: 1 });
+  // Same context (the player picked another page by hand meanwhile): stay.
+  assert.equal(autoPage(["scm", "ship"], ["scm", "ship"], panels), null);
+  // No page for it, or no context: stay.
+  assert.equal(autoPage(["foot"], ["turret"], panels), null);
+  assert.equal(autoPage(["scm", "ship"], [], panels), null);
+});
+
+test("page rules: set one page's, empties at the end dropped, each rule once for the panel tab", () => {
+  assert.deepEqual(withPageRule(undefined, 2, "scm"), [null, null, "scm"]);
+  assert.deepEqual(withPageRule([null, null, "scm"], 2, null), []);
+  assert.deepEqual(withPageRule(["foot", "nav"], 1, null), ["foot"]);
+  assert.deepEqual(panelRules({ pageShow: ["scm", null, "foot", "scm"] }), ["scm", "foot"]);
+  assert.deepEqual(panelRules({}), []);
 });

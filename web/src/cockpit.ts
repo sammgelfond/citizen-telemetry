@@ -122,9 +122,17 @@ export type CockpitButton = {
 };
 /** Sequence running now (from the live state). */
 export type RunningMacro = { buttonId: string; step: number; steps: number };
-/** When the cockpit turns to a panel by itself in play; null (or absent) means only by hand. */
-export type PanelShow = "foot" | "turret" | "nav" | "scm";
-export type CockpitPanel = { id: string; title: string; grid: GridName; theme: ThemeName; show?: PanelShow | null; buttons: CockpitButton[] };
+/** When the cockpit turns to a page by itself in play; null (or absent) means only by hand. */
+export type PanelShow = "foot" | "ship" | "turret" | "nav" | "scm";
+export type CockpitPanel = {
+  id: string;
+  title: string;
+  grid: GridName;
+  theme: ThemeName;
+  /** SHOW WHEN, one rule per page (by page number), without empty ones at the end. */
+  pageShow?: (PanelShow | null)[];
+  buttons: CockpitButton[];
+};
 export type CockpitControls = { version: 1; panels: CockpitPanel[] };
 
 export type Light = "on" | "off" | "moving" | "unknown" | "none";
@@ -251,42 +259,79 @@ export const MAX_PAGES = 6;
 export const THEMES: readonly ThemeName[] = ["standard", "industrial", "luxury", "military", "holo"];
 export const DEFAULT_THEME: ThemeName = "standard";
 /** Must match PANEL_SHOW in controls.py. */
-export const PANEL_SHOW: readonly PanelShow[] = ["foot", "turret", "nav", "scm"];
+export const PANEL_SHOW: readonly PanelShow[] = ["foot", "ship", "turret", "nav", "scm"];
 export const PANEL_SHOW_NAMES: Record<PanelShow, string> = {
   foot: "ON FOOT",
+  ship: "IN A SHIP",
   turret: "IN A TURRET",
   nav: "NAV MODE",
   scm: "SCM MODE"
 };
 /** The rule in a word, on the panel's tab in play. */
-export const PANEL_SHOW_TAGS: Record<PanelShow, string> = { foot: "FOOT", turret: "TURRET", nav: "NAV", scm: "SCM" };
+export const PANEL_SHOW_TAGS: Record<PanelShow, string> = { foot: "FOOT", ship: "SHIP", turret: "TURRET", nav: "NAV", scm: "SCM" };
 
 /**
- * What the player is doing, as far as a panel's SHOW WHEN rule goes, or null when no rule fits
- * (seated with no master mode sent, STEALTH, nothing sent yet). On foot wins over anything the
- * ship still reports; a turret (the 5.0 operator mode, else the GUNNER crew role) wins over the
- * ship's master mode, which only 5.0 sends.
+ * What the player is doing, as far as SHOW WHEN rules go: the rules that fit, the most precise
+ * first, or [] when none does (nothing sent yet, a seat outside any rule). On foot wins over
+ * anything the ship still reports. Seated, the precise rule comes first (a turret: the 5.0
+ * operator mode, else the GUNNER crew role; else the ship's master mode, which only 5.0 sends),
+ * then "ship", which any seat fits, LIVE included.
  */
-export function playContext(values: Record<string, unknown>): PanelShow | null {
+export function playContext(values: Record<string, unknown>): PanelShow[] {
   const move = values["actor.state.locomotion"];
-  if (move === "ACTOR_LOCOMOTION_STATE_ON_FOOT" || move === "ACTOR_LOCOMOTION_STATE_EVA") return "foot";
-  if (values["actor.state.operator_mode"] === "ACTOR_OPERATOR_MODE_TURRET" || values["actor.state.crew_role"] === "ACTOR_CREW_ROLE_GUNNER") {
-    return "turret";
-  }
+  if (move === "ACTOR_LOCOMOTION_STATE_ON_FOOT" || move === "ACTOR_LOCOMOTION_STATE_EVA") return ["foot"];
+  const context: PanelShow[] = [];
   const mode = values["vehicle.state.master_mode.mode"];
-  if (mode === "VEHICLE_MASTER_MODE_NAVIGATION") return "nav";
-  if (mode === "VEHICLE_MASTER_MODE_SCM") return "scm";
-  return null;
+  if (values["actor.state.operator_mode"] === "ACTOR_OPERATOR_MODE_TURRET" || values["actor.state.crew_role"] === "ACTOR_CREW_ROLE_GUNNER") {
+    context.push("turret");
+  } else if (mode === "VEHICLE_MASTER_MODE_NAVIGATION") {
+    context.push("nav");
+  } else if (mode === "VEHICLE_MASTER_MODE_SCM") {
+    context.push("scm");
+  }
+  if (move === "ACTOR_LOCOMOTION_STATE_SEATED") context.push("ship");
+  return context;
+}
+
+/** A page's SHOW WHEN rule, null when it has none. */
+export function pageRule(panel: Pick<CockpitPanel, "pageShow">, page: number): PanelShow | null {
+  return panel.pageShow?.[page] ?? null;
+}
+
+/** The rules with one page's changed, without empty ones at the end (as controls.py keeps them). */
+export function withPageRule(rules: readonly (PanelShow | null)[] | undefined, page: number, rule: PanelShow | null): (PanelShow | null)[] {
+  const next = [...(rules ?? [])];
+  while (next.length <= page) next.push(null);
+  next[page] = rule;
+  while (next.length > 0 && next[next.length - 1] === null) next.pop();
+  return next;
+}
+
+/** The rules of a panel's pages, each once, in page order (for the panel's tab). */
+export function panelRules(panel: Pick<CockpitPanel, "pageShow">): PanelShow[] {
+  return [...new Set((panel.pageShow ?? []).filter((rule): rule is PanelShow => rule !== null))];
 }
 
 /**
- * The panel to turn to when the context goes from `previous` to `context`: the first one whose
- * rule matches, only on a change, else null (stay where you are: no change, no context, or no
- * panel for it). So a panel picked by hand stays until the player's context changes again.
+ * The page to turn to when the context goes from `previous` to `context` (playContext()): the
+ * first page, panel by panel and page by page, with the context's most precise rule, else with
+ * the next one (an IN A SHIP page when no page has SCM), only on a change, else null (stay where
+ * you are: no change, no context, or no page for it). So a page picked by hand stays until the
+ * player's context changes again.
  */
-export function autoPanel(previous: PanelShow | null, context: PanelShow | null, panels: readonly CockpitPanel[]): string | null {
-  if (context === null || context === previous) return null;
-  return panels.find((panel) => panel.show === context)?.id ?? null;
+export function autoPage(
+  previous: readonly PanelShow[],
+  context: readonly PanelShow[],
+  panels: readonly CockpitPanel[]
+): { panelId: string; page: number } | null {
+  if (context.join(" ") === previous.join(" ")) return null;
+  for (const rule of context) {
+    for (const panel of panels) {
+      const page = (panel.pageShow ?? []).indexOf(rule);
+      if (page >= 0) return { panelId: panel.id, page };
+    }
+  }
+  return null;
 }
 export const TEXT_SIZES: readonly TextSize[] = ["small", "normal", "large", "huge"];
 export const SHAPES: readonly WidgetShape[] = ["rounded", "square", "round"];
@@ -954,7 +999,7 @@ export function withFreshIds(panel: CockpitPanel, taken: Iterable<string>): Cock
 }
 
 export function newPanel(taken: Iterable<string>): CockpitPanel {
-  return { id: newId("panel", taken), title: "NEW PANEL", grid: DEFAULT_GRID, theme: DEFAULT_THEME, show: null, buttons: [] };
+  return { id: newId("panel", taken), title: "NEW PANEL", grid: DEFAULT_GRID, theme: DEFAULT_THEME, pageShow: [], buttons: [] };
 }
 
 export function gridOf(panel: { grid?: GridName }): Grid {
