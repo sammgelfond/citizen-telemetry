@@ -97,7 +97,7 @@
   import ActivityPanel from "./ActivityPanel.svelte";
   import MissionPanel from "./MissionPanel.svelte";
   import { NO_MISSIONS, parseMissions, type MissionsState } from "./missions";
-  import { gameStatus, performanceParts } from "./gameState";
+  import { gameStatus, performanceParts, SHOWN_PATHS } from "./gameState";
   import { parseItemNames, type ItemNames } from "./weapons";
   import { parseShipSpecs, specsFor, type ShipSpecs } from "./shipSpecs";
   import { SYSTEM_INDICATORS, type CardData } from "./cards";
@@ -2160,6 +2160,7 @@
     if (card === "fuel") return FUEL_METERS.some((meter) => meter.path === path);
     if (card === "vitals") return /^actor\.vitals\.(health|oxygen|hunger|thirst)\.(current|max)$/.test(path);
     if (card === "events") return path.startsWith("events.events.");
+    if (card === "other") return SHOWN_PATHS.includes(path);
     return false;
   }
 
@@ -3114,7 +3115,11 @@
     <span>STREAM {statusTone === "good" ? "ACTIVE" : "WAITING"}</span>
     <i>·</i><span>{fieldCount} FIELDS</span>
     {#each performance as part (part.text.split(" ")[0])}
-      <i>·</i><span class="performance" class:warn={part.warn}>{part.text}</span>
+      <i>·</i><span
+        class="performance"
+        class:warn={part.warn}
+        class:limit={part.limit}
+        title={part.limit ? "Holds the frame rate back" : undefined}>{part.text}{part.limit ? " ▲" : ""}</span>
     {/each}
   </footer>
 </main>

@@ -2329,6 +2329,10 @@ button {
   color: var(--signal);
 }
 
+.telemetry-footer .performance.limit {
+  color: var(--accent);
+}
+
 .telemetry-footer .performance.warn {
   color: var(--warning);
 }

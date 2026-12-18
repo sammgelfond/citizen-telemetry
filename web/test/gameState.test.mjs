@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { gameStatus, performanceParts } from "../src/gameState.ts";
+import { gameStatus, performanceParts, SHOWN_PATHS } from "../src/gameState.ts";
 
 test("LIVE (no game frame) shows nothing, nor does the default the app's own schema prints", () => {
   assert.equal(gameStatus({}), null);
@@ -42,4 +42,38 @@ test("the footer reads the performance figures and flags the bad ones", () => {
       { text: "SERVER 6 FPS", warn: true }
     ]
   );
+});
+
+test("the footer shows CPU and GPU frame times and marks the one holding the frame rate back", () => {
+  const base = { "game.debug.fps": 43.7, "game.debug.frame_time_ms": 22.9 };
+  assert.deepEqual(
+    performanceParts({ ...base, "game.debug.main_thread_ms": 22.1, "game.debug.render_thread_ms": 6.98, "game.debug.gpu_ms": 22.7 }),
+    [
+      { text: "44 FPS", warn: false },
+      { text: "CPU 22.1 MS", warn: false, limit: false },
+      { text: "GPU 22.7 MS", warn: false, limit: false }
+    ]
+  );
+  const gpuBound = performanceParts({ ...base, "game.debug.main_thread_ms": 9.8, "game.debug.render_thread_ms": 11.2, "game.debug.gpu_ms": 22.7 });
+  assert.deepEqual(gpuBound.slice(1).map((part) => part.limit), [false, true]);
+  const cpuBound = performanceParts({ ...base, "game.debug.main_thread_ms": 22.1, "game.debug.gpu_ms": 12 });
+  assert.deepEqual(cpuBound.slice(1).map((part) => part.limit), [true, false]);
+  // No GPU time measured: the CPU figure alone, never called the limit.
+  assert.deepEqual(performanceParts({ ...base, "game.debug.main_thread_ms": 22.1 }).slice(1), [{ text: "CPU 22.1 MS", warn: false, limit: false }]);
+});
+
+test("the footer ends with the shard, its name first, else its id", () => {
+  assert.deepEqual(performanceParts({ "game.debug.fps": 60, "game.debug.shard_id": "local_shard" }).at(-1), { text: "SHARD local_shard", warn: false });
+  assert.deepEqual(
+    performanceParts({ "game.debug.fps": 60, "game.debug.shard_id": "x", "game.debug.shard_name": "made-up-shard-001" }).at(-1),
+    { text: "SHARD made-up-shard-001", warn: false }
+  );
+  assert.deepEqual(performanceParts({ "game.debug.shard_id": "local_shard" }), [{ text: "SHARD local_shard", warn: false }]);
+  assert.deepEqual(performanceParts({ "game.debug.fps": 60, "game.debug.shard_id": "  " }), [{ text: "60 FPS", warn: false }]);
+});
+
+test("OTHER DATA leaves out what the header and footer draw, not the rest of the game frame", () => {
+  assert.ok(SHOWN_PATHS.includes("game.debug.gpu_ms"));
+  assert.ok(SHOWN_PATHS.includes("game.debug.shard_id"));
+  assert.ok(!SHOWN_PATHS.includes("game.game_mode"));
 });

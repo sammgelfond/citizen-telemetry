@@ -5,6 +5,9 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **CPU, GPU and shard in the footer (Star Citizen 5.0).** Beside the FPS, the footer now shows the
+  CPU and GPU time per frame, marks with ▲ the one clearly holding the frame rate back, and ends with
+  the shard. These figures no longer fill OTHER DATA.
 - **Game actions (Star Citizen 5.0).** In WIDGET SETTINGS, SEND now chooses between KEY and GAME
   ACTION: a button (and each zone of a rocker, knob, selector, keypad or card) can pick an action
   from the list the game allows: VTOL,
