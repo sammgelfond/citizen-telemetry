@@ -12,7 +12,7 @@ class AppPathsTests(unittest.TestCase):
             self.assertFalse(app_paths.is_packaged())
             self.assertEqual(app_paths.resource_dir(), app_paths.SOURCE_DIR)
             self.assertEqual(app_paths.data_dir(), app_paths.SOURCE_DIR)
-        self.assertTrue((app_paths.SOURCE_DIR / "web_app.py").is_file())
+        self.assertTrue((app_paths.SOURCE_DIR / "app" / "web_app.py").is_file())
 
     def test_packaged_reads_the_bundle_and_writes_beside_the_exe(self) -> None:
         exe = Path("C:/Games/CitizenTelemetry/CitizenTelemetry.exe")

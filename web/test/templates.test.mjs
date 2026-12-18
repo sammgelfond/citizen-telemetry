@@ -100,7 +100,7 @@ test("templates: where an inserted widget goes", () => {
 test("templates: ready widgets use the game's default keys and real fields", async () => {
 
   const { SUPPORTED_KEY_CODES, keyText } = await import("../src/cockpit.ts");
-  const python = readFileSync(new URL("../../sc_keybinds.py", import.meta.url), "utf-8");
+  const python = readFileSync(new URL("../../app/sc_keybinds.py", import.meta.url), "utf-8");
   const table = python.slice(python.indexOf("DEFAULT_BINDS"), python.indexOf("_MODIFIERS"));
   // "lalt+c" -> "ALT + C", as keyText writes it.
   const defaults = new Set(
@@ -173,7 +173,7 @@ test("your own templates: made from a widget, sized in 8×5 cells, parsed defens
   const { templateFrom, parseUserTemplates, asGalleryTemplate, GALLERY_TABS: tabs } = await import("../src/templates.ts");
   const { withType } = await import("../src/cockpit.ts");
   assert.ok(tabs.some((tab) => tab.id === "mine"));
-  const python = readFileSync(new URL("../../user_templates.py", import.meta.url), "utf-8");
+  const python = readFileSync(new URL("../../app/user_templates.py", import.meta.url), "utf-8");
   const { MAX_TEMPLATE_NAME, MAX_USER_TEMPLATES } = await import("../src/templates.ts");
   assert.equal(MAX_TEMPLATE_NAME, Number(python.match(/^MAX_NAME_LENGTH = (\d+)/m)[1]));
   assert.equal(MAX_USER_TEMPLATES, Number(python.match(/^MAX_TEMPLATES = (\d+)/m)[1]));
@@ -198,7 +198,7 @@ test("your own templates: made from a widget, sized in 8×5 cells, parsed defens
 
 test("IMPORT reads a pack file before sending it, with the server's format name", async () => {
   const { readPack, PACK_FORMAT } = await import("../src/templates.ts");
-  const server = readFileSync(new URL("../../user_templates.py", import.meta.url), "utf8");
+  const server = readFileSync(new URL("../../app/user_templates.py", import.meta.url), "utf8");
   assert.ok(server.includes(`PACK_FORMAT = "${PACK_FORMAT}"`), "same format name as user_templates.py");
   const pack = { format: PACK_FORMAT, version: 1, name: "Mine", templates: [{ id: "x" }], pictures: {} };
   assert.deepEqual(readPack(JSON.stringify(pack)), { pack });

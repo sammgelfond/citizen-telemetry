@@ -11,7 +11,7 @@ import grpc
 
 import sc_telemetry_v1_pb2 as pb
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 from list_game_actions import list_actions, report  # noqa: E402
 
 SERVICE = "sc.game.telemetry.v1.GameTelemetryService"

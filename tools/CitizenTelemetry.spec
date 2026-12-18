@@ -8,8 +8,8 @@ ROOT = Path(SPECPATH).parent
 VERSION_FILE = os.environ.get("CT_VERSION_FILE")
 
 a = Analysis(
-    [str(ROOT / "telemetry_app.py")],
-    pathex=[str(ROOT)],
+    [str(ROOT / "app" / "telemetry_app.py")],
+    pathex=[str(ROOT / "app")],
     datas=[
         (str(ROOT / "web" / "dist"), "web/dist"),
         (str(ROOT / "assets" / "app.ico"), "assets"),

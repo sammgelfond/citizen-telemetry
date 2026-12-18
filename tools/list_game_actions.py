@@ -20,8 +20,8 @@ from pathlib import Path
 
 import grpc
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+APP = Path(__file__).resolve().parents[1] / "app"
+sys.path.insert(0, str(APP))
 
 from telemetry_app import DEFAULT_ADDRESS  # noqa: E402
 from telemetry_passphrase import auth_problem, game_passphrase  # noqa: E402

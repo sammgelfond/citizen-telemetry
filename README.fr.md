@@ -130,7 +130,7 @@ Avec Python 3.15 et son lanceur (`py`) : téléchargez ou clonez ce dépôt, dou
 ```powershell
 py -3.15 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe telemetry_app.py
+.\.venv\Scripts\python.exe app\telemetry_app.py
 ```
 
 ## Accès depuis le téléphone

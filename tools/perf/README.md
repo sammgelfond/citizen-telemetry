@@ -15,7 +15,7 @@ They never touch the game or send keys.
 3. Start the app from the sources with a debugging port:
 
    ```sh
-   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 .venv/Scripts/python.exe telemetry_app.py
+   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 .venv/Scripts/python.exe app/telemetry_app.py
    ```
 
 4. Afterwards, close the app and the fake game and put `windows.json` back.

@@ -13,6 +13,10 @@ From the repo root: `.venv/Scripts/python.exe -m unittest`.
 
 Run all four after a change. **`web/dist` is committed and is what ships**: rebuild and commit it with any change under `web/src`.
 
+## Layout
+
+The Python app is in `app/` (start: `app/telemetry_app.py`, with the `.proto` and its generated `_pb2` files), its tests in `tests/`, the interface in `web/`, build and dev scripts in `tools/`. `app/` is a folder on `sys.path`, not a package: modules import each other by plain name (`import controls`), and `tests/__init__.py` puts both folders on the path. The project's own folders (`web/dist`, `config/saves`, `logs`) stay at the root: reach them through `app_paths.py`. Below, modules are named without their folder.
+
 ## Rules
 
 - **Never send real keys to the game in tests or tools.** Tests use `FakeBackend` / `fake_sender` from `test_controls.py`; the demo server uses a sender that does nothing.

@@ -12,7 +12,7 @@ COMMIT="${3:-HEAD}"
 cd "$(dirname "$0")/.."
 NAME="CitizenTelemetry-$VERSION"
 mapfile -t FILES < <(git ls-tree -r --name-only "$COMMIT" | grep -v \
-  -e '^test_' -e '^web/src/' -e '^web/test/' -e '^screenshots/' -e '^tools/' -e '^\.' \
+  -e '^tests/' -e '^web/src/' -e '^web/test/' -e '^screenshots/' -e '^tools/' -e '^\.' \
   -e '^requirements-dev' -e '\.proto$' -e '^web/[^/]*$' -e '^CLAUDE\.md$')
 mkdir -p "$OUT_DIR"
 rm -f "$OUT_DIR/$NAME.zip"

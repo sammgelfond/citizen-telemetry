@@ -19,7 +19,7 @@ import grpc
 from google.protobuf.json_format import ParseDict
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1]))
+sys.path.insert(0, str(HERE.parents[1] / "app"))
 import sc_telemetry_v1_pb2 as pb  # noqa: E402
 import sc_telemetry_v1_pb2_grpc as pb_grpc  # noqa: E402
 

@@ -130,7 +130,7 @@ With Python 3.15 and its Python Launcher (`py`): download or clone this reposito
 ```powershell
 py -3.15 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe telemetry_app.py
+.\.venv\Scripts\python.exe app\telemetry_app.py
 ```
 
 ## Phone access

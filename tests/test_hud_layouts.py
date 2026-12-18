@@ -172,7 +172,7 @@ class HudLimitsMatchTheEditorTests(unittest.TestCase):
     """The HUD editor (huds.ts) keeps sizes, opacity and names within what the server accepts."""
 
     def test_same_limits_as_huds_ts(self) -> None:
-        text = (Path(__file__).parent / "web" / "src" / "huds.ts").read_text(encoding="utf-8")
+        text = (Path(__file__).parent.parent / "web" / "src" / "huds.ts").read_text(encoding="utf-8")
 
         def number(pattern: str) -> int:
             found = re.search(pattern, text)

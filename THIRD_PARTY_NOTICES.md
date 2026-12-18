@@ -195,4 +195,4 @@ kokoro-onnx (MIT), the Kokoro model (Apache-2.0) and espeak-ng (GPL-3.0, through
 ## Other content
 
 - **Ship images** are downloaded at run time from [FleetYards.net](https://fleetyards.net) and shown with a FleetYards credit. They belong to their owners.
-- **Star Citizen** is a trademark of Cloud Imperium Rights LLC. The telemetry definitions in `sc_telemetry_v1.proto` describe the game's telemetry service. Citizen Telemetry is an independent community project, not affiliated with or endorsed by Cloud Imperium Games.
+- **Star Citizen** is a trademark of Cloud Imperium Rights LLC. The telemetry definitions in `app/sc_telemetry_v1.proto` describe the game's telemetry service. Citizen Telemetry is an independent community project, not affiliated with or endorsed by Cloud Imperium Games.

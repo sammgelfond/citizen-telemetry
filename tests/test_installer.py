@@ -8,7 +8,7 @@ from pathlib import Path
 
 import app_updates
 
-ISS = (Path(__file__).resolve().parent / "tools" / "installer.iss").read_text(encoding="utf-8")
+ISS = (Path(__file__).resolve().parent.parent / "tools" / "installer.iss").read_text(encoding="utf-8")
 
 
 def setting(name: str) -> str:

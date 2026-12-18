@@ -15,7 +15,7 @@ from pathlib import Path
 repo, scratch = Path(sys.argv[1]), Path(sys.argv[2])
 tools = Path(__file__).resolve().parent
 scratch.mkdir(parents=True, exist_ok=True)
-sys.path.insert(0, str(repo))
+sys.path.insert(0, str(repo / "app"))
 
 from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore  # noqa: E402
 from web_app import TelemetryWebApp  # noqa: E402

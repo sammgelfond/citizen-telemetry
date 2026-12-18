@@ -9,7 +9,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from app_themes import APP_THEMES, DEFAULT_APP_THEME, load_app_theme, save_app_theme
 from web_app import TelemetryWebApp
 
-THEMES_TS = Path(__file__).parent / "web" / "src" / "appThemes.ts"
+THEMES_TS = Path(__file__).parent.parent / "web" / "src" / "appThemes.ts"
 
 
 class AppThemeFileTests(unittest.TestCase):
