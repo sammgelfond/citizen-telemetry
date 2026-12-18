@@ -5,6 +5,7 @@ import {
   bodyTemperatureTone,
   centeredBar,
   crewLine,
+  seatName,
   gaugePercent,
   headingTicks,
   inSpace,
@@ -59,7 +60,11 @@ test("space, zero-g and crew line", () => {
   assert.equal(inSpace(null), false);
   assert.equal(zeroG(0.01), true);
   assert.equal(zeroG(1), false);
-  assert.equal(crewLine("ACTOR_LOCOMOTION_STATE_SEATED", "ACTOR_CREW_ROLE_PILOT", " Pilot seat "), "SEATED · PILOT · Pilot seat");
+  assert.equal(crewLine("ACTOR_LOCOMOTION_STATE_SEATED", "ACTOR_CREW_ROLE_PILOT", "DRAK_Marauder_Seat_Pilot_200000303037"), "SEATED · PILOT");
+  assert.equal(crewLine("ACTOR_LOCOMOTION_STATE_SEATED", "ACTOR_CREW_ROLE_GUNNER", "ANVL_Carrack_Seat_Turret_Top_1234"), "SEATED · GUNNER · TURRET TOP");
+  assert.equal(seatName("RSI_Constellation_Seat_CoPilot_99"), "COPILOT");
+  assert.equal(seatName("MISC_Freelancer_Turret_Remote_12"), "FREELANCER TURRET REMOTE");
+  assert.equal(seatName(" Pilot seat "), "PILOT");
   assert.equal(crewLine(undefined, undefined, ""), "");
 });
 

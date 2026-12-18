@@ -16,11 +16,15 @@ test("shields flash only when they fall to zero", () => {
   assert.deepEqual(cardFlashes({}, { [key]: 0 }, [], []), []); // first message
 });
 
-test("flight flashes when the quantum drive spools", () => {
-  const key = "vehicle.state.master_mode.spooled";
-  assert.deepEqual(cardFlashes({ [key]: false }, { [key]: true }, [], []), [{ card: "flight", tone: "info" }]);
-  assert.deepEqual(cardFlashes({}, { [key]: true }, [], []), []); // first message
-  assert.deepEqual(cardFlashes({ [key]: true }, { [key]: true }, [], []), []);
+test("flight flashes when a quantum jump starts", () => {
+  const key = "vehicle.state.quantum_travel.state";
+  const traveling = "QUANTUM_TRAVEL_STATE_TRAVELING";
+  assert.deepEqual(cardFlashes({ [key]: "QUANTUM_TRAVEL_STATE_ALIGNING" }, { [key]: traveling }, [], []), [{ card: "flight", tone: "info" }]);
+  assert.deepEqual(cardFlashes({}, { [key]: traveling }, [], []), []); // first message
+  assert.deepEqual(cardFlashes({ [key]: traveling }, { [key]: traveling }, [], []), []);
+  // The SCM/NAV mode being ready is not a jump.
+  const mode = "vehicle.state.master_mode.spooled";
+  assert.deepEqual(cardFlashes({ [mode]: false }, { [mode]: true }, [], []), []);
 });
 
 test("missions flash when an active one ends", () => {

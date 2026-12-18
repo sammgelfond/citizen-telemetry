@@ -5,6 +5,22 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **Shorter seat names.** VITALS showed the game's raw seat name (such as
+  `DRAK_Marauder_Seat_Pilot_200000303037`); it now shows only the seat (TURRET TOP), and nothing
+  when that only repeats your role (SEATED · PILOT).
+- **No more "QT SPOOLED" in SCM.** FLIGHT showed QT SPOOLED whenever the ship's mode (SCM or
+  NAV) was ready, which has nothing to do with the quantum drive. The badge is gone: quantum travel
+  shows on its own QUANTUM line. The FLIGHT card now glows when a quantum jump starts, and the
+  INSERT screen once called "Quantum spooled" is now "Mode ready (SCM / NAV spooled)".
+- **SHIELDS with a one-bubble shield.** A ship whose shield is a single bubble showed its level on
+  the front quadrant and "—" on the three others. All four quadrants now show it.
+- **SHIELDS: the ship's colour follows its hull.** The ship drawn in the SHIELDS card turned red
+  when the shields were down, even with the hull intact. It now takes the colour of the hull's
+  health (green, amber, red); the ring and the GLOBAL figure still show the shields.
+- **The HUD key needs Ctrl, Shift or Alt.** Windows gives the HUD key to the app alone, so a key
+  on its own (such as F) stopped working in Star Citizen while the app ran. **SET KEY** now asks
+  for Ctrl, Shift or Alt with it (Scroll Lock alone still works), and a key alone saved before is
+  dropped at start: the game gets it back.
 - **Star Citizen 5.0 telemetry passphrase.** From 5.0 the game only sends its telemetry to apps
   that give the passphrase shown in its options (Local Services). The app now reads it from the
   game's settings at each connection, so there is nothing to copy; if it cannot, paste it in

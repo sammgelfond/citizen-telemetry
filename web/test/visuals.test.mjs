@@ -15,6 +15,7 @@ import {
   polarPoint,
   shieldArcs,
   shieldFaces,
+  shieldQuadrants,
   shieldPercent,
   shipDisplayName,
   shipImageUrl,
@@ -104,4 +105,11 @@ test("ship names drop the maker code and the instance number", () => {
   assert.equal(shipDisplayName("ORIG_100i"), "100i");
   assert.equal(shipDisplayName("Black Pearl"), "Black Pearl");
   assert.equal(shipDisplayName(""), null);
+});
+
+test("one shield face fills the four quadrants, more go in order", () => {
+  assert.deepEqual(shieldQuadrants([]), [null, null, null, null]);
+  assert.deepEqual(shieldQuadrants([100]), [100, 100, 100, 100]);
+  assert.deepEqual(shieldQuadrants([100, 80]), [100, 80, null, null]);
+  assert.deepEqual(shieldQuadrants([1, 2, 3, 4, 5]), [1, 2, 3, 4]);
 });

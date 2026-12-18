@@ -6,7 +6,9 @@ export type CardFlash = { card: string; tone: FlashTone };
 type MissionLike = { id: string; state: string };
 
 const SHIELDS = "vehicle.state.shields.level";
-const SPOOLED = "vehicle.state.master_mode.spooled";
+// The jump itself (5.0 and later). Not master_mode.spooled: that only says the SCM/NAV mode is ready.
+const QUANTUM = "vehicle.state.quantum_travel.state";
+const TRAVELING = "QUANTUM_TRAVEL_STATE_TRAVELING";
 
 /** "full" when the setting is on and Windows does not ask for less motion, else "reduced". */
 export function motionMode(enabled: boolean, reducedBySystem: boolean): "full" | "reduced" {
@@ -15,7 +17,7 @@ export function motionMode(enabled: boolean, reducedBySystem: boolean): "full" |
 
 /**
  * The cards to flash for what changed between two state messages: shields down (SHIELDS),
- * quantum drive spooled (FLIGHT), a mission ending (MISSIONS). Nothing on the first message, nor
+ * a quantum jump starting (FLIGHT), a mission ending (MISSIONS). Nothing on the first message, nor
  * when the mission list was replaced (a new Game.log).
  */
 export function cardFlashes(
@@ -30,7 +32,7 @@ export function cardFlashes(
   if (typeof shieldsBefore === "number" && typeof shieldsAfter === "number" && shieldsBefore > 0 && shieldsAfter <= 0) {
     flashes.push({ card: "shields", tone: "alert" });
   }
-  if (SPOOLED in before && before[SPOOLED] !== true && after[SPOOLED] === true) {
+  if (QUANTUM in before && before[QUANTUM] !== TRAVELING && after[QUANTUM] === TRAVELING) {
     flashes.push({ card: "flight", tone: "info" });
   }
   if (missionsBefore.length && missionsAfter.length) {

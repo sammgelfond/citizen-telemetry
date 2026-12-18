@@ -95,6 +95,18 @@ export function shieldArcs(count: number, gapDegrees = 8): ShieldArc[] {
   });
 }
 
+/** The ring always has four quadrants. */
+export const SHIELD_QUADRANTS = 4;
+
+/**
+ * What each of the four quadrants shows. A ship whose shield is one bubble sends a single face:
+ * it covers every side, so all four show it. Otherwise face 1 to 4 in order, "—" (null) for one
+ * the game does not send.
+ */
+export function shieldQuadrants(faces: readonly (number | null)[]): (number | null)[] {
+  return Array.from({ length: SHIELD_QUADRANTS }, (_, index) => (faces.length === 1 ? faces[0] : faces[index]) ?? null);
+}
+
 /** Point on a circle for an angle measured clockwise from 12 o'clock. */
 export function polarPoint(cx: number, cy: number, radius: number, degrees: number): { x: number; y: number } {
   const radians = ((degrees - 90) * Math.PI) / 180;

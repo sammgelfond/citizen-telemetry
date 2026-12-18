@@ -98,6 +98,20 @@ export function zeroG(gravity: number | null): boolean {
   return gravity !== null && Math.abs(gravity) < 0.05;
 }
 
+/**
+ * A readable seat name from the game's entity name (`DRAK_Marauder_Seat_Pilot_200000303037` →
+ * "PILOT"): what follows "Seat", else the name without its maker; never the entity number.
+ */
+export function seatName(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const words = raw.trim().split(/[_\s]+/).filter(Boolean);
+  while (words.length && /^\d+$/.test(words[words.length - 1])) words.pop();
+  const seat = words.findIndex((word) => word.toLowerCase() === "seat");
+  const kept = seat >= 0 && seat < words.length - 1 ? words.slice(seat + 1) : seat >= 0 ? words.slice(0, seat) : words;
+  if (seat < 0 && kept.length > 1 && /^[A-Z]{3,5}$/.test(kept[0])) kept.shift();
+  return kept.join(" ").toUpperCase();
+}
+
 export function crewLine(locomotion: unknown, role: unknown, seat: unknown): string {
   const parts = [];
   const move: Record<string, string> = {
@@ -112,6 +126,8 @@ export function crewLine(locomotion: unknown, role: unknown, seat: unknown): str
   };
   if (typeof locomotion === "string" && move[locomotion]) parts.push(move[locomotion]);
   if (typeof role === "string" && roles[role]) parts.push(roles[role]);
-  if (typeof seat === "string" && seat.trim()) parts.push(seat.trim());
+  const name = seatName(seat);
+  // "PILOT" after PILOT says nothing more.
+  if (name && !parts.includes(name)) parts.push(name);
   return parts.join(" · ");
 }

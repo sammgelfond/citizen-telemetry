@@ -23,6 +23,7 @@
   <ShieldDiagram
     faces={shieldFaces(values)}
     {level}
+    hull={shieldPercent(values["vehicle.state.health"])}
     shipImage={shipImageUrl(values["vehicle.state.class_name"], shipImages, shipImagesCleared)}
   />
 </div>

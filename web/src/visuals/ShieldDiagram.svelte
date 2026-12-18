@@ -1,14 +1,17 @@
 <script lang="ts">
-  import { holoToneForLevel, levelTone, polarPoint, shieldArcs } from "../visuals";
+  import { holoToneForLevel, levelTone, polarPoint, shieldArcs, shieldQuadrants, SHIELD_QUADRANTS } from "../visuals";
   import ShipHolo from "./ShipHolo.svelte";
 
   let {
     faces,
     level,
+    hull = null,
     shipImage = null
   }: {
     faces: (number | null)[];
     level: number | null;
+    /** Hull health in %: the ship's colour (the ring and GLOBAL follow the shields). */
+    hull?: number | null;
     /** FleetYards top view of the current ship; the drawn outline is shown without it. */
     shipImage?: string | null;
   } = $props();
@@ -21,17 +24,16 @@
   const RADIUS = 58;
   const LABEL_RADIUS = 82;
 
-  // Always four faces; a face the game does not send is drawn as "—".
-  const FACE_COUNT = 4;
-  const arcs = shieldArcs(FACE_COUNT);
-  const segments = $derived(Array.from({ length: FACE_COUNT }, (_, index) => faces[index] ?? null));
+  // Always four quadrants; a single face (one bubble) fills all four, a face not sent is "—".
+  const arcs = shieldArcs(SHIELD_QUADRANTS);
+  const segments = $derived(shieldQuadrants(faces));
   const showLabels = true;
 </script>
 
 <svg class="shield-diagram" viewBox="0 0 220 190" aria-hidden="true">
   {#if showImage && shipImage}
-    <!-- The ship takes the colour of the global shield level. -->
-    <ShipHolo src={shipImage} cx={CX} cy={CY} size={94} tone={holoToneForLevel(levelTone(level))} onfail={() => (failedImage = shipImage)} />
+    <!-- The ship takes the colour of its hull health; the ring shows the shields. -->
+    <ShipHolo src={shipImage} cx={CX} cy={CY} size={94} tone={holoToneForLevel(levelTone(hull))} onfail={() => (failedImage = shipImage)} />
     <text class="credit" x="218" y="188">FLEETYARDS.NET</text>
   {:else}
     <path

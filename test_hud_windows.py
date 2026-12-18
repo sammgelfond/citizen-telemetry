@@ -142,6 +142,17 @@ class HotkeyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 save_hotkey(path, {"code": "NotAKey"})
 
+    def test_a_key_alone_is_refused_it_would_leave_the_game(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "hud-hotkey.json"
+            with self.assertRaises(ValueError):
+                save_hotkey(path, {"code": "KeyF", "label": "F"})
+            self.assertEqual(save_hotkey(path, {"code": "KeyF", "label": "F", "shift": True})["code"], "KeyF")
+            self.assertEqual(save_hotkey(path, {"code": "ScrollLock", "label": "Scroll Lock"})["code"], "ScrollLock")
+            # A key alone saved by 1.0.0 is ignored at start, so the game gets it back.
+            path.write_text(json.dumps({"version": 1, "key": {"code": "KeyF", "label": "F", "ctrl": False, "shift": False, "alt": False}}), encoding="utf-8")
+            self.assertIsNone(load_hotkey(path))
+
 
 class HudRouteTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:

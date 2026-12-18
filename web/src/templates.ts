@@ -248,7 +248,7 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
   { id: "heading", tab: "screens", name: "Heading", size: { w: 2, h: 1 }, widget: { label: "HEADING", ...show(`${INSTRUMENTS}.heading`, "number", null, null, "°") } },
   { id: "air-density", tab: "screens", name: "Air density", size: { w: 2, h: 1 }, widget: { label: "AIR DENSITY", ...show(`${INSTRUMENTS}.atmospheric_density`, "number", null, null, "") } },
   { id: "boost", tab: "screens", name: "Boost engaged", size: { w: 1, h: 1 }, widget: { label: "BOOST", ...show(`${INSTRUMENTS}.boost.engaged`, "lamp", null, null, "") } },
-  { id: "quantum-spooled", tab: "screens", name: "Quantum spooled", size: { w: 1, h: 1 }, widget: { label: "SPOOLED", ...show("vehicle.state.master_mode.spooled", "lamp", null, null, "") } },
+  { id: "quantum-spooled", tab: "screens", name: "Mode ready (SCM / NAV spooled)", size: { w: 1, h: 1 }, widget: { label: "MODE READY", ...show("vehicle.state.master_mode.spooled", "lamp", null, null, "") } },
   { id: "pilot-health", tab: "screens", name: "Pilot health", size: { w: 2, h: 1 }, widget: { label: "HEALTH", ...show("actor.vitals.health.current", "number", null, null, "") } },
   { id: "oxygen", tab: "screens", name: "Oxygen", size: { w: 2, h: 1 }, widget: { label: "OXYGEN", ...show("actor.vitals.oxygen.current", "number", null, null, "") } },
   { id: "heart-rate", tab: "screens", name: "Heart rate", size: { w: 2, h: 1 }, widget: { label: "HEART RATE", ...show("actor.vitals.heart_rate", "number", null, null, "bpm", { thresholds: HEART }) } },

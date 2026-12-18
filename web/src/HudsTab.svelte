@@ -370,7 +370,7 @@
         {#if hudWindows.toggleKey}<button class="button" disabled={busy} onclick={() => setToggleKey(null)}>CLEAR</button>{/if}
       {/if}
       <small class="hint">
-        {#if capturing}{keyHint || "Press the key, with Ctrl / Shift / Alt if you want. Esc cancels."}
+        {#if capturing}{keyHint || "Press the key with Ctrl, Shift or Alt: a key alone would stop working in the game. Esc cancels."}
         {:else if hudWindows.toggleKeyProblem}<span class="problem">{hudWindows.toggleKeyProblem}</span>
         {:else}Hides and shows every HUD, even in game. Windows keeps this key for the app while it runs, so Star Citizen no longer gets it: pick one the game does not use, such as Ctrl + Shift + H.{/if}
       </small>

@@ -2647,7 +2647,7 @@
               {:else if cardId === "shields"}
                 {@const shieldLevel = shieldPercent(value("vehicle.state.shields.level", values))}
                 <div class="shield-graphic" role="img" aria-label={`Shields ${shieldLevel === null ? "unknown" : `${Math.round(shieldLevel)} percent`}`}>
-                  <ShieldDiagram faces={shieldFaces(values)} level={shieldLevel} shipImage={shipImageUrl(value("vehicle.state.class_name", values), shipImagesEnabled, shipImagesCleared)} />
+                  <ShieldDiagram faces={shieldFaces(values)} level={shieldLevel} hull={shieldPercent(value("vehicle.state.health", values))} shipImage={shipImageUrl(value("vehicle.state.class_name", values), shipImagesEnabled, shipImagesCleared)} />
                 </div>
               {:else if cardId === "landing_gear"}
                 {@const landed = value("vehicle.state.flight.state.is_landed", values)}

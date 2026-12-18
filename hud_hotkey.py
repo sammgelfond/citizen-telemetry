@@ -29,21 +29,34 @@ WM_QUIT = 0x0012
 HOTKEY_ID = 0x4854  # "HT"
 
 
+# Windows takes the HUD key from every program, the game included: a key alone (F, 1, Space…) would
+# stop working in Star Citizen while the app runs. Only these are allowed without Ctrl, Shift or Alt.
+ALONE_OK = frozenset({"ScrollLock"})
+NEEDS_MODIFIER = "Add Ctrl, Shift or Alt: a key alone would stop working in Star Citizen while the app runs."
+
+
+def _hud_key(key: object) -> dict[str, Any] | None:
+    cleaned = _validate_key(key)
+    if cleaned is not None and cleaned["code"] not in ALONE_OK and not (cleaned.get("ctrl") or cleaned.get("shift") or cleaned.get("alt")):
+        raise ValueError(NEEDS_MODIFIER)
+    return cleaned
+
+
 def hotkey_path() -> Path:
     return card_layout_path().with_name("hud-hotkey.json")
 
 
 def load_hotkey(path: Path) -> dict[str, Any] | None:
-    """The saved key, or None (none set, or a file that cannot be read)."""
+    """The saved key, or None (none set, a file that cannot be read, or a key alone saved by 1.0.0)."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        return _validate_key(data.get("key")) if isinstance(data, dict) else None
+        return _hud_key(data.get("key")) if isinstance(data, dict) else None
     except (OSError, ValueError):
         return None
 
 
 def save_hotkey(path: Path, key: object) -> dict[str, Any] | None:
-    cleaned = _validate_key(key)
+    cleaned = _hud_key(key)
     _write_json_atomically(path, {"version": 1, "key": cleaned})
     return cleaned
 

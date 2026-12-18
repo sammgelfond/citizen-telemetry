@@ -17,7 +17,6 @@
   const I = "vehicle.state.flight.instruments.";
   const speed = $derived(num(values[`${I}speed`]));
   const mode = $derived(values["vehicle.state.master_mode.mode"]);
-  const spooled = $derived(values["vehicle.state.master_mode.spooled"]);
   const scale = $derived(speedScale(mode, speed, specs));
   const speedFill = $derived(speed === null ? 0 : Math.min(100, (Math.abs(speed) / scale) * 100));
   const vertical = $derived(num(values[`${I}vertical_speed_indicator`]));
@@ -49,7 +48,6 @@
   <div class="dial">
     <div class="dial-head">
       <span class="mode">{modeLabel(mode)}</span>
-      {#if spooled === true}<span class="spooled">QT SPOOLED</span>{/if}
     </div>
     <svg viewBox="0 8 180 104" role="img" aria-label={`Speed ${show(speed)} metres per second`}>
       <path d="M18 98 A72 72 0 0 1 162 98" class="track" />
@@ -157,14 +155,6 @@
     border: 1px solid var(--accent);
     border-radius: calc(3px * var(--round));
     color: var(--accent-bright);
-    font-weight: 700;
-  }
-
-  .spooled {
-    padding: 1px 6px;
-    border: 1px solid color-mix(in srgb, var(--signal) 56%, black);
-    border-radius: calc(3px * var(--round));
-    color: var(--signal);
     font-weight: 700;
   }
 
