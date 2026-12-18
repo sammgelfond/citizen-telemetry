@@ -5,11 +5,12 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ## Telemetry status
 
-[![Telemetry: LIVE 4.10 active](https://img.shields.io/badge/Telemetry%20%C2%B7%20LIVE%204.10-ACTIVE-2ea043)](ROADMAP.md#telemetry-status)
+[![Telemetry: LIVE 4.10 active](https://img.shields.io/badge/Telemetry%20%C2%B7%20LIVE%204.10-ACTIVE-2ea043)](ROADMAP.md#telemetry-status) [![Telemetry: PTU 5.0 active](https://img.shields.io/badge/Telemetry%20%C2%B7%20PTU%205.0-ACTIVE-2ea043)](ROADMAP.md#telemetry-status)
 
 | Game build | Telemetry |
 | --- | --- |
 | **LIVE 4.10** | 🟢 **Active**: the app reads the game's telemetry. |
+| **PTU 5.0** | 🟢 **Active**: the app reads the game's telemetry (the 5.0 passphrase is read from the game's settings). |
 
 ```mermaid
 flowchart LR

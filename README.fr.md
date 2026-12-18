@@ -4,7 +4,7 @@
 
 **Tableau de bord en direct et panneaux de cockpit pour Star Citizen, sur votre PC et votre téléphone.**
 
-[English](README.md) · [Français](README.fr.md) · [Feuille de route](ROADMAP.md) · [![Telemetry: LIVE 4.10 active](https://img.shields.io/badge/Telemetry%20%C2%B7%20LIVE%204.10-ACTIVE-2ea043)](ROADMAP.md#telemetry-status) · [Outil de voix](https://github.com/sammgelfond/citizen-telemetry-voices) · [![Me soutenir sur Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
+[English](README.md) · [Français](README.fr.md) · [Feuille de route](ROADMAP.md) · [![Telemetry: LIVE 4.10 active](https://img.shields.io/badge/Telemetry%20%C2%B7%20LIVE%204.10-ACTIVE-2ea043)](ROADMAP.md#telemetry-status) · [![Telemetry: PTU 5.0 active](https://img.shields.io/badge/Telemetry%20%C2%B7%20PTU%205.0-ACTIVE-2ea043)](ROADMAP.md#telemetry-status) · [Outil de voix](https://github.com/sammgelfond/citizen-telemetry-voices) · [![Me soutenir sur Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
 
 https://github.com/user-attachments/assets/d4108955-4509-4c8d-be7f-8c3f2d3e6972
 
