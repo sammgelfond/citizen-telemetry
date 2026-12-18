@@ -3,10 +3,18 @@
 What is being tested now, what comes next, and what waits on the game. Plans change with your
 feedback and with Star Citizen's patches: nothing here has a date.
 
+## Telemetry status
+
+[![Telemetry: LIVE 4.10 active](https://img.shields.io/badge/Telemetry%20%C2%B7%20LIVE%204.10-ACTIVE-2ea043)](ROADMAP.md#telemetry-status)
+
+| Game build | Telemetry |
+| --- | --- |
+| **LIVE 4.10** | 🟢 **Active**: the app reads the game's telemetry. |
+
 ```mermaid
 flowchart LR
     NOW["🧪 <b>NOW</b><br/>1.0.0 released<br/><br/>Voice alerts and MY LINES<br/>HUDs over the game<br/>LOGBOOK"]
-    NEXT["🎯 <b>NEXT</b><br/>1.0.x<br/><br/>Fixes from your reports"]
+    NEXT["🎯 <b>NEXT</b><br/>Next update<br/><br/>Cockpit pages that follow you<br/>New SETTINGS window<br/>LOGBOOK: LIVE and PTU apart<br/>Star Citizen 5.0 ready"]
     LATER["💡 <b>AFTER 1.0</b><br/><br/>LOGBOOK export and stats<br/>Phone vibration<br/>Flight charts"]
     GAME["⏳ <b>WHEN THE GAME SENDS IT</b><br/><br/>Quantum travel, location<br/>Tracked contract<br/>Shields, hull, NAV / SCM"]
 
@@ -43,9 +51,16 @@ The first stable release. These parts have not been tried much in real play yet,
 - [ ] **New cockpit panels** (FLIGHT, COMBAT, SYSTEMS, SALVAGE, MINING): every button pressing the right key in game, the targeting keypad and power rockers included.
 - [ ] **The update from 1.0.0-rc.5** (INSTALL & RESTART).
 
-## 🎯 Next: 1.0.x
+## 🎯 Next: the next update
 
-- [ ] Fix what the 1.0.0 testing turns up, in small 1.0.x updates.
+Already built, coming in the next update:
+
+- [x] **Cockpit pages that follow you**: each page can show by itself ON FOOT, IN A SHIP, IN A TURRET, in NAV or SCM mode, on the PC, the phone and in FULL SCREEN ([#6](../../issues/6)).
+- [x] **A real SETTINGS window**: categories on the left, one at a time on the right.
+- [x] **LOGBOOK: LIVE and PTU told apart**: each session takes its branch from its own log, copies made by the launcher are merged, a coloured chip per branch, sessions grouped by month, PLAYING NOW.
+- [x] **Star Citizen 5.0 ready**: the telemetry passphrase read from the game, cockpit buttons that can ask the game itself (GAME ACTION), CPU, GPU and shard in the footer.
+- [x] Smaller fixes: shorter seat names, no QT SPOOLED in SCM, one-bubble shields, the ship's colour follows its hull, a HUD key needs Ctrl, Shift or Alt.
+- [ ] Fix what the 1.0.0 testing turns up.
 
 Done in 1.0.0: ready-made HUDs, voice alerts with your own lines, the two-column ALERTS & SOUNDS, new README screenshots with the HUDs and the LOGBOOK.
 
@@ -65,11 +80,11 @@ The app can only show what Star Citizen's telemetry sends. These are ready or pl
 | | Status |
 | --- | --- |
 | **Shields, hull, NAV / SCM mode** | Already built in the app. They show up by themselves when the game sends them again. |
-| **Quantum travel** (destination, distance, time left) | Seen on a PTU build. Comes once it reaches LIVE. |
-| **Location** (where you are, armistice zone) | Seen on a PTU build. Comes once it reaches LIVE. |
-| **Tracked contract** (the mission you really track, its current objective) | Seen on a PTU build. Would replace the app's guess from `Game.log`. |
-| **Game performance** (FPS, ping, server FPS) | Seen on a PTU build. Comes once it reaches LIVE. |
-| **Cockpit buttons through the game's own actions** | Seen on a PTU build. Would make buttons work without matching keybinds. Studied after real tests, one press = one action. |
+| **Quantum travel** (state of the jump) | Built in the app (QUANTUM line in FLIGHT). Shows once Star Citizen 5.0 reaches LIVE. |
+| **Location** (where you are, armistice zone, CrimeStat) | Built in the app (top of ENVIRONMENT). Shows once Star Citizen 5.0 reaches LIVE. |
+| **Tracked contract** (the mission you really track, its progress) | Built in the app (MISSIONS). Replaces the app's guess from `Game.log` once Star Citizen 5.0 reaches LIVE. |
+| **Game performance** (FPS, CPU, GPU, ping, server, shard) | Built in the app (footer). Shows once Star Citizen 5.0 reaches LIVE. |
+| **Cockpit buttons through the game's own actions** | Built in the app (SEND: GAME ACTION, one press = one action, the key as backup). Works once Star Citizen 5.0 reaches LIVE. |
 
 ## 🚫 Not planned
 

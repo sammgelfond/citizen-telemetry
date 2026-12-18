@@ -4,7 +4,7 @@
 
 **Live dashboard and cockpit panels for Star Citizen, on your PC and your phone.**
 
-[English](README.md) · [Français](README.fr.md) · [Roadmap](ROADMAP.md) · [Voices tool](https://github.com/sammgelfond/citizen-telemetry-voices) · [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
+[English](README.md) · [Français](README.fr.md) · [Roadmap](ROADMAP.md) · [![Telemetry: LIVE 4.10 active](https://img.shields.io/badge/Telemetry%20%C2%B7%20LIVE%204.10-ACTIVE-2ea043)](ROADMAP.md#telemetry-status) · [Voices tool](https://github.com/sammgelfond/citizen-telemetry-voices) · [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
 
 https://github.com/user-attachments/assets/35ad87e8-4510-4528-97db-61b1f9aa054d
 
