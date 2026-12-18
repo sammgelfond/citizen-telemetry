@@ -101,7 +101,7 @@
         {:else if button.card === "vitals"}
           <VitalsPanel {values} />
         {:else if button.card === "foot-status"}
-          <FootStatusPanel {values} />
+          <FootStatusPanel {values} injuries={data.injuries} />
         {:else if button.card === "environment"}
           <EnvironmentPanel {values} />
         {:else if button.card === "flight-settings"}

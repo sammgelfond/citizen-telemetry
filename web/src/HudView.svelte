@@ -3,6 +3,7 @@
   import { CARD_DATA, NO_CARD_DATA, type CardData } from "./cards";
   import { HYDROGEN_PATH, QUANTUM_PATH } from "./dashboard";
   import { FuelTracker } from "./fuel";
+  import { parseInjuries } from "./injuries";
   import { parseMissions } from "./missions";
   import { parseShipProfile } from "./profiles";
   import { parseShipSpecs } from "./shipSpecs";
@@ -45,6 +46,7 @@
       shipImagesCleared: typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0,
       ship: parseShipProfile(message.shipProfile).ship,
       missions: parseMissions(message.missions),
+      injuries: parseInjuries(message.injuries),
       itemNames: parseItemNames(message.itemNames),
       shipSpecs: parseShipSpecs(message.shipSpecs)
     };

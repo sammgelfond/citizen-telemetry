@@ -152,6 +152,9 @@ def demo_game_log(folder: Path) -> Path:
         at(40, f"<MissionEnded> Received MissionEnded push message for: mission_id {c} - mission_state MISSION_STATE_COMPLETED [Team]"),
         at(40, f"<EndMission> Ending mission for player. MissionId[{c}] Player[Demo] PlayerId[1] CompletionType[Complete] Reason[Mission Ended] [Team]"),
     ]
+    if os.environ.get("INJURIES"):  # ON FOOT STATUS: three made-up injuries
+        for ago, text in ((600, "Minor Injury Detected - Left arm - Tier 3 Treatment Required"), (420, "Moderate Injury Detected - Torso - Tier 2 Treatment Required"), (200, "Severe Injury Detected - Right leg - Tier 1 Treatment Required")):
+            lines.append(at(ago, f'<SHUDEvent_OnNotification> Added notification "{text}: " [9] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team]'))
     log = folder / "LIVE" / "Game.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text("\n".join(lines) + "\n", encoding="utf-8")

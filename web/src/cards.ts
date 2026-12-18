@@ -3,6 +3,7 @@
  * DASHBOARD tab and the cockpit, so both draw the same thing.
  */
 
+import type { Injury } from "./injuries";
 import type { MissionsState } from "./missions";
 import type { ItemNames } from "./weapons";
 import type { ShipSpecs } from "./shipSpecs";
@@ -57,6 +58,8 @@ export type CardData = {
   ship: string | null;
   /** Missions read from the game's Game.log, for the MISSIONS card. */
   missions: MissionsState;
+  /** Injuries the same log announced, for the ON FOOT STATUS card. */
+  injuries: Injury[];
   /** The game's own ship and weapon names (SHIP and WEAPONS cards). */
   itemNames: ItemNames;
   /** The flown ship's own specs (SHIP, FLIGHT and FUEL cards). */
@@ -70,6 +73,7 @@ export const NO_CARD_DATA: CardData = {
   ship: null,
   // Same as NO_MISSIONS in missions.ts (a .ts module here may only import types).
   missions: { available: false, branch: null, gameClosed: false, trackedId: null, trackedBy: "log", missions: [] },
+  injuries: [],
   itemNames: {},
   shipSpecs: null
 };

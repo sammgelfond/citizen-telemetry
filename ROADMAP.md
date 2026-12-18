@@ -60,7 +60,7 @@ Already built, coming in the next update:
 - [x] **A real SETTINGS window**: categories on the left, one at a time on the right.
 - [x] **LOGBOOK: LIVE and PTU told apart**: each session takes its branch from its own log, copies made by the launcher are merged, a coloured chip per branch, sessions grouped by month, PLAYING NOW.
 - [x] **Star Citizen 5.0 ready**: the telemetry passphrase read from the game, cockpit buttons that can ask the game itself (GAME ACTION), CPU, GPU and shard in the footer.
-- [x] **ON FOOT STATUS card**: health, oxygen, food, water, where you are and your balance, on the ON FOOT dashboard, in the cockpit and in a HUD.
+- [x] **ON FOOT STATUS card**: health, oxygen, food, water, your injuries, where you are and your balance, on the ON FOOT dashboard, in the cockpit and in a HUD.
 - [x] Smaller fixes: shorter seat names, no QT SPOOLED in SCM, one-bubble shields, the ship's colour follows its hull, a HUD key needs Ctrl, Shift or Alt.
 - [ ] Fix what the 1.0.0 testing turns up.
 

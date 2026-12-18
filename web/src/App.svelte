@@ -96,6 +96,7 @@
   import PowerPanel from "./PowerPanel.svelte";
   import ActivityPanel from "./ActivityPanel.svelte";
   import MissionPanel from "./MissionPanel.svelte";
+  import { parseInjuries, type BodyPart, type Injury } from "./injuries";
   import { NO_MISSIONS, parseMissions, type MissionsState } from "./missions";
   import { gameStatus, performanceParts, SHOWN_PATHS } from "./gameState";
   import { parseItemNames, type ItemNames } from "./weapons";
@@ -527,6 +528,7 @@
   let runningMacro: RunningMacro | null = null;
   /** Missions from the game's Game.log (server side), for the MISSIONS card. */
   let missions: MissionsState = NO_MISSIONS;
+  let injuries: Injury[] = [];
   /** The game's own ship and weapon names, read from its files by the PC app. */
   let itemNames: ItemNames = {};
   /** The flown ship's own specs, read from the game's files by the PC app. */
@@ -627,12 +629,12 @@
   // The HUDS tab's previews and editor draw cards too: same data, only while it is shown.
   let hudsCardData: CardData = { ...cardDataNow(), ship: null };
   $: if (activeTab === "huds" && !shownTabDetached) {
-    void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, itemNames, shipSpecs];
+    void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs];
     hudsCardData = { ...cardDataNow(), ship: shipProfile.ship };
   }
   let cockpitCardData = cardDataNow();
   $: if (cockpitShown) {
-    void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, itemNames, shipSpecs];
+    void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs];
     cockpitCardData = cardDataNow();
   }
   $: legacySoundAlerts = SOUND_ALERTS.filter((alert) => hasSound(savedSounds[alert.id]));
@@ -799,6 +801,20 @@
       console.warn("Could not save the animations setting.", problem);
     } finally {
       animationsSaving -= 1;
+    }
+  }
+
+  /** The ✕ of an injury: treated (the game does not say it). The next state message drops it. */
+  async function clearInjury(part: BodyPart): Promise<void> {
+    try {
+      const response = await fetch("/api/injuries/clear", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ part })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (problem) {
+      console.warn("Could not clear the injury.", problem);
     }
   }
 
@@ -1032,6 +1048,8 @@
         const flashes = cardFlashes(previousValues, nextValues, missions.missions, missionsChanged ? nextMissions.missions : []);
         if (flashes.length) showFlashes(flashes);
         if (missionsChanged) missions = nextMissions;
+        const nextInjuries = parseInjuries(message.injuries);
+        if (differs(injuries, nextInjuries)) injuries = nextInjuries;
         const nextItemNames = parseItemNames(message.itemNames);
         if (differs(itemNames, nextItemNames)) itemNames = nextItemNames;
         const nextShipSpecs = parseShipSpecs(message.shipSpecs);
@@ -1702,7 +1720,7 @@
 
   /** What the cockpit's dashboard cards need besides the values. */
   function cardDataNow() {
-    return { live: statusTone === "good", fuelEstimate, shipImages: shipImagesEnabled, shipImagesCleared, missions, itemNames, shipSpecs };
+    return { live: statusTone === "good", fuelEstimate, shipImages: shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs };
   }
 
   /** Assigning an equal object would still redraw what depends on it (legacy reactivity). */
@@ -2697,7 +2715,7 @@
               {:else if cardId === "vitals"}
                 <VitalsPanel {values} />
               {:else if cardId === "foot_status"}
-                <FootStatusPanel {values} />
+                <FootStatusPanel {values} {injuries} onclear={isPhone ? undefined : clearInjury} />
               {:else if cardId === "environment"}
                 <EnvironmentPanel {values} />
               {:else if cardId === "flight_settings"}

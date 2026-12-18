@@ -10,6 +10,7 @@ import queue
 import re
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +49,7 @@ from remote_access import (
 )
 from game_input import GameBusyError, GameInputError, GameKeySender
 from mission_log import GameLogReader, GameLogWatcher, with_tracked_contract
+from injuries import BODY_PARTS, new_body, uncleared
 from item_names import item_name, load_item_names
 from ship_specs import load_ship_specs, specs_for
 from mission_texts import GameTable, game_data_summary, reload_game_data
@@ -262,6 +264,10 @@ class TelemetryWebApp:
         self._reloading_game_data = False
         self.game_log_watcher: GameLogWatcher | None = None
         self.missions: dict[str, Any] = self.game_log.snapshot()
+        # Injuries the same log announced, and when each part of the body was cleared (✕, or a new body).
+        self.injuries: list[dict[str, Any]] = []
+        self.injuries_cleared: dict[str, str] = {}
+        self._injuries_sent: list[dict[str, Any]] = []  # the watcher thread's own copy
         self.ready = threading.Event()
         self.start_error: BaseException | None = None
         self.thread: threading.Thread | None = None
@@ -339,7 +345,7 @@ class TelemetryWebApp:
         self.logbook_importer = LogbookImporter(self.logbook, self._find_game_folders)
         self.logbook_importer.start()
         self.game_log_watcher = GameLogWatcher(
-            self.game_log, lambda snapshot: self.messages.put(("missions", snapshot)), after_poll=self._logbook_poll
+            self.game_log, lambda snapshot: self.messages.put(("missions", snapshot)), after_poll=self._after_log_poll
         )
         self.game_log_watcher.start()
         poll_task = asyncio.create_task(self._poll_telemetry())
@@ -391,6 +397,7 @@ class TelemetryWebApp:
         app.router.add_post("/api/app-theme", self._set_app_theme)
         app.router.add_post("/api/welcome", self._set_welcome)
         app.router.add_post("/api/animations", self._set_animations)
+        app.router.add_post("/api/injuries/clear", self._clear_injury)
         app.router.add_get("/api/telemetry-passphrase", self._get_telemetry_passphrase)
         app.router.add_get("/api/game-actions", self._get_game_actions)
         app.router.add_post("/api/telemetry-passphrase", self._set_telemetry_passphrase)
@@ -721,6 +728,18 @@ class TelemetryWebApp:
         await self._broadcast_state()
         return web.json_response({"done": done})
 
+    async def _clear_injury(self, request: web.Request) -> web.Response:
+        """PC only: the ✕ of ON FOOT STATUS (treated: the game does not say it). Kept for this run."""
+        payload = await self._json_object(request)
+        part = payload.get("part") if payload is not None else None
+        if not isinstance(part, str) or part not in BODY_PARTS.values():
+            return web.json_response({"error": "'part' must be a part of the body."}, status=400)
+        for injury in self.injuries:
+            if injury["part"] == part:
+                self.injuries_cleared[part] = max(injury["at"], self.injuries_cleared.get(part, ""))
+        await self._broadcast_state()
+        return web.json_response({"ok": True})
+
     async def _set_app_theme(self, request: web.Request) -> web.Response:
         """PC only (not routed on the phone's server): the whole app's theme, for every window."""
         try:
@@ -750,6 +769,14 @@ class TelemetryWebApp:
         }
 
     # --- LOGBOOK -----------------------------------------------------------------------------
+
+    def _after_log_poll(self, reader: GameLogReader) -> None:
+        """On the Game.log watcher's thread, after each read."""
+        injuries = reader.injuries()
+        if injuries != self._injuries_sent:
+            self._injuries_sent = injuries
+            self.messages.put(("injuries", injuries))
+        self._logbook_poll(reader)
 
     def _logbook_poll(self, reader: GameLogReader) -> None:
         """On the Game.log watcher's thread: the session being played, and a new one noticed."""
@@ -1873,6 +1900,10 @@ class TelemetryWebApp:
                         self._actions_listed = True
                         asyncio.create_task(self._list_game_actions())
                     changes = changed_values(payload, self.latest_values)
+                    # Not on the first frame: its events may be older than the injuries.
+                    if self.latest_values and new_body(self.latest_values, payload):
+                        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+                        self.injuries_cleared = dict.fromkeys(BODY_PARTS.values(), now)
                     self.latest_values = payload
                     self._on_ship(payload.get("vehicle.state.class_name"))
                     self.status_text = "LIVE TELEMETRY"
@@ -1882,6 +1913,8 @@ class TelemetryWebApp:
                     self.telemetry_schema = payload
                 elif kind == "missions" and isinstance(payload, dict):
                     self.missions = payload
+                elif kind == "injuries" and isinstance(payload, list):
+                    self.injuries = payload
                 elif kind == "logbook":
                     pass  # the state's logbook status changed: windows fetch it again
                 elif kind in {"error", "ended"}:
@@ -1997,6 +2030,7 @@ class TelemetryWebApp:
             "shipProfile": {"ship": self.ship, **self.active_profiles},
             "macro": self.macro,
             "missions": with_tracked_contract(self.missions, self.latest_values),
+            "injuries": uncleared(self.injuries, self.injuries_cleared),
             "logbook": self.logbook.status(),
             "itemNames": self._item_names(),
             "shipSpecs": self._ship_specs(),

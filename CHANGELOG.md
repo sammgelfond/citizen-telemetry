@@ -12,6 +12,12 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   saved does not change (add the card with EDIT LAYOUT → + ADD CARD). It is also in the cockpit's
   INSERT gallery and in the ready-made ON FOOT HUD. No armour, weapons or ammunition: the game does
   not send them. Versions 1.0.0 and older cannot open a dashboard, cockpit or HUD that has this card.
+- **ON FOOT STATUS: your injuries.** When the game announces an injury, the part of the body takes
+  its colour on the card (amber for a Tier 3 medical bed, orange for Tier 2, red for Tier 1), with a
+  line naming it and the time: LEFT ARM TIER 3 19:24. The app reads it from `Game.log`, where the
+  game writes when an injury starts but not when it is treated, so the card says LAST INJURIES
+  REPORTED: press ✕ on the dashboard once you are treated. They go away by themselves when you die or
+  respawn, and when the game closes. The game must be in English.
 - **LOGBOOK: LIVE and PTU told apart.** The RSI launcher copies a whole branch folder, old logs
   included, into another, so many sessions showed up twice, once as LIVE and once as PTU. Each
   session now takes its branch from its own log (the game it ran from), and the copies are merged

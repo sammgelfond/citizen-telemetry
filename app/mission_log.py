@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from injuries import InjuryTracker
 from sc_keybinds import BRANCHES, game_folders
 
 
@@ -155,6 +156,7 @@ class MissionTracker:
         self.objective_owner: dict[str, str] = {}
         self.tracked_id: str | None = None
         self.closed = False  # the game quit at the end of this log
+        self.injuries = InjuryTracker()  # announced by notifications too (injuries.py)
         self._counter = 0
         self._pending: str | None = None
         self._pending_lines = 0
@@ -285,6 +287,7 @@ class MissionTracker:
             return False
         mission_id = match.group("id")
         if mission_id == ZERO_GUID:
+            self.injuries.notification(match.group("text"), time)
             return True
         mission = self._mission(mission_id)
         label, content = _split_notification(match.group("text"))
@@ -590,6 +593,10 @@ class GameLogReader:
             for objective_id, objective in old.objectives.items():
                 if objective_id in mission.objectives and mission.objectives[objective_id].text is None:
                     mission.objectives[objective_id].text = objective.text
+
+    def injuries(self) -> list[dict[str, Any]]:
+        """The injuries this log announced; none once the game quit."""
+        return [] if self.tracker.closed else self.tracker.injuries.snapshot()
 
     def snapshot(self) -> dict[str, Any]:
         texts = None
