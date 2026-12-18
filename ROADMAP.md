@@ -16,7 +16,7 @@ feedback and with Star Citizen's patches: nothing here has a date.
 flowchart LR
     NOW["🧪 <b>NOW</b><br/>1.0.0 released<br/><br/>Voice alerts and MY LINES<br/>HUDs over the game<br/>LOGBOOK"]
     NEXT["🎯 <b>NEXT</b><br/>Next update<br/><br/>Cockpit pages that follow you<br/>New SETTINGS window<br/>LOGBOOK: LIVE and PTU apart<br/>Star Citizen 5.0 ready"]
-    LATER["💡 <b>AFTER 1.0</b><br/><br/>LOGBOOK export and stats<br/>Phone vibration<br/>Flight charts"]
+    LATER["💡 <b>AFTER 1.0</b><br/><br/>LOGBOOK export and stats<br/>Checklists, ON FOOT card<br/>Stream Deck, OBS, RGB lights<br/>Party by code, online backup"]
     GAME["⏳ <b>WHEN THE GAME SENDS IT</b><br/><br/>Quantum travel, location<br/>Tracked contract<br/>Shields, hull, NAV / SCM"]
 
     NOW --> NEXT --> LATER
@@ -73,6 +73,17 @@ Done in 1.0.0: ready-made HUDs, voice alerts with your own lines, the two-column
 | **LOGBOOK stats** | Hours played per week, the ships you fly most, missions completed and failed by type. |
 | **Phone vibration** | A short buzz when you press a cockpit button on the phone, with a switch to turn it off. |
 | **Flight charts** | Curves of a recorded flight (speed, fuel, quantum jumps), read from RECORD TELEMETRY files. |
+| **ON FOOT STATUS card** | A card of its own for when you are on foot: health, surroundings, what is going on. |
+| **Gains per session** | The aUEC you gained or lost in each LOGBOOK session. |
+| **Checklists** | A checklist card (take-off, landing…) whose lines tick themselves from the telemetry. |
+| **After-combat report** | A short summary once a fight is over: shields, hull, decoys and noise used. |
+| **Mission ending alert** | A sound when the time left on the mission you track runs out. |
+| **Stream Deck** | A plugin to put your cockpit buttons on a Stream Deck. |
+| **OBS overlay** | A source to show a HUD in your streams. |
+| **RGB lights** | Lighting (iCUE, VIRPIL…) that reacts to your alert rules. |
+| **App website** | A simple page for the app, with the download button. |
+| **Party by code** | Join friends with a code and see their ship, where they are and their mission. |
+| **Online backup and gallery** | Back up your panels, HUDs and alerts online, and share panels with other players. |
 
 ## ⏳ Waiting for the game
 
