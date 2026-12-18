@@ -258,6 +258,51 @@
     }
   }
 
+  // TELEMETRY → PASSPHRASE (Star Citizen 5.0): read from the game's settings, or typed here. The server never
+  // sends the passphrase back, only where it comes from.
+  type PassphraseSource = { source: "typed" | "game" | null; branch: string | null };
+  let passphrase = $state<PassphraseSource | null>(null);
+  let passphraseInput = $state("");
+  let passphraseBusy = $state(false);
+  let passphraseMessage = $state("");
+  let passphraseTone = $state<"muted" | "good" | "error">("muted");
+
+  function readPassphrase(raw: Record<string, unknown>): PassphraseSource {
+    const source = raw.source === "typed" || raw.source === "game" ? raw.source : null;
+    return { source, branch: typeof raw.branch === "string" ? raw.branch : null };
+  }
+
+  const passphraseText = (state: PassphraseSource | null) =>
+    state === null ? "…"
+    : state.source === "typed" ? "Typed by you"
+    : state.source === "game" ? `Read from the game's settings${state.branch ? ` (${state.branch})` : ""}`
+    : "Not found in the game's settings";
+
+  async function loadPassphrase() {
+    try {
+      passphrase = readPassphrase(await request("/api/telemetry-passphrase", "GET"));
+    } catch (problem) {
+      passphraseMessage = problem instanceof Error ? problem.message : String(problem);
+      passphraseTone = "error";
+    }
+  }
+
+  async function savePassphrase(value: string | null) {
+    passphraseBusy = true;
+    passphraseMessage = "";
+    try {
+      passphrase = readPassphrase(await post("/api/telemetry-passphrase", { passphrase: value }));
+      passphraseInput = "";
+      passphraseMessage = value ? "PASSPHRASE SAVED · CONNECT AGAIN" : "USING THE GAME'S";
+      passphraseTone = "good";
+    } catch (problem) {
+      passphraseMessage = problem instanceof Error ? problem.message : String(problem);
+      passphraseTone = "error";
+    } finally {
+      passphraseBusy = false;
+    }
+  }
+
   // BUG REPORT: a zip for a GitHub issue (diagnostics.py), written beside the app and shown in Explorer.
   let reportBusy = $state(false);
   let reportMessage = $state("");
@@ -282,6 +327,7 @@
     void load();
     void loadGameData();
     void loadFolder();
+    void loadPassphrase();
   });
 </script>
 
@@ -444,6 +490,24 @@
         </ul>
         <p class="muted">These come from a game patch. They are under “Other” in the ALERTS & SOUNDS and COCKPIT value lists, and in the telemetry logs. A card of their own needs an app update.</p>
       {/if}
+      <p class="muted">Passphrase (Star Citizen 5.0 and later): <b>{passphraseText(passphrase)}</b></p>
+      <input
+        class="folder-input"
+        type="password"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Game Telemetry Passphrase"
+        placeholder="Paste the game's passphrase here only if the app cannot read it"
+        maxlength="128"
+        bind:value={passphraseInput}
+        onkeydown={(event) => { if (event.key === "Enter" && passphraseInput.trim()) void savePassphrase(passphraseInput); }}
+      />
+      <div class="row">
+        <button class="button" disabled={passphraseBusy || !passphraseInput.trim()} onclick={() => savePassphrase(passphraseInput)}>USE THIS PASSPHRASE</button>
+        {#if passphrase?.source === "typed"}<button class="button" disabled={passphraseBusy} onclick={() => savePassphrase(null)}>AUTO</button>{/if}
+        {#if passphraseMessage}<span class={`message tone-${passphraseTone}`} role="status">{passphraseMessage}</span>{/if}
+      </div>
+      <p class="muted">The game makes it when Game Telemetry is on (Options → Local Services) and the app reads it from the game's settings at each connection, so you never copy it. After REGENERATE in the game, the app tries again on its own; press CONNECT if it still cannot. Keep Local Services Access on Local Only: the phone goes through this PC. AUTO forgets a passphrase typed here.</p>
     </section>
 
     <section>

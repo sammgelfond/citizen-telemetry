@@ -111,6 +111,8 @@ Le jeu n’envoie aucune télémétrie tant qu’elle n’est pas activée, et l
   server.game.telemetry.enabled=1
   ```
 
+- **Star Citizen 5.0 et après :** activez **Game Telemetry** dans les options du jeu (Local Services) et laissez **Local Services Access** sur **Local Only** (le téléphone passe par votre PC). Le jeu crée alors une **passphrase** que les applications doivent envoyer. Citizen Telemetry la lit seule dans les réglages du jeu à chaque connexion : rien à copier. Si elle n’y arrive pas, collez-la dans **⚙ SETTINGS → TELEMETRY**. Après **Regenerate** dans le jeu, l’application réessaie seule.
+
 Ces réglages appartiennent au jeu, pas à cette application, et un patch peut les changer. Si l’application indique « No gRPC server responded » alors que vous êtes en jeu, regardez les notes de patch ou les [issues](../../issues).
 
 **Mises à jour :** l’application trouve toute seule les nouvelles versions, les télécharge en arrière-plan et les vérifie, puis affiche **INSTALL & RESTART** en haut. Rien n’est installé tant que vous ne cliquez pas ; l’application se ferme alors, met la nouvelle version en place et se rouvre. Vos réglages (gardés dans `%LOCALAPPDATA%\CitizenTelemetry`) et les fichiers de son dossier `config\saves` sont conservés. **⚙ SETTINGS → UPDATES** permet de couper la vérification automatique ou de vérifier tout de suite. Pour mettre à jour à la main, décompressez la nouvelle version et supprimez l’ancien dossier (gardez son `config\saves` si vous y avez exporté des profils d’alertes, des modèles ou des panneaux).

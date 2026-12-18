@@ -202,6 +202,7 @@ app.hud_hotkey_path = demo / "hud-hotkey.json"
 app.hud_hotkey.backend = None
 app.hud_hotkey.key = {"code": "KeyH", "label": "H", "ctrl": True, "shift": True, "alt": False}
 app.seen_fields_path = demo / "telemetry-schema.json"
+app.passphrase_path = demo / "telemetry-passphrase.json"
 app.seen_fields = set()
 if os.environ.get("NEWTELEMETRY"):
     app.telemetry_schema = {"source": "game", "newFields": ["vehicle.state.ammo_racks.*.count", "vehicle.state.cargo.scu"]}

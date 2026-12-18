@@ -111,6 +111,8 @@ The game sends no telemetry until you turn it on, and how depends on the branch:
   server.game.telemetry.enabled=1
   ```
 
+- **Star Citizen 5.0 and later:** turn on **Game Telemetry** in the game's options (Local Services), and keep **Local Services Access** on **Local Only** (the phone goes through your PC). The game then makes a **passphrase** that apps must send. Citizen Telemetry reads it from the game's settings on its own at each connection, so there is nothing to copy; if it ever cannot, paste it in **⚙ SETTINGS → TELEMETRY**. After **Regenerate** in the game, the app tries again on its own.
+
 These switches belong to the game, not to this app, and a patch may change them. If the app says "No gRPC server responded" while you are in the game, check the patch notes or the [issues](../../issues).
 
 **Updates:** the app finds new versions by itself, downloads them in the background and checks them, then shows **INSTALL & RESTART** at the top. Nothing is installed until you click it; the app then closes, puts the new version in place and opens again. Your settings (kept in `%LOCALAPPDATA%\CitizenTelemetry`) and the files in its `config\saves` folder are kept. **⚙ SETTINGS → UPDATES** turns the automatic check off or checks now. To update by hand, unzip the new version and delete the old folder (keep its `config\saves` if you exported sound profiles, templates or panels there).

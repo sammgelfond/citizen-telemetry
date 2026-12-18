@@ -5,6 +5,13 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **Star Citizen 5.0 telemetry passphrase.** From 5.0 the game only sends its telemetry to apps
+  that give the passphrase shown in its options (Local Services). The app now reads it from the
+  game's settings at each connection, so there is nothing to copy; if it cannot, paste it in
+  **⚙ SETTINGS → TELEMETRY**. When the game refuses it, the status line says why, and after
+  **Regenerate** in the game the app tries again on its own. The passphrase never leaves your PC:
+  it is not shown, logged, put in the diagnostic file or sent to the phone.
+
 ## 1.0.0 (2026-12-09)
 
 The first stable version. Everything from the release candidates, plus:

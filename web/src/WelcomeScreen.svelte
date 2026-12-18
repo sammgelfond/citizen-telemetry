@@ -118,7 +118,7 @@
       <li>
         <div class="step-head"><h3><i>2</i> TELEMETRY</h3>{@render badge(telemetry, pops.telemetry)}</div>
         {#if telemetry.state !== "ok"}
-          <p class="muted">Turn on the game's telemetry, start Star Citizen and spawn your character, then connect. The values arrive once you are in the game.</p>
+          <p class="muted">Turn on the game's telemetry, start Star Citizen and spawn your character, then connect. The values arrive once you are in the game. Since Star Citizen 5.0 the game asks apps for a passphrase: the app reads it from the game's settings, so there is nothing to copy.</p>
           <div class="row">
             <button class="button accent-button" disabled={connectionActive} onclick={onconnect}>{connectionActive ? "CONNECTING…" : "CONNECT"}</button>
             <a class="button" href={TELEMETRY_HELP_URL} target="_blank" rel="noreferrer">HOW TO TURN IT ON</a>

@@ -68,7 +68,10 @@ from diagnostics import write_diagnostic
 from logbook import MAX_NOTE, Logbook, LogbookImporter, SessionReader, logbook_path
 from user_templates import TemplateStore, export_pack, import_pack, templates_path
 from game_schema import StreamSchema, game_executables, load_seen_fields, load_stream_schema, save_seen_fields
-from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
+from telemetry_app import RETRIED_AUTH_PROBLEMS, TelemetryConnection, TelemetryLogWriter, changed_values
+from telemetry_passphrase import (
+    MAX_LENGTH as MAX_PASSPHRASE, game_passphrase, load_typed_passphrase, passphrase_path, save_typed_passphrase, sendable,
+)
 from welcome import load_welcome_done, save_welcome_done, welcome_path
 from app_motion import animations_path, load_animations, save_animations
 from hud_layouts import add_hud, export_hud, huds_path, import_hud, keep_places, load_huds, save_huds, set_places, set_shown
@@ -89,6 +92,10 @@ PANEL_EXPORT_DIR = SOUND_PROFILE_DIR / "panels"
 HUD_EXPORT_DIR = SOUND_PROFILE_DIR / "huds"
 DEFAULT_ADDRESS = "127.0.0.1:2942"
 NO_FRAMES_HINT_SECONDS = 15
+# When the game refuses the passphrase for a moment (none made yet, a new one, too many tries),
+# the app connects again on its own, a few times, after this delay.
+AUTH_RETRY_SECONDS = 3.0
+MAX_AUTH_RETRIES = 5
 CLIENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 MACRO_BUSY_RETRIES = 10
 # A second press this soon after the start is a double-click, not a request to stop.
@@ -166,6 +173,12 @@ class TelemetryWebApp:
         self.telemetry_schema: dict[str, Any] | None = None
         self.seen_fields_path = card_layout_path().with_name("telemetry-schema.json")
         self.seen_fields = load_seen_fields(self.seen_fields_path)
+        # The game's telemetry passphrase (5.0): typed in SETTINGS, else read from the game's profile at each
+        # connection. Only where it came from is kept here, never the passphrase itself.
+        self.passphrase_path = passphrase_path()
+        self.passphrase_source: dict[str, str | None] = {"source": None, "branch": None}
+        self.auth_retries = 0
+        self.auth_retry_at: float | None = None
         self.controls_path = controls_path()
         self.key_sender: GameKeySender | None = None
         # Ship flown last (profile key); kept while the game reports no class name.
@@ -369,6 +382,8 @@ class TelemetryWebApp:
         app.router.add_post("/api/app-theme", self._set_app_theme)
         app.router.add_post("/api/welcome", self._set_welcome)
         app.router.add_post("/api/animations", self._set_animations)
+        app.router.add_get("/api/telemetry-passphrase", self._get_telemetry_passphrase)
+        app.router.add_post("/api/telemetry-passphrase", self._set_telemetry_passphrase)
         app.router.add_get("/api/controls", self._get_controls)
         app.router.add_post("/api/controls", self._save_controls)
         app.router.add_post("/api/controls/press", self._press_control)
@@ -1419,6 +1434,56 @@ class TelemetryWebApp:
             return web.json_response({"error": "Star Citizen was not found."}, status=404)
         return web.json_response({"branches": results})
 
+    def _telemetry_passphrase(self) -> str | None:
+        """The passphrase to send: the one typed in SETTINGS, else the game's profile's. Runs on the connection's thread."""
+        typed = load_typed_passphrase(self.passphrase_path)
+        if typed is not None:
+            self.passphrase_source = {"source": "typed", "branch": None}
+            return typed
+        found = game_passphrase(self.game_log.path, self._find_game_folders())
+        if found is None:
+            self.passphrase_source = {"source": None, "branch": None}
+            return None
+        passphrase, branch = found
+        self.passphrase_source = {"source": "game", "branch": branch}
+        return passphrase
+
+    async def _get_telemetry_passphrase(self, _request: web.Request) -> web.Response:
+        """PC only: where the passphrase comes from ({source: typed|game|null, branch}), never the passphrase."""
+        await asyncio.to_thread(self._telemetry_passphrase)
+        return web.json_response(self.passphrase_source)
+
+    async def _set_telemetry_passphrase(self, request: web.Request) -> web.Response:
+        """PC only: SETTINGS → TELEMETRY, a passphrase typed by hand ({passphrase: str|null}; null: the game's)."""
+        payload = await self._json_object(request)
+        if payload is None or "passphrase" not in payload:
+            return web.json_response({"error": "'passphrase' is missing."}, status=400)
+        raw = payload["passphrase"]
+        if raw is not None and not isinstance(raw, str):
+            return web.json_response({"error": "'passphrase' must be text or null."}, status=400)
+        passphrase = raw.strip() if isinstance(raw, str) and raw.strip() else None
+        if passphrase is not None and not sendable(passphrase):
+            return web.json_response(
+                {"error": f"A passphrase is up to {MAX_PASSPHRASE} letters, digits or signs (no accents)."}, status=400
+            )
+        try:
+            await asyncio.to_thread(save_typed_passphrase, self.passphrase_path, passphrase)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the passphrase: {error}"}, status=500)
+        await asyncio.to_thread(self._telemetry_passphrase)
+        return web.json_response(self.passphrase_source)
+
+    def _connect(self) -> None:
+        self.latest_values = {}
+        self.connected_at = None
+        self.frame_count = 0
+        self.status_text = f"CONNECTING TO {self.current_address}…"
+        self.status_tone = "warning"
+        self.connection = TelemetryConnection(
+            self.current_address, self.messages, self._telemetry_schema, self._telemetry_passphrase
+        )
+        self.connection.start()
+
     def _telemetry_schema(self) -> StreamSchema:
         """The game's own telemetry schema (StarCitizen.exe of the branch played last), else the app's.
         Runs on the connection's thread."""
@@ -1697,14 +1762,11 @@ class TelemetryWebApp:
                 self.status_tone = "warning"
             else:
                 self.current_address = address.strip()
-                self.latest_values = {}
-                self.connected_at = None
-                self.frame_count = 0
-                self.status_text = f"CONNECTING TO {self.current_address}…"
-                self.status_tone = "warning"
-                self.connection = TelemetryConnection(self.current_address, self.messages, self._telemetry_schema)
-                self.connection.start()
+                self.auth_retries = 0
+                self.auth_retry_at = None
+                self._connect()
         elif action == "disconnect":
+            self.auth_retry_at = None
             if self.connection is not None:
                 self.connection.stop()
                 self.status_text = "DISCONNECTING…"
@@ -1759,6 +1821,7 @@ class TelemetryWebApp:
                     self.status_tone = "good"
                 elif kind == "frame" and isinstance(payload, dict):
                     self.frame_count += 1
+                    self.auth_retries = 0
                     changes = changed_values(payload, self.latest_values)
                     self.latest_values = payload
                     self._on_ship(payload.get("vehicle.state.class_name"))
@@ -1776,13 +1839,25 @@ class TelemetryWebApp:
                     self.status_text = str(payload)
                     self.status_tone = "warning"
                 elif kind == "finished":
+                    finished = self.connection
                     self.connection = None
                     self.connected_at = None
+                    if self._retry_after(finished):
+                        if self.auth_retries < MAX_AUTH_RETRIES:
+                            self.auth_retries += 1
+                            self.auth_retry_at = time.monotonic() + AUTH_RETRY_SECONDS
+                        else:
+                            self.status_text = self.status_text.rsplit(" · ", 1)[0] + " · PRESS CONNECT"
                     if self.status_text == "DISCONNECTING…":
                         self.status_text = "DISCONNECTED"
                     elif self.status_tone == "good":
                         self.status_text = "STREAM ENDED"
                         self.status_tone = "warning"
+            if self.auth_retry_at is not None and time.monotonic() >= self.auth_retry_at:
+                self.auth_retry_at = None
+                if self.connection is None:
+                    self._connect()
+                    changed = True
             if self._waiting_too_long_for_frames():
                 self.connected_at = None
                 self.status_text = NO_FRAMES_STATUS
@@ -1791,6 +1866,23 @@ class TelemetryWebApp:
             if changed:
                 await self._broadcast_state()
             await asyncio.sleep(0.05)
+
+    def _retry_after(self, finished: TelemetryConnection | None) -> bool:
+        """Connect again on its own after this connection? Never after DISCONNECT. Yes when the game refuses the
+        passphrase for a moment, or when a stream that sent one stops while live (REGENERATE ends it: the new
+        passphrase is read again), and then while the game still refuses it (it may save the new one late).
+        A game that no longer answers ends the retries."""
+        if finished is None or self.status_text == "DISCONNECTING…":
+            return False
+        problem = finished.auth_problem
+        if problem in RETRIED_AUTH_PROBLEMS:
+            return True
+        if problem == "wrong" and self.auth_retries > 0:
+            return True
+        if problem is None and finished.passphrase_sent and finished.streamed:
+            self.status_text = "THE TELEMETRY STOPPED · RECONNECTING…"
+            return True
+        return False
 
     def _waiting_too_long_for_frames(self) -> bool:
         return (
