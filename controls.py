@@ -78,6 +78,11 @@ MAX_PAGES = 6
 # Look of a whole panel: materials, fonts and default colours. "standard" is the original look.
 THEMES = ("standard", "industrial", "luxury", "military", "holo")
 DEFAULT_THEME = "standard"
+# When the cockpit turns to a panel by itself in play (None: only by hand). The pager goes to the
+# first panel whose rule matches when the player's context changes, and stays put when none does.
+# A field added to format 1 without a version change: 1.0.0 and older ignore it and drop it when
+# they save. Must match PANEL_SHOW in cockpit.ts.
+PANEL_SHOW = ("foot", "turret", "nav", "scm")
 # Look of one widget. None colours follow the panel's theme.
 TEXT_SIZES = ("small", "normal", "large", "huge")
 SHAPES = ("rounded", "square", "round")
@@ -617,6 +622,9 @@ def validate_controls(data: object) -> dict[str, Any]:
         theme = panel.get("theme", DEFAULT_THEME)
         if theme not in THEMES:
             raise ValueError("Panel theme is not supported.")
+        show = panel.get("show")
+        if show is not None and show not in PANEL_SHOW:
+            raise ValueError("Panel show rule is not supported.")
         buttons = []
         for raw_button in panel["buttons"]:
             button = _validate_button(raw_button)
@@ -625,7 +633,7 @@ def validate_controls(data: object) -> dict[str, Any]:
             button_ids.add(button["id"])
             buttons.append(button)
         _check_places(buttons, grid)
-        cleaned.append({"id": panel_id, "title": _text(panel.get("title"), "Panel name"), "grid": grid, "theme": theme, "buttons": buttons})
+        cleaned.append({"id": panel_id, "title": _text(panel.get("title"), "Panel name"), "grid": grid, "theme": theme, "show": show, "buttons": buttons})
     return {"version": CONTROLS_FORMAT_VERSION, "panels": cleaned}
 
 

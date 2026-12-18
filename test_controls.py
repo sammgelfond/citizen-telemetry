@@ -147,6 +147,23 @@ class ControlsStorageTests(unittest.TestCase):
                 validate_controls(data)
 
 
+class PanelShowTests(unittest.TestCase):
+    def test_a_panel_turns_up_by_hand_unless_it_has_a_rule(self) -> None:
+        panels = validate_controls(DEFAULT_CONTROLS)["panels"]
+        self.assertTrue(all(panel["show"] is None for panel in panels))
+
+    def test_each_rule_is_kept_and_an_unknown_one_refused(self) -> None:
+        for rule in ("foot", "turret", "nav", "scm"):
+            data = copy.deepcopy(DEFAULT_CONTROLS)
+            data["panels"][0]["show"] = rule
+            self.assertEqual(validate_controls(data)["panels"][0]["show"], rule)
+        for rule in ("ship", "", 1, True):
+            data = copy.deepcopy(DEFAULT_CONTROLS)
+            data["panels"][0]["show"] = rule
+            with self.assertRaises(ValueError):
+                validate_controls(data)
+
+
 class ControlsApiTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()

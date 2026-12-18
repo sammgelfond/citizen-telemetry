@@ -9,7 +9,11 @@ import {
   keyText,
   moveItem,
   newButton,
-  SUPPORTED_KEY_CODES
+  SUPPORTED_KEY_CODES,
+  autoPanel,
+  newPanel,
+  PANEL_SHOW,
+  playContext
 } from "../src/cockpit.ts";
 
 const NONE = { ctrlKey: false, shiftKey: false, altKey: false };
@@ -932,4 +936,42 @@ test("game actions (5.0): sent instead of the key, never by what cannot press", 
   assert.deepEqual(list.actions, [{ action: "v_eject", category: "seat_general", holdable: true }]);
   assert.deepEqual(parseGameActions({ actions: null, problem: "Not connected." }), { actions: null, problem: "Not connected." });
   assert.deepEqual(gameActionGroups(list.actions).map((group) => group.label), ["SEAT & DOORS"]);
+});
+
+test("a panel's SHOW WHEN rules match controls.py and a new panel turns up only by hand", () => {
+  const python = readFileSync(new URL("../../controls.py", import.meta.url), "utf-8");
+  const listed = python.match(/^PANEL_SHOW = \(([^)]*)\)/m)[1].match(/"([a-z]+)"/g).map((item) => item.slice(1, -1));
+  assert.deepEqual(listed, [...PANEL_SHOW]);
+  assert.equal(newPanel([]).show, null);
+});
+
+test("the play context: on foot first, then a turret, then the ship's master mode", () => {
+  const seated = { "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_SEATED" };
+  assert.equal(playContext({}), null);
+  assert.equal(playContext({ "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT", "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_SCM" }), "foot");
+  assert.equal(playContext({ "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_EVA" }), "foot");
+  assert.equal(playContext({ ...seated, "actor.state.operator_mode": "ACTOR_OPERATOR_MODE_TURRET", "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_SCM" }), "turret");
+  assert.equal(playContext({ ...seated, "actor.state.crew_role": "ACTOR_CREW_ROLE_GUNNER" }), "turret");
+  assert.equal(playContext({ ...seated, "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_NAVIGATION" }), "nav");
+  assert.equal(playContext({ ...seated, "actor.state.crew_role": "ACTOR_CREW_ROLE_PILOT", "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_SCM" }), "scm");
+  // LIVE sends no master mode; STEALTH and UNSPECIFIED have no rule.
+  assert.equal(playContext(seated), null);
+  assert.equal(playContext({ ...seated, "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_STEALTH" }), null);
+  assert.equal(playContext({ ...seated, "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_UNSPECIFIED" }), null);
+});
+
+test("the cockpit turns to the first matching panel only when the context changes, else stays", () => {
+  const panels = [
+    { id: "flight", show: "scm" },
+    { id: "systems" },
+    { id: "foot-a", show: "foot" },
+    { id: "foot-b", show: "foot" }
+  ];
+  assert.equal(autoPanel(null, "foot", panels), "foot-a");
+  assert.equal(autoPanel("foot", "scm", panels), "flight");
+  // Same context (the player picked another panel by hand meanwhile): stay.
+  assert.equal(autoPanel("scm", "scm", panels), null);
+  // No panel for it, or no context: stay.
+  assert.equal(autoPanel("scm", "turret", panels), null);
+  assert.equal(autoPanel("scm", null, panels), null);
 });

@@ -122,7 +122,9 @@ export type CockpitButton = {
 };
 /** Sequence running now (from the live state). */
 export type RunningMacro = { buttonId: string; step: number; steps: number };
-export type CockpitPanel = { id: string; title: string; grid: GridName; theme: ThemeName; buttons: CockpitButton[] };
+/** When the cockpit turns to a panel by itself in play; null (or absent) means only by hand. */
+export type PanelShow = "foot" | "turret" | "nav" | "scm";
+export type CockpitPanel = { id: string; title: string; grid: GridName; theme: ThemeName; show?: PanelShow | null; buttons: CockpitButton[] };
 export type CockpitControls = { version: 1; panels: CockpitPanel[] };
 
 export type Light = "on" | "off" | "moving" | "unknown" | "none";
@@ -248,6 +250,42 @@ export const MAX_PAGES = 6;
 /** Same list as THEMES in controls.py. */
 export const THEMES: readonly ThemeName[] = ["standard", "industrial", "luxury", "military", "holo"];
 export const DEFAULT_THEME: ThemeName = "standard";
+/** Must match PANEL_SHOW in controls.py. */
+export const PANEL_SHOW: readonly PanelShow[] = ["foot", "turret", "nav", "scm"];
+export const PANEL_SHOW_NAMES: Record<PanelShow, string> = {
+  foot: "ON FOOT",
+  turret: "IN A TURRET",
+  nav: "NAV MODE",
+  scm: "SCM MODE"
+};
+
+/**
+ * What the player is doing, as far as a panel's SHOW WHEN rule goes, or null when no rule fits
+ * (seated with no master mode sent, STEALTH, nothing sent yet). On foot wins over anything the
+ * ship still reports; a turret (the 5.0 operator mode, else the GUNNER crew role) wins over the
+ * ship's master mode, which only 5.0 sends.
+ */
+export function playContext(values: Record<string, unknown>): PanelShow | null {
+  const move = values["actor.state.locomotion"];
+  if (move === "ACTOR_LOCOMOTION_STATE_ON_FOOT" || move === "ACTOR_LOCOMOTION_STATE_EVA") return "foot";
+  if (values["actor.state.operator_mode"] === "ACTOR_OPERATOR_MODE_TURRET" || values["actor.state.crew_role"] === "ACTOR_CREW_ROLE_GUNNER") {
+    return "turret";
+  }
+  const mode = values["vehicle.state.master_mode.mode"];
+  if (mode === "VEHICLE_MASTER_MODE_NAVIGATION") return "nav";
+  if (mode === "VEHICLE_MASTER_MODE_SCM") return "scm";
+  return null;
+}
+
+/**
+ * The panel to turn to when the context goes from `previous` to `context`: the first one whose
+ * rule matches, only on a change, else null (stay where you are: no change, no context, or no
+ * panel for it). So a panel picked by hand stays until the player's context changes again.
+ */
+export function autoPanel(previous: PanelShow | null, context: PanelShow | null, panels: readonly CockpitPanel[]): string | null {
+  if (context === null || context === previous) return null;
+  return panels.find((panel) => panel.show === context)?.id ?? null;
+}
 export const TEXT_SIZES: readonly TextSize[] = ["small", "normal", "large", "huge"];
 export const SHAPES: readonly WidgetShape[] = ["rounded", "square", "round"];
 export const DEFAULT_STYLE: WidgetStyle = { accent: null, backlight: null, textSize: "normal", shape: "rounded" };
@@ -914,7 +952,7 @@ export function withFreshIds(panel: CockpitPanel, taken: Iterable<string>): Cock
 }
 
 export function newPanel(taken: Iterable<string>): CockpitPanel {
-  return { id: newId("panel", taken), title: "NEW PANEL", grid: DEFAULT_GRID, theme: DEFAULT_THEME, buttons: [] };
+  return { id: newId("panel", taken), title: "NEW PANEL", grid: DEFAULT_GRID, theme: DEFAULT_THEME, show: null, buttons: [] };
 }
 
 export function gridOf(panel: { grid?: GridName }): Grid {
