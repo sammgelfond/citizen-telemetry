@@ -5,6 +5,11 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **A real SETTINGS window.** SETTINGS is now a wide window with a list of categories on the left
+  (APPEARANCE, GAME, TELEMETRY, SHIP IMAGES, UPDATES, HELP) and one category at a time on the right,
+  each setting on its own line with its switch or buttons beside it: no more long page to scroll. The
+  arrow keys move through the list, and it opens where you left it. The bug report, the welcome screen
+  and RECORD TELEMETRY are under HELP; while recording, SETTINGS opens there and HELP shows REC.
 - **Pages that turn up by themselves.** In EDIT PANELS, each page of a panel has a SHOW WHEN choice,
   beside + PAGE: MANUAL (as before), ON FOOT, IN A SHIP, IN A TURRET, NAV MODE or SCM MODE. In play,
   when you stand up, sit down, man a turret or switch NAV / SCM, the cockpit turns to the first page

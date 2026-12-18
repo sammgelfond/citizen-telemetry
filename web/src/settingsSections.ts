@@ -1,0 +1,28 @@
+/** SETTINGS categories (data only): the list on the left of the SETTINGS window, one category shown at a time. */
+
+export type SettingsSectionId = "appearance" | "game" | "telemetry" | "ship-images" | "updates" | "help";
+
+export type SettingsSection = { id: SettingsSectionId; label: string; hint: string };
+
+export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
+  { id: "appearance", label: "APPEARANCE", hint: "Theme and animations" },
+  { id: "game", label: "GAME", hint: "Game folder and game data" },
+  { id: "telemetry", label: "TELEMETRY", hint: "Schema and passphrase" },
+  { id: "ship-images", label: "SHIP IMAGES", hint: "FleetYards pictures and cache" },
+  { id: "updates", label: "UPDATES", hint: "Version and new releases" },
+  { id: "help", label: "HELP", hint: "Welcome, bug report, support" }
+];
+
+/** The category before or after `current` (↑ / ↓ in the list), wrapping at both ends. */
+export function stepSection(current: SettingsSectionId, step: 1 | -1): SettingsSectionId {
+  const index = SETTINGS_SECTIONS.findIndex((section) => section.id === current);
+  const count = SETTINGS_SECTIONS.length;
+  return SETTINGS_SECTIONS[(Math.max(index, 0) + step + count) % count].id;
+}
+
+/** The mark beside a category in the list: a dot on UPDATES when a new version is ready, REC on HELP while recording telemetry. */
+export function sectionBadge(id: SettingsSectionId, state: { updateReady: boolean; recording: boolean }): "dot" | "rec" | null {
+  if (id === "updates" && state.updateReady) return "dot";
+  if (id === "help" && state.recording) return "rec";
+  return null;
+}

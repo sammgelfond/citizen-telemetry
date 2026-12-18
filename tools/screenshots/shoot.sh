@@ -3,7 +3,7 @@
 #
 #   tools/screenshots/shoot.sh WORK_DIR [NAME...]
 #
-# NAME: new-telemetry / new-telemetry-settings (the NEW TELEMETRY notice, SETTINGS → TELEMETRY), dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT; dashboard-foot-ptu: with the PTU's made-up values, MISSIONS from the tracked contract; dashboard-ptu: the same in SHIP, FLIGHT shows QUANTUM; both: ENVIRONMENT shows the location and the footer the game's performance; dashboard-ptu-menu: the MENU OPEN chip) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared huds (the HUDS tab) huds-from-panel (+ NEW HUD → FROM A PANEL open) huds-edit (the HUD editor, SPEED picked) huds-edit-show (SHOW → ON A VALUE) phone-panel (the PHONE window) welcome (the first-start screen) (default: all),
+# NAME: new-telemetry / new-telemetry-settings (the NEW TELEMETRY notice, SETTINGS → TELEMETRY), dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT; dashboard-foot-ptu: with the PTU's made-up values, MISSIONS from the tracked contract; dashboard-ptu: the same in SHIP, FLIGHT shows QUANTUM; both: ENVIRONMENT shows the location and the footer the game's performance; dashboard-ptu-menu: the MENU OPEN chip) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings (settings-game, settings-telemetry, settings-ship-images, settings-updates, settings-help: one category; settings-narrow: a 700 px window) settings-cleared huds (the HUDS tab) huds-from-panel (+ NEW HUD → FROM A PANEL open) huds-edit (the HUD editor, SPEED picked) huds-edit-show (SHOW → ON A VALUE) phone-panel (the PHONE window) welcome (the first-start screen) (default: all),
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open;
 # cockpit-binds: the FROM GAME KEYBINDS list open; REALGAME=1 reads the installed game's binds, for a local check only),
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…e: the DASHBOARD tab's own cards, e has MISSIONS; cockpit-cards-list: three of them saved; cockpit-edit / cockpit-edit-folded: the editor, with its side columns open or folded;
@@ -72,7 +72,7 @@ for name in "${NAMES[@]}"; do
     logbook-open) shot logbook-open 1100 logbook "Gladiator" ;;
     logbook-ptu) shot logbook-ptu 700 logbook "PTU" ;;
     new-telemetry) DEMO_ENV+=(NEWTELEMETRY=1); shot new-telemetry 700 "" NOCLICK ;;
-    new-telemetry-settings) DEMO_ENV+=(NEWTELEMETRY=1); shot new-telemetry-settings 2100 "" "SETTINGS" ;;
+    new-telemetry-settings) DEMO_ENV+=(NEWTELEMETRY=1); shot new-telemetry-settings 900 "" "SETTINGS" "Schema and passphrase" ;;
     dashboard-tall) shot dashboard-tall 1900 "" NOCLICK ;;
     dashboard-edit) shot dashboard-edit 900 "" "EDIT%20LAYOUT" ;;
     dashboard-full) shot dashboard-full 900 "" "FULL%20SCREEN" ;;
@@ -138,9 +138,15 @@ for name in "${NAMES[@]}"; do
     cockpit-edit-folded) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-edit-folded 1000 cockpit "EDIT%20PANELS" "Fold the INSERT gallery,Fold the widget settings" ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;
     settings) shot settings 900 "" "SETTINGS" ;;
+    settings-game) shot settings-game 900 "" "SETTINGS" "Game folder and game data" ;;
+    settings-telemetry) shot settings-telemetry 900 "" "SETTINGS" "Schema and passphrase" ;;
+    settings-ship-images) shot settings-ship-images 900 "" "SETTINGS" "FleetYards pictures and cache" ;;
+    settings-updates) shot settings-updates 900 "" "SETTINGS" "Version and new releases" ;;
+    settings-help) shot settings-help 900 "" "SETTINGS" "Welcome, bug report, support" ;;
+    settings-narrow) SHOT_WIDTH=700 shot settings-narrow 900 "" "SETTINGS" ;;
     welcome) DEMO_ENV+=(WELCOME=1); shot welcome 900 "" NOCLICK ;;
     phone-panel) shot phone-panel 900 "" "PHONE" ;;
-    settings-cleared) shot settings-cleared 900 "" "SETTINGS" "CLEAR CACHE" ;;
+    settings-cleared) shot settings-cleared 900 "" "SETTINGS" "FleetYards pictures and cache,CLEAR CACHE" ;;
     huds) shot huds 900 huds NOCLICK ;;
     huds-from-panel) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot huds-from-panel 1600 huds "FROM A PANEL…" ;;
     huds-edit) shot huds-edit 1100 huds EDIT "SPEED" ;;

@@ -88,7 +88,7 @@ Ce que le jeu envoie aujourd’hui décide de ce qui s’affiche. Vérifié sur 
 **Prérequis :** Windows 10 ou 11. Rien d’autre à installer.
 
 1. Téléchargez `CitizenTelemetry-VERSION-setup.exe` dans les [releases](../../releases) et lancez-le. La première fois, Windows SmartScreen peut dire qu’il ne connaît pas l’application (elle n’est pas signée) : cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Il installe pour votre compte Windows seulement (sans administrateur), dans `%LOCALAPPDATA%\Programs\CitizenTelemetry`, ajoute Citizen Telemetry au menu Démarrer et, si vous laissez la case cochée, sur le bureau. Désinstallez-le depuis **Paramètres → Applications** de Windows ; vos réglages restent.
-2. Lancez **Citizen Telemetry** depuis son raccourci. La première fois, un écran d’accueil vérifie que le jeu est trouvé et que sa télémétrie répond, et propose d’appairer un téléphone ; **SKIP** le ferme (**⚙ SETTINGS → WELCOME SCREEN** le réaffiche).
+2. Lancez **Citizen Telemetry** depuis son raccourci. La première fois, un écran d’accueil vérifie que le jeu est trouvé et que sa télémétrie répond, et propose d’appairer un téléphone ; **SKIP** le ferme (**⚙ SETTINGS → HELP → WELCOME SCREEN** le réaffiche).
 
 **Vous préférez ne rien installer ?** Téléchargez plutôt `CitizenTelemetry-VERSION-windows.zip`, décompressez-le où vous voulez (pas dans `Program Files`) et double-cliquez sur `CitizenTelemetry.exe`. Les deux se mettent à jour de la même façon.
 
@@ -152,7 +152,7 @@ Depuis le téléphone, vous pouvez consulter la télémétrie et appuyer sur les
 - L’accès depuis le téléphone est désactivé tant que vous ne l’activez pas. Il écoute alors sur le port 2950 de votre réseau local, ne répond qu’aux appareils qui ont une adresse privée (réseau local), et seulement aux téléphones appairés avec un code à usage unique qui expire au bout de 5 minutes ; seule une empreinte de la clé de chaque téléphone est enregistrée. La connexion se fait en HTTP simple sur votre Wi-Fi : utilisez-la sur un réseau de confiance, et désactivez-la quand vous n’en avez pas besoin.
 - Images des vaisseaux : l’application télécharge la liste publique des vaisseaux de FleetYards.net environ une fois par semaine, et la vue de dessus d’un vaisseau la première fois que vous le pilotez, puis les garde dans `%LOCALAPPDATA%\CitizenTelemetry\ship-images`. Ces requêtes ne contiennent rien sur vous. Pour rester entièrement hors ligne, cliquez sur **⚙ SETTINGS** et décochez **SHIP IMAGES**.
 - Mises à jour : l’application empaquetée demande à GitHub (`api.github.com`, puis les serveurs de téléchargement de GitHub) les versions de ce projet au lancement et toutes les 6 heures. Ces requêtes ne contiennent rien sur vous, et un téléchargement n’est installé que quand vous cliquez sur **INSTALL & RESTART**, après avoir vérifié que son empreinte SHA-256 est celle publiée par GitHub. Pour couper, cliquez sur **⚙ SETTINGS** et décochez-la sous **UPDATES**.
-- L’enregistrement est désactivé jusqu’à ce que vous choisissiez **⚙ SETTINGS → BUG REPORT → RECORD TELEMETRY**. Les journaux peuvent contenir votre solde aUEC, le nom du vaisseau et des identifiants fournis par le jeu ; gardez-les privés.
+- L’enregistrement est désactivé jusqu’à ce que vous choisissiez **⚙ SETTINGS → HELP → RECORD TELEMETRY**. Les journaux peuvent contenir votre solde aUEC, le nom du vaisseau et des identifiants fournis par le jeu ; gardez-les privés.
 
 ## Dépannage
 
@@ -199,7 +199,7 @@ Les joueurs partagent leurs panneaux COCKPIT dans les [discussions Panels](../..
 
 ## Signaler un bug ou proposer une idée
 
-- **Un bug ou une idée :** [ouvrez une issue](../../issues/new/choose) et choisissez **Bug report** ou **Idea or request** (formulaires en anglais, mais vous pouvez écrire en français). Le formulaire demande ce qui aide : votre version (**⚙ SETTINGS → UPDATES**), où ça se passe et comment le reproduire. Joignez le fichier de diagnostic de **⚙ SETTINGS → BUG REPORT → SAVE DIAGNOSTIC FILE** : il contient le journal et l’état de l’application, sans votre nom d’utilisateur Windows, le nom du PC ni vos adresses. Cachez votre nom d’utilisateur Windows et votre pseudo dans les captures.
+- **Un bug ou une idée :** [ouvrez une issue](../../issues/new/choose) et choisissez **Bug report** ou **Idea or request** (formulaires en anglais, mais vous pouvez écrire en français). Le formulaire demande ce qui aide : votre version (**⚙ SETTINGS → UPDATES**), où ça se passe et comment le reproduire. Joignez le fichier de diagnostic de **⚙ SETTINGS → HELP → SAVE DIAGNOSTIC FILE** : il contient le journal et l’état de l’application, sans votre nom d’utilisateur Windows, le nom du PC ni vos adresses. Cachez votre nom d’utilisateur Windows et votre pseudo dans les captures.
 - **Ce qui a changé à chaque version :** [CHANGELOG.md](CHANGELOG.md) (en anglais).
 - **Ce qui est prévu :** [ROADMAP.md](ROADMAP.md) (en anglais).
 - **Un problème de sécurité :** signalez-le en privé, comme l’explique [SECURITY.md](SECURITY.md), et non dans une issue publique.

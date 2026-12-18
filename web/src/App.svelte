@@ -2278,6 +2278,7 @@
 
 {#if showSettings && clientMode === "pc"}
   <SettingsPanel
+    startSection={logActive ? "help" : null}
     {appThemeId}
     onapptheme={(id) => void setAppTheme(id)}
     shipImages={shipImagesEnabled}
@@ -2420,7 +2421,7 @@
       title="Use a phone on the same Wi-Fi as a second screen"
       onclick={() => (showPhonePanel = true)}
     >PHONE{phoneAccess.listening ? " · ON" : ""}</button>
-    <button class="button settings-button" class:active={logActive} title={logActive ? "Recording telemetry: stop it in SETTINGS → BUG REPORT" : "Theme, ship pictures, game data, updates and bug reports"} onclick={() => (showSettings = true)}>⚙ SETTINGS{logActive ? " · REC" : ""}</button>
+    <button class="button settings-button" class:active={logActive} title={logActive ? "Recording telemetry: stop it in SETTINGS → HELP" : "Theme, ship pictures, game data, updates and bug reports"} onclick={() => (showSettings = true)}>⚙ SETTINGS{logActive ? " · REC" : ""}</button>
   </section>
 
   {#if updateNotice && update}

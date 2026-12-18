@@ -102,8 +102,8 @@ body:
     attributes:
       label: Diagnostic file
       description: |
-        From 1.0.0-rc.5: SETTINGS → BUG REPORT → SAVE DIAGNOSTIC FILE, after the problem, then drag
-        the zip here. It holds the app's log and state, with your user name, PC name and addresses
+        SETTINGS → HELP → SAVE DIAGNOSTIC FILE (SETTINGS → BUG REPORT from 1.0.0-rc.5 to 1.0.0),
+        after the problem, then drag the zip here. It holds the app's log and state, with your user name, PC name and addresses
         taken out.
     validations:
       required: false

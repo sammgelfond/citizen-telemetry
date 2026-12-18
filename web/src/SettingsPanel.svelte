@@ -1,11 +1,20 @@
+<script lang="ts" module>
+  import type { SettingsSectionId } from "./settingsSections";
+
+  /** The category shown last, kept while the app runs. */
+  let lastSection: SettingsSectionId = "appearance";
+</script>
+
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { APP_THEMES, type AppTheme } from "./appThemes";
   import { updateStatusText, type UpdateState } from "./updates";
   import { telemetrySchemaText, type TelemetrySchemaState } from "./telemetrySchema";
+  import { SETTINGS_SECTIONS, sectionBadge, stepSection } from "./settingsSections";
 
-  /** SETTINGS (PC only): the app theme, ship pictures, the FleetYards cache, the game data read from Data.p4k, updates and the bug report file. */
+  /** SETTINGS (PC only): a category list on the left (settingsSections.ts), one category's settings on the right. */
   let {
+    startSection = null,
     appThemeId,
     onapptheme,
     shipImages,
@@ -27,6 +36,8 @@
     onanimations,
     onclose
   }: {
+    /** Opens on this category instead of the last one shown (HELP while recording telemetry). */
+    startSection?: SettingsSectionId | null;
     /** The app theme in use (appThemes.ts). */
     appThemeId: string;
     onapptheme: (id: string) => void;
@@ -323,7 +334,31 @@
     }
   }
 
+  // The category shown (the one asked for only when SETTINGS opens), remembered for the next time.
+  let section = $state<SettingsSectionId>(untrack(() => startSection) ?? lastSection);
+  $effect(() => {
+    lastSection = section;
+  });
+  const shown = $derived(SETTINGS_SECTIONS.find((entry) => entry.id === section) ?? SETTINGS_SECTIONS[0]);
+  let tabs: Record<string, HTMLButtonElement> = {};
+  let pane = $state<HTMLElement | null>(null);
+
+  function pick(id: SettingsSectionId) {
+    section = id;
+    if (pane) pane.scrollTop = 0;
+  }
+
+  async function onListKey(event: KeyboardEvent) {
+    const step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    pick(stepSection(section, step));
+    await tick();
+    tabs[section]?.focus();
+  }
+
   onMount(() => {
+    tabs[section]?.focus();
     void load();
     void loadGameData();
     void loadFolder();
@@ -333,206 +368,265 @@
 
 <svelte:window onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); onclose(); } }} />
 
+{#snippet status(text: string, tone: string)}
+  {#if text}<span class={`message tone-${tone}`} role="status">{text}</span>{/if}
+{/snippet}
+
 <div class="settings-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) onclose(); }}>
   <div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-    <header>
-      <h2 id="settings-title">SETTINGS</h2>
-      <button class="icon-button" aria-label="Close" title="Close" onclick={onclose}>✕</button>
-    </header>
-
-    <section>
-      <h3>THEME</h3>
-      <div class="themes" role="radiogroup" aria-label="App theme">
-        {#each APP_THEMES as theme (theme.id)}
+    <nav class="settings-nav">
+      <h2 id="settings-title">⚙ SETTINGS</h2>
+      <div class="settings-tabs" role="tablist" aria-label="Settings categories" aria-orientation="vertical" tabindex="-1" onkeydown={onListKey}>
+        {#each SETTINGS_SECTIONS as entry (entry.id)}
+          {@const badge = sectionBadge(entry.id, { updateReady: update?.status === "ready", recording: logActive })}
           <button
-            class="theme"
-            class:chosen={theme.id === appThemeId}
-            role="radio"
-            aria-checked={theme.id === appThemeId}
-            style={tileStyle(theme)}
-            onclick={() => onapptheme(theme.id)}
+            bind:this={tabs[entry.id]}
+            class="settings-tab"
+            class:chosen={entry.id === section}
+            role="tab"
+            id={`settings-tab-${entry.id}`}
+            aria-selected={entry.id === section}
+            aria-controls="settings-pane"
+            tabindex={entry.id === section ? 0 : -1}
+            onclick={() => pick(entry.id)}
           >
-            <span class="theme-chips" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-            <span class="theme-name">{theme.id === appThemeId ? "✓ " : ""}{theme.label}</span>
-            <span class="theme-description">{theme.description}</span>
+            <span class="tab-label">{entry.label}</span>
+            <span class="tab-hint">{entry.hint}</span>
+            {#if badge === "dot"}<i class="badge-dot" title="A new version is ready"></i>{/if}
+            {#if badge === "rec"}<i class="badge-rec" title="Recording telemetry">REC</i>{/if}
           </button>
         {/each}
       </div>
-      <p class="muted">For the whole app, on this PC and on a paired phone. Cockpit panels keep their own panel theme.</p>
-    </section>
+      <p class="nav-version">CITIZEN TELEMETRY {update?.current ?? ""}</p>
+    </nav>
 
-    <section>
-      <h3>ANIMATIONS</h3>
-      <label class="toggle">
-        <input type="checkbox" checked={animations} onchange={(event) => onanimations(event.currentTarget.checked)} />
-        <span>Animate panels, tabs and pages, power the cards up when the game connects and flash them on game events</span>
-      </label>
-      <p class="muted">On this PC and on a paired phone. Warning lights still blink when this is off, and nothing moves if Windows is set to show fewer animations.</p>
-    </section>
+    <div class="settings-main">
+      <header>
+        <div>
+          <h3>{shown.label}</h3>
+          <p>{shown.hint}</p>
+        </div>
+        <button class="icon-button" aria-label="Close" title="Close (Esc)" onclick={onclose}>✕</button>
+      </header>
 
-    <section>
-      <h3>SHIP IMAGES</h3>
-      <label class="toggle">
-        <input type="checkbox" checked={shipImages} onchange={(event) => onshipimages(event.currentTarget.checked)} />
-        <span>Show top-view ship pictures from FleetYards.net</span>
-      </label>
-      <p class="muted">Each picture is downloaded the first time you fly that ship, then kept on this PC.</p>
-    </section>
+      <div class="settings-pane" id="settings-pane" role="tabpanel" aria-labelledby={`settings-tab-${section}`} bind:this={pane}>
+        {#if section === "appearance"}
+          <div class="setting block">
+            <div class="setting-text">
+              <span class="setting-name">Theme</span>
+              <span class="setting-hint">For the whole app, on this PC and on a paired phone. Cockpit panels keep their own panel theme.</span>
+            </div>
+            <div class="themes" role="radiogroup" aria-label="App theme">
+              {#each APP_THEMES as theme (theme.id)}
+                <button
+                  class="theme"
+                  class:chosen={theme.id === appThemeId}
+                  role="radio"
+                  aria-checked={theme.id === appThemeId}
+                  style={tileStyle(theme)}
+                  onclick={() => onapptheme(theme.id)}
+                >
+                  <span class="theme-chips" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                  <span class="theme-name">{theme.id === appThemeId ? "✓ " : ""}{theme.label}</span>
+                  <span class="theme-description">{theme.description}</span>
+                </button>
+              {/each}
+            </div>
+          </div>
 
-    <section>
-      <h3>CACHE</h3>
-      <p class="muted">
-        FleetYards ship pictures and model list kept on this PC:
-        <b>{cache ? `${cache.images} ${cache.images === 1 ? "picture" : "pictures"} · ${size(cache.bytes)}` : "…"}</b>
-      </p>
-      <div class="row">
-        <button class="button" disabled={busy || !cache || cache.bytes === 0} onclick={clearCache}>CLEAR CACHE</button>
-        {#if message}<span class={`message tone-${tone}`} role="status">{message}</span>{/if}
-      </div>
-      <p class="muted">Use it when a ship shows the wrong picture or none. Everything comes back on its own the next time you fly each ship. Your panels, layout, alerts and templates are not touched.</p>
-    </section>
+          <label class="setting">
+            <span class="setting-text">
+              <span class="setting-name">Animations</span>
+              <span class="setting-hint">Panels, tabs and pages move, cards power up when the game connects and flash on game events. Warning lights always blink, and nothing moves if Windows asks for fewer animations.</span>
+            </span>
+            <input class="switch" type="checkbox" checked={animations} onchange={(event) => onanimations(event.currentTarget.checked)} />
+          </label>
+        {:else if section === "game"}
+          <div class="setting block">
+            <div class="setting-text">
+              <span class="setting-name">Game folder</span>
+              <span class="setting-hint">Where Star Citizen is installed, for your keybinds, missions and game data. The live telemetry works without it.</span>
+            </div>
+            {#if installs === null}
+              <p class="value">…</p>
+            {:else if installs.length === 0}
+              <p class="value">Star Citizen was not found</p>
+            {:else}
+              <ul class="branches">
+                {#each installs as install (install.folder)}
+                  <li><b>{install.branches.join(" · ")}</b> <span>{install.folder}{install.folder === chosenFolder ? " (yours)" : ""}</span></li>
+                {/each}
+              </ul>
+            {/if}
+            <input
+              class="text-input"
+              type="text"
+              spellcheck="false"
+              aria-label="Star Citizen folder"
+              placeholder="C:\Program Files\Roberts Space Industries\StarCitizen"
+              bind:value={folderInput}
+              onkeydown={(event) => { if (event.key === "Enter" && folderInput.trim()) void saveFolder(folderInput); }}
+            />
+            <div class="row">
+              <button class="button" disabled={folderBusy} onclick={browseFolder}>BROWSE…</button>
+              <button class="button" disabled={folderBusy || !folderInput.trim() || folderInput.trim() === chosenFolder} onclick={() => saveFolder(folderInput)}>USE THIS FOLDER</button>
+              {#if chosenFolder}<button class="button" disabled={folderBusy} onclick={() => saveFolder(null)}>AUTO</button>{/if}
+              {@render status(folderMessage, folderTone)}
+            </div>
+            <p class="note">The app looks in the usual places on every drive. If the game is elsewhere, pick the StarCitizen folder, the one that holds LIVE. AUTO forgets it.</p>
+          </div>
 
-    <section>
-      <h3>UPDATES</h3>
-      <p class="muted">This is version <b>{update?.current ?? "…"}</b>. <span class="update-line" role="status">{updateStatusText(update)}</span></p>
-      <label class="toggle">
-        <input type="checkbox" checked={update?.enabled ?? true} onchange={(event) => onupdates(event.currentTarget.checked)} />
-        <span>Look for new versions and download them</span>
-      </label>
-      <div class="row">
-        <button class="button" disabled={update?.status === "checking" || update?.status === "downloading"} onclick={oncheckupdates}>CHECK NOW</button>
-        {#if update?.status === "ready"}
-          <button class="button accent-button" disabled={updateInstalling || updateBlocked} title={updateBlocked ? "Save or finish editing first" : ""} onclick={oninstallupdate}>{updateInstalling ? "INSTALLING…" : `INSTALL ${update.latest} & RESTART`}</button>
-        {:else if update?.status === "available"}
-          <a class="button" href={update.page} target="_blank" rel="noreferrer">RELEASE PAGE</a>
-        {/if}
-        {#if updateError}<span class="message tone-error" role="status">{updateError}</span>{/if}
-      </div>
-      <p class="muted">
-        {#if update && !update.packaged}
-          Run from the source files: new versions are only announced. Download them yourself.
+          <div class="setting block">
+            <div class="setting-text">
+              <span class="setting-name">Game data</span>
+              <span class="setting-hint">Default keys, mission briefs, ship and weapon names and ship specs, read from the game's Data.p4k on this PC. Read again on its own after each patch.</span>
+            </div>
+            {#if gameData === null}
+              <p class="value">…</p>
+            {:else if gameData.length === 0}
+              <p class="value">Not read yet</p>
+            {:else}
+              <ul class="branches">
+                {#each gameData as entry (entry.branch)}
+                  <li><b>{entry.branch}</b> <span>{describe(entry)}</span></li>
+                {/each}
+              </ul>
+            {/if}
+            <div class="row">
+              <button class="button" disabled={reloading} onclick={reloadGameData}>{reloading ? "READING…" : "RELOAD GAME DATA"}</button>
+              {@render status(gameMessage, gameTone)}
+            </div>
+            <p class="note">Use it when a mission brief, a name or a default key looks wrong (up to half a minute). Nothing is downloaded, and your settings are not touched.</p>
+          </div>
+        {:else if section === "telemetry"}
+          <div class="setting block">
+            <div class="setting-text">
+              <span class="setting-name">Telemetry layout</span>
+              <span class="setting-hint">The layout of the values the game sends, read from StarCitizen.exe each time the app connects.</span>
+            </div>
+            <p class="value">{telemetrySchemaText(telemetrySchema)}</p>
+            {#if telemetrySchema?.newFields.length}
+              <ul class="branches new-fields">
+                {#each telemetrySchema.newFields as field (field)}
+                  <li><span>{field}</span></li>
+                {/each}
+              </ul>
+              <p class="note">These come from a game patch. They are under “Other” in the ALERTS & SOUNDS and COCKPIT value lists, and in the telemetry logs. A card of their own needs an app update.</p>
+            {/if}
+          </div>
+
+          <div class="setting block">
+            <div class="setting-text">
+              <span class="setting-name">Passphrase</span>
+              <span class="setting-hint">Star Citizen 5.0 and later. The game makes it when Game Telemetry is on (Options → Local Services); the app reads it at each connection, so you never copy it.</span>
+            </div>
+            <p class="value">{passphraseText(passphrase)}</p>
+            <input
+              class="text-input"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Game Telemetry Passphrase"
+              placeholder="Paste the game's passphrase here only if the app cannot read it"
+              maxlength="128"
+              bind:value={passphraseInput}
+              onkeydown={(event) => { if (event.key === "Enter" && passphraseInput.trim()) void savePassphrase(passphraseInput); }}
+            />
+            <div class="row">
+              <button class="button" disabled={passphraseBusy || !passphraseInput.trim()} onclick={() => savePassphrase(passphraseInput)}>USE THIS PASSPHRASE</button>
+              {#if passphrase?.source === "typed"}<button class="button" disabled={passphraseBusy} onclick={() => savePassphrase(null)}>AUTO</button>{/if}
+              {@render status(passphraseMessage, passphraseTone)}
+            </div>
+            <p class="note">After REGENERATE in the game, the app tries again on its own; press CONNECT if it still cannot. Keep Local Services Access on Local Only: the phone goes through this PC. AUTO forgets a passphrase typed here.</p>
+          </div>
+        {:else if section === "ship-images"}
+          <label class="setting">
+            <span class="setting-text">
+              <span class="setting-name">Ship pictures</span>
+              <span class="setting-hint">Top-view pictures from FleetYards.net. Each one is downloaded the first time you fly that ship, then kept on this PC.</span>
+            </span>
+            <input class="switch" type="checkbox" checked={shipImages} onchange={(event) => onshipimages(event.currentTarget.checked)} />
+          </label>
+
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-name">Cache</span>
+              <span class="setting-hint">Pictures and model list kept on this PC: <b>{cache ? `${cache.images} ${cache.images === 1 ? "picture" : "pictures"} · ${size(cache.bytes)}` : "…"}</b>. Clear it when a ship shows the wrong picture or none; everything comes back the next time you fly each ship. Your panels, layout, alerts and templates are not touched.</span>
+              {@render status(message, tone)}
+            </div>
+            <button class="button" disabled={busy || !cache || cache.bytes === 0} onclick={clearCache}>CLEAR CACHE</button>
+          </div>
+        {:else if section === "updates"}
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-name">Version <b>{update?.current ?? "…"}</b></span>
+              <span class="setting-hint" role="status">{updateStatusText(update)}</span>
+              {@render status(updateError, "error")}
+            </div>
+            <div class="row end">
+              <button class="button" disabled={update?.status === "checking" || update?.status === "downloading"} onclick={oncheckupdates}>CHECK NOW</button>
+              {#if update?.status === "ready"}
+                <button class="button accent-button" disabled={updateInstalling || updateBlocked} title={updateBlocked ? "Save or finish editing first" : ""} onclick={oninstallupdate}>{updateInstalling ? "INSTALLING…" : `INSTALL ${update.latest} & RESTART`}</button>
+              {:else if update?.status === "available"}
+                <a class="button" href={update.page} target="_blank" rel="noreferrer">RELEASE PAGE</a>
+              {/if}
+            </div>
+          </div>
+
+          <label class="setting">
+            <span class="setting-text">
+              <span class="setting-name">Automatic updates</span>
+              <span class="setting-hint">
+                {#if update && !update.packaged}
+                  Run from the source files: new versions are only announced. Download them yourself.
+                {:else}
+                  Look for new versions and download them. A new version waits for you: it is installed only when you click INSTALL & RESTART, and your settings, panels and files are kept.
+                {/if}
+                Only GitHub is asked, with nothing about you.
+              </span>
+            </span>
+            <input class="switch" type="checkbox" checked={update?.enabled ?? true} onchange={(event) => onupdates(event.currentTarget.checked)} />
+          </label>
         {:else}
-          The new version is downloaded from the project's GitHub page and checked, then waits for you: it is installed only when you click INSTALL & RESTART. Your settings, panels and exported files are kept.
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-name">Welcome screen</span>
+              <span class="setting-hint">The first-start checks: game found, telemetry answering, phone pairing.</span>
+            </div>
+            <button class="button" onclick={onwelcome}>SHOW WELCOME SCREEN</button>
+          </div>
+
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-name">Bug report</span>
+              <span class="setting-hint">Save a diagnostic file and attach it to your report: your version, how the app sees the game and its log. Your user name, PC name, e-mail and addresses are taken out; telemetry values, Game.log, layouts and phones are never in it. Nothing is sent.</span>
+              {@render status(reportMessage, reportTone)}
+            </div>
+            <div class="row end">
+              <button class="button" disabled={reportBusy} onclick={saveDiagnostic}>{reportBusy ? "SAVING…" : "SAVE DIAGNOSTIC FILE"}</button>
+              <a class="button" href="https://github.com/sammgelfond/citizen-telemetry/issues/new/choose" target="_blank" rel="noreferrer">REPORT A BUG</a>
+            </div>
+          </div>
+
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-name">Record telemetry</span>
+              <span class="setting-hint">Writes every value the game sends to the app's logs folder until you stop it, to show what the game really sends. These files hold your own values (aUEC balance, ship, game ids): attach one only when asked.</span>
+              {#if logStatus}<span class="message tone-muted" role="status">{logStatus}</span>{/if}
+            </div>
+            <button class="button" class:active={logActive} disabled={!logAvailable} onclick={ontogglelog}>{logActive ? "STOP RECORDING" : "RECORD TELEMETRY"}</button>
+          </div>
+
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-name">Support the app</span>
+              <span class="setting-hint">Citizen Telemetry is free and will stay free, with no paid features. If it makes your flights better, a coffee helps keep it working after every patch.</span>
+            </div>
+            <a class="button accent-button" href="https://ko-fi.com/sammgelfond" target="_blank" rel="noreferrer">♥ SUPPORT ON KO-FI</a>
+          </div>
         {/if}
-        Only GitHub is asked, with nothing about you.
-      </p>
-    </section>
-
-    <section>
-      <h3>GAME FOLDER</h3>
-      <p class="muted">Where Star Citizen is installed, for your keybinds, missions and game data. The live telemetry works without it.</p>
-      {#if installs === null}
-        <p class="muted"><b>…</b></p>
-      {:else if installs.length === 0}
-        <p class="muted"><b>Star Citizen was not found</b></p>
-      {:else}
-        <ul class="branches">
-          {#each installs as install (install.folder)}
-            <li><b>{install.branches.join(" · ")}</b> <span>{install.folder}{install.folder === chosenFolder ? " (yours)" : ""}</span></li>
-          {/each}
-        </ul>
-      {/if}
-      <input
-        class="folder-input"
-        type="text"
-        spellcheck="false"
-        aria-label="Star Citizen folder"
-        placeholder="C:\Program Files\Roberts Space Industries\StarCitizen"
-        bind:value={folderInput}
-        onkeydown={(event) => { if (event.key === "Enter" && folderInput.trim()) void saveFolder(folderInput); }}
-      />
-      <div class="row">
-        <button class="button" disabled={folderBusy} onclick={browseFolder}>BROWSE…</button>
-        <button class="button" disabled={folderBusy || !folderInput.trim() || folderInput.trim() === chosenFolder} onclick={() => saveFolder(folderInput)}>USE THIS FOLDER</button>
-        {#if chosenFolder}<button class="button" disabled={folderBusy} onclick={() => saveFolder(null)}>AUTO</button>{/if}
-        {#if folderMessage}<span class={`message tone-${folderTone}`} role="status">{folderMessage}</span>{/if}
       </div>
-      <p class="muted">The app looks in the usual places on every drive. If you installed the game somewhere else, pick the StarCitizen folder, the one that holds LIVE. AUTO forgets it.</p>
-    </section>
-
-    <section>
-      <h3>WELCOME SCREEN</h3>
-      <p class="muted">The first-start checks: game found, telemetry answering, phone pairing.</p>
-      <div class="row">
-        <button class="button" onclick={onwelcome}>SHOW WELCOME SCREEN</button>
-      </div>
-    </section>
-
-    <section>
-      <h3>GAME DATA</h3>
-      <p class="muted">The game's default keys, mission briefs, ship and weapon names and ship specs, read from Star Citizen's Data.p4k on this PC:</p>
-      {#if gameData === null}
-        <p class="muted"><b>…</b></p>
-      {:else if gameData.length === 0}
-        <p class="muted"><b>Not read yet</b></p>
-      {:else}
-        <ul class="branches">
-          {#each gameData as entry (entry.branch)}
-            <li><b>{entry.branch}</b> <span>{describe(entry)}</span></li>
-          {/each}
-        </ul>
-      {/if}
-      <div class="row">
-        <button class="button" disabled={reloading} onclick={reloadGameData}>{reloading ? "READING…" : "RELOAD GAME DATA"}</button>
-        {#if gameMessage}<span class={`message tone-${gameTone}`} role="status">{gameMessage}</span>{/if}
-      </div>
-      <p class="muted">This is read again on its own after each game patch. Use it when a mission brief, a name or a default key looks wrong: it reads the game's files now (up to half a minute). Nothing is downloaded, and your settings are not touched.</p>
-    </section>
-
-    <section>
-      <h3>TELEMETRY</h3>
-      <p class="muted">The layout of the values the game sends, read from StarCitizen.exe each time the app connects: <b>{telemetrySchemaText(telemetrySchema)}</b></p>
-      {#if telemetrySchema?.newFields.length}
-        <ul class="branches new-fields">
-          {#each telemetrySchema.newFields as field (field)}
-            <li><span>{field}</span></li>
-          {/each}
-        </ul>
-        <p class="muted">These come from a game patch. They are under “Other” in the ALERTS & SOUNDS and COCKPIT value lists, and in the telemetry logs. A card of their own needs an app update.</p>
-      {/if}
-      <p class="muted">Passphrase (Star Citizen 5.0 and later): <b>{passphraseText(passphrase)}</b></p>
-      <input
-        class="folder-input"
-        type="password"
-        autocomplete="off"
-        spellcheck="false"
-        aria-label="Game Telemetry Passphrase"
-        placeholder="Paste the game's passphrase here only if the app cannot read it"
-        maxlength="128"
-        bind:value={passphraseInput}
-        onkeydown={(event) => { if (event.key === "Enter" && passphraseInput.trim()) void savePassphrase(passphraseInput); }}
-      />
-      <div class="row">
-        <button class="button" disabled={passphraseBusy || !passphraseInput.trim()} onclick={() => savePassphrase(passphraseInput)}>USE THIS PASSPHRASE</button>
-        {#if passphrase?.source === "typed"}<button class="button" disabled={passphraseBusy} onclick={() => savePassphrase(null)}>AUTO</button>{/if}
-        {#if passphraseMessage}<span class={`message tone-${passphraseTone}`} role="status">{passphraseMessage}</span>{/if}
-      </div>
-      <p class="muted">The game makes it when Game Telemetry is on (Options → Local Services) and the app reads it from the game's settings at each connection, so you never copy it. After REGENERATE in the game, the app tries again on its own; press CONNECT if it still cannot. Keep Local Services Access on Local Only: the phone goes through this PC. AUTO forgets a passphrase typed here.</p>
-    </section>
-
-    <section>
-      <h3>BUG REPORT</h3>
-      <p class="muted">Something went wrong? Save a diagnostic file and attach it to your report: it tells which version you run, how the app sees the game and what went wrong in its log.</p>
-      <div class="row">
-        <button class="button" disabled={reportBusy} onclick={saveDiagnostic}>{reportBusy ? "SAVING…" : "SAVE DIAGNOSTIC FILE"}</button>
-        <a class="button" href="https://github.com/sammgelfond/citizen-telemetry/issues/new/choose" target="_blank" rel="noreferrer">REPORT A BUG</a>
-        {#if reportMessage}<span class={`message tone-${reportTone}`} role="status">{reportMessage}</span>{/if}
-      </div>
-      <p class="muted">The file is a zip beside the app, opened in Explorer for you. Your Windows user name, PC name, e-mail and network addresses are taken out, and your telemetry values, Game.log, layouts and phones are never in it. Nothing is sent: you choose to attach it.</p>
-      <div class="row">
-        <button class="button" class:active={logActive} disabled={!logAvailable} onclick={ontogglelog}>{logActive ? "STOP RECORDING" : "RECORD TELEMETRY"}</button>
-        <span class="message tone-muted" role="status">{logStatus}</span>
-      </div>
-      <p class="muted">Writes every value the game sends, as it changes, to a file in the app's logs folder, until you stop it. It shows what the game really sends when a reading looks wrong. These files hold your own values (aUEC balance, ship, game identifiers): attach one only when asked.</p>
-    </section>
-
-    <section>
-      <h3>SUPPORT THE APP</h3>
-      <p class="muted">Citizen Telemetry is free and will stay free, with no paid features. If it makes your flights better, you can buy me a coffee: it helps keep the app working after every patch.</p>
-      <div class="row">
-        <a class="button accent-button" href="https://ko-fi.com/sammgelfond" target="_blank" rel="noreferrer">♥ SUPPORT ON KO-FI</a>
-      </div>
-    </section>
+    </div>
   </div>
 </div>
 
@@ -542,79 +636,279 @@
     inset: 0;
     z-index: 50;
     display: grid;
-    place-items: start center;
-    padding: 64px 16px 16px;
-    overflow-y: auto;
+    place-items: center;
+    padding: 24px;
     background: rgb(8 8 6 / 72%);
   }
 
   .settings-panel {
     display: grid;
-    width: min(560px, 100%);
-    gap: 16px;
-    padding: 18px;
-    border: 1px solid color-mix(in srgb, var(--accent) 12%, var(--edge));
+    grid-template-columns: 230px minmax(0, 1fr);
+    width: min(1100px, 100%);
+    height: min(720px, 100%);
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--edge));
+    border-radius: calc(6px * var(--round));
     background: color-mix(in srgb, var(--background) 82%, var(--panel));
     box-shadow: 0 18px 48px rgb(0 0 0 / 55%);
   }
 
-  header {
+  /* The category list. */
+  .settings-nav {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  h2,
-  h3 {
-    margin: 0;
-    letter-spacing: 0.12em;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+    padding: 18px 10px 14px;
+    border-right: 1px solid color-mix(in srgb, var(--accent) 10%, var(--edge));
+    background: color-mix(in srgb, var(--panel-deep) 70%, var(--background));
   }
 
   h2 {
-    color: var(--accent, #e7c75f);
-    font-size: 1rem;
-  }
-
-  h3 {
-    font-size: 0.78rem;
-  }
-
-  section {
-    display: grid;
-    gap: 8px;
-    padding-top: 12px;
-    border-top: 1px solid color-mix(in srgb, var(--background) 36%, color-mix(in srgb, var(--accent) 11%, var(--edge)));
-  }
-
-  .muted {
     margin: 0;
-    color: color-mix(in srgb, var(--background) 31%, color-mix(in srgb, var(--accent-bright) 16%, var(--text)));
-    font-size: 0.85rem;
+    padding: 0 10px;
+    color: var(--accent);
+    font: 700 0.95rem var(--font-display);
+    letter-spacing: 0.14em;
   }
 
-  .muted b {
+  .settings-tabs {
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .settings-tab {
+    position: relative;
+    display: grid;
+    gap: 2px;
+    padding: 9px 12px 9px 14px;
+    border: 1px solid transparent;
+    border-radius: calc(4px * var(--round));
+    background: transparent;
     color: var(--text);
-    font-family: var(--font-mono);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .settings-tab::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: 0;
+    width: 3px;
+    border-radius: 2px;
+    background: transparent;
+  }
+
+  .settings-tab:hover {
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+  }
+
+  .settings-tab.chosen {
+    border-color: color-mix(in srgb, var(--accent) 22%, var(--edge));
+    background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  }
+
+  .settings-tab.chosen::before {
+    background: var(--accent);
+  }
+
+  .settings-tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .tab-label {
+    font: 700 0.78rem var(--font-ui);
+    letter-spacing: 0.12em;
+  }
+
+  .settings-tab.chosen .tab-label {
+    color: var(--accent);
+  }
+
+  .tab-hint {
+    color: var(--muted);
+    font-size: 0.72rem;
+  }
+
+  .badge-dot {
+    position: absolute;
+    top: 11px;
+    right: 12px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--signal);
+  }
+
+  .badge-rec {
+    position: absolute;
+    top: 9px;
+    right: 10px;
+    padding: 1px 5px;
+    border-radius: calc(3px * var(--round));
+    background: var(--error);
+    color: var(--background);
+    font: 700 0.6rem var(--font-mono);
+    font-style: normal;
+    letter-spacing: 0.08em;
+  }
+
+  .nav-version {
+    margin: 0;
+    padding: 0 10px;
+    color: var(--muted);
+    font: 0.66rem var(--font-mono);
+    letter-spacing: 0.08em;
+  }
+
+  /* The category shown. */
+  .settings-main {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+  }
+
+  header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 22px 14px;
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 10%, var(--edge));
+  }
+
+  header h3 {
+    margin: 0;
+    color: var(--text);
+    font: 700 1.05rem var(--font-display);
+    letter-spacing: 0.12em;
+  }
+
+  header p {
+    margin: 3px 0 0;
+    color: var(--muted);
     font-size: 0.8rem;
   }
 
-  .toggle {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: color-mix(in srgb, var(--edge) 16%, color-mix(in srgb, var(--accent) 9%, var(--text)));
-    cursor: pointer;
-    font-size: 0.88rem;
+  .settings-pane {
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    min-height: 0;
+    padding: 16px 22px 22px;
+    overflow-y: auto;
   }
 
-  .toggle input {
-    accent-color: var(--accent);
+  /* One setting: what it is on the left, its control on the right (or below, for a block). */
+  .setting {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px 24px;
+    padding: 14px 16px;
+    border: 1px solid color-mix(in srgb, var(--accent) 8%, var(--edge));
+    border-radius: calc(5px * var(--round));
+    background: color-mix(in srgb, var(--panel) 55%, transparent);
+  }
+
+  label.setting {
+    cursor: pointer;
+  }
+
+  .setting.block {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setting-text {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .setting-name {
+    color: var(--text);
+    font: 600 0.92rem var(--font-ui);
+  }
+
+  .setting-name b,
+  .setting-hint b {
+    color: var(--text);
+    font: 600 0.8rem var(--font-mono);
+  }
+
+  .setting-hint,
+  .note {
+    max-width: 68ch;
+    color: color-mix(in srgb, var(--background) 31%, color-mix(in srgb, var(--accent-bright) 16%, var(--text)));
+    font-size: 0.8rem;
+    line-height: 1.4;
+  }
+
+  .note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.76rem;
+  }
+
+  .value {
+    margin: 0;
+    color: var(--text);
+    font: 600 0.8rem var(--font-mono);
+  }
+
+  .switch {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 40px;
+    height: 22px;
+    margin: 0;
+    border: 1px solid var(--edge);
+    border-radius: calc(11px * var(--round));
+    background: var(--panel-deep);
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 14px;
+    height: 14px;
+    border-radius: calc(7px * var(--round));
+    background: var(--muted);
+    transition: transform 0.15s, background 0.15s;
+  }
+
+  .switch:checked {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 28%, var(--panel-deep));
+  }
+
+  .switch:checked::after {
+    background: var(--accent);
+    transform: translateX(18px);
+  }
+
+  .switch:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 
   .themes {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
     gap: 8px;
   }
 
@@ -686,7 +980,7 @@
     color: var(--text);
   }
 
-  .folder-input {
+  .text-input {
     width: 100%;
     min-width: 0;
     min-height: 32px;
@@ -698,7 +992,7 @@
     font: 0.8rem var(--font-mono);
   }
 
-  .folder-input::placeholder {
+  .text-input::placeholder {
     color: color-mix(in srgb, var(--muted) 70%, transparent);
   }
 
@@ -706,13 +1000,18 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
+  }
+
+  .row.end {
+    justify-content: flex-end;
   }
 
   /* A link drawn as a button: its text centred like a real button's. */
-  .row a.button {
+  a.button {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     text-decoration: none;
   }
 
@@ -724,4 +1023,55 @@
   .tone-muted { color: var(--muted); }
   .tone-good { color: var(--signal); }
   .tone-error { color: var(--error); }
+
+  /* A small window: the categories become a row of chips above the settings. */
+  @media (max-width: 760px) {
+    .settings-backdrop {
+      padding: 10px;
+    }
+
+    .settings-panel {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      height: 100%;
+    }
+
+    .settings-nav {
+      gap: 10px;
+      padding: 12px 10px 10px;
+      border-right: 0;
+      border-bottom: 1px solid color-mix(in srgb, var(--accent) 10%, var(--edge));
+    }
+
+    .settings-tabs {
+      display: flex;
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+
+    .settings-tab {
+      flex: none;
+      padding: 7px 12px;
+    }
+
+    .settings-tab::before,
+    .tab-hint,
+    .nav-version {
+      display: none;
+    }
+
+    .badge-dot,
+    .badge-rec {
+      position: static;
+      justify-self: start;
+    }
+
+    .setting {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .row.end {
+      justify-content: flex-start;
+    }
+  }
 </style>
