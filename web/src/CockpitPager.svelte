@@ -74,7 +74,7 @@
   }
 
   function goTo(index: number) {
-    scroller?.scrollTo({ left: index * scroller.clientWidth, behavior: "smooth" });
+    scroller?.scrollTo({ left: index * scroller.clientWidth, behavior: document.documentElement.dataset.motion === "full" ? "smooth" : "auto" });
   }
 
   /** Embedded: the height left in the window under the bars above the pages, in pixels. */

@@ -92,6 +92,38 @@ def current_version() -> str:
     return version if isinstance(version, str) and parse_version(version) else "0.0.0"
 
 
+# The installer's entry in Windows Settings → Apps (tools/installer.iss: same AppId, per user).
+UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{D330B506-BEE6-4E2E-A0C4-6A331EB1B499}_is1"
+
+
+def sync_uninstall_entry(app_dir: Path, version: str, registry: Any = None) -> bool:
+    """Installed with the setup: show the running version in Settings → Apps after an update.
+
+    Only when the entry points at this very folder (a zip copy elsewhere leaves it alone). Returns
+    True when it changed the shown version.
+    """
+    if registry is None:
+        if sys.platform != "win32":
+            return False
+        import winreg as registry
+    try:
+        with registry.OpenKey(registry.HKEY_CURRENT_USER, UNINSTALL_KEY, 0, registry.KEY_READ | registry.KEY_SET_VALUE) as key:
+            location, _ = registry.QueryValueEx(key, "InstallLocation")
+            here = os.path.normcase(os.path.abspath(str(app_dir)))
+            if os.path.normcase(os.path.abspath(str(location).rstrip("\\/"))) != here:
+                return False
+            try:
+                shown, _ = registry.QueryValueEx(key, "DisplayVersion")
+            except OSError:
+                shown = None
+            if shown == version:
+                return False
+            registry.SetValueEx(key, "DisplayVersion", 0, registry.REG_SZ, version)
+            return True
+    except OSError:
+        return False  # not installed with the setup
+
+
 def windows_asset_name(version: str) -> str:
     return f"CitizenTelemetry-{version}-windows.zip"
 
@@ -457,6 +489,7 @@ class AppUpdates:
         await asyncio.sleep(FIRST_CHECK_SECONDS)
         if self.packaged:
             await asyncio.to_thread(self.clean)
+            await asyncio.to_thread(sync_uninstall_entry, self.app_dir, self.version)
         while True:
             await self.check()
             await asyncio.sleep(RETRY_AFTER_ERROR_SECONDS if self.status == "error" else CHECK_EVERY_SECONDS)

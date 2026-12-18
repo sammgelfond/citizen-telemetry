@@ -4,7 +4,7 @@
 
 **Live dashboard and cockpit panels for Star Citizen, on your PC and your phone.**
 
-[English](README.md) · [Français](README.fr.md) · [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
+[English](README.md) · [Français](README.fr.md) · [Roadmap](ROADMAP.md) · [Voices tool](https://github.com/sammgelfond/citizen-telemetry-voices) · [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
 
 https://github.com/user-attachments/assets/35ad87e8-4510-4528-97db-61b1f9aa054d
 
@@ -26,7 +26,11 @@ The screenshots show illustrative preview data.
 
 | Sound alerts | Alert rule |
 | --- | --- |
-| ![Sound alerts and saved profiles](screenshots/sound-alerts.png) | ![Sound alert repeat and volume controls](screenshots/sound-alert-rule.png) |
+| ![Sound alerts and saved profiles](screenshots/sound-alerts.png) | ![A sound alert that speaks: the Gear down line in Heart's voice, after a cockpit chime](screenshots/sound-alert-rule.png) |
+
+| HUDs over the game | Logbook |
+| --- | --- |
+| ![The HUDS tab: a see-through FLIGHT HUD, the HUD key and the ready-made HUDs](screenshots/huds.png) | ![The LOGBOOK: every session read from the game's logs, with totals](screenshots/logbook.png) |
 
 ## What you can do
 
@@ -36,6 +40,7 @@ The screenshots show illustrative preview data.
 - Click **⛶ FULL SCREEN** to show the dashboard alone on the whole screen, like the COCKPIT pages.
 - Press **F11** (or click **⛶ F11** at the top right) to put any window of the app full screen, with no title bar; **F11** or **Esc** brings it back. Each window opens again where you left it, full screen if it was.
 - Create sound alerts for telemetry values and game events, with repeat intervals and per-alert volume. Type in the list's search box to find a value fast.
+- Make an alert speak instead of beeping: pick one of 49 ready-made lines ("Shields down", "Fuel low", "Gear down"…) in three voices, plain, after a cockpit chime or over the radio. Need another line? Make it with **[Citizen Telemetry Voices](https://github.com/sammgelfond/citizen-telemetry-voices)**, a free companion tool with the same voices: one click and it shows up under **MY LINES**.
 - Save and load named sound profiles.
 - Click **⧉ OPEN … IN NEW WINDOW** to move any tab to its own window, for example the COCKPIT on a second screen. Only the main window opens at launch; a detached window reopens where you last left it.
 - Build your own button panels in the **COCKPIT** tab: each button presses one of your Star Citizen keybinds (tap or hold, with Ctrl/Shift/Alt) and lights up from the real game state, for example LANDING GEAR glows when the gear is down and blinks while it moves.
@@ -51,11 +56,12 @@ The screenshots show illustrative preview data.
   Start from a ready-made panel (FLIGHT, COMBAT, SYSTEMS) or the **INSERT** gallery: drag a widget onto the grid, and drag it back onto INSERT to delete it. Save your own widgets as templates, and share a whole panel as a file with **EXPORT** and **+ PANEL → IMPORT FROM FILE**.
 - Read in the FUEL card how long your hydrogen lasts at the current burn rate, and how many quantum jumps like your last one the tank still allows.
 - See your actual ship from above in the SHIELDS and SHIP & SYSTEMS cards, tinted to match the app; in SHIELDS it turns green, amber or red with your shield level. Images come from [FleetYards.net](https://fleetyards.net). If a ship shows the wrong picture or none, click **⚙ SETTINGS → CLEAR CACHE**.
+- Look back at every session in the **LOGBOOK** tab: when and how long you played, the ships you flew and lost, your missions and how they ended, quantum jumps, and what you bought and sold at the terminals, with totals on top and a note of your own on each session. The app reads them from the game's own logs (`Game.log` and `logbackups`, read only), past sessions included, so it fills in from the first start. Filter by branch (LIVE, PTU…); sessions that never joined the universe are hidden unless you ask for them. Mission rewards in aUEC are not in the game's logs.
 - Follow your missions in the MISSIONS card: the app reads the game's `Game.log` (read only) and shows the mission you are most likely tracking, with its objectives and the game's brief, then your other active missions.
 - See the real names of your ship and weapons, and your ship's specs (career and role, crew, size, speeds, fuel tank sizes) in the SHIP, FLIGHT, FUEL and WEAPONS cards. The app reads them from the game's `Data.p4k` on your PC; after a patch, **⚙ SETTINGS → RELOAD GAME DATA** reads them again.
 - Pick a look for the whole app in **⚙ SETTINGS → THEME**: BRASS (the default), five other dark themes and two light ones. The phone follows the PC.
 - Optionally record telemetry changes to timestamped JSONL log files.
-- Use an Android phone on the same Wi-Fi as a second screen: click **PHONE**, turn access on, and scan the QR code. The phone shows the dashboard and your COCKPIT buttons. See [Phone access](#phone-access).
+- Use an Android phone on the same Wi-Fi as a second screen: click **PHONE**, turn access on, and scan the QR code. The phone shows the dashboard, your COCKPIT buttons and the LOGBOOK. See [Phone access](#phone-access).
 
 The telemetry API is **read-only**. The COCKPIT tab does not use it to control the game: it brings the Star Citizen window to the front and simulates the key you bound in the game, exactly like your keyboard would. It works best with the game in borderless window mode and this app on a second screen. If Star Citizen runs as administrator, run this app the same way, or Windows blocks the key. The telemetry API does not provide ammunition counts or firing history.
 
@@ -68,7 +74,7 @@ What the game sends today decides what shows. Checked on Star Citizen LIVE build
 | ✅ | Flight instruments: speed, vertical speed, G-force, altitude, heading, boost, air density |
 | ✅ | Landing gear and VTOL, ship systems, power, fuel and quantum fuel, weapons, decoys and noise |
 | ✅ | On foot: pilot vitals (health, oxygen, hunger, thirst, temperature), environment, recent activity |
-| ✅ | Missions (from `Game.log`), real ship and weapon names, ship specs (from `Data.p4k`) |
+| ✅ | Missions and the LOGBOOK (from `Game.log`), real ship and weapon names, ship specs (from `Data.p4k`) |
 | ✅ | COCKPIT buttons and panels, keybinds, sound alerts, phone, full screen, themes |
 | ⏳ | **Shields**: the SHIELDS card, the shield bar in SHIP & SYSTEMS, the ship's shield tint, shield alerts and screens stay empty |
 | ⏳ | **Hull**: the hull bar in SHIP & SYSTEMS, hull alerts and screens stay empty |
@@ -81,8 +87,11 @@ What the game sends today decides what shows. Checked on Star Citizen LIVE build
 
 **Requirements:** Windows 10 or 11. Nothing else to install.
 
-1. Download `CitizenTelemetry-VERSION-windows.zip` from the [releases](../../releases) and unzip it anywhere (not in `Program Files`).
-2. Double-click `CitizenTelemetry.exe`. The first time, Windows SmartScreen may say it does not know the app (it is not signed): click **More info**, then **Run anyway**.
+1. Download `CitizenTelemetry-VERSION-setup.exe` from the [releases](../../releases) and run it. The first time, Windows SmartScreen may say it does not know the app (it is not signed): click **More info**, then **Run anyway**. It installs for your Windows account only (no administrator), in `%LOCALAPPDATA%\Programs\CitizenTelemetry`, adds Citizen Telemetry to the Start menu and, if you leave the box ticked, to your desktop. Uninstall it from Windows **Settings → Apps**; your settings stay.
+2. Start **Citizen Telemetry** from its shortcut. The first time, a welcome screen checks that the game is found and its telemetry answers, and offers to pair a phone; **SKIP** closes it (**⚙ SETTINGS → WELCOME SCREEN** shows it again).
+
+**Rather not install?** Download `CitizenTelemetry-VERSION-windows.zip` instead, unzip it anywhere (not in `Program Files`) and double-click `CitizenTelemetry.exe`. Both update themselves the same way.
+
 3. Turn on the game's telemetry (see below), then enter the game. Data normally becomes available after your character spawns.
 
 ### Turn on the game's telemetry
@@ -101,6 +110,8 @@ The game sends no telemetry until you turn it on, and how depends on the branch:
   ```text
   server.game.telemetry.enabled=1
   ```
+
+- **Star Citizen 5.0 and later:** turn on **Game Telemetry** in the game's options (Local Services), and keep **Local Services Access** on **Local Only** (the phone goes through your PC). The game then makes a **passphrase** that apps must send. Citizen Telemetry reads it from the game's settings on its own at each connection, so there is nothing to copy; if it ever cannot, paste it in **⚙ SETTINGS → TELEMETRY**. After **Regenerate** in the game, the app tries again on its own.
 
 These switches belong to the game, not to this app, and a patch may change them. If the app says "No gRPC server responded" while you are in the game, check the patch notes or the [issues](../../issues).
 
@@ -137,11 +148,11 @@ From the phone you can view telemetry and press COCKPIT buttons. Panels, alerts 
 - The telemetry server binds to `127.0.0.1` by default. Keep it local; do not expose it to your network.
 - Sound files, alert rules, and dashboard layout are saved on your computer (in `%LOCALAPPDATA%\CitizenTelemetry`) and restored at every launch.
 - The COCKPIT tab only sends the keys saved on its buttons, and only to the Star Citizen window.
-- The app reads some of Star Citizen's own files and never changes them: your keybinds (`actionmaps.xml`), the game's log (`Game.log`) for missions, and `Data.p4k` for default keys, mission briefs, names and ship specs. What it reads stays on your PC (cached in `%LOCALAPPDATA%\CitizenTelemetry\game-data`).
+- The app reads some of Star Citizen's own files and never changes them: your keybinds (`actionmaps.xml`), the game's logs (`Game.log` and its `logbackups`) for missions and the LOGBOOK, and `Data.p4k` for default keys, mission briefs, names and ship specs. What it reads stays on your PC (cached in `%LOCALAPPDATA%\CitizenTelemetry\game-data`; the LOGBOOK in `logbook.json` there). The LOGBOOK never keeps your handle, your player ids or the server addresses the log also holds.
 - Phone access is off until you turn it on. It then listens on port 2950 of your home network, answers only devices with a private (home-network) address, and only phones paired with a one-time code that expires after 5 minutes; only a hash of each phone's key is saved. The connection is plain HTTP on your Wi-Fi: use it on a network you trust, and turn it off when you do not need it.
 - Ship images: the app downloads the public FleetYards.net ship list about once a week and the top view of a ship the first time you fly it, then keeps them in `%LOCALAPPDATA%\CitizenTelemetry\ship-images`. These requests contain nothing about you. To stay fully offline, click **⚙ SETTINGS** and untick **SHIP IMAGES**.
 - Updates: the packaged app asks GitHub (`api.github.com`, then GitHub's download servers) for this project's releases at start and every 6 hours. These requests contain nothing about you, and a download is installed only when you click **INSTALL & RESTART**, after its SHA-256 checksum matched the one GitHub publishes. To turn it off, click **⚙ SETTINGS** and untick it under **UPDATES**.
-- Logging is off until you choose **START LOG**. Logs can contain your aUEC balance, ship name, and game-provided identifiers; treat them as private.
+- Logging is off until you choose **⚙ SETTINGS → BUG REPORT → RECORD TELEMETRY**. Logs can contain your aUEC balance, ship name, and game-provided identifiers; treat them as private.
 
 ## Troubleshooting
 
@@ -171,7 +182,7 @@ Run the Python tests with:
 .\.venv\Scripts\python.exe -m unittest
 ```
 
-Build `CitizenTelemetry.exe` and its zip (needs `requirements-dev.txt` in `.venv`) from Git Bash:
+Build `CitizenTelemetry.exe`, its zip and, when [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed (`winget install JRSoftware.InnoSetup`), its installer (needs `requirements-dev.txt` in `.venv`) from Git Bash:
 
 ```bash
 tools/build_exe.sh OUT_DIR
@@ -188,8 +199,9 @@ Players share their COCKPIT panels in the [Panels discussions](../../discussions
 
 ## Report a bug or suggest an idea
 
-- **Bug or idea:** [open an issue](../../issues/new/choose) and pick **Bug report** or **Idea or request**. The form asks for what helps: your version (**⚙ SETTINGS → UPDATES**), where it happens and how to make it happen again. Hide your Windows user name and your handle in logs and screenshots.
+- **Bug or idea:** [open an issue](../../issues/new/choose) and pick **Bug report** or **Idea or request**. The form asks for what helps: your version (**⚙ SETTINGS → UPDATES**), where it happens and how to make it happen again. Attach the diagnostic file from **⚙ SETTINGS → BUG REPORT → SAVE DIAGNOSTIC FILE**: it holds the app's log and state, with your Windows user name, PC name and addresses taken out. Hide your Windows user name and your handle in screenshots.
 - **What changed in each version:** [CHANGELOG.md](CHANGELOG.md).
+- **What is planned next:** [ROADMAP.md](ROADMAP.md).
 - **A security problem:** please report it privately, as [SECURITY.md](SECURITY.md) explains, not in a public issue.
 
 ## Support the project

@@ -133,6 +133,40 @@ export const MAX_STEP_DELAY_MS = 5000;
 export const MAX_SEQUENCE_MS = 10_000;
 export const WIDGET_TYPES: readonly WidgetType[] = ["button", "toggle", "guarded", "display", "card", "decor"];
 export const DECOR_KINDS: readonly DecorKind[] = ["frame", "divider", "text", "stripe", "plate", "image"];
+/** Decoration names and what each one is, for the widget settings. */
+export const DECOR_NAMES: Record<DecorKind, string> = {
+  frame: "FRAME",
+  divider: "DIVIDER",
+  text: "TEXT",
+  stripe: "STRIPE",
+  plate: "PLATE",
+  image: "PICTURE"
+};
+export const DECOR_HINTS: Record<DecorKind, string> = {
+  frame: "A border with its title, to group widgets.",
+  divider: "A line, with its text in the middle if it has one.",
+  text: "Text only: size, font and colour are in LOOK.",
+  stripe: "Hazard stripes in the ACCENT colour.",
+  plate: "A screwed plate, with engraved text if it has one.",
+  image: "Add the picture in LOOK → BACKGROUND."
+};
+
+/** Fields that move (gear, VTOL…): lit when deployed, blinking while moving; no value to pick. */
+export const DEPLOYMENT_FIELDS = new Set([
+  "vehicle.state.flight.state.gear",
+  "vehicle.state.flight.state.vtol",
+  "vehicle.state.flight.state.transformation"
+]);
+export const ENUM_PREFIXES: [string, string][] = [
+  ["vehicle.state.doors.open_state", "DOOR_OPEN_STATE_"],
+  ["vehicle.state.doors.lock_state", "DOOR_LOCK_STATE_"],
+  ["vehicle.state.master_mode.mode", "VEHICLE_MASTER_MODE_"],
+  ["vehicle.state.annunciators.", "ANNUNCIATOR_STATE_"],
+  ["vehicle.state.type", "VEHICLE_TYPE_"],
+  ["actor.state.locomotion", "ACTOR_LOCOMOTION_STATE_"],
+  ["actor.state.crew_role", "ACTOR_CREW_ROLE_"]
+];
+
 export const CONTROL_KINDS: readonly ControlKind[] = ["hold-ring", "rocker", "rotary", "selector", "keypad"];
 /** Controls pressed only through their zones: they have no key of their own (same as controls.py). */
 export const ZONE_ONLY_CONTROLS: readonly ControlKind[] = ["rocker", "rotary", "selector", "keypad"];

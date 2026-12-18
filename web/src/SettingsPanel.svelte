@@ -4,7 +4,7 @@
   import { updateStatusText, type UpdateState } from "./updates";
   import { telemetrySchemaText, type TelemetrySchemaState } from "./telemetrySchema";
 
-  /** SETTINGS (PC only): the app theme, ship pictures, the FleetYards cache, the game data read from Data.p4k, and updates. */
+  /** SETTINGS (PC only): the app theme, ship pictures, the FleetYards cache, the game data read from Data.p4k, updates and the bug report file. */
   let {
     appThemeId,
     onapptheme,
@@ -18,6 +18,13 @@
     onupdates,
     oncheckupdates,
     oninstallupdate,
+    logActive,
+    logStatus,
+    logAvailable,
+    ontogglelog,
+    onwelcome,
+    animations,
+    onanimations,
     onclose
   }: {
     /** The app theme in use (appThemes.ts). */
@@ -37,6 +44,17 @@
     onupdates: (enabled: boolean) => void;
     oncheckupdates: () => void;
     oninstallupdate: () => void;
+    /** RECORD TELEMETRY: the values the game sends, written to logs/telemetry-*.jsonl. */
+    logActive: boolean;
+    logStatus: string;
+    /** The window is connected to the app (the server starts and stops the recording). */
+    logAvailable: boolean;
+    ontogglelog: () => void;
+    /** Opens the WELCOME screen (first-start checks) again. */
+    onwelcome: () => void;
+    /** ANIMATIONS: panels, tabs, the cards powering up and flashing on game events. */
+    animations: boolean;
+    onanimations: (enabled: boolean) => void;
     onclose: () => void;
   } = $props();
 
@@ -240,10 +258,76 @@
     }
   }
 
+  // TELEMETRY → PASSPHRASE (Star Citizen 5.0): read from the game's settings, or typed here. The server never
+  // sends the passphrase back, only where it comes from.
+  type PassphraseSource = { source: "typed" | "game" | null; branch: string | null };
+  let passphrase = $state<PassphraseSource | null>(null);
+  let passphraseInput = $state("");
+  let passphraseBusy = $state(false);
+  let passphraseMessage = $state("");
+  let passphraseTone = $state<"muted" | "good" | "error">("muted");
+
+  function readPassphrase(raw: Record<string, unknown>): PassphraseSource {
+    const source = raw.source === "typed" || raw.source === "game" ? raw.source : null;
+    return { source, branch: typeof raw.branch === "string" ? raw.branch : null };
+  }
+
+  const passphraseText = (state: PassphraseSource | null) =>
+    state === null ? "…"
+    : state.source === "typed" ? "Typed by you"
+    : state.source === "game" ? `Read from the game's settings${state.branch ? ` (${state.branch})` : ""}`
+    : "Not found in the game's settings";
+
+  async function loadPassphrase() {
+    try {
+      passphrase = readPassphrase(await request("/api/telemetry-passphrase", "GET"));
+    } catch (problem) {
+      passphraseMessage = problem instanceof Error ? problem.message : String(problem);
+      passphraseTone = "error";
+    }
+  }
+
+  async function savePassphrase(value: string | null) {
+    passphraseBusy = true;
+    passphraseMessage = "";
+    try {
+      passphrase = readPassphrase(await post("/api/telemetry-passphrase", { passphrase: value }));
+      passphraseInput = "";
+      passphraseMessage = value ? "PASSPHRASE SAVED · CONNECT AGAIN" : "USING THE GAME'S";
+      passphraseTone = "good";
+    } catch (problem) {
+      passphraseMessage = problem instanceof Error ? problem.message : String(problem);
+      passphraseTone = "error";
+    } finally {
+      passphraseBusy = false;
+    }
+  }
+
+  // BUG REPORT: a zip for a GitHub issue (diagnostics.py), written beside the app and shown in Explorer.
+  let reportBusy = $state(false);
+  let reportMessage = $state("");
+  let reportTone = $state<"muted" | "good" | "error">("muted");
+
+  async function saveDiagnostic() {
+    reportBusy = true;
+    reportMessage = "";
+    try {
+      const file = (await request("/api/diagnostics", "POST")).file;
+      reportMessage = typeof file === "string" ? `SAVED · logs\\diagnostics\\${file}` : "SAVED";
+      reportTone = "good";
+    } catch (problem) {
+      reportMessage = problem instanceof Error ? problem.message : String(problem);
+      reportTone = "error";
+    } finally {
+      reportBusy = false;
+    }
+  }
+
   onMount(() => {
     void load();
     void loadGameData();
     void loadFolder();
+    void loadPassphrase();
   });
 </script>
 
@@ -275,6 +359,15 @@
         {/each}
       </div>
       <p class="muted">For the whole app, on this PC and on a paired phone. Cockpit panels keep their own panel theme.</p>
+    </section>
+
+    <section>
+      <h3>ANIMATIONS</h3>
+      <label class="toggle">
+        <input type="checkbox" checked={animations} onchange={(event) => onanimations(event.currentTarget.checked)} />
+        <span>Animate panels, tabs and pages, power the cards up when the game connects and flash them on game events</span>
+      </label>
+      <p class="muted">On this PC and on a paired phone. Warning lights still blink when this is off, and nothing moves if Windows is set to show fewer animations.</p>
     </section>
 
     <section>
@@ -358,6 +451,14 @@
     </section>
 
     <section>
+      <h3>WELCOME SCREEN</h3>
+      <p class="muted">The first-start checks: game found, telemetry answering, phone pairing.</p>
+      <div class="row">
+        <button class="button" onclick={onwelcome}>SHOW WELCOME SCREEN</button>
+      </div>
+    </section>
+
+    <section>
       <h3>GAME DATA</h3>
       <p class="muted">The game's default keys, mission briefs, ship and weapon names and ship specs, read from Star Citizen's Data.p4k on this PC:</p>
       {#if gameData === null}
@@ -389,6 +490,48 @@
         </ul>
         <p class="muted">These come from a game patch. They are under “Other” in the ALERTS & SOUNDS and COCKPIT value lists, and in the telemetry logs. A card of their own needs an app update.</p>
       {/if}
+      <p class="muted">Passphrase (Star Citizen 5.0 and later): <b>{passphraseText(passphrase)}</b></p>
+      <input
+        class="folder-input"
+        type="password"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Game Telemetry Passphrase"
+        placeholder="Paste the game's passphrase here only if the app cannot read it"
+        maxlength="128"
+        bind:value={passphraseInput}
+        onkeydown={(event) => { if (event.key === "Enter" && passphraseInput.trim()) void savePassphrase(passphraseInput); }}
+      />
+      <div class="row">
+        <button class="button" disabled={passphraseBusy || !passphraseInput.trim()} onclick={() => savePassphrase(passphraseInput)}>USE THIS PASSPHRASE</button>
+        {#if passphrase?.source === "typed"}<button class="button" disabled={passphraseBusy} onclick={() => savePassphrase(null)}>AUTO</button>{/if}
+        {#if passphraseMessage}<span class={`message tone-${passphraseTone}`} role="status">{passphraseMessage}</span>{/if}
+      </div>
+      <p class="muted">The game makes it when Game Telemetry is on (Options → Local Services) and the app reads it from the game's settings at each connection, so you never copy it. After REGENERATE in the game, the app tries again on its own; press CONNECT if it still cannot. Keep Local Services Access on Local Only: the phone goes through this PC. AUTO forgets a passphrase typed here.</p>
+    </section>
+
+    <section>
+      <h3>BUG REPORT</h3>
+      <p class="muted">Something went wrong? Save a diagnostic file and attach it to your report: it tells which version you run, how the app sees the game and what went wrong in its log.</p>
+      <div class="row">
+        <button class="button" disabled={reportBusy} onclick={saveDiagnostic}>{reportBusy ? "SAVING…" : "SAVE DIAGNOSTIC FILE"}</button>
+        <a class="button" href="https://github.com/sammgelfond/citizen-telemetry/issues/new/choose" target="_blank" rel="noreferrer">REPORT A BUG</a>
+        {#if reportMessage}<span class={`message tone-${reportTone}`} role="status">{reportMessage}</span>{/if}
+      </div>
+      <p class="muted">The file is a zip beside the app, opened in Explorer for you. Your Windows user name, PC name, e-mail and network addresses are taken out, and your telemetry values, Game.log, layouts and phones are never in it. Nothing is sent: you choose to attach it.</p>
+      <div class="row">
+        <button class="button" class:active={logActive} disabled={!logAvailable} onclick={ontogglelog}>{logActive ? "STOP RECORDING" : "RECORD TELEMETRY"}</button>
+        <span class="message tone-muted" role="status">{logStatus}</span>
+      </div>
+      <p class="muted">Writes every value the game sends, as it changes, to a file in the app's logs folder, until you stop it. It shows what the game really sends when a reading looks wrong. These files hold your own values (aUEC balance, ship, game identifiers): attach one only when asked.</p>
+    </section>
+
+    <section>
+      <h3>SUPPORT THE APP</h3>
+      <p class="muted">Citizen Telemetry is free and will stay free, with no paid features. If it makes your flights better, you can buy me a coffee: it helps keep the app working after every patch.</p>
+      <div class="row">
+        <a class="button accent-button" href="https://ko-fi.com/sammgelfond" target="_blank" rel="noreferrer">♥ SUPPORT ON KO-FI</a>
+      </div>
     </section>
   </div>
 </div>
@@ -566,7 +709,10 @@
     gap: 12px;
   }
 
+  /* A link drawn as a button: its text centred like a real button's. */
   .row a.button {
+    display: inline-flex;
+    align-items: center;
     text-decoration: none;
   }
 

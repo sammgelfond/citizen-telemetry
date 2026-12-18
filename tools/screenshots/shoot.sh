@@ -3,11 +3,12 @@
 #
 #   tools/screenshots/shoot.sh WORK_DIR [NAME...]
 #
-# NAME: new-telemetry / new-telemetry-settings (the NEW TELEMETRY notice, SETTINGS → TELEMETRY), dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT; dashboard-foot-ptu: with the PTU's made-up values, MISSIONS from the tracked contract; dashboard-ptu: the same in SHIP, FLIGHT shows QUANTUM; both: ENVIRONMENT shows the location and the footer the game's performance; dashboard-ptu-menu: the MENU OPEN chip) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared phone-panel (the PHONE window) (default: all),
+# NAME: new-telemetry / new-telemetry-settings (the NEW TELEMETRY notice, SETTINGS → TELEMETRY), dashboard (dashboard-tall: also the cards below the fold) dashboard-edit dashboard-full dashboard-full-night dashboard-foot dashboard-foot-full (on foot: AUTO shows ON FOOT; dashboard-foot-ptu: with the PTU's made-up values, MISSIONS from the tracked contract; dashboard-ptu: the same in SHIP, FLIGHT shows QUANTUM; both: ENVIRONMENT shows the location and the footer the game's performance; dashboard-ptu-menu: the MENU OPEN chip) cockpit cockpit-sequence sound-alerts (sound-alerts-picker: the source list open) settings settings-cleared huds (the HUDS tab) huds-from-panel (+ NEW HUD → FROM A PANEL open) huds-edit (the HUD editor, SPEED picked) huds-edit-show (SHOW → ON A VALUE) phone-panel (the PHONE window) welcome (the first-start screen) (default: all),
 # or cockpit-widgets / cockpit-widgets-edit to check the switch, guarded and display widgets (cockpit-picker: its value list open;
 # cockpit-binds: the FROM GAME KEYBINDS list open; REALGAME=1 reads the installed game's binds, for a local check only),
 # cockpit-insert for the INSERT gallery, cockpit-card / cockpit-card-list / cockpit-card-zones / cockpit-card-gear for dashboard cards (cockpit-cards-a…e: the DASHBOARD tab's own cards, e has MISSIONS; cockpit-cards-list: three of them saved; cockpit-edit / cockpit-edit-folded: the editor, with its side columns open or folded;
-# cockpit-presets: the + PANEL menu; cockpit-preset-flight|combat|systems (add -2 for page 2): a ready-made panel added;
+# huds-preset-combat|landing|on-foot|mission: a ready-made HUD added (it opens in the HUD editor);
+# cockpit-presets: the + PANEL menu; cockpit-preset-flight|combat|systems|salvage|mining (add -2 for page 2): a ready-made panel added;
 # cockpit-panel-export / cockpit-panel-import: a panel written to a file, a panel file imported;
 # cockpit-trash / cockpit-trash-done: the HORN widget dragged over INSERT to delete it, then let go;
 # phone-cockpit / phone-cockpit-wide: the cockpit as a paired phone sees it, upright and sideways;
@@ -21,6 +22,7 @@
 # cockpit-template saves a widget as a template and opens INSERT → MINE,
 # or cockpit-looks / cockpit-looks-edit / cockpit-looks-active for widgets with their own look (THEME=industrial etc. picks the panel theme).
 # APPTHEME=salvage etc. shows any picture in that app theme (appThemes.ts).
+# BUDGET=ms takes the picture sooner (default 12000), e.g. to catch an animation midway.
 # Pictures land in WORK_DIR/shots; check them, then copy the good ones into screenshots/.
 # Each picture gets a fresh demo server, so one shot never changes the next.
 #
@@ -53,7 +55,7 @@ shot() {
   rm -f "$OUT/$1.png"
   start
   "$EDGE" --headless=old --disable-gpu --hide-scrollbars --mute-audio --user-data-dir="$WORK/profiles/$1-$RANDOM" \
-    --window-size="$WIDTH","$2" --virtual-time-budget=12000 --screenshot="$OUT/$1.png" \
+    --window-size="$WIDTH","$2" --virtual-time-budget="${BUDGET:-12000}" --screenshot="$OUT/$1.png" \
     "${URL}__shot?h=$3&c=$4&c2=$click2&w=$WIDTH&ht=$2" >/dev/null 2>&1
   for _ in $(seq 1 30); do [ -f "$OUT/$1.png" ] && break; sleep 1; done
   sleep 1
@@ -65,6 +67,9 @@ for name in "${NAMES[@]}"; do
   DEMO_ENV=("${BASE_ENV[@]}")  # what one picture adds never leaks into the next
   case "$name" in
     dashboard) shot dashboard 1180 "" NOCLICK ;;
+    logbook) shot logbook 900 logbook NOCLICK ;;
+    logbook-open) shot logbook-open 1100 logbook "Gladiator" ;;
+    logbook-ptu) shot logbook-ptu 700 logbook "PTU" ;;
     new-telemetry) DEMO_ENV+=(NEWTELEMETRY=1); shot new-telemetry 700 "" NOCLICK ;;
     new-telemetry-settings) DEMO_ENV+=(NEWTELEMETRY=1); shot new-telemetry-settings 2100 "" "SETTINGS" ;;
     dashboard-tall) shot dashboard-tall 1900 "" NOCLICK ;;
@@ -122,15 +127,22 @@ for name in "${NAMES[@]}"; do
     cockpit-trash-done) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-trash-done 1000 cockpit "EDIT%20PANELS" "TRASHDROP HORN" ;;
     cockpit-presets) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-presets 1000 cockpit "EDIT%20PANELS" "%2B PANEL" ;;
     cockpit-preset-*) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); PICK="${name#cockpit-preset-}"; PAGE="PAGE ${PICK##*-}"; [ "$PAGE" = "PAGE $PICK" ] && PAGE=""
-      case "${PICK%-*}" in flight) TEXT="Take off, fly" ;; combat) TEXT="Fight: weapons" ;; *) TEXT="Run the ship" ;; esac
+      case "${PICK%-*}" in flight) TEXT="depart and land" ;; combat) TEXT="fight: weapons" ;; systems) TEXT="the ship: power" ;; salvage) TEXT="Salvage: the heads" ;; *) TEXT="Mining: industrial" ;; esac
       shot "$name" 1000 cockpit "EDIT%20PANELS" "%2B PANEL,$TEXT${PAGE:+,$PAGE}" ;;
     cockpit-panel-export) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-panel-export 1000 cockpit "EDIT%20PANELS" "EXPORT" ;;
     cockpit-panel-import) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-panel-import 1000 cockpit "EDIT%20PANELS" "%2B PANEL,IMPORTPANEL" ;;
     cockpit-edit-folded) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot cockpit-edit-folded 1000 cockpit "EDIT%20PANELS" "Fold the INSERT gallery,Fold the widget settings" ;;
     sound-alerts) shot sound-alerts 900 alerts NOCLICK ;;
     settings) shot settings 900 "" "SETTINGS" ;;
+    welcome) DEMO_ENV+=(WELCOME=1); shot welcome 900 "" NOCLICK ;;
     phone-panel) shot phone-panel 900 "" "PHONE" ;;
     settings-cleared) shot settings-cleared 900 "" "SETTINGS" "CLEAR CACHE" ;;
+    huds) shot huds 900 huds NOCLICK ;;
+    huds-from-panel) DEMO_ENV+=(WIDGETS=1 SHIELD=0.72); shot huds-from-panel 1600 huds "FROM A PANEL…" ;;
+    huds-edit) shot huds-edit 1100 huds EDIT "SPEED" ;;
+    huds-edit-empty) shot huds-edit-empty 900 huds EMPTY ;;
+    huds-preset-*) PRESET=${name#huds-preset-}; shot "$name" 900 huds "$(printf %s "${PRESET//-/ }" | tr a-z A-Z)" ;;
+    huds-edit-show) shot huds-edit-show 700 huds EDIT "ON A VALUE" ;;
     sound-alerts-picker) shot sound-alerts-picker 900 alerts NOCLICK "What to listen for" ;;
     *) echo "Unknown picture: $name" >&2 ;;
   esac

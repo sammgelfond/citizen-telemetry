@@ -17,11 +17,23 @@ import grpc
 from google.protobuf.json_format import MessageToDict
 
 from game_schema import PRIVATE_PATHS, SKIPPED_PREFIXES, StreamSchema, app_schema, new_fields
+from telemetry_passphrase import auth_problem
 from app_paths import data_dir, is_packaged, resource_dir, unblock_libraries
 from dashboard import DEFAULT_VALUE
 
 
 DEFAULT_ADDRESS = "127.0.0.1:2942"
+
+# What the status line says when the game refuses the passphrase (auth_problem() reasons).
+AUTH_STATUS = {
+    "missing": "THE GAME ASKS FOR A PASSPHRASE · TURN ON GAME TELEMETRY IN THE GAME'S OPTIONS, OR TYPE IT IN SETTINGS → TELEMETRY",
+    "wrong": "THE GAME REFUSED THE PASSPHRASE · CHECK SETTINGS → TELEMETRY",
+    "not-yet": "THE GAME HAS NO PASSPHRASE YET · RETRYING…",
+    "too-many": "TOO MANY WRONG PASSPHRASES · RETRYING…",
+    "changed": "THE GAME MADE A NEW PASSPHRASE · RECONNECTING…",
+}
+# Refusals the app retries on its own (a few times): the game is about to accept it.
+RETRIED_AUTH_PROBLEMS = frozenset({"not-yet", "too-many", "changed"})
 
 
 def flatten_telemetry(
@@ -111,9 +123,18 @@ class TelemetryConnection:
         address: str,
         messages: queue.Queue[tuple[str, object]],
         schema: Callable[[], StreamSchema] | None = None,
+        passphrase: Callable[[], str | None] | None = None,
     ) -> None:
         self.address = address
         self.messages = messages
+        # The game's passphrase (5.0 and later), read on the worker thread at each connection;
+        # sent as 'authorization: Bearer <passphrase>' and never logged.
+        self.load_passphrase = passphrase or (lambda: None)
+        self.passphrase_sent = False
+        # Frames arrived: a stream that then stops while the game still runs may mean a new passphrase (REGENERATE).
+        self.streamed = False
+        # Why the game refused the call (auth_problem() reasons, "missing" when none was sent), or None.
+        self.auth_problem: str | None = None
         # Reads the game's own schema (StarCitizen.exe) on the worker thread; the app's when None.
         self.load_schema = schema or app_schema
         self.schema: StreamSchema | None = None
@@ -141,6 +162,23 @@ class TelemetryConnection:
         except Exception as error:  # noqa: BLE001 - never lose the stream over the schema
             print(f"Could not read the game's telemetry schema ({error}); using the app's.", flush=True)
             return app_schema()
+
+    def _passphrase(self) -> str | None:
+        try:
+            return self.load_passphrase()
+        except Exception as error:  # noqa: BLE001 - try without it: the game says if it needs one
+            print(f"Could not read the telemetry passphrase ({type(error).__name__}).", flush=True)
+            return None
+
+    def _auth_status(self, error: grpc.RpcError) -> str | None:
+        detail = error.details() or ""
+        problem = auth_problem(detail)
+        if problem is None and error.code() == grpc.StatusCode.UNAUTHENTICATED:
+            problem = "wrong"
+        if problem == "wrong" and not self.passphrase_sent:
+            problem = "missing"
+        self.auth_problem = problem
+        return AUTH_STATUS.get(problem) if problem else None
 
     def _new_fields(self) -> list[str]:
         try:
@@ -170,13 +208,17 @@ class TelemetryConnection:
                 request_serializer=lambda request: request,
                 response_deserializer=self.schema.response,
             )
-            self.call = stream(self.schema.request)
+            passphrase = self._passphrase()
+            self.passphrase_sent = passphrase is not None
+            metadata = (("authorization", f"Bearer {passphrase}"),) if passphrase is not None else None
+            self.call = stream(self.schema.request, metadata=metadata)
             if self.stop_event.is_set():
                 self.call.cancel()
                 return
             for frame in self.call:
                 if self.stop_event.is_set():
                     break
+                self.streamed = True
                 data = MessageToDict(
                     frame,
                     preserving_proto_field_name=True,
@@ -192,8 +234,11 @@ class TelemetryConnection:
                 )
         except grpc.RpcError as error:
             if not self.stop_event.is_set():
-                detail = error.details() or "gRPC error without details"
-                self.messages.put(("error", f"gRPC error {error.code().name}: {detail}"))
+                status = self._auth_status(error)
+                if status is None:
+                    detail = error.details() or "gRPC error without details"
+                    status = f"gRPC error {error.code().name}: {detail}"
+                self.messages.put(("error", status))
         finally:
             if self.channel is not None:
                 self.channel.close()

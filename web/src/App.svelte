@@ -3,12 +3,20 @@
   import {
     createSoundProfileData,
     detectSoundAlerts,
+    hasSound,
     isSoundAlertConditionActive,
     loadSoundAlerts,
     parseSoundProfileData,
     removeSoundAlert,
     replaceSoundAlerts,
     saveSoundAlert,
+    isMyVoiceLines,
+    VOICES_TOOL_URL,
+    soundName,
+    voiceLine,
+    type MyVoiceLine,
+    voiceUrl,
+    type VoiceChoice,
     SOUND_ALERTS,
     type SoundAlertId,
     type SoundAlertSourceType,
@@ -16,6 +24,8 @@
     type TelemetryValueKind,
     type ThresholdOperator
   } from "./soundAlerts";
+  import { createVoicePlayer } from "./voicePlayer";
+  import VoicePicker from "./VoicePicker.svelte";
   import {
     GRID_COLUMNS,
     bottomRow,
@@ -37,7 +47,10 @@
   import CockpitTab from "./CockpitTab.svelte";
   import PhoneAccessPanel from "./PhoneAccessPanel.svelte";
   import SettingsPanel from "./SettingsPanel.svelte";
+  import WelcomeScreen from "./WelcomeScreen.svelte";
   import { applyAppTheme, appTheme, DEFAULT_APP_THEME } from "./appThemes";
+  import { cardFlashes, motionMode, type CardFlash, type FlashTone } from "./motion";
+  import { NO_HUD_WINDOWS, parseHudWindows, type HudWindowsState } from "./huds";
   import PhonePairing from "./PhonePairing.svelte";
   import { parseShipProfile, type ShipProfileState } from "./profiles";
   import { parseRunningMacro, type RunningMacro } from "./cockpit";
@@ -76,6 +89,9 @@
   import FlightPanel from "./FlightPanel.svelte";
   import FlightSettingsPanel from "./FlightSettingsPanel.svelte";
   import ShipPanel from "./ShipPanel.svelte";
+  import LogbookTab from "./LogbookTab.svelte";
+  import HudsTab from "./HudsTab.svelte";
+  import { parseLogbookStatus, type LogbookStatus } from "./logbook";
   import FuelPanel from "./FuelPanel.svelte";
   import PowerPanel from "./PowerPanel.svelte";
   import ActivityPanel from "./ActivityPanel.svelte";
@@ -84,7 +100,7 @@
   import { gameStatus, performanceParts } from "./gameState";
   import { parseItemNames, type ItemNames } from "./weapons";
   import { parseShipSpecs, specsFor, type ShipSpecs } from "./shipSpecs";
-  import { SYSTEM_INDICATORS } from "./cards";
+  import { SYSTEM_INDICATORS, type CardData } from "./cards";
   import VitalsPanel from "./VitalsPanel.svelte";
   import EnvironmentPanel from "./EnvironmentPanel.svelte";
   import ShieldDiagram from "./visuals/ShieldDiagram.svelte";
@@ -449,6 +465,20 @@
   /** Saving a choice: state messages sent before the save still carry the old theme. */
   let appThemeSaving = 0;
   $: applyAppTheme(document.documentElement, appThemeId);
+  /** SETTINGS → ANIMATIONS (the state's `animations`), kept on this device to start in it. */
+  let animationsEnabled = storedAnimations();
+  let animationsSaving = 0;
+  const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+  let reducedBySystem = window.matchMedia(REDUCED_MOTION_QUERY).matches;
+  $: motion = motionMode(animationsEnabled, reducedBySystem);
+  $: document.documentElement.dataset.motion = motion;
+  /** The stream has been live since the last time it was not: the cards power up once on the way in. */
+  let streamLive = false;
+  let powerUp = false;
+  let powerUpTimer: number | undefined;
+  /** DASHBOARD cards flashing for a game event; `n` restarts the flash. */
+  let cardFlash: Record<string, { tone: FlashTone; n: number }> = {};
+  let flashCount = 0;
   let seenLocomotionView: DashboardView | null = null;
   let pendingAutoView: DashboardView | null = null;
   /** Which side the new view slides in from. */
@@ -486,6 +516,9 @@
   /** When the PC last cleared its picture cache: part of the picture URL. */
   let shipImagesCleared = 0;
   let showSettings = false;
+  /** WELCOME: the first-start screen (the state's `welcome`), PC main window only. */
+  let welcome = false;
+  let welcomeSaving = 0;
   let shipProfile: ShipProfileState = parseShipProfile(null);
   let runningMacro: RunningMacro | null = null;
   /** Missions from the game's Game.log (server side), for the MISSIONS card. */
@@ -495,14 +528,20 @@
   /** The flown ship's own specs, read from the game's files by the PC app. */
   let shipSpecs: ShipSpecs | null = null;
   let detachedTabs: Tab[] = [];
+  // HUD windows over the game: open ones and MOVE HUDS (the HUDS tab).
+  let hudWindows: HudWindowsState = NO_HUD_WINDOWS;
   let knownRevisions: Partial<Record<RevisionKey, number>> = {};
-  let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0 };
+  let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0, huds: 0 };
   let cockpitDirty = false;
+  /** The HUD editor (HUDS tab) holds unsaved changes. */
+  let hudDirty = false;
   // New versions (app_updates.py): LATER hides the strip for that version until the next start.
   let update: UpdateState | null = null;
   let updateDismissed: string | null = null;
   /** The game's telemetry schema at the last connection (NEW TELEMETRY notice, SETTINGS). */
   let telemetrySchema: TelemetrySchemaState | null = null;
+  // The LOGBOOK's revision and import progress: the tab fetches the sessions when it changes.
+  let logbookStatus: LogbookStatus | null = null;
   let telemetrySeenSaving = false;
   let updateInstalling = false;
   let updateError = "";
@@ -529,6 +568,7 @@
   let showAddMenu = false;
   let notice = "LOCAL LAYOUT";
   const playingSounds: { audio: HTMLAudioElement; url: string }[] = [];
+  const voicePlayer = createVoicePlayer((message) => setSoundStatus(`COULD NOT PLAY VOICE · ${message}`, true));
   const repeatTimers = new Map<SoundAlertId, number>();
   let activeRepeatAlertIds = new Set<SoundAlertId>();
 
@@ -547,7 +587,7 @@
   // From the game's `game` frame (PTU and later): nothing in LIVE.
   $: gameChip = gameStatus(values);
   $: performance = performanceParts(values);
-  $: enabledSoundCount = Object.values(savedSounds).filter((sound) => sound.enabled && sound.audio).length;
+  $: enabledSoundCount = Object.values(savedSounds).filter((sound) => sound.enabled && hasSound(sound)).length;
   $: customSoundRules = Object.values(savedSounds).filter(
     (sound): sound is StoredSoundAlert & { custom: true } => sound.custom === true
   );
@@ -562,17 +602,36 @@
   // The search box matches the name and the field path. The labels show the live values,
   // so the groups are built only while the ALERTS tab is shown.
   $: alertsShown = activeTab === "alerts" && !shownTabDetached;
+  // MY LINES (Citizen Telemetry Voices writes them): read again each time ALERTS & SOUNDS shows,
+  // and when the window comes back to the front (the player may have just made one).
+  let myVoiceLines: MyVoiceLine[] = [];
+  $: if (alertsShown && usesSounds) void refreshMyVoiceLines();
+  async function refreshMyVoiceLines(): Promise<void> {
+    try {
+      const response = await fetch("/api/my-voices", { cache: "no-store" });
+      const lines = response.ok ? (await response.json())?.lines : null;
+      if (isMyVoiceLines(lines) && JSON.stringify(lines) !== JSON.stringify(myVoiceLines)) myVoiceLines = lines;
+    } catch {
+      // The list stays as it was; a chosen line still plays.
+    }
+  }
   $: alertSourceGroups = alertsShown ? getAlertSourceGroups(telemetryFields, values) : [];
   // The hidden cockpit stays mounted (unsaved edits) but does not follow the stream.
   $: cockpitShown = activeTab === "cockpit" && !shownTabDetached;
   let cockpitValues: TelemetryValues = {};
   $: if (cockpitShown) cockpitValues = values;
+  // The HUDS tab's previews and editor draw cards too: same data, only while it is shown.
+  let hudsCardData: CardData = { ...cardDataNow(), ship: null };
+  $: if (activeTab === "huds" && !shownTabDetached) {
+    void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, itemNames, shipSpecs];
+    hudsCardData = { ...cardDataNow(), ship: shipProfile.ship };
+  }
   let cockpitCardData = cardDataNow();
   $: if (cockpitShown) {
     void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, itemNames, shipSpecs];
     cockpitCardData = cardDataNow();
   }
-  $: legacySoundAlerts = SOUND_ALERTS.filter((alert) => Boolean(savedSounds[alert.id]?.audio));
+  $: legacySoundAlerts = SOUND_ALERTS.filter((alert) => hasSound(savedSounds[alert.id]));
 
   async function detectClientMode(): Promise<ClientMode> {
     // On the PC a failure can only mean the app is closing; a phone keeps asking until it gets an answer.
@@ -593,7 +652,7 @@
     if (clientMode === "pair") return;
     if (clientMode === "phone") {
       // A phone shows the dashboard and the cockpit buttons; everything else stays on the PC.
-      activeTab = location.hash === "#dashboard" ? "dashboard" : "cockpit";
+      activeTab = location.hash === "#dashboard" ? "dashboard" : location.hash === "#logbook" ? "logbook" : "cockpit";
       void loadGrid();
       connectSocket();
       return;
@@ -601,6 +660,8 @@
     if (!detachedView) {
       if (location.hash === "#alerts") activeTab = "alerts";
       if (location.hash === "#cockpit") activeTab = "cockpit";
+      if (location.hash === "#logbook") activeTab = "logbook";
+      if (location.hash === "#huds") activeTab = "huds";
     }
     // A detached window only loads what its tab needs, so it never saves anything else.
     if (!detachedView || detachedView === "dashboard") void loadGrid();
@@ -620,9 +681,14 @@
     const uprightMedia = window.matchMedia(UPRIGHT_QUERY);
     const onTurn = () => (upright = uprightMedia.matches);
     uprightMedia.addEventListener("change", onTurn);
+    const motionMedia = window.matchMedia(REDUCED_MOTION_QUERY);
+    const onMotion = () => (reducedBySystem = motionMedia.matches);
+    motionMedia.addEventListener("change", onMotion);
 
     return () => {
       uprightMedia.removeEventListener("change", onTurn);
+      motionMedia.removeEventListener("change", onMotion);
+      window.clearTimeout(powerUpTimer);
       stopAllRepeatingSounds();
       socket?.close();
       stopPlayingSounds();
@@ -634,6 +700,7 @@
   $: shownTabDetached = !detachedView && !isPhone && detachedTabs.includes(activeTab);
   $: activeTabDirty =
     (activeTab === "cockpit" && cockpitDirty) ||
+    (activeTab === "huds" && hudDirty) ||
     (activeTab === "dashboard" && editLayout);
 
   function applyRevisions(raw: unknown): void {
@@ -642,7 +709,7 @@
     for (const key of result.changed) {
       if (key === "grid" && !editLayout && (!detachedView || detachedView === "dashboard")) void loadGrid();
       if (key === "sounds" && usesSounds) void loadSavedSounds();
-      if (key === "controls") {
+      if (key === "controls" || key === "huds") {
         externalRevisions = { ...externalRevisions, [key]: externalRevisions[key] + 1 };
       }
     }
@@ -675,7 +742,7 @@
     if (clientMode !== "pc" || !windowsAvailable) return;
     // An Esc that closes a menu, a drag or the full dashboard does only that.
     const usedElsewhere =
-      event.defaultPrevented || (event.key === "Escape" && (dashboardFull || showAddMenu || showSettings || gridInteraction !== null));
+      event.defaultPrevented || (event.key === "Escape" && (dashboardFull || showAddMenu || showSettings || welcome || gridInteraction !== null));
     const want = fullscreenKey(event.key, usedElsewhere, windowFullscreen);
     if (want === null) return;
     event.preventDefault();
@@ -697,6 +764,62 @@
   }
 
   /** The last theme seen, to start in it on the next visit (phones keep it; the PC app may not). */
+  function storedAnimations(): boolean {
+    try {
+      return localStorage.getItem("app-animations") !== "off";
+    } catch {
+      return true;
+    }
+  }
+
+  function showAnimations(enabled: boolean): void {
+    animationsEnabled = enabled;
+    try {
+      localStorage.setItem("app-animations", enabled ? "on" : "off");
+    } catch {
+      // Storage refused: the setting still comes with each state message.
+    }
+  }
+
+  async function setAnimations(enabled: boolean): Promise<void> {
+    showAnimations(enabled);
+    animationsSaving += 1;
+    try {
+      const response = await fetch("/api/animations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (problem) {
+      console.warn("Could not save the animations setting.", problem);
+    } finally {
+      animationsSaving -= 1;
+    }
+  }
+
+  function startPowerUp(): void {
+    if (motion !== "full" || editLayout) return;
+    window.clearTimeout(powerUpTimer);
+    powerUp = true;
+    powerUpTimer = window.setTimeout(() => (powerUp = false), 1800);
+  }
+
+  function showFlashes(flashes: CardFlash[]): void {
+    if (motion !== "full") return;
+    const next = { ...cardFlash };
+    for (const { card, tone } of flashes) {
+      const n = ++flashCount;
+      next[card] = { tone, n };
+      window.setTimeout(() => {
+        if (cardFlash[card]?.n !== n) return;
+        const { [card]: _gone, ...rest } = cardFlash;
+        cardFlash = rest;
+      }, 1600);
+    }
+    cardFlash = next;
+  }
+
   function storedAppTheme(): string {
     try {
       return appTheme(localStorage.getItem("app-theme")).id;
@@ -791,7 +914,7 @@
     }
   }
   // Installing closes every window: finish the edits on screen first.
-  $: updateBlocked = cockpitDirty || editLayout;
+  $: updateBlocked = cockpitDirty || hudDirty || editLayout;
 
   async function setShipImages(enabled: boolean): Promise<void> {
     shipImagesEnabled = enabled;
@@ -853,6 +976,14 @@
         } else if (nextStatusTone !== "good") {
           stopAllRepeatingSounds();
         }
+        // ANIMATIONS: the cards power up when values start arriving (again).
+        const frameArrived = nextStatusTone === "good" && nextFrameCount > frameCount;
+        if (nextStatusTone !== "good") streamLive = false;
+        else if (frameArrived && !streamLive) {
+          streamLive = true;
+          startPowerUp();
+        }
+        const previousValues = values;
         values = nextValues;
         if (nextStatusTone === "good") {
           fuelTracker.update(
@@ -868,15 +999,21 @@
         logActive = message.logActive === true;
         connectionActive = message.connectionActive === true;
         windowsAvailable = message.windowsAvailable === true;
+        const nextHudWindows = parseHudWindows(message.hudWindows);
+        if (differs(hudWindows, nextHudWindows)) hudWindows = nextHudWindows;
         const nextDetachedTabs = parseTabs(message.detachedTabs);
         if (differs(detachedTabs, nextDetachedTabs)) detachedTabs = nextDetachedTabs;
         windowFullscreen = isWindowFullscreen(message.fullscreenWindows, detachedView);
         const nextUpdate = parseUpdate(message.update);
         if (differs(update, nextUpdate)) update = nextUpdate;
+        const nextLogbookStatus = parseLogbookStatus(message.logbook);
+        if (differs(logbookStatus, nextLogbookStatus)) logbookStatus = nextLogbookStatus;
         const nextTelemetrySchema = parseTelemetrySchema(message.telemetrySchema);
         if (differs(telemetrySchema, nextTelemetrySchema)) telemetrySchema = nextTelemetrySchema;
         shipImagesEnabled = message.shipImages !== false;
         dashboardAutoSwitch = message.dashboardAutoSwitch !== false;
+        if (welcomeSaving === 0) welcome = message.welcome === true;
+        if (animationsSaving === 0 && typeof message.animations === "boolean" && message.animations !== animationsEnabled) showAnimations(message.animations);
         if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
         shipImagesCleared = typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0;
         // Unchanged objects are kept, so what depends on them is not redrawn 20 times a second.
@@ -885,7 +1022,11 @@
         const nextRunningMacro = parseRunningMacro(message.macro);
         if (differs(runningMacro, nextRunningMacro)) runningMacro = nextRunningMacro;
         const nextMissions = parseMissions(message.missions);
-        if (differs(missions, nextMissions)) missions = nextMissions;
+        // A flash only when there is one: a new object every message would redraw every card.
+        const missionsChanged = differs(missions, nextMissions);
+        const flashes = cardFlashes(previousValues, nextValues, missions.missions, missionsChanged ? nextMissions.missions : []);
+        if (flashes.length) showFlashes(flashes);
+        if (missionsChanged) missions = nextMissions;
         const nextItemNames = parseItemNames(message.itemNames);
         if (differs(itemNames, nextItemNames)) itemNames = nextItemNames;
         const nextShipSpecs = parseShipSpecs(message.shipSpecs);
@@ -958,7 +1099,7 @@
       setSoundStatus(`COULD NOT LOAD SAVED ALERTS · ${String(serverError)}`, true);
       return;
     }
-    const soundCount = sounds.filter((sound) => sound.audio).length;
+    const soundCount = sounds.filter(hasSound).length;
     setSoundStatus(soundCount ? `${soundCount} CUSTOM SOUND(S) LOADED` : "NO CUSTOM SOUNDS ASSIGNED");
   }
 
@@ -1068,7 +1209,7 @@
     const updated = { ...sound, volume };
     savedSounds = { ...savedSounds, [alertId]: updated };
     void storeSound(updated)
-      .then(() => setSoundStatus(`VOLUME SAVED · ${sound.label ?? sound.fileName ?? alertId} · ${volume}%`))
+      .then(() => setSoundStatus(`VOLUME SAVED · ${sound.label ?? (soundName(sound, myVoiceLines) || alertId)} · ${volume}%`))
       .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE VOLUME · ${String(error)}`, true));
   }
 
@@ -1165,20 +1306,44 @@
       audio: file,
       enabled: true
     };
+    delete sound.voice;
     savedSounds = { ...savedSounds, [alertId]: sound };
     void storeSound(sound)
       .then(() => setSoundStatus(`SAVED · ${file.name}`))
       .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE SOUND · ${String(error)}`, true));
   }
 
+  /** A spoken line replaces the audio file; null goes back to no sound (pick a file again). */
+  function setSoundVoice(alertId: SoundAlertId, voice: VoiceChoice | null): void {
+    const sound = savedSounds[alertId];
+    if (!sound && !voice) return;
+    stopRepeatingSound(alertId);
+    const updated: StoredSoundAlert = { ...sound, id: alertId, enabled: voice ? true : (sound?.enabled ?? false) };
+    if (voice) {
+      updated.voice = voice;
+      delete updated.audio;
+      delete updated.fileName;
+    } else {
+      delete updated.voice;
+      if (!updated.audio) updated.enabled = false;
+    }
+    savedSounds = { ...savedSounds, [alertId]: updated };
+    void storeSound(updated)
+      .then(() => {
+        setSoundStatus(voice ? `VOICE SAVED · ${soundName(updated, myVoiceLines)}` : "VOICE OFF · CHOOSE AN AUDIO FILE");
+        if (voice) playSound(alertId);
+      })
+      .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE VOICE · ${String(error)}`, true));
+  }
+
   function setSoundEnabled(alertId: SoundAlertId, enabled: boolean): void {
     const sound = savedSounds[alertId];
-    if (!sound?.audio) return;
+    if (!hasSound(sound)) return;
     if (!enabled) stopRepeatingSound(alertId);
     const updated = { ...sound, enabled };
     savedSounds = { ...savedSounds, [alertId]: updated };
     void storeSound(updated)
-      .then(() => setSoundStatus(`${enabled ? "ENABLED" : "DISABLED"} · ${sound.fileName}`))
+      .then(() => setSoundStatus(`${enabled ? "ENABLED" : "DISABLED"} · ${soundName(sound, myVoiceLines)}`))
       .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE SOUND SETTING · ${String(error)}`, true));
   }
 
@@ -1198,6 +1363,18 @@
 
   function playSound(alertId: SoundAlertId): void {
     const sound = savedSounds[alertId];
+    if (sound?.voice) {
+      voicePlayer.play({
+        key: alertId,
+        url: voiceUrl(sound.voice),
+        level: voiceLine(sound.voice.line)?.level ?? "info",
+        style: sound.voice.style,
+        twice: sound.voice.twice === true,
+        volume: (sound.volume ?? 80) / 100
+      });
+      setSoundStatus(`PLAYING · ${soundName(sound, myVoiceLines)}`);
+      return;
+    }
     if (!sound?.audio) return;
     const url = URL.createObjectURL(sound.audio);
     const audio = new Audio(url);
@@ -1228,6 +1405,7 @@
   }
 
   function stopPlayingSounds(): void {
+    voicePlayer.stop();
     for (const playing of playingSounds) {
       playing.audio.pause();
       URL.revokeObjectURL(playing.url);
@@ -1250,13 +1428,13 @@
 
   function scheduleSoundRepeat(alertId: SoundAlertId): void {
     const sound = savedSounds[alertId];
-    if (!sound?.enabled || !sound.audio || !sound.repeat || !activeRepeatAlertIds.has(alertId)) return;
+    if (!sound?.enabled || !hasSound(sound) || !sound.repeat || !activeRepeatAlertIds.has(alertId)) return;
     const intervalSeconds = sound.repeatIntervalSeconds ?? 5;
     const timer = window.setTimeout(() => {
       repeatTimers.delete(alertId);
       const currentSound = savedSounds[alertId];
       if (!activeRepeatAlertIds.has(alertId)) return;
-      if (!currentSound?.enabled || !currentSound.audio || !currentSound.repeat) {
+      if (!currentSound?.enabled || !hasSound(currentSound) || !currentSound.repeat) {
         stopRepeatingSound(alertId);
         return;
       }
@@ -1274,7 +1452,7 @@
       (rule) =>
         rule.repeat === true &&
         rule.enabled &&
-        Boolean(rule.audio) &&
+        hasSound(rule) &&
         isSoundAlertConditionActive(currentValues, rule)
     );
     const activeIds = new Set(activeRules.map((rule) => rule.id));
@@ -1807,6 +1985,24 @@
     send("connect", { address });
   }
 
+  /** SKIP or START closes WELCOME for good (show=false); SETTINGS opens it again (show=true). */
+  async function setWelcome(show: boolean): Promise<void> {
+    welcome = show;
+    welcomeSaving += 1;
+    try {
+      const response = await fetch("/api/welcome", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ done: !show })
+      });
+      if (!response.ok) console.warn(`Could not save the welcome screen setting (HTTP ${response.status}).`);
+    } catch (problem) {
+      console.warn("Could not save the welcome screen setting.", problem);
+    } finally {
+      welcomeSaving -= 1;
+    }
+  }
+
   function disconnectTelemetry(): void {
     send("disconnect");
   }
@@ -1852,6 +2048,9 @@
 
   // Leaving the dashboard tab (or losing it to its own window) leaves the full screen too.
   $: if (dashboardFull && (activeTab !== "dashboard" || shownTabDetached)) closeDashboardFull();
+
+  /** ANIMATIONS: the order the cards power up in, top left first. */
+  $: powerOrder = new Map([...shownGrid].sort((a, b) => a.y - b.y || a.x - b.x).map((item, index) => [item.id, index]));
 
   function cardStyle(item: GridItem): string {
     return `grid-column:${item.x + 1} / span ${item.w};grid-row:${item.y + 1} / span ${item.h}`;
@@ -2031,6 +2230,9 @@
 </svelte:head>
 
 <svelte:window
+  onfocus={() => {
+    if (alertsShown && usesSounds) void refreshMyVoiceLines();
+  }}
   onkeydown={(event) => {
     onWindowFullscreenKey(event);
     if (event.key === "Escape") {
@@ -2065,7 +2267,27 @@
     onupdates={(enabled) => void setUpdates(enabled)}
     oncheckupdates={() => void checkUpdates()}
     oninstallupdate={() => void installUpdate()}
+    {logActive}
+    {logStatus}
+    logAvailable={socketConnected}
+    ontogglelog={toggleLog}
+    onwelcome={() => { showSettings = false; void setWelcome(true); }}
+    animations={animationsEnabled}
+    onanimations={(enabled) => void setAnimations(enabled)}
     onclose={() => (showSettings = false)}
+  />
+{/if}
+
+{#if welcome && clientMode === "pc" && !detachedView && !showPhonePanel && !showSettings}
+  <WelcomeScreen
+    {statusTone}
+    {statusText}
+    {frameCount}
+    {connectionActive}
+    phonesPaired={phoneAccess.paired}
+    onconnect={connectTelemetry}
+    onphone={() => (showPhonePanel = true)}
+    onclose={() => void setWelcome(false)}
   />
 {/if}
 
@@ -2107,9 +2329,9 @@
         <button
           class="button window-full-button"
           class:active={windowFullscreen}
-          title={windowFullscreen ? "Back to a normal window (F11 or Esc)" : "Fill the whole screen with this window (F11)"}
+          title={windowFullscreen ? "Back to a normal window (F11 or Esc)" : "The whole app fills the screen (F11)"}
           onclick={() => void setWindowFullscreen(!windowFullscreen)}
-        >{windowFullscreen ? "✕ EXIT FULL SCREEN" : "⛶ F11"}</button>
+        >{windowFullscreen ? "✕ EXIT FULL SCREEN" : "⛶ FULL SCREEN"} <kbd>{windowFullscreen ? "ESC" : "F11"}</kbd></button>
       {/if}
       <div class="header-readout">
         <small>SHIP</small>
@@ -2146,6 +2368,14 @@
       aria-controls="dashboard-panel"
       onclick={() => (activeTab = "dashboard")}
     >DASHBOARD</button>
+    <button
+      id="logbook-tab"
+      class:active={activeTab === "logbook"}
+      role="tab"
+      aria-selected={activeTab === "logbook"}
+      aria-controls="logbook-panel"
+      onclick={() => (activeTab = "logbook")}
+    >LOGBOOK</button>
   </div>
   {:else if !detachedView}
   <section class="connection-bar" aria-label="Telemetry connection">
@@ -2161,17 +2391,13 @@
     />
     <button class="button" onclick={connectTelemetry} disabled={!socketConnected || connectionActive}>CONNECT</button>
     <button class="button" onclick={disconnectTelemetry} disabled={!socketConnected || !connectionActive}>DISCONNECT</button>
-    <button class:active={logActive} class="button" onclick={toggleLog} disabled={!socketConnected}>
-      {logActive ? "STOP LOG" : "START LOG"}
-    </button>
-    <span class="log-status">{logStatus}</span>
     <button
       class="button phone-button"
       class:active={phoneAccess.listening}
       title="Use a phone on the same Wi-Fi as a second screen"
       onclick={() => (showPhonePanel = true)}
     >PHONE{phoneAccess.listening ? " · ON" : ""}</button>
-    <button class="button settings-button" title="Theme, ship pictures, game data and updates" onclick={() => (showSettings = true)}>⚙ SETTINGS</button>
+    <button class="button settings-button" class:active={logActive} title={logActive ? "Recording telemetry: stop it in SETTINGS → BUG REPORT" : "Theme, ship pictures, game data, updates and bug reports"} onclick={() => (showSettings = true)}>⚙ SETTINGS{logActive ? " · REC" : ""}</button>
   </section>
 
   {#if updateNotice && update}
@@ -2226,6 +2452,22 @@
       aria-controls="cockpit-panel"
       onclick={() => (activeTab = "cockpit")}
     >COCKPIT{#if detachedTabs.includes("cockpit")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
+    <button
+      id="huds-tab"
+      class:active={activeTab === "huds"}
+      role="tab"
+      aria-selected={activeTab === "huds"}
+      aria-controls="huds-panel"
+      onclick={() => (activeTab = "huds")}
+    >HUDS{#if hudWindows.open.length} <span title="HUDs over the game">{hudWindows.open.length}</span>{/if}{#if detachedTabs.includes("huds")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
+    <button
+      id="logbook-tab"
+      class:active={activeTab === "logbook"}
+      role="tab"
+      aria-selected={activeTab === "logbook"}
+      aria-controls="logbook-panel"
+      onclick={() => (activeTab = "logbook")}
+    >LOGBOOK{#if logbookStatus?.importing} <span title="Reading past sessions">…</span>{/if}{#if detachedTabs.includes("logbook")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
     {#if windowsAvailable}
       <div class="window-actions">
         {#if windowError}<small class="window-error">{windowError}</small>{/if}
@@ -2364,11 +2606,16 @@
       {#each shownGrid as item (item.id)}
         {@const cardId = item.id}
         {@const definition = CARD_CATALOG[cardId]}
+        {@const flash = cardFlash[cardId]}
         <article
           class="card"
           class:active-card={gridInteraction?.id === cardId}
-          style={cardStyle(item)}
+          class:power-up={powerUp}
+          style={`${cardStyle(item)};--power-index:${powerOrder.get(cardId) ?? 0}`}
         >
+          {#if flash}
+            {#key flash.n}<span class={`card-flash flash-${flash.tone}`} aria-hidden="true"></span>{/key}
+          {/if}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <header
             class="card-header"
@@ -2462,6 +2709,19 @@
     {/key}
     </div>
     </div>
+  {:else if activeTab === "logbook"}
+    <LogbookTab status={logbookStatus} canEdit={!isPhone} />
+  {:else if activeTab === "huds" && !isPhone}
+    <HudsTab
+      {hudWindows}
+      {values}
+      live={statusTone === "good"}
+      revision={externalRevisions.huds}
+      fields={telemetryFields}
+      enumLabels={ENUM_LABELS}
+      ondirty={(dirty) => (hudDirty = dirty)}
+      cardData={hudsCardData}
+    />
   {:else if activeTab === "alerts"}
     <div id="alerts-panel" class="sound-alerts-panel" role="tabpanel" aria-labelledby="alerts-tab" tabindex="0">
       <header class="sound-alerts-heading">
@@ -2469,6 +2729,11 @@
           <p>ONE PICKER · YOUR RULES · LOCAL AUDIO</p>
           <h2>SOUND ALERTS</h2>
           <span>Choose any telemetry field or game event, then decide when its sound should play.</span>
+          <span class="voices-tool-hint">
+            Want a line that is not in the VOICE list? Make it with
+            <a href={VOICES_TOOL_URL} target="_blank" rel="noreferrer">CITIZEN TELEMETRY VOICES ↗</a>
+            (free, same voices): it shows up under MY LINES.
+          </span>
         </div>
         <div class="sound-alerts-status" class:error={soundStatusTone === "error"} aria-live="polite">
           {soundStatus}
@@ -2736,7 +3001,7 @@
                 max="100"
                 step="1"
                 value={rule.volume ?? 80}
-                disabled={!rule.audio}
+                disabled={!hasSound(rule)}
                 aria-label={`${rule.label} volume`}
                 onchange={(event) => setSoundVolume(rule.id, event)}
               />
@@ -2745,13 +3010,14 @@
               <input
                 type="checkbox"
                 checked={rule.enabled}
-                disabled={!rule.audio}
+                disabled={!hasSound(rule)}
                 onchange={(event) => setSoundEnabled(rule.id, event.currentTarget.checked)}
               />
               <span>ENABLED</span>
             </label>
+            <VoicePicker voice={rule.voice} label={rule.label ?? "Alert"} myLines={myVoiceLines} onchange={(voice) => setSoundVoice(rule.id, voice)} />
             <label class="sound-file-picker" title={rule.fileName ?? "Choose a local audio file"}>
-              <span>{rule.fileName ?? "CHOOSE AUDIO FILE"}</span>
+              <span>{rule.fileName ?? (rule.voice ? "OR AN AUDIO FILE INSTEAD" : "CHOOSE AUDIO FILE")}</span>
               <input
                 type="file"
                 accept="audio/*"
@@ -2759,7 +3025,7 @@
                 onchange={(event) => selectSound(rule.id, event)}
               />
             </label>
-            <button class="button" disabled={!rule.audio} onclick={() => playSound(rule.id)}>PREVIEW</button>
+            <button class="button" disabled={!hasSound(rule)} onclick={() => playSound(rule.id)}>PREVIEW</button>
             <button class="button remove-sound-button" onclick={() => removeCustomRule(rule.id)}>DELETE</button>
           </article>
         {/each}
@@ -2781,7 +3047,7 @@
                 max="100"
                 step="1"
                 value={sound?.volume ?? 80}
-                disabled={!sound?.audio}
+                disabled={!hasSound(sound)}
                 aria-label={`${alert.label} volume`}
                 onchange={(event) => setSoundVolume(alert.id, event)}
               />
@@ -2790,13 +3056,14 @@
               <input
                 type="checkbox"
                 checked={sound?.enabled ?? false}
-                disabled={!sound?.audio}
+                disabled={!hasSound(sound)}
                 onchange={(event) => setSoundEnabled(alert.id, event.currentTarget.checked)}
               />
               <span>ENABLED</span>
             </label>
+            <VoicePicker voice={sound?.voice} label={alert.label} myLines={myVoiceLines} onchange={(voice) => setSoundVoice(alert.id, voice)} />
             <label class="sound-file-picker" title={sound?.fileName ?? "Choose a local audio file"}>
-              <span>{sound?.fileName ?? "CHOOSE AUDIO FILE"}</span>
+              <span>{sound?.fileName ?? (sound?.voice ? "OR AN AUDIO FILE INSTEAD" : "CHOOSE AUDIO FILE")}</span>
               <input
                 type="file"
                 accept="audio/*"
@@ -2804,8 +3071,8 @@
                 onchange={(event) => selectSound(alert.id, event)}
               />
             </label>
-            <button class="button" disabled={!sound?.audio} onclick={() => playSound(alert.id)}>PREVIEW</button>
-            <button class="button remove-sound-button" disabled={!sound?.audio} onclick={() => deleteSound(alert.id)}>REMOVE</button>
+            <button class="button" disabled={!hasSound(sound)} onclick={() => playSound(alert.id)}>PREVIEW</button>
+            <button class="button remove-sound-button" disabled={!hasSound(sound)} onclick={() => deleteSound(alert.id)}>REMOVE</button>
           </article>
         {/each}
         {#if !customSoundRules.length && !legacySoundAlerts.length}

@@ -20,6 +20,7 @@ from app_updates import AppUpdates, updates_settings_path
 
 from app_themes import app_theme_path, load_app_theme, save_app_theme, APP_THEMES
 from cockpit_images import CockpitImages, cockpit_images_directory
+from my_voices import list_lines, my_voices_directory, read_line
 from controls import MAIN_ACTION, DEFAULT_CONTROLS, controls_path, find_action, find_button, validate_controls
 from sc_keybinds import (
     BRANCHES,
@@ -63,9 +64,20 @@ from grid_layout import (
 )
 from sound_profiles import CurrentSoundAlertsStore, SoundProfileStore
 from panel_packs import export_panel, import_panel, reveal_file
+from diagnostics import write_diagnostic
+from logbook import MAX_NOTE, Logbook, LogbookImporter, SessionReader, logbook_path
 from user_templates import TemplateStore, export_pack, import_pack, templates_path
 from game_schema import StreamSchema, game_executables, load_seen_fields, load_stream_schema, save_seen_fields
-from telemetry_app import TelemetryConnection, TelemetryLogWriter, changed_values
+from telemetry_app import RETRIED_AUTH_PROBLEMS, TelemetryConnection, TelemetryLogWriter, changed_values
+from telemetry_passphrase import (
+    MAX_LENGTH as MAX_PASSPHRASE, game_passphrase, load_typed_passphrase, passphrase_path, save_typed_passphrase, sendable,
+)
+from welcome import load_welcome_done, save_welcome_done, welcome_path
+from app_motion import animations_path, load_animations, save_animations
+from hud_layouts import add_hud, export_hud, huds_path, import_hud, keep_places, load_huds, save_huds, set_places, set_shown
+from hud_layouts import set_size as set_hud_size
+from hud_hotkey import HudHotkey, hotkey_path, load_hotkey, save_hotkey
+from hud_windows import HudWindows, Place
 
 
 # The web interface ships with the app; exports go where the player finds them (beside the .exe).
@@ -76,14 +88,20 @@ SOUND_PROFILE_DIR = DATA_ROOT / "config" / "saves"
 TEMPLATE_EXPORT_DIR = SOUND_PROFILE_DIR / "templates"
 # Exported cockpit panels: a folder of their own, so the sound profile list never reads them.
 PANEL_EXPORT_DIR = SOUND_PROFILE_DIR / "panels"
+# Exported HUDs: a folder of their own too.
+HUD_EXPORT_DIR = SOUND_PROFILE_DIR / "huds"
 DEFAULT_ADDRESS = "127.0.0.1:2942"
 NO_FRAMES_HINT_SECONDS = 15
+# When the game refuses the passphrase for a moment (none made yet, a new one, too many tries),
+# the app connects again on its own, a few times, after this delay.
+AUTH_RETRY_SECONDS = 3.0
+MAX_AUTH_RETRIES = 5
 CLIENT_ID_PATTERN = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 MACRO_BUSY_RETRIES = 10
 # A second press this soon after the start is a double-click, not a request to stop.
 MACRO_STOP_GRACE_SECONDS = 0.4
 MACRO_BUSY_WAIT_SECONDS = 0.1
-REVISION_KEYS = ("grid", "sounds", "controls")
+REVISION_KEYS = ("grid", "sounds", "controls", "huds")
 NO_FRAMES_STATUS = "SERVER REACHABLE · NO FRAMES YET, SPAWN IN GAME"
 
 
@@ -145,10 +163,22 @@ class TelemetryWebApp:
         self.dashboard_auto_switch = load_auto_switch(self.dashboard_views_path)
         self.app_theme_path = app_theme_path()
         self.app_theme = load_app_theme(self.app_theme_path)
+        # SETTINGS → ANIMATIONS: decorative motion on every window and the phone.
+        self.animations_path = animations_path()
+        self.animations = load_animations(self.animations_path)
+        # WELCOME: the first-start screen, shown on the PC until the player closes it.
+        self.welcome_path = welcome_path()
+        self.welcome_done = load_welcome_done(self.welcome_path)
         # The game's telemetry schema at the last connection, and the new values already seen.
         self.telemetry_schema: dict[str, Any] | None = None
         self.seen_fields_path = card_layout_path().with_name("telemetry-schema.json")
         self.seen_fields = load_seen_fields(self.seen_fields_path)
+        # The game's telemetry passphrase (5.0): typed in SETTINGS, else read from the game's profile at each
+        # connection. Only where it came from is kept here, never the passphrase itself.
+        self.passphrase_path = passphrase_path()
+        self.passphrase_source: dict[str, str | None] = {"source": None, "branch": None}
+        self.auth_retries = 0
+        self.auth_retry_at: float | None = None
         self.controls_path = controls_path()
         self.key_sender: GameKeySender | None = None
         # Ship flown last (profile key); kept while the game reports no class name.
@@ -164,11 +194,16 @@ class TelemetryWebApp:
         self.updates = AppUpdates(updates_settings_path())
         self._tasks: set[asyncio.Task[Any]] = set()
         self.cockpit_images = CockpitImages(cockpit_images_directory())
+        # The player's own spoken lines (Citizen Telemetry Voices writes them; read only here).
+        self.my_voices_dir = my_voices_directory()
         self.templates = TemplateStore(templates_path())
         self.template_export_dir = TEMPLATE_EXPORT_DIR
         self.panel_export_dir = PANEL_EXPORT_DIR
         self.last_panel_export: Path | None = None  # SHOW FILE opens only this file
         self.reveal_file = reveal_file
+        # SETTINGS → BUG REPORT: the app's log is read there, the zip written beside it.
+        self.logs_dir = DATA_ROOT / "logs"
+        self.diagnostics_dir = self.logs_dir / "diagnostics"
         self.remote_port = REMOTE_PORT
         self.remote_bind = "0.0.0.0"  # every interface; the guard still only answers home-network devices
         self.remote_hosts: set[str] | None = None  # LAN addresses the phone may use as Host
@@ -178,6 +213,20 @@ class TelemetryWebApp:
         self._remote_runner: web.AppRunner | None = None
         self.windows = DetachedWindows(windows_path())
         self.windows.on_change = self._broadcast_soon
+        # HUDs: see-through windows over the game (huds.json); they close with the main window.
+        self.huds_path = huds_path()
+        self.huds = load_huds(self.huds_path)
+        self._huds_lock = threading.Lock()
+        self.hud_windows = HudWindows()
+        self.hud_export_dir = HUD_EXPORT_DIR
+        self.last_hud_export: Path | None = None  # SHOW FILE opens only this file
+        self.hud_windows.on_change = self._broadcast_soon
+        self.hud_windows.on_places = self._keep_hud_places
+        self.windows.on_close_all = self.hud_windows.close_all
+        # The HUD key hides and shows them all, even in game (run_web_app gives it Windows' backend).
+        self.hud_hotkey_path = hotkey_path()
+        self.hud_hotkey = HudHotkey(None, lambda: self.hud_windows.set_off(not self.hud_windows.off))
+        self.hud_hotkey.key = load_hotkey(self.hud_hotkey_path)
         self.updates.on_change = self._broadcast_soon
         # Bumped on every save so other windows know to reload; 'by' is the saving window.
         self.revisions: dict[str, dict[str, Any]] = {key: {"n": 0, "by": None} for key in REVISION_KEYS}
@@ -196,7 +245,12 @@ class TelemetryWebApp:
         self.item_names = GameTable(self.game_data_dir, load_item_names, "item names")
         # The flown ship's own specs (crew, size, speeds, tanks), from the same branch.
         self.ship_specs = GameTable(self.game_data_dir, load_ship_specs, "ship specs")
-        self.game_log = GameLogReader(scan=self._scan_game_folders, texts=self.mission_texts)
+        # The LOGBOOK: past sessions from logbackups, the one being played from the same reader.
+        self.logbook = Logbook(logbook_path())
+        self.logbook.on_change = lambda: self.messages.put(("logbook", None))
+        self.logbook_importer: LogbookImporter | None = None
+        self._logbook_logs_seen = 0
+        self.game_log = GameLogReader(scan=self._scan_game_folders, texts=self.mission_texts, session=SessionReader)
         self._reloading_game_data = False
         self.game_log_watcher: GameLogWatcher | None = None
         self.missions: dict[str, Any] = self.game_log.snapshot()
@@ -214,6 +268,7 @@ class TelemetryWebApp:
                 f"Web interface is missing: {WEB_DIST / 'index.html'}. "
                 "Build it with 'npm.cmd install' and 'npm.cmd run build' in web\\."
             )
+        self._keep_welcome_pending()
         self.thread = threading.Thread(target=self._run_server, name="telemetry-web-server", daemon=True)
         self.thread.start()
         if not self.ready.wait(timeout=10):
@@ -230,6 +285,12 @@ class TelemetryWebApp:
             self.connection.stop()
         if self.game_log_watcher is not None:
             self.game_log_watcher.stop()
+        if self.logbook_importer is not None:
+            self.logbook_importer.stop()
+        try:
+            self.logbook.save_if_changed()  # the live session as it is now
+        except OSError:
+            pass
         if self.log_writer.is_active:
             try:
                 self.log_writer.stop()
@@ -262,11 +323,16 @@ class TelemetryWebApp:
         port = server.sockets[0].getsockname()[1]
         self.url = f"http://127.0.0.1:{port}/"
         self.windows.base_url = self.url
+        self.hud_windows.base_url = self.url
         self.ready.set()
 
         if self.remote.enabled:
             await self._start_remote()
-        self.game_log_watcher = GameLogWatcher(self.game_log, lambda snapshot: self.messages.put(("missions", snapshot)))
+        self.logbook_importer = LogbookImporter(self.logbook, self._find_game_folders)
+        self.logbook_importer.start()
+        self.game_log_watcher = GameLogWatcher(
+            self.game_log, lambda snapshot: self.messages.put(("missions", snapshot)), after_poll=self._logbook_poll
+        )
         self.game_log_watcher.start()
         poll_task = asyncio.create_task(self._poll_telemetry())
         update_task = asyncio.create_task(self.updates.run())
@@ -299,6 +365,9 @@ class TelemetryWebApp:
         app.router.add_get("/api/game-data", self._get_game_data)
         app.router.add_post("/api/game-data/reload", self._reload_game_data)
         app.router.add_post("/api/telemetry-schema/seen", self._see_new_fields)
+        app.router.add_post("/api/diagnostics", self._save_diagnostic)
+        app.router.add_get("/api/logbook", self._get_logbook)
+        app.router.add_post("/api/logbook/note", self._set_logbook_note)
         app.router.add_get("/api/game-folder", self._get_game_folder)
         app.router.add_post("/api/game-folder", self._set_game_folder)
         app.router.add_post("/api/game-folder/browse", self._browse_game_folder)
@@ -311,6 +380,10 @@ class TelemetryWebApp:
         app.router.add_post("/api/grid", self._save_grid)
         app.router.add_post("/api/dashboard-views", self._set_dashboard_views)
         app.router.add_post("/api/app-theme", self._set_app_theme)
+        app.router.add_post("/api/welcome", self._set_welcome)
+        app.router.add_post("/api/animations", self._set_animations)
+        app.router.add_get("/api/telemetry-passphrase", self._get_telemetry_passphrase)
+        app.router.add_post("/api/telemetry-passphrase", self._set_telemetry_passphrase)
         app.router.add_get("/api/controls", self._get_controls)
         app.router.add_post("/api/controls", self._save_controls)
         app.router.add_post("/api/controls/press", self._press_control)
@@ -320,11 +393,23 @@ class TelemetryWebApp:
         app.router.add_post("/api/windows/open", self._open_window)
         app.router.add_post("/api/windows/close", self._close_window)
         app.router.add_post("/api/windows/fullscreen", self._set_window_fullscreen)
+        app.router.add_get("/api/huds", self._get_huds)
+        app.router.add_post("/api/huds", self._save_huds)
+        app.router.add_post("/api/huds/export", self._export_hud)
+        app.router.add_post("/api/huds/show", self._show_hud_file)
+        app.router.add_post("/api/huds/import", self._import_hud)
+        app.router.add_post("/api/huds/shown", self._set_hud_shown)
+        app.router.add_post("/api/huds/move", self._move_huds)
+        app.router.add_post("/api/huds/size", self._size_hud)
+        app.router.add_post("/api/huds/off", self._set_huds_off)
+        app.router.add_post("/api/huds/toggle-key", self._set_hud_toggle_key)
         app.router.add_get("/api/sound-alerts", self._get_current_sounds)
         app.router.add_post("/api/sound-alerts", self._save_current_sounds)
         app.router.add_get("/api/sound-profiles", self._get_sound_profiles)
         app.router.add_post("/api/sound-profiles", self._save_sound_profile)
         app.router.add_get("/api/sound-profiles/{profile_id}", self._load_sound_profile)
+        app.router.add_get("/api/my-voices", self._get_my_voices)
+        app.router.add_get("/api/my-voices/{name}", self._get_my_voice)
         # The player's widget templates: edited on the PC only, never from a phone.
         app.router.add_get("/api/templates", self._get_templates)
         app.router.add_post("/api/templates", self._save_templates)
@@ -349,6 +434,7 @@ class TelemetryWebApp:
         app.router.add_post("/api/controls/press", self._press_control)
         app.router.add_get("/api/ship-image/{name}", self._get_ship_image)
         app.router.add_get("/api/cockpit-images/{name}", self._get_cockpit_image)
+        app.router.add_get("/api/logbook", self._get_logbook)  # read only on the phone
         app.router.add_get("/{path:.*}", self._serve_file)
         return app
 
@@ -577,6 +663,44 @@ class TelemetryWebApp:
         await self._broadcast_state()
         return web.json_response({"autoSwitch": enabled})
 
+    async def _set_animations(self, request: web.Request) -> web.Response:
+        """PC only: SETTINGS → ANIMATIONS, for every window and the phone."""
+        payload = await self._json_object(request)
+        enabled = payload.get("enabled") if payload is not None else None
+        if not isinstance(enabled, bool):
+            return web.json_response({"error": "'enabled' must be true or false."}, status=400)
+        try:
+            await asyncio.to_thread(save_animations, self.animations_path, enabled)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the setting: {error}"}, status=500)
+        self.animations = enabled
+        await self._broadcast_state()
+        return web.json_response({"enabled": enabled})
+
+    def _keep_welcome_pending(self) -> None:
+        """A new player's WELCOME stays until closed: written now, before this run adds other
+        settings that would make the next start take this PC for an older install."""
+        if self.welcome_done or self.welcome_path.exists():
+            return
+        try:
+            save_welcome_done(self.welcome_path, False)
+        except OSError as error:
+            print(f"Could not save the welcome screen setting: {error}", flush=True)
+
+    async def _set_welcome(self, request: web.Request) -> web.Response:
+        """PC only: the WELCOME screen was closed (done) or is asked for again from SETTINGS."""
+        payload = await self._json_object(request)
+        done = payload.get("done") if payload is not None else None
+        if not isinstance(done, bool):
+            return web.json_response({"error": "'done' must be true or false."}, status=400)
+        try:
+            await asyncio.to_thread(save_welcome_done, self.welcome_path, done)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the setting: {error}"}, status=500)
+        self.welcome_done = done
+        await self._broadcast_state()
+        return web.json_response({"done": done})
+
     async def _set_app_theme(self, request: web.Request) -> web.Response:
         """PC only (not routed on the phone's server): the whole app's theme, for every window."""
         try:
@@ -604,6 +728,107 @@ class TelemetryWebApp:
             "newFields": fields,
             "unseen": [field for field in fields if field not in self.seen_fields],
         }
+
+    # --- LOGBOOK -----------------------------------------------------------------------------
+
+    def _logbook_poll(self, reader: GameLogReader) -> None:
+        """On the Game.log watcher's thread: the session being played, and a new one noticed."""
+        if reader.logs_seen != self._logbook_logs_seen:
+            self._logbook_logs_seen = reader.logs_seen
+            if self.logbook_importer is not None:
+                self.logbook_importer.rescan()  # the session before is in logbackups now
+        if reader.session is not None and reader.branch is not None:
+            self.logbook.update_live(reader.session.entry(reader.branch, finished=False))
+
+    async def _get_logbook(self, _request: web.Request) -> web.Response:
+        """Every session, newest first, with the player's notes (PC and phone), and the names the
+        game shows for the ships and items in it (from the followed Game.log's branch, when already
+        read)."""
+        view = await asyncio.to_thread(self.logbook.view)
+        log = self.game_log.path
+        table = self.item_names(log.parent) if log is not None else None
+        names: dict[str, str] = {}
+        if table:
+            for session in view["sessions"]:
+                classes = [
+                    *session.get("ships", []),
+                    *(lost.get("ship") for lost in session.get("lost", [])),
+                    *(buy.get("item") for buy in session.get("purchases", [])),
+                ]
+                for raw in classes:
+                    if isinstance(raw, str) and raw not in names and (found := item_name(table, raw)):
+                        names[raw] = found["name"]
+        return web.json_response({**view, "names": names})
+
+    async def _set_logbook_note(self, request: web.Request) -> web.Response:
+        """PC only: the player's own note on a session; empty text removes it."""
+        payload = await self._json_object(request)
+        if payload is None or not isinstance(payload.get("id"), str) or not isinstance(payload.get("text"), str):
+            return web.json_response({"error": "Expected {id, text}."}, status=400)
+        if len(payload["text"]) > MAX_NOTE:
+            return web.json_response({"error": f"A note holds at most {MAX_NOTE} characters."}, status=400)
+        try:
+            await asyncio.to_thread(self.logbook.set_note, payload["id"], payload["text"])
+        except KeyError:
+            return web.json_response({"error": "No such session."}, status=404)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the note: {error}"}, status=500)
+        return web.json_response({"ok": True})
+
+    def _diagnostic_summary(self) -> dict[str, Any]:
+        """What a bug report needs to know about the app now: never a telemetry value, a phone's
+        name or the player's layouts (diagnostics.py scrubs the rest)."""
+        log = self.game_log.path
+        missions = self.missions.get("missions") if isinstance(self.missions, dict) else None
+        return {
+            "app": {"version": self.updates.version, "update": self.updates.snapshot()},
+            "connection": {
+                "address": self.current_address,
+                "active": self.connection is not None,
+                "status": self.status_text,
+                "frames": self.frame_count,
+                "log": self.log_writer.is_active,
+            },
+            # The names of the values the game sends now, not what they hold.
+            "telemetryFields": sorted(self.latest_values),
+            "telemetrySchema": self._telemetry_schema_state(),
+            "game": {
+                **self._game_folder_view(),
+                "followedLog": str(log) if log is not None else None,
+                "missions": len(missions) if isinstance(missions, list) else None,
+                "data": game_data_summary(self.game_data_dir),
+            },
+            "settings": {
+                "appTheme": self.app_theme,
+                "animations": self.animations,
+                "shipImages": self.ship_images.enabled,
+                "dashboardAutoSwitch": self.dashboard_auto_switch,
+                "detachedTabs": self.windows.open_tabs(),
+                "fullscreenWindows": self.windows.fullscreen_windows(),
+                "huds": len(self.huds["huds"]),
+                "hudsShown": self.hud_windows.open_ids(),
+            },
+            "phone": {
+                "enabled": self.remote.enabled,
+                "listening": self._remote_runner is not None,
+                "paired": len(self.remote.devices),
+                "connected": len(set(self.remote_sockets.values())),
+                "error": self.remote_error,
+            },
+        }
+
+    async def _save_diagnostic(self, _request: web.Request) -> web.Response:
+        """PC only: SETTINGS → BUG REPORT writes the diagnostic zip and shows it in Explorer."""
+        try:
+            summary = await asyncio.to_thread(self._diagnostic_summary)
+            path = await asyncio.to_thread(write_diagnostic, summary, self.logs_dir, self.diagnostics_dir)
+        except OSError as error:
+            return web.json_response({"error": f"Could not write the file: {error}"}, status=500)
+        try:
+            self.reveal_file(path)
+        except OSError:
+            pass  # the file is there; its name is shown in SETTINGS
+        return web.json_response({"file": path.name})
 
     async def _see_new_fields(self, request: web.Request) -> web.Response:
         """PC only: OK on the NEW TELEMETRY notice. Only values still new are kept, so a value the
@@ -886,6 +1111,185 @@ class TelemetryWebApp:
             return web.json_response({"error": f"Could not change full screen: {error}"}, status=500)
         return web.json_response({"fullscreen": self.windows.fullscreen_windows()})
 
+    async def _get_huds(self, _request: web.Request) -> web.Response:
+        """PC only: the HUDs, for SETTINGS and for each HUD window's own page."""
+        return web.json_response(self.huds)  # replaced whole on each save, never changed in place
+
+    async def _huds_changed(self, request: web.Request) -> web.Response:
+        """After a save: open and close the HUD windows to match, tell the other windows."""
+        error_text = None
+        try:
+            await asyncio.to_thread(self.hud_windows.sync, self.huds["huds"])
+        except Exception as error:  # noqa: BLE001 - report any window failure to the player
+            error_text = f"Saved, but a HUD window could not open: {error}"
+        await self._bump_revision("huds", request)
+        if error_text:
+            return web.json_response({"error": error_text}, status=500)
+        return web.json_response(self.huds)
+
+    async def _save_huds(self, request: web.Request) -> web.Response:
+        """PC only: the whole HUD list {huds} (new, duplicated, deleted ones); spots stay as they are."""
+        payload = await self._json_object(request)
+        if payload is None:
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+
+        def save() -> None:
+            with self._huds_lock:
+                self.huds = save_huds(self.huds_path, keep_places(self.huds, payload))
+
+        try:
+            await asyncio.to_thread(save)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the HUDs: {error}"}, status=500)
+        return await self._huds_changed(request)
+
+    async def _export_hud(self, request: web.Request) -> web.Response:
+        """PC only: {id}: write that saved HUD, with its pictures, to config/saves/huds."""
+        payload = await self._json_object(request)
+        hud_id = payload.get("id") if payload is not None else None
+        hud = next((item for item in self.huds["huds"] if item["id"] == hud_id), None)
+        if hud is None:
+            return web.json_response({"error": "There is no such HUD."}, status=404)
+        try:
+            path = await asyncio.to_thread(export_hud, hud, self.cockpit_images, self.hud_export_dir)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not export the HUD: {error}"}, status=500)
+        self.last_hud_export = path
+        try:
+            shown = str(path.relative_to(DATA_ROOT))
+        except ValueError:
+            shown = str(path)
+        return web.json_response({"file": shown})
+
+    async def _show_hud_file(self, _request: web.Request) -> web.Response:
+        """SHOW FILE: the last exported HUD file in Explorer. Never a path from the request."""
+        path = self.last_hud_export
+        if path is None or not path.is_file():
+            return web.json_response({"error": "Export a HUD first."}, status=404)
+        try:
+            self.reveal_file(path)
+        except OSError as error:
+            return web.json_response({"error": f"Could not open the folder: {error}"}, status=500)
+        return web.json_response({"ok": True})
+
+    async def _import_hud(self, request: web.Request) -> web.Response:
+        """PC only: {pack}: the HUD of a HUD file, checked, with new identifiers, added hidden."""
+        payload = await self._json_object(request)
+        if payload is None:
+            return web.json_response({"error": "This file is not a Citizen Telemetry HUD."}, status=400)
+
+        def add() -> None:
+            hud = import_hud(payload.get("pack"), self.cockpit_images)
+            with self._huds_lock:
+                self.huds = save_huds(self.huds_path, add_hud(self.huds, hud))
+
+        try:
+            await asyncio.to_thread(add)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not import the HUD: {error}"}, status=500)
+        return await self._huds_changed(request)
+
+    async def _set_hud_shown(self, request: web.Request) -> web.Response:
+        """PC only: {id, shown}: open or close one HUD window, and remember it."""
+        payload = await self._json_object(request)
+        hud_id = payload.get("id") if payload is not None else None
+        shown = payload.get("shown") if payload is not None else None
+        if not isinstance(hud_id, str) or not isinstance(shown, bool):
+            return web.json_response({"error": "Give a HUD 'id' and 'shown' true or false."}, status=400)
+        try:
+            await asyncio.to_thread(self._save_hud_shown, hud_id, shown)
+        except LookupError as error:
+            return web.json_response({"error": str(error)}, status=404)
+        except (OSError, ValueError) as error:
+            return web.json_response({"error": f"Could not save the HUDs: {error}"}, status=500)
+        return await self._huds_changed(request)
+
+    async def _move_huds(self, request: web.Request) -> web.Response:
+        """PC only: {on}: MOVE HUDS. While on, the HUD windows take the mouse and can be dragged;
+        turning it off saves where they were left."""
+        payload = await self._json_object(request)
+        on = payload.get("on") if payload is not None else None
+        if not isinstance(on, bool):
+            return web.json_response({"error": "'on' must be true or false."}, status=400)
+        places = await asyncio.to_thread(self.hud_windows.set_moving, on)
+        if places:
+            try:
+                await asyncio.to_thread(self._keep_hud_places, places)
+            except (OSError, ValueError) as error:
+                return web.json_response({"error": f"Could not save where the HUDs are: {error}"}, status=500)
+        await self._broadcast_state()
+        return web.json_response({"moving": on})
+
+    async def _size_hud(self, request: web.Request) -> web.Response:
+        """PC only: {id, width, height, save}: a HUD window's corner dragged during MOVE HUDS. The
+        window follows at once; `save` (the drag ended) keeps the size in huds.json."""
+        payload = await self._json_object(request)
+        if payload is None:
+            return web.json_response({"error": "Invalid JSON body."}, status=400)
+        hud_id, width, height, save = (payload.get(key) for key in ("id", "width", "height", "save"))
+        if not isinstance(hud_id, str) or not isinstance(save, bool):
+            return web.json_response({"error": "Give a HUD 'id', its 'width' and 'height', and 'save'."}, status=400)
+        try:
+            set_hud_size(self.huds, hud_id, width, height)  # checks before the window changes
+        except LookupError as error:
+            return web.json_response({"error": str(error)}, status=404)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        assert isinstance(width, int) and isinstance(height, int)
+        await asyncio.to_thread(self.hud_windows.resize, hud_id, (width, height))
+        if not save:
+            return web.json_response({"width": width, "height": height})
+
+        def keep() -> None:
+            with self._huds_lock:
+                self.huds = save_huds(self.huds_path, set_hud_size(self.huds, hud_id, width, height))
+
+        try:
+            await asyncio.to_thread(keep)
+        except (LookupError, ValueError, OSError) as error:
+            return web.json_response({"error": f"Could not save the HUD size: {error}"}, status=500)
+        return await self._huds_changed(request)
+
+    async def _set_huds_off(self, request: web.Request) -> web.Response:
+        """PC only: {off}: hide every HUD for now, or show them again (the HUD key does the same)."""
+        payload = await self._json_object(request)
+        off = payload.get("off") if payload is not None else None
+        if not isinstance(off, bool):
+            return web.json_response({"error": "'off' must be true or false."}, status=400)
+        self.hud_windows.set_off(off)
+        await self._broadcast_state()
+        return web.json_response({"off": off})
+
+    async def _set_hud_toggle_key(self, request: web.Request) -> web.Response:
+        """PC only: {key}: the key that hides and shows every HUD (null: none)."""
+        payload = await self._json_object(request)
+        if payload is None or "key" not in payload:
+            return web.json_response({"error": "Give a 'key' (or null)."}, status=400)
+        try:
+            key = await asyncio.to_thread(save_hotkey, self.hud_hotkey_path, payload["key"])
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the HUD key: {error}"}, status=500)
+        await asyncio.to_thread(self.hud_hotkey.set_key, key)
+        await self._broadcast_state()
+        return web.json_response(self.hud_hotkey.state())
+
+    def _save_hud_shown(self, hud_id: str, shown: bool) -> None:
+        with self._huds_lock:
+            self.huds = save_huds(self.huds_path, set_shown(self.huds, hud_id, shown))
+
+    def _keep_hud_places(self, places: dict[str, Place]) -> None:
+        """Save the spots the player dragged the HUDs to (any thread)."""
+        with self._huds_lock:
+            self.huds = save_huds(self.huds_path, set_places(self.huds, places))
+
     def _broadcast_soon(self) -> None:
         """Called from window threads: schedule a state broadcast on the server loop."""
         loop = self.loop
@@ -907,6 +1311,17 @@ class TelemetryWebApp:
             return web.json_response({"error": "No image for this ship."}, status=404)
         data, content_type = found
         return web.Response(body=data, content_type=content_type, headers={"Cache-Control": "private, max-age=86400"})
+
+    async def _get_my_voices(self, _request: web.Request) -> web.Response:
+        lines = await asyncio.to_thread(list_lines, self.my_voices_dir)
+        return web.json_response({"lines": lines}, headers={"Cache-Control": "no-store"})
+
+    async def _get_my_voice(self, request: web.Request) -> web.Response:
+        data = await asyncio.to_thread(read_line, self.my_voices_dir, request.match_info.get("name"))
+        if data is None:
+            return web.json_response({"error": "No such line."}, status=404)
+        # The tool may write a line again under the same name: never keep an old copy.
+        return web.Response(body=data, content_type="audio/ogg", headers={"Cache-Control": "no-cache"})
 
     async def _get_cockpit_image(self, request: web.Request) -> web.Response:
         found = await asyncio.to_thread(self.cockpit_images.read, request.match_info.get("name"))
@@ -1018,6 +1433,56 @@ class TelemetryWebApp:
         if not results:
             return web.json_response({"error": "Star Citizen was not found."}, status=404)
         return web.json_response({"branches": results})
+
+    def _telemetry_passphrase(self) -> str | None:
+        """The passphrase to send: the one typed in SETTINGS, else the game's profile's. Runs on the connection's thread."""
+        typed = load_typed_passphrase(self.passphrase_path)
+        if typed is not None:
+            self.passphrase_source = {"source": "typed", "branch": None}
+            return typed
+        found = game_passphrase(self.game_log.path, self._find_game_folders())
+        if found is None:
+            self.passphrase_source = {"source": None, "branch": None}
+            return None
+        passphrase, branch = found
+        self.passphrase_source = {"source": "game", "branch": branch}
+        return passphrase
+
+    async def _get_telemetry_passphrase(self, _request: web.Request) -> web.Response:
+        """PC only: where the passphrase comes from ({source: typed|game|null, branch}), never the passphrase."""
+        await asyncio.to_thread(self._telemetry_passphrase)
+        return web.json_response(self.passphrase_source)
+
+    async def _set_telemetry_passphrase(self, request: web.Request) -> web.Response:
+        """PC only: SETTINGS → TELEMETRY, a passphrase typed by hand ({passphrase: str|null}; null: the game's)."""
+        payload = await self._json_object(request)
+        if payload is None or "passphrase" not in payload:
+            return web.json_response({"error": "'passphrase' is missing."}, status=400)
+        raw = payload["passphrase"]
+        if raw is not None and not isinstance(raw, str):
+            return web.json_response({"error": "'passphrase' must be text or null."}, status=400)
+        passphrase = raw.strip() if isinstance(raw, str) and raw.strip() else None
+        if passphrase is not None and not sendable(passphrase):
+            return web.json_response(
+                {"error": f"A passphrase is up to {MAX_PASSPHRASE} letters, digits or signs (no accents)."}, status=400
+            )
+        try:
+            await asyncio.to_thread(save_typed_passphrase, self.passphrase_path, passphrase)
+        except OSError as error:
+            return web.json_response({"error": f"Could not save the passphrase: {error}"}, status=500)
+        await asyncio.to_thread(self._telemetry_passphrase)
+        return web.json_response(self.passphrase_source)
+
+    def _connect(self) -> None:
+        self.latest_values = {}
+        self.connected_at = None
+        self.frame_count = 0
+        self.status_text = f"CONNECTING TO {self.current_address}…"
+        self.status_tone = "warning"
+        self.connection = TelemetryConnection(
+            self.current_address, self.messages, self._telemetry_schema, self._telemetry_passphrase
+        )
+        self.connection.start()
 
     def _telemetry_schema(self) -> StreamSchema:
         """The game's own telemetry schema (StarCitizen.exe of the branch played last), else the app's.
@@ -1297,14 +1762,11 @@ class TelemetryWebApp:
                 self.status_tone = "warning"
             else:
                 self.current_address = address.strip()
-                self.latest_values = {}
-                self.connected_at = None
-                self.frame_count = 0
-                self.status_text = f"CONNECTING TO {self.current_address}…"
-                self.status_tone = "warning"
-                self.connection = TelemetryConnection(self.current_address, self.messages, self._telemetry_schema)
-                self.connection.start()
+                self.auth_retries = 0
+                self.auth_retry_at = None
+                self._connect()
         elif action == "disconnect":
+            self.auth_retry_at = None
             if self.connection is not None:
                 self.connection.stop()
                 self.status_text = "DISCONNECTING…"
@@ -1359,6 +1821,7 @@ class TelemetryWebApp:
                     self.status_tone = "good"
                 elif kind == "frame" and isinstance(payload, dict):
                     self.frame_count += 1
+                    self.auth_retries = 0
                     changes = changed_values(payload, self.latest_values)
                     self.latest_values = payload
                     self._on_ship(payload.get("vehicle.state.class_name"))
@@ -1369,18 +1832,32 @@ class TelemetryWebApp:
                     self.telemetry_schema = payload
                 elif kind == "missions" and isinstance(payload, dict):
                     self.missions = payload
+                elif kind == "logbook":
+                    pass  # the state's logbook status changed: windows fetch it again
                 elif kind in {"error", "ended"}:
                     self.connected_at = None
                     self.status_text = str(payload)
                     self.status_tone = "warning"
                 elif kind == "finished":
+                    finished = self.connection
                     self.connection = None
                     self.connected_at = None
+                    if self._retry_after(finished):
+                        if self.auth_retries < MAX_AUTH_RETRIES:
+                            self.auth_retries += 1
+                            self.auth_retry_at = time.monotonic() + AUTH_RETRY_SECONDS
+                        else:
+                            self.status_text = self.status_text.rsplit(" · ", 1)[0] + " · PRESS CONNECT"
                     if self.status_text == "DISCONNECTING…":
                         self.status_text = "DISCONNECTED"
                     elif self.status_tone == "good":
                         self.status_text = "STREAM ENDED"
                         self.status_tone = "warning"
+            if self.auth_retry_at is not None and time.monotonic() >= self.auth_retry_at:
+                self.auth_retry_at = None
+                if self.connection is None:
+                    self._connect()
+                    changed = True
             if self._waiting_too_long_for_frames():
                 self.connected_at = None
                 self.status_text = NO_FRAMES_STATUS
@@ -1389,6 +1866,23 @@ class TelemetryWebApp:
             if changed:
                 await self._broadcast_state()
             await asyncio.sleep(0.05)
+
+    def _retry_after(self, finished: TelemetryConnection | None) -> bool:
+        """Connect again on its own after this connection? Never after DISCONNECT. Yes when the game refuses the
+        passphrase for a moment, or when a stream that sent one stops while live (REGENERATE ends it: the new
+        passphrase is read again), and then while the game still refuses it (it may save the new one late).
+        A game that no longer answers ends the retries."""
+        if finished is None or self.status_text == "DISCONNECTING…":
+            return False
+        problem = finished.auth_problem
+        if problem in RETRIED_AUTH_PROBLEMS:
+            return True
+        if problem == "wrong" and self.auth_retries > 0:
+            return True
+        if problem is None and finished.passphrase_sent and finished.streamed:
+            self.status_text = "THE TELEMETRY STOPPED · RECONNECTING…"
+            return True
+        return False
 
     def _waiting_too_long_for_frames(self) -> bool:
         return (
@@ -1432,6 +1926,14 @@ class TelemetryWebApp:
             "windowsAvailable": self.windows.available,
             "detachedTabs": self.windows.open_tabs(),
             "fullscreenWindows": self.windows.fullscreen_windows(),
+            "hudWindows": {
+                "available": self.hud_windows.available,
+                "open": self.hud_windows.open_ids(),
+                "moving": self.hud_windows.moving,
+                "off": self.hud_windows.off,
+                "toggleKey": self.hud_hotkey.key,
+                "toggleKeyProblem": self.hud_hotkey.problem,
+            },
             "revisions": self.revisions,
             "shipImages": self.ship_images.enabled,
             "shipImagesCleared": self.ship_images.cleared,
@@ -1439,9 +1941,12 @@ class TelemetryWebApp:
             "telemetrySchema": self._telemetry_schema_state(),
             "dashboardAutoSwitch": self.dashboard_auto_switch,
             "appTheme": self.app_theme,
+            "welcome": not self.welcome_done,
+            "animations": self.animations,
             "shipProfile": {"ship": self.ship, **self.active_profiles},
             "macro": self.macro,
             "missions": with_tracked_contract(self.missions, self.latest_values),
+            "logbook": self.logbook.status(),
             "itemNames": self._item_names(),
             "shipSpecs": self._ship_specs(),
             "phoneAccess": {
@@ -1508,6 +2013,7 @@ def run_web_app(address: str) -> None:
     import webview
 
     from detached_windows import PyWebviewBackend
+    from hud_windows import PyWebviewHudBackend
 
     app = TelemetryWebApp(address)
     url = app.start()
@@ -1515,6 +2021,19 @@ def run_web_app(address: str) -> None:
         app.windows.backend = PyWebviewBackend()
         # Where the player left it, full screen if it was; closing it closes the detached ones too.
         app.windows.open_main(url)
+        # The HUDs shown last time, over whatever is in front (they never take the focus).
+        app.hud_windows.backend = PyWebviewHudBackend()
+        try:
+            from hud_hotkey import default_backend
+
+            app.hud_hotkey.backend = default_backend()
+            app.hud_hotkey.set_key(app.hud_hotkey.key)
+        except Exception as error:  # noqa: BLE001 - the app still starts without its HUD key
+            print(f"The HUD key could not be listened to: {error}")
+        try:
+            app.hud_windows.sync(app.huds["huds"])
+        except Exception as error:  # noqa: BLE001 - the app still starts without its HUDs
+            print(f"HUD windows could not open: {error}")
         _use_own_taskbar_icon()
         icon = resource_dir() / "assets" / "app.ico"
         webview.start(icon=str(icon) if icon.is_file() else None)

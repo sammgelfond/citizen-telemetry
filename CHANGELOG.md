@@ -5,6 +5,12 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **Star Citizen 5.0 telemetry passphrase.** From 5.0 the game only sends its telemetry to apps
+  that give the passphrase shown in its options (Local Services). The app now reads it from the
+  game's settings at each connection, so there is nothing to copy; if it cannot, paste it in
+  **⚙ SETTINGS → TELEMETRY**. When the game refuses it, the status line says why, and after
+  **Regenerate** in the game the app tries again on its own. The passphrase never leaves your PC:
+  it is not shown, logged, put in the diagnostic file or sent to the phone.
 - **The game's state and performance (when the game sends them).** With game versions whose
   telemetry reports them (PTU), the header shows MAIN MENU, LOADING or MENU OPEN while you are not
   playing, and the bar at the bottom shows your frame rate, ping, packet loss, the server's frame
@@ -21,6 +27,125 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   telemetry names the tracked contract (PTU), the MISSIONS card follows the mission you track in
   game instead of guessing it from Game.log, with its giver, its current objective, how many
   objectives are done and the time left. Today's LIVE game does not send it: the card works as before.
+
+## 1.0.0 (2026-12-09)
+
+The first stable version. Everything from the release candidates, plus:
+
+- **ALERTS & SOUNDS in two columns.** On a wide window your alerts now sit side by side, so
+  you see twice as many without scrolling; a narrow window keeps one column.
+- **Voice alerts.** In **ALERTS & SOUNDS**, each alert can now say a line instead of playing an
+  audio file: **VOICE** picks one of 49 lines ("Shields down", "Fuel low", "Gear down", "Quantum
+  drive ready", "Missile warning"…), **SPEAKER** one of three voices (Heart and Bella, American;
+  Emma, British) and **SOUND** how it plays: **PLAIN**, **COCKPIT CHIME** (a two-tone chime first,
+  its notes following how serious the line is) or **RADIO** (like a helmet radio); **SAY TWICE**
+  repeats the line once more (off unless you tick it). The voices come with the app and
+  work without internet. Lines never talk over each other: they wait their turn, and a line already
+  waiting is not queued again. Nothing changes until you pick a voice: your sound files stay as they
+  are. Picking a file replaces the voice, and the other way round. Sound profiles keep the voice;
+  older versions load such an alert without its sound.
+- **Your own voice lines.** Make any line you like with
+  [Citizen Telemetry Voices](https://github.com/sammgelfond/citizen-telemetry-voices) (a separate
+  tool, same voices) and click **+ ADD TO CITIZEN TELEMETRY**: it shows up in **VOICE** under
+  **MY LINES**, with the same **SOUND** and **SAY TWICE** choices. The list updates when you come
+  back to the app. ALERTS & SOUNDS links to the tool.
+
+- **Ready-made HUDs for what you are doing.** In the HUDS tab, **+ NEW HUD → READY FOR** adds a
+  HUD already set up for one moment of play, with its SHOW rule set: **COMBAT** (weapons,
+  countermeasures, speed, G-force, shields and hull; in a ship), **LANDING** (height above the
+  ground, vertical speed, speed and LANDED; in a ship), **ON FOOT** (health, oxygen, radiation,
+  body and outside temperature, breathable air; on foot and in EVA) and **MISSION** (the mission
+  you track; always). Hover a button to see what it holds. Each opens in the HUD editor to change
+  at will. The game sends nothing about mining or salvage, so there is no HUD for them.
+
+## 1.0.0-rc.5 (2026-12-09)
+
+- **HUD over the game.** A new **HUDS** tab shows a small see-through strip of
+  values (speed, G-force, hydrogen, quantum fuel) over the game. It is always on top, the mouse
+  goes through it to the game, it never takes the focus and it stays out of the taskbar.
+  **MOVE HUDS** lets you drag it where you want; **DONE MOVING** keeps that spot. It stays over
+  the game only when Star Citizen's Window Mode is **Borderless**.
+- **Several HUDs.** The HUDS tab draws each HUD as it looks over the game, with live values, and
+  can open in its own window like the other tabs. **+ NEW HUD** starts one empty, from a ready-made STRIP, TILES or COLUMN, from
+  the screens and cards of a cockpit page (**FROM A PANEL…**), or from a file. Each HUD's **⋯**
+  menu duplicates, exports (to `config\saves\huds`, to share it) or deletes it. Up to 8 HUDs,
+  each shown or hidden on its own.
+- **HUD editor.** **EDIT** on a HUD (or a new one, which opens there) sets its window (name,
+  width and height in pixels, background NONE, GLASS or SOLID, opacity, theme) and its widgets,
+  drawn in the HUD's own shape: INSERT offers only screens, dashboard cards, decorations and your
+  own templates, placed by drag or click (made smaller to fit the free room when needed) and
+  resized from the corner, with the same value,
+  SHOW AS, colour thresholds, style and look settings as the cockpit. UNDO and REDO work as in the
+  cockpit; **DONE** saves and the HUD over the game changes at once, **CANCEL** drops the changes.
+  Leaving the tab keeps unsaved changes for when you come back.
+- **Resize HUDs over the game.** While **MOVE HUDS** is on, each HUD has a corner to drag: the
+  window follows, and its new size is kept when you let go.
+- **Dashboard cards on HUDs show everything.** The ship picture (SHIP), the missions (MISSIONS),
+  the fuel time and jumps left (FUEL) and the game's names now reach the cards of a HUD, over the
+  game and in the HUDS tab, as on the DASHBOARD.
+- **When a HUD shows.** In the HUD editor, **SHOW** picks ALWAYS, IN A SHIP (seated), ON FOOT
+  (or EVA), or ON A VALUE (while a value is on, or equal to the one you pick, such as the gear or
+  a flight mode). Outside that, the HUD draws nothing over the game. It still shows during
+  MOVE HUDS and while the game sends nothing. The condition travels with exported HUDs.
+- **A key to hide or show every HUD.** In the HUDS tab, **HUD KEY → SET KEY** picks a key (with
+  Ctrl, Shift or Alt if you like) that hides and shows all HUDs, even while the game has the
+  focus; **HUDS ON / OFF** does the same with the mouse. The app only listens for the key, it never
+  sends one. While the app runs, Windows keeps that key for it, so pick one the game does not use
+  (such as Ctrl + Shift + H). HUDs are back on at each start.
+- **Ready-made cockpit panels redone, and two new ones.** **+ PANEL** now offers FLIGHT (depart
+  and land, then cruise), COMBAT (weapons, shields and a targeting keypad, then the power levels),
+  SYSTEMS (the ship, then safety: eject, self-destruct, emergency exit), and new SALVAGE and
+  MINING panels. Each page is one moment of play, readings on the left and controls on the right,
+  and every button comes with the game's own default key: nothing marked NO KEY to fix first.
+  Mouse-only game actions (launch missile, fire the mining laser) are left out, since the app only
+  presses keys. INSERT gains these widgets too: targeting keypad, power level rockers (F5, F6, F7),
+  missile and decoy rockers, salvage heads and head focus, mining modules, spacebrake, star map,
+  port locks, night vision, wipe visor, cargo loading, hail, aim mode and more. Cruise, eject,
+  self-destruct and ping now come with their keys.
+- **Support the app.** **⚙ SETTINGS → SUPPORT THE APP** links to the Ko-fi page. The app stays
+  free, with no paid features.
+- The window's full-screen button at the top now reads **⛶ FULL SCREEN** with its **F11** key
+  beside it, instead of just "F11".
+- **Animations.** Panels and menus open smoothly, tabs fade in, cockpit pages slide, and when the
+  game starts sending values the dashboard cards power up one after the other. A card's edge glows
+  once on a game event: shields down, quantum drive spooled, a mission completed or failed. The
+  welcome screen's checks pop when they turn green. **⚙ SETTINGS → ANIMATIONS** turns all of this
+  off (warning lights still blink); nothing moves if Windows is set to show fewer animations.
+- **Welcome screen.** The first time you open the app, three quick checks: is Star Citizen found
+  on this PC, does the game's telemetry answer (with a CONNECT button and a link to how to turn it
+  on), and would you like to pair a phone. **SKIP** or **START** closes it for good; **⚙ SETTINGS
+  → WELCOME SCREEN** shows it again. If you already used an older version, it does not appear on
+  its own.
+- **LOGBOOK tab.** Every game session, read from Star Citizen's own logs on this PC, past ones
+  included: when and how long you played, the ships you flew and lost, your missions and how they
+  ended, quantum jumps, and what you bought and sold at the terminals. Totals sit on top. Click a
+  session for its details and to write a note. Filter by branch (LIVE, PTU…); sessions that never
+  joined the universe are hidden unless you ask for them. The session you are playing fills in as you go. The
+  first start reads your past logs in the background (about half a minute for a few hundred
+  sessions). Mission rewards in aUEC are not in the game's logs, so they are not shown. Your phone
+  shows the logbook too (notes are written on the PC). Nothing leaves your PC.
+- **Bug report file.** **⚙ SETTINGS → BUG REPORT → SAVE DIAGNOSTIC FILE** writes a small zip
+  beside the app and opens its folder: attach it to your bug report on GitHub. It holds the app's
+  version, Windows' version, how the app sees the game and the app's log. Your Windows user name,
+  PC name, e-mail and network addresses are taken out, and your telemetry values, Game.log,
+  layouts and phones are never in it. Nothing is sent by the app.
+- **START LOG moved to SETTINGS.** Recording the telemetry to a file is now **⚙ SETTINGS → BUG
+  REPORT → RECORD TELEMETRY**, which frees the top bar. While it records, the SETTINGS button
+  reads **⚙ SETTINGS · REC**.
+
+## 1.0.0-rc.4 (2026-12-08)
+
+- **Installer.** Releases now also come as `CitizenTelemetry-VERSION-setup.exe`: it installs the
+  app for your Windows account (no administrator), with a Start menu shortcut and a desktop one,
+  and Windows **Settings → Apps** uninstalls it (your settings stay). The zip is still there for
+  those who prefer it, and both update themselves the same way.
+- **The phone's screen stays on in FULL SCREEN.** Phone browsers refuse to keep the screen on for
+  the app's local (HTTP) link, so the screen turned off after the phone's sleep delay. In FULL
+  SCREEN the app now plays a tiny invisible, silent video in a loop, which keeps the screen on; it
+  stops when you leave FULL SCREEN and never pauses your music.
+
+## 1.0.0-rc.3 (2026-12-07)
+
 - **NEW TELEMETRY notice.** When a game patch adds telemetry values the app does not show yet, a
   strip under the header names them and says where to find them; **OK** hides it until a patch
   adds more. **⚙ SETTINGS → TELEMETRY** lists them all.

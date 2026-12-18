@@ -104,8 +104,8 @@ test("templates: ready widgets use the game's default keys and real fields", asy
   const table = python.slice(python.indexOf("DEFAULT_BINDS"), python.indexOf("_MODIFIERS"));
   // "lalt+c" -> "ALT + C", as keyText writes it.
   const defaults = new Set(
-    [...table.matchAll(/\("v_[a-z_]+", "[^"]+", "([^"]+)", "(?:tap|hold)"\)/g)].map((match) =>
-      match[1].split("+").map((part) => (part === "lalt" ? "ALT" : part === "lctrl" ? "CTRL" : part === "lshift" ? "SHIFT" : part === "ralt" ? "R ALT" : part.toUpperCase())).join(" + ")
+    [...table.matchAll(/\("[a-z_0-9]+", "[^"]+", "([^"]+)", "(?:tap|hold)"\)/g)].map((match) =>
+      match[1].split("+").map((part) => (part === "lalt" ? "ALT" : part === "lctrl" ? "CTRL" : part === "lshift" ? "SHIFT" : part === "ralt" ? "R ALT" : part === "backspace" ? "BKSP" : part.toUpperCase())).join(" + ")
     )
   );
   assert.ok(defaults.size >= 10);

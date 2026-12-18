@@ -4,7 +4,7 @@
 
 **Tableau de bord en direct et panneaux de cockpit pour Star Citizen, sur votre PC et votre téléphone.**
 
-[English](README.md) · [Français](README.fr.md) · [![Me soutenir sur Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
+[English](README.md) · [Français](README.fr.md) · [Feuille de route](ROADMAP.md) · [Outil de voix](https://github.com/sammgelfond/citizen-telemetry-voices) · [![Me soutenir sur Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
 
 https://github.com/user-attachments/assets/d4108955-4509-4c8d-be7f-8c3f2d3e6972
 
@@ -26,7 +26,11 @@ Les captures montrent des données de démonstration.
 
 | Alertes sonores | Règle d’alerte |
 | --- | --- |
-| ![Alertes sonores et profils enregistrés](screenshots/sound-alerts.png) | ![Répétition et volume des alertes sonores](screenshots/sound-alert-rule.png) |
+| ![Alertes sonores et profils enregistrés](screenshots/sound-alerts.png) | ![Une alerte qui parle : la phrase Gear down avec la voix de Heart, après un carillon cockpit](screenshots/sound-alert-rule.png) |
+
+| HUDs par-dessus le jeu | Journal de bord |
+| --- | --- |
+| ![L’onglet HUDS : un HUD FLIGHT transparent, la touche des HUDs et les HUDs prêts à l’emploi](screenshots/huds.png) | ![Le LOGBOOK : chaque session lue dans les journaux du jeu, avec les totaux](screenshots/logbook.png) |
 
 ## Fonctionnalités
 
@@ -36,6 +40,7 @@ Les captures montrent des données de démonstration.
 - Cliquez sur **⛶ FULL SCREEN** pour afficher le tableau de bord seul sur tout l’écran, comme les pages du COCKPIT.
 - Appuyez sur **F11** (ou cliquez sur **⛶ F11** en haut à droite) pour mettre n’importe quelle fenêtre de l’application en plein écran, sans barre de titre ; **F11** ou **Échap** la remet comme avant. Chaque fenêtre se rouvre là où vous l’aviez laissée, en plein écran si elle l’était.
 - Créez des alertes sonores à partir des valeurs télémétriques et des événements du jeu, avec répétition et volume par alerte. Tapez dans le champ de recherche de la liste pour trouver une valeur rapidement.
+- Faites parler une alerte au lieu d'un bip : choisissez une des 49 phrases prêtes (« Shields down », « Fuel low », « Gear down »…) avec trois voix, seule, après un carillon cockpit ou façon radio. Il vous faut une autre phrase ? Créez-la avec **[Citizen Telemetry Voices](https://github.com/sammgelfond/citizen-telemetry-voices)**, un outil compagnon gratuit avec les mêmes voix : un clic et elle apparaît sous **MY LINES**.
 - Enregistrez et rechargez des profils d’alertes.
 - Cliquez sur **⧉ OPEN … IN NEW WINDOW** pour ouvrir un onglet dans sa propre fenêtre, par exemple le COCKPIT sur un second écran. Seule la fenêtre principale s’ouvre au lancement ; une fenêtre détachée se rouvre là où vous l’aviez laissée.
 - Créez vos propres panneaux de boutons dans l’onglet **COCKPIT** : chaque bouton appuie sur une de vos touches Star Citizen (appui court ou maintenu, avec Ctrl/Maj/Alt) et s’allume selon l’état réel du jeu, par exemple LANDING GEAR s’allume quand le train est sorti et clignote pendant qu’il bouge.
@@ -51,11 +56,12 @@ Les captures montrent des données de démonstration.
   Partez d’un panneau tout prêt (FLIGHT, COMBAT, SYSTEMS) ou de la galerie **INSERT** : glissez un widget sur la grille, et ramenez-le sur INSERT pour le supprimer. Enregistrez vos propres widgets comme modèles, et partagez un panneau entier sous forme de fichier avec **EXPORT** et **+ PANEL → IMPORT FROM FILE**.
 - Lisez dans la carte FUEL combien de temps votre hydrogène tiendra au rythme actuel, et combien de sauts quantiques comme le dernier le réservoir permet encore.
 - Voyez votre vrai vaisseau vu de dessus dans les cartes SHIELDS et SHIP & SYSTEMS, teinté aux couleurs de l’application ; dans SHIELDS, il passe au vert, à l’ambre ou au rouge selon le niveau des boucliers. Les images viennent de [FleetYards.net](https://fleetyards.net). Si un vaisseau affiche une mauvaise image ou aucune, cliquez sur **⚙ SETTINGS → CLEAR CACHE**.
+- Retrouvez chaque session dans l’onglet **LOGBOOK** : quand et combien de temps vous avez joué, les vaisseaux pilotés et perdus, vos missions et leur issue, les sauts quantiques, et ce que vous avez acheté et vendu aux terminaux, avec les totaux en haut et une note à vous sur chaque session. L’application les lit dans les journaux du jeu (`Game.log` et `logbackups`, en lecture seule), sessions passées comprises : le carnet est rempli dès le premier lancement. Filtrez par branche (LIVE, PTU…) ; les sessions qui ne sont jamais entrées dans l’univers sont masquées, sauf si vous les demandez. Les récompenses de mission en aUEC ne sont pas dans les journaux du jeu.
 - Suivez vos missions dans la carte MISSIONS : l’application lit le `Game.log` du jeu (en lecture seule) et affiche la mission que vous suivez le plus probablement, avec ses objectifs et le descriptif du jeu, puis vos autres missions en cours.
 - Voyez les vrais noms de votre vaisseau et de vos armes, et les caractéristiques du vaisseau (carrière et rôle, équipage, taille, vitesses, contenance des réservoirs) dans les cartes SHIP, FLIGHT, FUEL et WEAPONS. L’application les lit dans le `Data.p4k` du jeu sur votre PC ; après une mise à jour, **⚙ SETTINGS → RELOAD GAME DATA** les relit.
 - Choisissez l’apparence de toute l’application dans **⚙ SETTINGS → THEME** : BRASS (par défaut), cinq autres thèmes sombres et deux clairs. Le téléphone suit le PC.
 - En option, enregistrez les changements de télémétrie dans des fichiers JSONL horodatés.
-- Utilisez un téléphone Android sur le même Wi-Fi comme second écran : cliquez sur **PHONE**, activez l’accès et scannez le QR code. Le téléphone affiche le tableau de bord et vos boutons COCKPIT. Voir [Accès depuis le téléphone](#accès-depuis-le-téléphone).
+- Utilisez un téléphone Android sur le même Wi-Fi comme second écran : cliquez sur **PHONE**, activez l’accès et scannez le QR code. Le téléphone affiche le tableau de bord, vos boutons COCKPIT et le LOGBOOK. Voir [Accès depuis le téléphone](#accès-depuis-le-téléphone).
 
 L’API de télémétrie est **en lecture seule**. L’onglet COCKPIT ne s’en sert pas pour piloter le jeu : il met la fenêtre de Star Citizen au premier plan et simule la touche que vous avez configurée dans le jeu, comme le ferait votre clavier. Le mieux est de jouer en fenêtre sans bordure avec l’application sur un second écran. Si Star Citizen tourne en administrateur, lancez l’application de la même façon, sinon Windows bloque la touche. L’API ne fournit ni le nombre de munitions ni l’historique des tirs.
 
@@ -68,7 +74,7 @@ Ce que le jeu envoie aujourd’hui décide de ce qui s’affiche. Vérifié sur 
 | ✅ | Instruments de vol : vitesse, vitesse verticale, G, altitude, cap, boost, densité de l’air |
 | ✅ | Train d’atterrissage et VTOL, systèmes du vaisseau, énergie, carburant et carburant quantique, armes, leurres et brouilleurs |
 | ✅ | À pied : constantes du pilote (santé, oxygène, faim, soif, température), environnement, activité récente |
-| ✅ | Missions (depuis `Game.log`), vrais noms des vaisseaux et des armes, caractéristiques des vaisseaux (depuis `Data.p4k`) |
+| ✅ | Missions et LOGBOOK (depuis `Game.log`), vrais noms des vaisseaux et des armes, caractéristiques des vaisseaux (depuis `Data.p4k`) |
 | ✅ | Boutons et panneaux COCKPIT, raccourcis du jeu, alertes sonores, téléphone, plein écran, thèmes |
 | ⏳ | **Boucliers** : la carte SHIELDS, la barre de bouclier de SHIP & SYSTEMS, la teinte du vaisseau selon le bouclier, les alertes et écrans de bouclier restent vides |
 | ⏳ | **Coque** : la barre de coque de SHIP & SYSTEMS, les alertes et écrans de coque restent vides |
@@ -81,8 +87,11 @@ Ce que le jeu envoie aujourd’hui décide de ce qui s’affiche. Vérifié sur 
 
 **Prérequis :** Windows 10 ou 11. Rien d’autre à installer.
 
-1. Téléchargez `CitizenTelemetry-VERSION-windows.zip` dans les [releases](../../releases) et décompressez-le où vous voulez (pas dans `Program Files`).
-2. Double-cliquez sur `CitizenTelemetry.exe`. La première fois, Windows SmartScreen peut dire qu’il ne connaît pas l’application (elle n’est pas signée) : cliquez sur **Informations complémentaires**, puis **Exécuter quand même**.
+1. Téléchargez `CitizenTelemetry-VERSION-setup.exe` dans les [releases](../../releases) et lancez-le. La première fois, Windows SmartScreen peut dire qu’il ne connaît pas l’application (elle n’est pas signée) : cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Il installe pour votre compte Windows seulement (sans administrateur), dans `%LOCALAPPDATA%\Programs\CitizenTelemetry`, ajoute Citizen Telemetry au menu Démarrer et, si vous laissez la case cochée, sur le bureau. Désinstallez-le depuis **Paramètres → Applications** de Windows ; vos réglages restent.
+2. Lancez **Citizen Telemetry** depuis son raccourci. La première fois, un écran d’accueil vérifie que le jeu est trouvé et que sa télémétrie répond, et propose d’appairer un téléphone ; **SKIP** le ferme (**⚙ SETTINGS → WELCOME SCREEN** le réaffiche).
+
+**Vous préférez ne rien installer ?** Téléchargez plutôt `CitizenTelemetry-VERSION-windows.zip`, décompressez-le où vous voulez (pas dans `Program Files`) et double-cliquez sur `CitizenTelemetry.exe`. Les deux se mettent à jour de la même façon.
+
 3. Activez la télémétrie du jeu (voir ci-dessous), puis entrez dans le jeu. Les données sont généralement disponibles après l’apparition de votre personnage.
 
 ### Activer la télémétrie du jeu
@@ -101,6 +110,8 @@ Le jeu n’envoie aucune télémétrie tant qu’elle n’est pas activée, et l
   ```text
   server.game.telemetry.enabled=1
   ```
+
+- **Star Citizen 5.0 et après :** activez **Game Telemetry** dans les options du jeu (Local Services) et laissez **Local Services Access** sur **Local Only** (le téléphone passe par votre PC). Le jeu crée alors une **passphrase** que les applications doivent envoyer. Citizen Telemetry la lit seule dans les réglages du jeu à chaque connexion : rien à copier. Si elle n’y arrive pas, collez-la dans **⚙ SETTINGS → TELEMETRY**. Après **Regenerate** dans le jeu, l’application réessaie seule.
 
 Ces réglages appartiennent au jeu, pas à cette application, et un patch peut les changer. Si l’application indique « No gRPC server responded » alors que vous êtes en jeu, regardez les notes de patch ou les [issues](../../issues).
 
@@ -137,11 +148,11 @@ Depuis le téléphone, vous pouvez consulter la télémétrie et appuyer sur les
 - Le serveur de télémétrie écoute sur `127.0.0.1` par défaut. Gardez-le en local et ne l’exposez pas à votre réseau.
 - Les fichiers audio, règles d’alerte et dispositions du tableau de bord sont enregistrés sur votre ordinateur (dans `%LOCALAPPDATA%\CitizenTelemetry`) et restaurés à chaque lancement.
 - L’onglet COCKPIT n’envoie que les touches enregistrées sur ses boutons, et uniquement à la fenêtre de Star Citizen.
-- L’application lit certains fichiers de Star Citizen sans jamais les modifier : vos touches (`actionmaps.xml`), le journal du jeu (`Game.log`) pour les missions, et `Data.p4k` pour les touches par défaut, les descriptifs de mission, les noms et les caractéristiques des vaisseaux. Ce qu’elle lit reste sur votre PC (en cache dans `%LOCALAPPDATA%\CitizenTelemetry\game-data`).
+- L’application lit certains fichiers de Star Citizen sans jamais les modifier : vos touches (`actionmaps.xml`), les journaux du jeu (`Game.log` et ses `logbackups`) pour les missions et le LOGBOOK, et `Data.p4k` pour les touches par défaut, les descriptifs de mission, les noms et les caractéristiques des vaisseaux. Ce qu’elle lit reste sur votre PC (en cache dans `%LOCALAPPDATA%\CitizenTelemetry\game-data` ; le LOGBOOK dans `logbook.json`, au même endroit). Le LOGBOOK ne garde jamais votre pseudo, vos identifiants de joueur ni les adresses de serveur que le journal contient aussi.
 - L’accès depuis le téléphone est désactivé tant que vous ne l’activez pas. Il écoute alors sur le port 2950 de votre réseau local, ne répond qu’aux appareils qui ont une adresse privée (réseau local), et seulement aux téléphones appairés avec un code à usage unique qui expire au bout de 5 minutes ; seule une empreinte de la clé de chaque téléphone est enregistrée. La connexion se fait en HTTP simple sur votre Wi-Fi : utilisez-la sur un réseau de confiance, et désactivez-la quand vous n’en avez pas besoin.
 - Images des vaisseaux : l’application télécharge la liste publique des vaisseaux de FleetYards.net environ une fois par semaine, et la vue de dessus d’un vaisseau la première fois que vous le pilotez, puis les garde dans `%LOCALAPPDATA%\CitizenTelemetry\ship-images`. Ces requêtes ne contiennent rien sur vous. Pour rester entièrement hors ligne, cliquez sur **⚙ SETTINGS** et décochez **SHIP IMAGES**.
 - Mises à jour : l’application empaquetée demande à GitHub (`api.github.com`, puis les serveurs de téléchargement de GitHub) les versions de ce projet au lancement et toutes les 6 heures. Ces requêtes ne contiennent rien sur vous, et un téléchargement n’est installé que quand vous cliquez sur **INSTALL & RESTART**, après avoir vérifié que son empreinte SHA-256 est celle publiée par GitHub. Pour couper, cliquez sur **⚙ SETTINGS** et décochez-la sous **UPDATES**.
-- L’enregistrement est désactivé jusqu’à ce que vous choisissiez **START LOG**. Les journaux peuvent contenir votre solde aUEC, le nom du vaisseau et des identifiants fournis par le jeu ; gardez-les privés.
+- L’enregistrement est désactivé jusqu’à ce que vous choisissiez **⚙ SETTINGS → BUG REPORT → RECORD TELEMETRY**. Les journaux peuvent contenir votre solde aUEC, le nom du vaisseau et des identifiants fournis par le jeu ; gardez-les privés.
 
 ## Dépannage
 
@@ -171,7 +182,7 @@ Lancez les tests Python avec :
 .\.venv\Scripts\python.exe -m unittest
 ```
 
-Construisez `CitizenTelemetry.exe` et son zip (il faut `requirements-dev.txt` dans `.venv`) depuis Git Bash :
+Construisez `CitizenTelemetry.exe`, son zip et, quand [Inno Setup 6](https://jrsoftware.org/isinfo.php) est installé (`winget install JRSoftware.InnoSetup`), son installateur (il faut `requirements-dev.txt` dans `.venv`) depuis Git Bash :
 
 ```bash
 tools/build_exe.sh OUT_DIR
@@ -188,8 +199,9 @@ Les joueurs partagent leurs panneaux COCKPIT dans les [discussions Panels](../..
 
 ## Signaler un bug ou proposer une idée
 
-- **Un bug ou une idée :** [ouvrez une issue](../../issues/new/choose) et choisissez **Bug report** ou **Idea or request** (formulaires en anglais, mais vous pouvez écrire en français). Le formulaire demande ce qui aide : votre version (**⚙ SETTINGS → UPDATES**), où ça se passe et comment le reproduire. Cachez votre nom d’utilisateur Windows et votre pseudo dans les journaux et les captures.
+- **Un bug ou une idée :** [ouvrez une issue](../../issues/new/choose) et choisissez **Bug report** ou **Idea or request** (formulaires en anglais, mais vous pouvez écrire en français). Le formulaire demande ce qui aide : votre version (**⚙ SETTINGS → UPDATES**), où ça se passe et comment le reproduire. Joignez le fichier de diagnostic de **⚙ SETTINGS → BUG REPORT → SAVE DIAGNOSTIC FILE** : il contient le journal et l’état de l’application, sans votre nom d’utilisateur Windows, le nom du PC ni vos adresses. Cachez votre nom d’utilisateur Windows et votre pseudo dans les captures.
 - **Ce qui a changé à chaque version :** [CHANGELOG.md](CHANGELOG.md) (en anglais).
+- **Ce qui est prévu :** [ROADMAP.md](ROADMAP.md) (en anglais).
 - **Un problème de sécurité :** signalez-le en privé, comme l’explique [SECURITY.md](SECURITY.md), et non dans une issue publique.
 
 ## Soutenir le projet

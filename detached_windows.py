@@ -21,12 +21,16 @@ TAB_TITLES = {
     "dashboard": "Dashboard",
     "alerts": "Alerts & Sounds",
     "cockpit": "Cockpit",
+    "huds": "HUDs",
+    "logbook": "Logbook",
 }
 WINDOW_TITLE_PREFIX = "Star Citizen | "
 DEFAULT_SIZES = {
     "dashboard": (1280, 860),
     "alerts": (1100, 860),
     "cockpit": (900, 640),
+    "huds": (1000, 760),
+    "logbook": (1000, 820),
 }
 MIN_SIZE = (360, 240)
 MAIN_WINDOW = "main"
@@ -135,6 +139,9 @@ class DetachedWindows:
         self.backend = backend
         self.base_url: str | None = None
         self.on_change: Callable[[], None] = lambda: None
+        # The main window closed: other windows the app owns (the HUDs) close too, or the app
+        # would keep running with no window to close it from.
+        self.on_close_all: Callable[[], None] = lambda: None
         self._lock = threading.Lock()
         self._open: dict[str, WindowHandle] = {}
         self._main: WindowHandle | None = None
@@ -276,6 +283,7 @@ class DetachedWindows:
                 handle.close()
             except Exception:  # noqa: BLE001 - the window may already be gone
                 pass
+        self.on_close_all()
 
     def _remember(self, tab: str, rect: Geometry) -> None:
         cleaned = clean_geometry(rect)

@@ -37,7 +37,7 @@ alerts = [
      "sourceType": "field", "fieldPath": "vehicle.state.shields.level", "valueKind": "number", "operator": "below",
      "threshold": 30, "repeat": True, "repeatIntervalSeconds": 3, "volume": 70, "fileName": "shield-warning.wav", "audio": audio()},
     {"id": "custom-0b7a5f6e-1c51-4b55-9a0d-6a1f0c1e0002", "custom": True, "label": "Gear down", "enabled": True,
-     "sourceType": "gear_deployed", "volume": 80, "fileName": "gear-down.wav", "audio": audio()},
+     "sourceType": "gear_deployed", "volume": 80, "voice": {"line": "gear-down", "speaker": "heart", "style": "chime"}},
     {"id": "custom-0b7a5f6e-1c51-4b55-9a0d-6a1f0c1e0003", "custom": True, "label": "High G warning", "enabled": False,
      "sourceType": "field", "fieldPath": "vehicle.state.flight.instruments.g_meter.current", "valueKind": "number",
      "operator": "above", "threshold": 6, "volume": 55, "fileName": "g-limit.wav", "audio": audio()},
@@ -60,6 +60,53 @@ app.app_theme_path = demo / "app-theme.json"
 app.app_theme = os.environ.get("APPTHEME", "brass") if os.environ.get("APPTHEME", "brass") in APP_THEMES else "brass"
 app.dashboard_auto_switch = True  # not the player's own choice
 app.layout_path = demo / "layout.json"
+# The LOGBOOK: its own file (never the player's), filled from the made-up logs below only.
+from logbook import Logbook  # noqa: E402
+
+app.logbook = Logbook(demo / "logbook.json")
+app.logbook.on_change = lambda: app.messages.put(("logbook", None))
+
+
+def demo_logbook() -> None:
+    """Made-up past sessions for the LOGBOOK tab (never read from the player's logs)."""
+    from datetime import datetime, timedelta, timezone
+
+    today = datetime.now(timezone.utc).replace(hour=19, minute=0, second=0, microsecond=0)
+
+    def session(days_ago, minutes, ships, missions=(), lost=(), quantum=0, buys=(), sells=(), quit=True, note="",
+                branch="LIVE", universe=True):
+        start = today - timedelta(days=days_ago)
+        entry_id = f"{branch}/Build(1) demo {days_ago}"
+        app.logbook.sessions[entry_id] = {
+            "id": entry_id, "branch": branch, "version": "4.10.201" if branch == "LIVE" else "5.0.204",
+            "started": start.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+            "ended": (start + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+            "quit": quit, "universe": universe, "live": False, "ships": list(ships),
+            "lost": [{"ship": ship, "reason": reason} for ship, reason in lost], "quantum": quantum,
+            "missions": [{"title": title, "type": None, "organization": None, "definitionId": None, "state": state,
+                          "acceptedAt": None, "endedAt": None} for title, state in missions],
+            "purchases": [{"shop": shop, "item": item, "quantity": quantity, "price": price} for shop, item, quantity, price in buys],
+            "sales": [{"shop": shop, "quantity": quantity, "amount": amount} for shop, quantity, amount in sells],
+            "reader": 1,
+        }
+        if note:
+            app.logbook.notes[entry_id] = note
+
+    session(0, 142, ["DRAK_Marauder", "ANVL_Gladiator"], [("Outpost Under Siege: Wave Defense", "completed"),
+            ("Patrol: Aberdeen Orbit", "completed"), ("Medical Supplies to Lorville", "failed")],
+            lost=[("ANVL_Gladiator", "Combat")], quantum=7,
+            buys=[("SCShop_Demo_Pharmacy", "medpen", 6, 1500), ("SCShop_Demo_Weapons", "missile rack", 2, 42500)],
+            note="Lost the Gladiator to the third wave. Bring more missiles next time.")
+    session(1, 63, ["MISC_Starlancer"], [("Cargo Haul: Port Tressler to Everus", "completed")], quantum=4,
+            sells=[("SCShop_Demo_Admin", 96, 204100)])
+    session(3, 18, [], [("Bounty: Rogue Pilot", "interrupted")], quit=False)
+    session(4, 95, ["DRAK_Marauder"], [("Salvage Contract", "abandoned"), ("Defend the Station", "completed")], quantum=3)
+    session(2, 2, [], universe=False)
+    session(5, 48, ["ANVL_Gladiator"], [("Test Flight: New Flight Model", "completed")], quantum=2, branch="PTU")
+    session(6, 201, ["RSI_Perseus", "DRAK_Marauder"], [("Combat Gauntlet: Scenario 5", "completed")] * 3, quantum=11)
+
+
+demo_logbook()
 
 
 def demo_game_log(folder: Path) -> Path:
@@ -131,7 +178,31 @@ app.ship_specs = GameTable(demo / "game-data", lambda *_args, **_kwargs: DEMO_SP
 app.game_folders = None if os.environ.get("REALGAME") else []
 app.game_data_dir = demo / "game-data"
 # The NEW TELEMETRY notice, with made-up values a patch might add (never the player's settings).
+# ANIMATIONS: on (never the player's file).
+app.animations_path = demo / "animations.json"
+app.animations = True
+# The WELCOME screen: hidden (never the player's file), unless WELCOME=1.
+app.welcome_path = demo / "welcome.json"
+app.welcome_done = not os.environ.get("WELCOME")
+# HUDs: the default one, shown (never the player's file).
+from hud_layouts import default_huds as _default_huds, set_shown as _set_shown
+app.huds_path = demo / "huds.json"
+app.huds = _set_shown(_default_huds(), "hud-flight", True)
+# HUD windows that open nowhere (the tab then shows its desktop controls), and a made-up HUD key
+# that is never registered with Windows (no hotkey backend here).
+class _NoHud:
+    def set_click_through(self, on): pass
+    def position(self): return None
+    def resize(self, width, height): pass
+    def close(self): pass
+class _NoHudBackend:
+    def open_hud(self, *args): return _NoHud()
+app.hud_windows.backend = _NoHudBackend()
+app.hud_hotkey_path = demo / "hud-hotkey.json"
+app.hud_hotkey.backend = None
+app.hud_hotkey.key = {"code": "KeyH", "label": "H", "ctrl": True, "shift": True, "alt": False}
 app.seen_fields_path = demo / "telemetry-schema.json"
+app.passphrase_path = demo / "telemetry-passphrase.json"
 app.seen_fields = set()
 if os.environ.get("NEWTELEMETRY"):
     app.telemetry_schema = {"source": "game", "newFields": ["vehicle.state.ammo_racks.*.count", "vehicle.state.cargo.scu"]}
@@ -288,6 +359,7 @@ app.remote = _DemoRemote(demo / "phone.json")
 app.templates = _DemoTemplates(demo / "templates.json")
 app.template_export_dir = demo / "saves" / "templates"
 app.panel_export_dir = demo / "saves" / "panels"
+app.my_voices_dir = demo / "voices"  # never the player's own lines
 save_controls(app.controls_path, {"panels": [
     {"id": "landing", "title": "LANDING", "buttons": [
         button("gear", "LANDING GEAR", key("KeyN", "N"), "vehicle.state.flight.state.gear"),

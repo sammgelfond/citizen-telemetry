@@ -24,105 +24,151 @@ export const PRESETS: readonly PanelPreset[] = [
   {
     id: "flight",
     title: "FLIGHT",
-    description: "Take off, fly and land: gear, VTOL, lights, quantum, the flight instruments and fuel.",
+    description: "Page 1, depart and land: start up, gear, VTOL, landing request. Page 2, cruise: flight modes, quantum, fuel and instruments.",
     theme: "standard",
     pages: [
       [
+        // What you watch on the left, what you press on the right.
         at("card-flight", 0, 0, 4, 3),
-        at("gear", 4, 0, 2, 2),
-        at("vtol", 6, 0, 2, 2),
-        at("lights", 4, 2, 2, 2),
-        at("quantum", 6, 2, 2, 1),
-        at("atc", 6, 3, 2, 1),
         at("card-fuel", 0, 3, 2, 2),
-        at("speed", 2, 3, 2, 1),
-        at("altitude", 2, 4, 2, 1),
-        at("flight-ready", 4, 4, 2, 1),
-        at("doors-open-all", 6, 4, 2, 1)
+        at("lights", 2, 3, 2, 2),
+        at("flight-ready", 4, 0, 2, 1),
+        at("atc", 4, 1, 2, 1),
+        at("power", 6, 0, 2, 2),
+        at("gear", 4, 2, 2, 2),
+        at("vtol", 6, 2, 2, 2),
+        at("landed", 4, 4, 1, 1),
+        at("port-locks", 5, 4, 2, 1),
+        at("star-map", 7, 4, 1, 1)
       ],
       [
-        at("card-flight-settings", 0, 0, 4, 3),
-        at("esp", 4, 0, 2, 2),
-        at("speed-rocker", 6, 0, 1, 2),
+        at("card-flight-settings", 0, 0, 4, 2),
+        at("quantum", 4, 0, 2, 1),
+        at("quantum-spooled", 6, 0, 1, 1),
         at("boost", 7, 0, 1, 1),
-        at("quantum-spooled", 7, 1, 1, 1),
+        at("spacebrake", 4, 1, 2, 1),
+        at("visor-wipe", 6, 1, 2, 1),
+        at("quantum-bar", 0, 2, 4, 1),
+        at("hydrogen-bar", 0, 3, 4, 1),
+        at("speed", 0, 4, 2, 1),
+        at("altitude", 2, 4, 2, 1),
         at("g-gauge", 4, 2, 2, 2),
-        at("heading", 6, 2, 2, 1),
-        at("vertical-speed", 6, 3, 2, 1),
-        at("radar-altitude", 0, 3, 2, 1),
-        at("air-density", 2, 3, 2, 1),
-        at("hydrogen-bar", 0, 4, 4, 1),
-        at("quantum-bar", 4, 4, 4, 1)
+        at("vertical-speed", 6, 2, 2, 1),
+        at("radar-altitude", 6, 3, 2, 1),
+        at("heading", 4, 4, 2, 1),
+        at("air-density", 6, 4, 2, 1)
       ]
     ]
   },
   {
     id: "combat",
     title: "COMBAT",
-    description: "Fight: weapons and countermeasures, shields, targets, missiles, then the power triangle.",
+    description: "Page 1, fight: weapons, shields, the targeting keypad, missiles and countermeasures. Page 2, power: the weapons, engines and shields levels.",
     theme: "military",
     pages: [
       [
         at("card-weapons", 0, 0, 4, 3),
         at("card-shields", 4, 0, 2, 2),
-        at("target-lock", 6, 0, 2, 1),
-        at("target-cycle", 6, 1, 2, 1),
-        at("missile-launch", 4, 2, 2, 2),
-        at("missile-mode", 6, 2, 2, 2),
-        at("shields-segments", 0, 3, 4, 1),
-        at("hull-bar", 0, 4, 4, 1),
-        at("missile-next", 4, 4, 2, 1),
-        at("scan-ping", 6, 4, 1, 1),
-        at("boost", 7, 4, 1, 1)
+        at("gimbal-lock", 6, 0, 2, 1),
+        at("aim-mode", 6, 1, 2, 1),
+        at("target-pad", 4, 2, 4, 3),
+        at("missiles-arm", 0, 3, 1, 2),
+        at("decoy-burst", 1, 3, 1, 2),
+        at("hull-bar", 2, 3, 2, 1),
+        at("scan-ping", 2, 4, 1, 1),
+        at("hail", 3, 4, 1, 1)
       ],
       [
         at("card-power", 0, 0, 3, 2),
-        at("master-mode", 3, 0, 2, 2),
-        at("g-gauge", 5, 0, 2, 2),
-        at("decoy", 7, 0, 1, 1),
-        at("noise", 7, 1, 1, 1),
-        at("engines-power", 0, 2, 2, 2),
-        at("shields-power", 2, 2, 2, 2),
-        at("weapons-power", 4, 2, 2, 2),
-        at("power", 6, 2, 2, 2),
-        at("pilot-health", 0, 4, 2, 1),
-        at("speed", 2, 4, 2, 1),
-        at("quantum", 4, 4, 2, 1)
+        at("weapons-level", 3, 0, 1, 2),
+        at("engines-level", 4, 0, 1, 2),
+        at("shields-level", 5, 0, 1, 2),
+        at("power-reset", 6, 0, 2, 1),
+        at("power", 6, 1, 2, 2),
+        at("weapons-power", 0, 2, 2, 2),
+        at("engines-power", 2, 2, 2, 2),
+        at("shields-power", 4, 2, 2, 2),
+        at("g-gauge", 6, 3, 2, 2),
+        at("shields-segments", 0, 4, 4, 1),
+        at("pilot-health", 4, 4, 2, 1)
       ]
     ]
   },
   {
     id: "systems",
     title: "SYSTEMS",
-    description: "Run the ship: power and systems, gear, doors, fuel, then the pilot, the outside and the work modes.",
+    description: "Page 1, the ship: power and systems, gear, fuel, lights and work modes. Page 2, safety: the pilot, the outside, eject and self-destruct.",
     theme: "industrial",
     pages: [
       [
         at("ship-systems", 0, 0, 4, 2),
-        at("gear-vtol", 4, 0, 3, 2),
-        at("landed", 7, 0, 1, 1),
-        at("quantum-spooled", 7, 1, 1, 1),
-        at("power-hold", 0, 2, 2, 2),
-        at("doors", 2, 2, 2, 2),
-        at("lights", 4, 2, 2, 2),
-        at("card-fuel", 6, 2, 2, 2),
-        at("hydrogen-status", 0, 4, 2, 1),
-        at("pilot-health", 2, 4, 2, 1),
-        at("oxygen", 4, 4, 2, 1),
-        at("outside-temp", 6, 4, 2, 1)
+        at("gear-vtol", 4, 0, 2, 2),
+        at("card-fuel", 6, 0, 2, 2),
+        at("lights", 0, 2, 2, 2),
+        at("night-vision", 2, 2, 2, 2),
+        at("scan-mode", 4, 2, 2, 2),
+        at("mining-mode", 6, 2, 2, 2),
+        at("flight-ready", 0, 4, 2, 1),
+        at("port-locks", 2, 4, 2, 1),
+        at("landed", 4, 4, 1, 1),
+        at("quantum-spooled", 5, 4, 1, 1),
+        at("star-map", 6, 4, 2, 1)
       ],
       [
         at("card-vitals", 0, 0, 3, 2),
         at("card-environment", 3, 0, 2, 2),
         at("card-events", 5, 0, 3, 2),
-        at("eject", 0, 2, 2, 2),
-        at("self-destruct", 2, 2, 2, 2),
-        at("salvage-mode", 4, 2, 2, 2),
-        at("mining-mode", 6, 2, 2, 2),
-        at("radiation", 0, 4, 2, 1),
-        at("gravity", 2, 4, 2, 1),
-        at("pressure", 4, 4, 2, 1),
-        at("breathable", 6, 4, 1, 1)
+        at("eject", 0, 2, 2, 3),
+        at("self-destruct", 2, 2, 2, 3),
+        at("emergency-exit", 4, 2, 2, 3),
+        at("visor-wipe", 6, 2, 2, 1),
+        at("power", 6, 3, 2, 2)
+      ]
+    ]
+  },
+  {
+    id: "salvage",
+    title: "SALVAGE",
+    description: "Salvage: the heads and tools, head focus, gimbal, fuel and hull, cargo loading.",
+    theme: "industrial",
+    pages: [
+      [
+        at("salvage-left", 0, 0, 2, 2),
+        at("salvage-right", 2, 0, 2, 2),
+        at("salvage-fracture", 4, 0, 2, 2),
+        at("salvage-disintegrate", 6, 0, 2, 2),
+        at("head-focus", 0, 2, 2, 2),
+        at("focus-fracture", 2, 2, 2, 1),
+        at("salvage-gimbal", 2, 3, 2, 1),
+        at("salvage-gimbal-reset", 4, 2, 2, 1),
+        at("mining-mode", 4, 3, 2, 1),
+        at("card-fuel", 6, 2, 2, 2),
+        at("spacebrake", 0, 4, 2, 1),
+        at("hull-bar", 2, 4, 4, 1),
+        at("cargo-loading", 6, 4, 2, 1)
+      ]
+    ]
+  },
+  {
+    id: "mining",
+    title: "MINING",
+    description: "Mining: industrial and scan modes, ping, the beam and the three modules, fuel, shields and hull.",
+    theme: "industrial",
+    pages: [
+      [
+        at("mining-mode", 0, 0, 2, 2),
+        at("scan-mode", 2, 0, 2, 2),
+        at("scan-ping", 4, 0, 2, 2),
+        at("mining-beam", 6, 0, 2, 2),
+        at("module-1", 0, 2, 2, 1),
+        at("module-2", 2, 2, 2, 1),
+        at("module-3", 4, 2, 2, 1),
+        at("spacebrake", 6, 2, 2, 1),
+        at("card-fuel", 0, 3, 2, 2),
+        at("shields-segments", 2, 3, 4, 1),
+        at("hull-bar", 2, 4, 4, 1),
+        at("cargo-loading", 6, 3, 2, 1),
+        at("atc", 6, 4, 2, 1)
       ]
     ]
   }
