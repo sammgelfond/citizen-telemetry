@@ -3,13 +3,16 @@ import test from "node:test";
 
 import {
   amountText,
+  branchTone,
   durationText,
   endText,
   logbookTotals,
   missionCounts,
+  monthGroups,
   parseLogbook,
   parseLogbookStatus,
-  placeName
+  placeName,
+  playingNow
 } from "../src/logbook.ts";
 
 // Made-up sessions, shaped like GET /api/logbook.
@@ -125,4 +128,45 @@ test("filters: branch, and sessions that never joined the universe", async () =>
   assert.deepEqual(ids({ branch: "PTU", menus: false }), ["PTU/a"]);
   assert.deepEqual(ids({ branch: "EPTU", menus: false }), []);
   assert.deepEqual(ids({ branch: "EPTU", menus: true }), ["EPTU/b"]);
+});
+
+test("each branch has its own colour family", () => {
+  assert.equal(branchTone("LIVE"), "live");
+  assert.equal(branchTone("PTU"), "ptu");
+  assert.equal(branchTone("EPTU"), "other");
+  assert.equal(branchTone("TECH-PREVIEW"), "other");
+  assert.equal(branchTone(""), "other");
+});
+
+test("PLAYING NOW only while the followed log is still written", () => {
+  const { sessions } = parseLogbook({
+    sessions: [
+      { id: "PTU/a", branch: "PTU", started: "2026-12-18T14:00:00.000Z", ended: "2026-12-18T15:00:00.000Z", live: true },
+      { id: "PTU/b", branch: "PTU", started: "2026-12-17T14:00:00.000Z", ended: "2026-12-17T15:00:00.000Z", live: true, quit: true },
+      { id: "LIVE/c", branch: "LIVE", started: "2026-12-16T14:00:00.000Z", ended: "2026-12-16T15:00:00.000Z", unclosed: true }
+    ]
+  });
+  const [current, quit, unclosed] = sessions;
+  const at = (iso) => Date.parse(iso);
+  assert.equal(playingNow(current, at("2026-12-18T15:10:00.000Z")), true);
+  assert.equal(playingNow(current, at("2026-12-18T15:20:00.000Z")), false, "no line for over 15 minutes: the game is gone");
+  assert.equal(playingNow(quit, at("2026-12-17T15:01:00.000Z")), false, "the game wrote its quit line");
+  assert.equal(playingNow(unclosed, at("2026-12-16T15:01:00.000Z")), false);
+  assert.equal(unclosed.unclosed, true);
+  assert.equal(current.unclosed, false);
+  assert.equal(endText(unclosed), "LOG NOT CLOSED");
+});
+
+test("sessions grouped by month, in the order given", () => {
+  const { sessions } = parseLogbook({
+    sessions: [
+      { id: "LIVE/a", branch: "LIVE", started: "2026-12-15T12:00:00.000Z" },
+      { id: "LIVE/b", branch: "LIVE", started: "2026-12-10T12:00:00.000Z" },
+      { id: "PTU/c", branch: "PTU", started: "2026-11-15T12:00:00.000Z" }
+    ]
+  });
+  const groups = monthGroups(sessions);
+  assert.deepEqual(groups.map((group) => group.key), ["2026-12", "2026-11"]);
+  assert.deepEqual(groups.map((group) => group.sessions.map((session) => session.id)), [["LIVE/a", "LIVE/b"], ["PTU/c"]]);
+  assert.deepEqual(monthGroups([]), []);
 });

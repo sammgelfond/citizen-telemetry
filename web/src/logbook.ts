@@ -19,8 +19,10 @@ export type LogbookSession = {
   quit: boolean;
   /** The player joined the persistent universe (not only the menus or Arena Commander). */
   universe: boolean;
-  /** Being played now (Game.log): complete once the game moves it to logbackups. */
+  /** The Game.log followed now (the game may still write it): complete once in logbackups. */
   live: boolean;
+  /** Saved while it was being played, but no longer followed and never filed in logbackups. */
+  unclosed: boolean;
   ships: string[];
   lost: { ship: string; reason: string }[];
   quantum: number;
@@ -67,6 +69,7 @@ function parseSession(raw: unknown): LogbookSession | null {
     quit: entry.quit === true,
     universe: entry.universe === true,
     live: entry.live === true,
+    unclosed: entry.unclosed === true && entry.live !== true,
     ships: list(entry.ships).filter((ship): ship is string => typeof ship === "string" && ship !== ""),
     lost: list(entry.lost).flatMap((item) => {
       const lost = record(item);
@@ -195,6 +198,7 @@ export function placeName(shop: string): string {
 /** How a session ended: the quit line, else nobody knows (crash, Alt+F4 or a close not logged). */
 export function endText(session: LogbookSession): string {
   if (session.live) return "IN PROGRESS";
+  if (session.unclosed) return "LOG NOT CLOSED";
   return session.quit ? "QUIT NORMALLY" : "END UNKNOWN";
 }
 
@@ -231,4 +235,32 @@ export function filterSessions(sessions: readonly LogbookSession[], filter: Logb
     (session) =>
       (filter.branch === null || session.branch === filter.branch) && (filter.menus || session.universe || session.live)
   );
+}
+
+/** The colour family of a branch's chip and stripe. */
+export function branchTone(branch: string): "live" | "ptu" | "other" {
+  return branch === "LIVE" ? "live" : branch === "PTU" ? "ptu" : "other";
+}
+
+/** With no new log line for this long, the game is no longer running (crash, Alt+F4). */
+export const PLAYING_GAP_MS = 15 * 60 * 1000;
+
+/** PLAYING NOW: the log followed now, not quit, with a line written lately. */
+export function playingNow(session: LogbookSession, now: number): boolean {
+  return session.live && !session.quit && now - Date.parse(session.ended) < PLAYING_GAP_MS;
+}
+
+export type MonthGroup = { key: string; sessions: LogbookSession[] };
+
+/** The sessions under one heading per month (local time), in the order given. */
+export function monthGroups(sessions: readonly LogbookSession[]): MonthGroup[] {
+  const groups: MonthGroup[] = [];
+  for (const session of sessions) {
+    const date = new Date(session.started);
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    const last = groups[groups.length - 1];
+    if (last?.key === key) last.sessions.push(session);
+    else groups.push({ key, sessions: [session] });
+  }
+  return groups;
 }

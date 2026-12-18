@@ -2,6 +2,7 @@
   import { onDestroy } from "svelte";
   import {
     amountText,
+    branchTone,
     DEFAULT_LOGBOOK_FILTER,
     durationText,
     endText,
@@ -11,8 +12,10 @@
     logbookTotals,
     MISSION_END_NAMES,
     missionCounts,
+    monthGroups,
     parseLogbook,
     placeName,
+    playingNow,
     sessionMs,
     type Logbook,
     type LogbookFilter,
@@ -80,8 +83,13 @@
     }, fetchedRevision < 0 ? 0 : wait);
   });
 
+  // PLAYING NOW turns off on its own once the game stops writing its log.
+  let now = $state(Date.now());
+  const clock = setInterval(() => (now = Date.now()), 30_000);
+
   onDestroy(() => {
     if (timer) clearTimeout(timer);
+    clearInterval(clock);
   });
 
   let filter = $state<LogbookFilter>({ ...DEFAULT_LOGBOOK_FILTER });
@@ -94,6 +102,7 @@
   const sessions = $derived(filterSessions(all, filter));
   const totals = $derived(logbookTotals(sessions));
   const visible = $derived(sessions.slice(0, shown));
+  const months = $derived(monthGroups(visible));
 
   function setFilter(next: Partial<LogbookFilter>) {
     filter = { ...filter, ...next };
@@ -108,7 +117,17 @@
     return logbook?.names[item] ?? item;
   }
 
-  const dateFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const dayFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric" });
+  const monthFormat = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
+
+  function monthLabel(key: string): string {
+    const [year, month] = key.split("-").map(Number);
+    return monthFormat.format(new Date(year, month - 1, 1)).toUpperCase();
+  }
+
+  function monthHours(list: readonly LogbookSession[]): string {
+    return durationText(list.reduce((sum, session) => sum + sessionMs(session), 0));
+  }
   const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
   const shortDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
@@ -144,15 +163,11 @@
     }
   }
 
-  function missionLine(session: LogbookSession): string {
-    const counts = missionCounts(session.missions);
-    return [
-      counts.completed ? `${counts.completed} ✓` : "",
-      counts.failed ? `${counts.failed} ✕` : "",
-      counts.abandoned ? `${counts.abandoned} abandoned` : "",
-      counts.interrupted ? `${counts.interrupted} interrupted` : "",
-      counts.active ? `${counts.active} in progress` : ""
-    ].filter(Boolean).join(" · ");
+  /** Under the ships: the mission titles, else what kind of session it was. */
+  function missionTitles(session: LogbookSession): string {
+    const titles = [...new Set(session.missions.map((mission) => mission.title ?? "Untitled contract"))];
+    if (!titles.length) return "No mission";
+    return titles.length > 2 ? `${titles.slice(0, 2).join(" · ")} +${titles.length - 2}` : titles.join(" · ");
   }
 </script>
 
@@ -185,7 +200,7 @@
               aria-checked={filter.branch === branch}
               class:active={filter.branch === branch}
               onclick={() => setFilter({ branch })}
-            >{branch ?? "ALL"}</button>
+            >{#if branch}<i class={`dot branch-${branchTone(branch)}`} aria-hidden="true"></i>{/if}{branch ?? "ALL"}</button>
           {/each}
         </div>
       {/if}
@@ -216,88 +231,102 @@
       {/if}
     </section>
 
-    <ol class="logbook-sessions">
-      {#each visible as session (session.id)}
-        {@const open = openId === session.id}
-        <li class:open class:live={session.live}>
-          <button class="session-row" aria-expanded={open} onclick={() => toggle(session)}>
-            <span class="when">
-              <b>{dateFormat.format(new Date(session.started))}</b>
-              <small>{timeFormat.format(new Date(session.started))} · {durationText(sessionMs(session))}</small>
-            </span>
-            <span class="what">
-              <b>{session.ships.length ? session.ships.map(shipName).join(" · ") : session.universe ? "On foot" : "Menus only"}</b>
-              <small>
-                {missionLine(session) || (session.missions.length ? "" : "No mission")}
-                {#if session.quantum} · {session.quantum} QT{/if}
-                {#if session.lost.length} · {session.lost.length} lost{/if}
-              </small>
-            </span>
-            <span class="tags">
-              {#if session.live}<em class="live-tag">LIVE</em>{/if}
-              <small>{session.branch}{session.version ? ` ${session.version}` : ""}</small>
-              {#if session.note}<small title="Has a note">✎</small>{/if}
-            </span>
-          </button>
+    {#each months as month (month.key)}
+      <section class="logbook-month" aria-label={monthLabel(month.key)}>
+        <h3 class="month-heading"><span>{monthLabel(month.key)}</span><small>{month.sessions.length} {month.sessions.length === 1 ? "SESSION" : "SESSIONS"} · {monthHours(month.sessions)}</small></h3>
+        <ol class="logbook-sessions">
+          {#each month.sessions as session (session.id)}
+            {@const open = openId === session.id}
+            {@const playing = playingNow(session, now)}
+            {@const counts = missionCounts(session.missions)}
+            <li class={`branch-${branchTone(session.branch)}`} class:open class:playing>
+              <button class="session-row" aria-expanded={open} onclick={() => toggle(session)}>
+                <span class="when">
+                  <b>{dayFormat.format(new Date(session.started))}</b>
+                  <small>{timeFormat.format(new Date(session.started))}</small>
+                </span>
+                <span class="length">{durationText(sessionMs(session))}</span>
+                <span class="what">
+                  <b>{session.ships.length ? session.ships.map(shipName).join(" · ") : session.universe ? "On foot" : "Menus only"}</b>
+                  <small>{missionTitles(session)}</small>
+                </span>
+                <span class="counters">
+                  <i class="count done" title="Missions completed">{counts.completed ? `✓ ${counts.completed}` : ""}</i>
+                  <i class="count failed" title="Missions failed">{counts.failed ? `✕ ${counts.failed}` : ""}</i>
+                  <i class="count dropped" title="Missions abandoned or cut short">{counts.abandoned + counts.interrupted ? `⊘ ${counts.abandoned + counts.interrupted}` : ""}</i>
+                  <i class="count" title="Quantum jumps">{session.quantum ? `QT ${session.quantum}` : ""}</i>
+                  <i class="count lost" title="Ships lost">{session.lost.length ? `LOST ${session.lost.length}` : ""}</i>
+                </span>
+                <span class="tags">
+                  {#if playing}<em class="playing-tag"><i aria-hidden="true"></i>PLAYING NOW</em>{/if}
+                  {#if session.note}<small class="note-mark" title="Has a note">✎</small>{/if}
+                  <span class="branch-chip" title={`${session.branch || "Unknown branch"}${session.version ? ` · version ${session.version}` : ""}`}>
+                    <b>{session.branch || "?"}</b>
+                    {#if session.version}<small>{session.version}</small>{/if}
+                  </span>
+                </span>
+              </button>
 
-          {#if open}
-            <div class="session-detail">
-              <p class="end">{endText(session)}{session.universe ? "" : " · NEVER JOINED THE UNIVERSE"}</p>
+              {#if open}
+                <div class="session-detail">
+                  <p class="end">{endText(session)}{session.universe ? "" : " · NEVER JOINED THE UNIVERSE"}</p>
 
-              {#if session.missions.length}
-                <h3>MISSIONS</h3>
-                <ul>
-                  {#each session.missions as mission, index (index)}
-                    <li class={`mission ${mission.state}`}>
-                      <span>{mission.title ?? "Untitled contract"}</span>
-                      <small>{MISSION_END_NAMES[mission.state]}</small>
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
+                  {#if session.missions.length}
+                    <h3>MISSIONS</h3>
+                    <ul>
+                      {#each session.missions as mission, index (index)}
+                        <li class={`mission ${mission.state}`}>
+                          <span>{mission.title ?? "Untitled contract"}</span>
+                          <small>{MISSION_END_NAMES[mission.state]}</small>
+                        </li>
+                      {/each}
+                    </ul>
+                  {/if}
 
-              {#if session.lost.length}
-                <h3>SHIPS LOST</h3>
-                <ul>
-                  {#each session.lost as lost, index (index)}
-                    <li><span>{shipName(lost.ship)}</span><small>{lost.reason.toUpperCase()}</small></li>
-                  {/each}
-                </ul>
-              {/if}
+                  {#if session.lost.length}
+                    <h3>SHIPS LOST</h3>
+                    <ul>
+                      {#each session.lost as lost, index (index)}
+                        <li><span>{shipName(lost.ship)}</span><small>{lost.reason.toUpperCase()}</small></li>
+                      {/each}
+                    </ul>
+                  {/if}
 
-              {#if session.purchases.length}
-                <h3>BOUGHT · {amountText(session.purchases.reduce((sum, buy) => sum + buy.price, 0))} aUEC</h3>
-                <ul>
-                  {#each session.purchases as buy, index (index)}
-                    <li><span>{buy.quantity} × {itemName(buy.item)}</span><small>{amountText(buy.price)} · {placeName(buy.shop)}</small></li>
-                  {/each}
-                </ul>
-              {/if}
+                  {#if session.purchases.length}
+                    <h3>BOUGHT · {amountText(session.purchases.reduce((sum, buy) => sum + buy.price, 0))} aUEC</h3>
+                    <ul>
+                      {#each session.purchases as buy, index (index)}
+                        <li><span>{buy.quantity} × {itemName(buy.item)}</span><small>{amountText(buy.price)} · {placeName(buy.shop)}</small></li>
+                      {/each}
+                    </ul>
+                  {/if}
 
-              {#if session.sales.length}
-                <h3>SOLD · {amountText(session.sales.reduce((sum, sale) => sum + sale.amount, 0))} aUEC</h3>
-                <ul>
-                  {#each session.sales as sale, index (index)}
-                    <li><span>{sale.quantity} units</span><small>{amountText(sale.amount)} · {placeName(sale.shop)}</small></li>
-                  {/each}
-                </ul>
-              {/if}
+                  {#if session.sales.length}
+                    <h3>SOLD · {amountText(session.sales.reduce((sum, sale) => sum + sale.amount, 0))} aUEC</h3>
+                    <ul>
+                      {#each session.sales as sale, index (index)}
+                        <li><span>{sale.quantity} units</span><small>{amountText(sale.amount)} · {placeName(sale.shop)}</small></li>
+                      {/each}
+                    </ul>
+                  {/if}
 
-              <h3>NOTE</h3>
-              {#if canEdit}
-                <textarea bind:value={draft} maxlength="2000" rows="3" placeholder="What happened in this session?"></textarea>
-                <div class="note-row">
-                  <button class="button" disabled={noteBusy || draft.trim() === session.note.trim()} onclick={() => saveNote(session)}>SAVE NOTE</button>
-                  {#if noteMessage}<span class={`note-message tone-${noteTone}`} role="status">{noteMessage}</span>{/if}
+                  <h3>NOTE</h3>
+                  {#if canEdit}
+                    <textarea bind:value={draft} maxlength="2000" rows="3" placeholder="What happened in this session?"></textarea>
+                    <div class="note-row">
+                      <button class="button" disabled={noteBusy || draft.trim() === session.note.trim()} onclick={() => saveNote(session)}>SAVE NOTE</button>
+                      {#if noteMessage}<span class={`note-message tone-${noteTone}`} role="status">{noteMessage}</span>{/if}
+                    </div>
+                  {:else}
+                    <p class="note">{session.note || "No note. Write one on the PC."}</p>
+                  {/if}
                 </div>
-              {:else}
-                <p class="note">{session.note || "No note. Write one on the PC."}</p>
               {/if}
-            </div>
-          {/if}
-        </li>
-      {/each}
-    </ol>
+            </li>
+          {/each}
+        </ol>
+      </section>
+    {/each}
 
     {#if shown < sessions.length}
       <button class="button more" onclick={() => (shown += LOGBOOK_PAGE)}>SHOW {Math.min(LOGBOOK_PAGE, sessions.length - shown)} OLDER SESSIONS</button>
@@ -465,35 +494,85 @@
     letter-spacing: 0.08em;
   }
 
-  .logbook-sessions {
+  /* Each branch's colour: LIVE green, PTU blue, the others warm. Fixed inks, so they stay apart in
+     every app theme (their light variants in the light ones). */
+  .branch-live { --branch: var(--ink-good); }
+  .branch-ptu { --branch: var(--ink-night); }
+  .branch-other { --branch: var(--ink-hot); }
+
+  .branch-switch .dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: var(--branch);
+    vertical-align: 1px;
+  }
+
+  .logbook-month {
     display: grid;
     gap: 6px;
+  }
+
+  .month-heading {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin: 8px 0 0;
+    padding: 6px 2px;
+    border-bottom: 1px solid var(--edge-soft);
+    background: color-mix(in srgb, var(--background) 92%, transparent);
+  }
+
+  .month-heading span {
+    color: var(--accent);
+    font: var(--display-weight) 0.78rem var(--font-display);
+    letter-spacing: 0.14em;
+  }
+
+  .month-heading small {
+    color: var(--muted);
+    font: 600 0.6rem var(--font-mono);
+    letter-spacing: 0.08em;
+  }
+
+  .logbook-sessions {
+    display: grid;
+    gap: 4px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
   .logbook-sessions > li {
+    overflow: hidden;
     border: 1px solid var(--edge-soft);
-    border-radius: calc(5px * var(--round));
-    background: color-mix(in srgb, var(--background) 45%, var(--panel));
+    border-left: 3px solid var(--branch);
+    border-radius: calc(4px * var(--round));
+    background: color-mix(in srgb, var(--branch) 4%, color-mix(in srgb, var(--background) 45%, var(--panel)));
   }
 
   .logbook-sessions > li.open {
     border-color: color-mix(in srgb, var(--accent) 40%, var(--edge));
+    border-left-color: var(--branch);
   }
 
-  .logbook-sessions > li.live {
-    border-left: 3px solid var(--signal);
+  .logbook-sessions > li.playing {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--edge));
+    border-left-color: var(--branch);
   }
 
   .session-row {
     display: grid;
-    grid-template-columns: minmax(150px, 0.8fr) minmax(0, 2fr) auto;
+    grid-template-columns: 64px 64px minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 14px;
     width: 100%;
-    padding: 9px 12px;
+    padding: 7px 12px;
     border: 0;
     background: none;
     color: var(--text);
@@ -507,13 +586,13 @@
 
   .session-row > span {
     display: grid;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
   }
 
   .session-row b {
     overflow: hidden;
-    font: 600 0.86rem var(--font-ui);
+    font: 600 0.84rem var(--font-ui);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -521,22 +600,91 @@
   .session-row small {
     overflow: hidden;
     color: var(--muted);
-    font: 0.7rem var(--font-mono);
+    font: 0.68rem var(--font-mono);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .tags {
-    justify-items: end;
+  .length {
+    color: color-mix(in srgb, var(--muted) 50%, var(--text));
+    font: 600 0.74rem var(--font-mono);
   }
 
-  .live-tag {
-    padding: 1px 6px;
-    border: 1px solid var(--ink-good-edge);
+  /* Missions, jumps and losses in columns, so they line up from row to row. */
+  .session-row > .counters {
+    display: grid;
+    grid-template-columns: repeat(3, 36px) 48px 58px;
+    gap: 6px;
+  }
+
+  .count {
+    color: var(--muted);
+    font: normal 600 0.7rem var(--font-mono);
+    white-space: nowrap;
+  }
+
+  .count.done { color: var(--ink-good); }
+  .count.failed,
+  .count.lost { color: var(--ink-error); }
+  .count.dropped { color: var(--warning); }
+
+  .session-row > .tags {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .branch-chip {
+    display: grid;
+    justify-items: center;
+    gap: 1px;
+    min-width: 76px;
+    padding: 3px 8px;
+    border: 1px solid color-mix(in srgb, var(--branch) 60%, transparent);
+    border-radius: calc(4px * var(--round));
+    background: color-mix(in srgb, var(--branch) 14%, transparent);
+  }
+
+  .session-row .branch-chip b {
+    color: var(--branch);
+    font: 700 0.7rem var(--font-mono);
+    letter-spacing: 0.12em;
+  }
+
+  .session-row .branch-chip small {
+    color: color-mix(in srgb, var(--branch) 55%, var(--muted));
+    font-size: 0.6rem;
+  }
+
+  .note-mark {
+    font-size: 0.8rem;
+  }
+
+  .playing-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
     border-radius: calc(3px * var(--round));
-    color: var(--ink-good);
+    color: var(--accent-bright);
     font: normal 700 0.6rem var(--font-mono);
     letter-spacing: 0.1em;
+    white-space: nowrap;
+  }
+
+  /* Information, not decoration: it pulses whatever the ANIMATIONS switch says. */
+  .playing-tag i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: playing-pulse 1.6s ease-in-out infinite;
+  }
+
+  @keyframes playing-pulse {
+    50% { opacity: 0.25; }
   }
 
   .session-detail {
@@ -628,9 +776,31 @@
     font-weight: 400;
   }
 
+  @media (max-width: 900px) {
+    .session-row {
+      grid-template-columns: 56px 56px minmax(0, 1fr) auto;
+    }
+
+    .session-row > .counters {
+      display: none;
+    }
+  }
+
   @media (max-width: 720px) {
     .session-row {
-      grid-template-columns: 1fr auto;
+      grid-template-columns: auto auto 1fr;
+      gap: 4px 12px;
+    }
+
+    .session-row .when {
+      grid-auto-flow: column;
+      justify-content: start;
+      gap: 8px;
+    }
+
+    .session-row > .tags {
+      grid-column: 3;
+      grid-row: 1;
     }
 
     .session-row .what {

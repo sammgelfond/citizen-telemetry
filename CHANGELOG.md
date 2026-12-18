@@ -5,6 +5,14 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **LOGBOOK: LIVE and PTU told apart.** The RSI launcher copies a whole branch folder, old logs
+  included, into another, so many sessions showed up twice, once as LIVE and once as PTU. Each
+  session now takes its branch from its own log (the game it ran from), and the copies are merged
+  into one (a note written on a copy is kept). Each row has a coloured LIVE or PTU chip and a stripe
+  of that colour, the ALL | LIVE | PTU filter shows the colours too, sessions are grouped by month,
+  and missions, jumps and losses line up in columns. PLAYING NOW (a pulsing dot) marks the session
+  being played and goes away once the game stops writing; the old green LIVE tag is gone, and a
+  session whose log was never filed by the game says LOG NOT CLOSED.
 - **A real SETTINGS window.** SETTINGS is now a wide window with a list of categories on the left
   (APPEARANCE, GAME, TELEMETRY, SHIP IMAGES, UPDATES, HELP) and one category at a time on the right,
   each setting on its own line with its switch or buttons beside it: no more long page to scroll. The

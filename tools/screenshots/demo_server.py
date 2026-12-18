@@ -75,14 +75,14 @@ def demo_logbook() -> None:
     today = datetime.now(timezone.utc).replace(hour=19, minute=0, second=0, microsecond=0)
 
     def session(days_ago, minutes, ships, missions=(), lost=(), quantum=0, buys=(), sells=(), quit=True, note="",
-                branch="LIVE", universe=True):
-        start = today - timedelta(days=days_ago)
+                branch="LIVE", universe=True, playing=False):
+        start = datetime.now(timezone.utc) - timedelta(minutes=minutes + 1) if playing else today - timedelta(days=days_ago)
         entry_id = f"{branch}/Build(1) demo {days_ago}"
         app.logbook.sessions[entry_id] = {
             "id": entry_id, "branch": branch, "version": "4.10.201" if branch == "LIVE" else "5.0.204",
             "started": start.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
             "ended": (start + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
-            "quit": quit, "universe": universe, "live": False, "ships": list(ships),
+            "quit": quit, "universe": universe, "live": playing, "ships": list(ships),
             "lost": [{"ship": ship, "reason": reason} for ship, reason in lost], "quantum": quantum,
             "missions": [{"title": title, "type": None, "organization": None, "definitionId": None, "state": state,
                           "acceptedAt": None, "endedAt": None} for title, state in missions],
@@ -92,6 +92,8 @@ def demo_logbook() -> None:
         }
         if note:
             app.logbook.notes[entry_id] = note
+        if playing:
+            app.logbook.live_id = entry_id  # the Game.log being followed
 
     session(0, 142, ["DRAK_Marauder", "ANVL_Gladiator"], [("Outpost Under Siege: Wave Defense", "completed"),
             ("Patrol: Aberdeen Orbit", "completed"), ("Medical Supplies to Lorville", "failed")],
@@ -105,6 +107,10 @@ def demo_logbook() -> None:
     session(2, 2, [], universe=False)
     session(5, 48, ["ANVL_Gladiator"], [("Test Flight: New Flight Model", "completed")], quantum=2, branch="PTU")
     session(6, 201, ["RSI_Perseus", "DRAK_Marauder"], [("Combat Gauntlet: Scenario 5", "completed")] * 3, quantum=11)
+    session(-1, 38, ["DRAK_Cutlass_Black"], [("Investigate the Distress Beacon", "active")], quantum=2, quit=False,
+            branch="PTU", playing=True)
+    session(33, 120, ["MISC_Starlancer"], [("Cargo Haul: Area18 to Baijini Point", "completed")], quantum=5)
+    session(36, 55, ["ANVL_Gladiator"], [("Bounty: Rogue Pilot", "failed")], quantum=1, branch="PTU")
 
 
 demo_logbook()

@@ -19,6 +19,7 @@ import os
 import re
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -27,11 +28,17 @@ from mission_log import BACKUP_FOLDER, MissionTracker
 from sc_keybinds import BRANCHES
 
 # Bump when the reader learns something new: sessions still in logbackups are read again.
-LOGBOOK_VERSION = 1
+LOGBOOK_VERSION = 2
 
 TIMESTAMP = re.compile(r"^<(\d{4}-\d\d-\d\dT[0-9:.]+Z)>")
 BACKUP_NAME = re.compile(r'BackupNameAttachment="\s*([^"]+?)\s*"')
 FILE_VERSION = re.compile(r"> FileVersion: (\d+\.\d+\.\d+)")
+# The branch the game ran from, in its header: the launcher copies whole branch folders (logbackups
+# included) into others, so the folder a log sits in does not say. Only the branch word is kept,
+# never the path (it holds the install folder).
+EXECUTABLE = re.compile(r"> Executable: .*[\\/](" + "|".join(map(re.escape, BRANCHES)) + r")[\\/]Bin64[\\/]", re.I)
+ENVIRONMENT = re.compile(r"\] Environment:\s+(\S+)")
+ENVIRONMENT_BRANCHES = {"PUB": "LIVE", "LIVE": "LIVE", "PTU": "PTU", "EPTU": "EPTU", "TECH-PREVIEW": "TECH-PREVIEW"}
 CHARACTER = re.compile(r"<AccountLoginCharacterStatus_Character> Character: .*? geid (\d+) .*?state STATE_CURRENT")
 RELEASE = re.compile(r"<Vehicle Control Flow> .*?releasing control token for '([^']+)' \[(\d+)\]")
 DESTROYED = re.compile(
@@ -82,6 +89,8 @@ class SessionReader:
         self.lines = 0
         self.name: str | None = None
         self.version: str | None = None
+        self.log_branch: str | None = None  # from the Executable line, else the Environment one
+        self.environment: str | None = None
         self.started: str | None = None
         self.last: str | None = None
         self.quit = False
@@ -106,6 +115,10 @@ class SessionReader:
                 self.name = found.group(1)
             elif self.version is None and (found := FILE_VERSION.search(line)):
                 self.version = found.group(1)
+            elif self.log_branch is None and "Executable:" in line and (found := EXECUTABLE.search(line)):
+                self.log_branch = found.group(1).upper()
+            elif self.environment is None and "Environment:" in line and (found := ENVIRONMENT.search(line)):
+                self.environment = ENVIRONMENT_BRANCHES.get(found.group(1).upper())
         if "<" not in line:
             return
         if "<Vehicle Control Flow>" in line:
@@ -173,9 +186,12 @@ class SessionReader:
         the Game.log the game may still be writing: the entry is then marked live."""
         if self.started is None:
             return None
+        known = self.log_branch or self.environment
+        branch = known or branch
         return {
             "id": f"{branch}/{self.name or name or self.started}",
             "branch": branch,
+            "logBranch": known is not None,
             "version": self.version,
             "started": self.started,
             "ended": self.last,
@@ -190,6 +206,11 @@ class SessionReader:
             "reader": LOGBOOK_VERSION,
             "live": not finished,
         }
+
+
+def _minor(version: object) -> str:
+    """'4.10.201' -> '4.10': the release a session belongs to."""
+    return ".".join(version.split(".")[:2]) if isinstance(version, str) else ""
 
 
 def backup_name(path: Path) -> str | None:
@@ -249,7 +270,10 @@ class Logbook:
         self.on_change: Callable[[], None] = lambda: None
         self._live_saved = 0.0
         self._dirty = False  # changed since the last save
+        self.live_id: str | None = None  # the session of the Game.log followed now
         self._load()
+        # Copies are merged after the logs still on disk are read again (import_backups): those
+        # tell which branch each release ran from, for the copies whose files are gone.
 
     def _load(self) -> None:
         try:
@@ -293,6 +317,57 @@ class Logbook:
         entry = self.sessions.get(entry_id)
         return entry is None or entry.get("reader") != LOGBOOK_VERSION or bool(entry.get("live"))
 
+    def _done_names(self) -> set[str]:
+        """The backup names read whole by this reader, whatever branch they were filed under (a
+        copy in another branch's logbackups is the same session)."""
+        with self.lock:
+            return {
+                entry_id.split("/", 1)[-1]
+                for entry_id, entry in self.sessions.items()
+                if entry.get("reader") == LOGBOOK_VERSION and not entry.get("live")
+            }
+
+    def merge_copies(self) -> int:
+        """One entry per session: copies of a log filed under several branches (the launcher copies
+        branch folders) are merged. The entry whose branch was read from its log wins; else the
+        branch most logs of that version ran from; else LIVE. Notes follow. Returns copies dropped."""
+        with self.lock:
+            groups: dict[str, list[str]] = {}
+            for entry_id in self.sessions:
+                groups.setdefault(entry_id.split("/", 1)[-1], []).append(entry_id)
+            copies = [ids for ids in groups.values() if len(ids) > 1]
+            if not copies:
+                return 0
+            ran_from: dict[str, Counter[str]] = {}
+            for entry in self.sessions.values():
+                if entry.get("logBranch") and isinstance(entry.get("branch"), str):
+                    ran_from.setdefault(_minor(entry.get("version")), Counter())[entry["branch"]] += 1
+
+            def rank(entry_id: str) -> tuple[int, int, int]:
+                entry = self.sessions[entry_id]
+                usual = ran_from.get(_minor(entry.get("version")))
+                likely = usual.most_common(1)[0][0] if usual else "LIVE"
+                return (
+                    1 if entry.get("logBranch") and entry.get("reader") == LOGBOOK_VERSION else 0,
+                    1 if entry.get("logBranch") else 0,
+                    1 if entry.get("branch") == likely else 0,
+                )
+
+            dropped = 0
+            for ids in copies:
+                keep = max(ids, key=rank)
+                texts = [self.notes[entry_id] for entry_id in [keep, *ids] if entry_id in self.notes]
+                for entry_id in ids:
+                    if entry_id != keep:
+                        del self.sessions[entry_id]
+                        self.notes.pop(entry_id, None)
+                        dropped += 1
+                unique = list(dict.fromkeys(texts))
+                if unique:
+                    self.notes[keep] = "\n\n".join(unique)[:MAX_NOTE]
+        self._changed()
+        return dropped
+
     def put(self, entry: dict[str, Any]) -> bool:
         with self.lock:
             if self.sessions.get(entry["id"]) == entry:
@@ -305,6 +380,7 @@ class Logbook:
         """The session being played (Game.log), saved now and then."""
         if entry is None:
             return
+        self.live_id = entry["id"]
         stored = self.sessions.get(entry["id"])
         if stored is not None and not stored.get("live"):
             return  # already read whole from logbackups
@@ -329,8 +405,11 @@ class Logbook:
 
     def import_backups(self, logs: list[tuple[str, Path]], stop: threading.Event | None = None) -> int:
         """Read the past sessions not in the logbook yet; returns how many were read."""
-        todo = [(branch, path) for branch, path in logs if self.needs(f"{branch}/{backup_name(path)}")]
+        done = self._done_names()
+        todo = [(branch, path) for branch, path in logs if backup_name(path) not in done and self.needs(f"{branch}/{backup_name(path)}")]
         if not todo:
+            if self.merge_copies():
+                self.save()
             return 0
         read = 0
         self.importing = {"done": 0, "total": len(todo)}
@@ -352,6 +431,7 @@ class Logbook:
                     self.on_change()
         finally:
             self.importing = None
+            self.merge_copies()
             self._changed()
             try:
                 self.save()
@@ -366,8 +446,15 @@ class Logbook:
     def view(self) -> dict[str, Any]:
         """Every entry, newest first, with its note."""
         with self.lock:
+            # live: the log followed now (the game may still write it); unclosed: saved while live,
+            # but no longer followed and not yet read whole from logbackups.
             sessions = [
-                {**entry, "note": self.notes.get(entry_id, "")}
+                {
+                    **entry,
+                    "live": bool(entry.get("live")) and entry_id == self.live_id,
+                    "unclosed": bool(entry.get("live")) and entry_id != self.live_id,
+                    "note": self.notes.get(entry_id, ""),
+                }
                 for entry_id, entry in self.sessions.items()
             ]
         sessions.sort(key=lambda entry: entry.get("started") or "", reverse=True)

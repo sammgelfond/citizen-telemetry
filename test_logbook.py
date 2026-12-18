@@ -139,6 +139,31 @@ class LogbookTests(unittest.TestCase):
             self.assertEqual(read_session(path, "LIVE")["id"], "LIVE/Build(9999999) 01 Dec 26 (21 00 00)")
 
 
+class BranchTests(unittest.TestCase):
+    """The branch is the one the log says it ran from, not the folder the file sits in: the RSI
+    launcher copies a whole branch folder, logbackups included, into another."""
+
+    def test_the_executable_path_names_the_branch(self) -> None:
+        lines = SESSION[:3] + [f"{at(0)} Executable: D:\\Games\\Somebody\\StarCitizen\\LIVE\\Bin64\\StarCitizen.exe"] + SESSION[3:]
+        entry = read(lines, "PTU")
+        self.assertEqual(entry["branch"], "LIVE")
+        self.assertEqual(entry["id"], "LIVE/Build(9999999) 01 Dec 26 (21 00 00)")
+        self.assertTrue(entry["logBranch"])
+        self.assertNotIn("Somebody", json.dumps(entry), "only the branch word is kept")
+        ptu = read(SESSION[:3] + [f"{at(0)} Executable: C:\\SC\\StarCitizen\\ptu\\Bin64\\StarCitizen.exe"] + SESSION[3:], "LIVE")
+        self.assertEqual(ptu["branch"], "PTU")
+
+    def test_the_environment_line_when_there_is_no_executable_line(self) -> None:
+        self.assertEqual(read(SESSION[:3] + [f"{at(0)} [Trace] Environment:   PUB"] + SESSION[3:], "PTU")["branch"], "LIVE")
+        self.assertEqual(read(SESSION[:3] + [f"{at(0)} [Trace] Environment:   PTU"] + SESSION[3:], "LIVE")["branch"], "PTU")
+        self.assertEqual(read(SESSION[:3] + [f"{at(0)} [Trace] Environment:   MADEUP"] + SESSION[3:], "PTU")["branch"], "PTU")
+
+    def test_without_either_the_folder_says(self) -> None:
+        entry = read(SESSION, "PTU")
+        self.assertEqual(entry["branch"], "PTU")
+        self.assertFalse(entry["logBranch"])
+
+
 def session_lines(name: str, day: int, quit: bool = True) -> list[str]:
     """A short made-up session: started on that day, one mission still going at the end."""
     stamp = f"<2026-11-{day:02d}T10:00:00.000Z>"
@@ -232,6 +257,62 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(next(e for e in again.view()["sessions"] if e["id"] == entry_id)["note"], "Lost the cargo near Yela.")
         again.set_note(entry_id, "")
         self.assertEqual(Logbook(self.path).notes, {})
+
+    def test_a_copied_log_is_one_session_under_the_branch_it_ran_from(self) -> None:
+        lines = session_lines("Build(1) 01 Nov 26 (11 00 00)", 1)
+        lines.insert(1, "<2026-11-01T10:00:00.000Z> Executable: C:\\Games\\StarCitizen\\LIVE\\Bin64\\StarCitizen.exe")
+        for branch in ("LIVE", "PTU"):
+            write_log(self.game / branch / "logbackups" / "Game Build(1) 01 Nov 26 (11 00 00).log", lines, 1_000)
+        logbook = Logbook(self.path)
+        logbook.import_backups(backup_logs([self.game]))
+        self.assertEqual(sorted(logbook.sessions), ["LIVE/Build(1) 01 Nov 26 (11 00 00)", "LIVE/Build(1) 02 Nov 26 (11 00 00)"])
+        self.assertEqual(logbook.import_backups(backup_logs([self.game])), 0, "the copy is not read again at every scan")
+
+    def test_copies_saved_by_an_older_version_are_merged(self) -> None:
+        def entry(branch: str, name: str, version: str, log_branch: bool | None = None) -> dict:
+            data = {"id": f"{branch}/{name}", "branch": branch, "version": version, "started": "2026-11-01T10:00:00.000Z", "reader": 1, "live": False}
+            if log_branch is not None:
+                data["logBranch"] = log_branch
+            return data
+
+        sessions = [
+            # Read again by this version: the copy without a known branch goes.
+            entry("LIVE", "Build(5) A", "5.0.200", True), entry("PTU", "Build(5) A", "5.0.200"),
+            entry("PTU", "Build(6) B", "5.0.201", True),
+            entry("PTU", "Build(10) F", "5.0.203", True),
+            # Neither known: the branch most 5.0 logs were read from wins (PTU).
+            entry("LIVE", "Build(7) C", "5.0.202"), entry("PTU", "Build(7) C", "5.0.202"),
+            # Neither known and no log of that version read: LIVE.
+            entry("LIVE", "Build(8) D", "4.9.180"), entry("PTU", "Build(8) D", "4.9.180"),
+            entry("PTU", "Build(9) E", "4.9.180"),
+        ]
+        self.path.parent.mkdir(parents=True)
+        notes = {"PTU/Build(5) A": "Note on the copy.", "PTU/Build(7) C": "One.", "LIVE/Build(7) C": "Two."}
+        self.path.write_text(json.dumps({"format": "citizen-telemetry-logbook", "version": 1, "sessions": sessions, "notes": notes}), encoding="utf-8")
+        logbook = Logbook(self.path)
+        self.assertEqual(len(logbook.sessions), 9, "kept as saved until the logs are read again")
+        self.assertEqual(logbook.import_backups([]), 0)
+        self.assertEqual(sorted(logbook.sessions), ["LIVE/Build(5) A", "LIVE/Build(8) D", "PTU/Build(10) F", "PTU/Build(6) B", "PTU/Build(7) C", "PTU/Build(9) E"])
+        self.assertEqual(logbook.notes["LIVE/Build(5) A"], "Note on the copy.", "a note follows the session it was written on")
+        self.assertIn("One.", logbook.notes["PTU/Build(7) C"])
+        self.assertIn("Two.", logbook.notes["PTU/Build(7) C"])
+        self.assertEqual(len(logbook.notes), 2)
+        self.assertEqual(sorted(Logbook(self.path).sessions), sorted(logbook.sessions), "the merge is saved")
+
+    def test_only_the_followed_log_is_live(self) -> None:
+        logbook = Logbook(self.path)
+        for name, day in (("Build(1) 03 Nov 26 (11 00 00)", 3), ("Build(1) 04 Nov 26 (11 00 00)", 4)):
+            reader = SessionReader()
+            for line in session_lines(name, day, quit=False):
+                reader.feed(line)
+            logbook.update_live(reader.entry("LIVE", finished=False))
+        view = {entry["id"]: entry for entry in logbook.view()["sessions"]}
+        self.assertTrue(view["LIVE/Build(1) 04 Nov 26 (11 00 00)"]["live"])
+        self.assertFalse(view["LIVE/Build(1) 04 Nov 26 (11 00 00)"]["unclosed"])
+        self.assertFalse(view["LIVE/Build(1) 03 Nov 26 (11 00 00)"]["live"], "an older log is no longer being played")
+        self.assertTrue(view["LIVE/Build(1) 03 Nov 26 (11 00 00)"]["unclosed"])
+        restarted = {entry["id"]: entry for entry in Logbook(self.path).view()["sessions"]}
+        self.assertFalse(any(entry["live"] for entry in restarted.values()), "after a restart, until the watcher feeds one")
 
     def test_a_damaged_file_starts_an_empty_logbook(self) -> None:
         self.path.parent.mkdir(parents=True)
