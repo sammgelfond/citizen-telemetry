@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  balanceText,
   bodyTemperatureTone,
   centeredBar,
   crewLine,
@@ -87,4 +88,11 @@ test("the speed dial uses the ship's own speeds when known", () => {
   assert.equal(speedScale("VEHICLE_MASTER_MODE_NAVIGATION", 100, { boost: 300, max: 760 }), 1000);
   assert.equal(speedScale("VEHICLE_MASTER_MODE_SCM", 100, { boost: null, max: null }), 400);
   assert.equal(speedScale("VEHICLE_MASTER_MODE_SCM", 600, limits), 750);
+});
+
+test("the aUEC balance reads the game's 64-bit number, which arrives as text", () => {
+  assert.equal(balanceText("125000"), "125,000");
+  assert.equal(balanceText("0"), "0");
+  assert.equal(balanceText(4200), "4,200");
+  for (const missing of [undefined, null, "", "x", "1.5", Number.NaN, true]) assert.equal(balanceText(missing), null);
 });

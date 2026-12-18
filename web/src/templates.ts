@@ -190,6 +190,7 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
     widget: card("weapons", "WEAPONS", [zone("decoy", "DECOYS", key("KeyH", "H")), zone("noise", "NOISE", key("KeyJ", "J"))])
   },
   { id: "card-vitals", tab: "dashboard", name: "Pilot status", size: { w: 3, h: 2 }, widget: card("vitals", "PILOT") },
+  { id: "card-foot-status", tab: "dashboard", name: "On foot status", size: { w: 3, h: 3 }, widget: card("foot-status", "ON FOOT") },
   { id: "card-environment", tab: "dashboard", name: "Environment", size: { w: 2, h: 2 }, widget: card("environment", "ENVIRONMENT") },
   {
     id: "card-flight-settings",

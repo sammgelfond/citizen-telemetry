@@ -36,7 +36,7 @@ The screenshots show illustrative preview data.
 
 - Monitor ship status, flight data, shields, landing gear, weapons, and other telemetry.
 - Click **EDIT LAYOUT** to place cards anywhere on a 12-column grid, resize them freely, add or remove them; your layout is saved on your computer.
-- Switch the DASHBOARD between **SHIP** and **ON FOOT**. ON FOOT shows only what matters out of a seat (your vitals, the environment and recent activity) with its own layout. With **AUTO** on, it switches by itself when you stand up or sit down. You can also swipe sideways on a touch screen.
+- Switch the DASHBOARD between **SHIP** and **ON FOOT**. ON FOOT shows only what matters out of a seat (your health, oxygen, food and water, the environment, missions and recent activity) with its own layout. With **AUTO** on, it switches by itself when you stand up or sit down. You can also swipe sideways on a touch screen.
 - Click **⛶ FULL SCREEN** to show the dashboard alone on the whole screen, like the COCKPIT pages.
 - Press **F11** (or click **⛶ F11** at the top right) to put any window of the app full screen, with no title bar; **F11** or **Esc** brings it back. Each window opens again where you left it, full screen if it was.
 - Create sound alerts for telemetry values and game events, with repeat intervals and per-alert volume. Type in the list's search box to find a value fast.

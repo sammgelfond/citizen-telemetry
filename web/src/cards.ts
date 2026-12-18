@@ -21,7 +21,8 @@ export type CardName =
   | "environment"
   | "flight-settings"
   | "events"
-  | "missions";
+  | "missions"
+  | "foot-status";
 export const CARDS: readonly CardName[] = [
   "ship-systems",
   "gear-vtol",
@@ -35,7 +36,8 @@ export const CARDS: readonly CardName[] = [
   "environment",
   "flight-settings",
   "events",
-  "missions"
+  "missions",
+  "foot-status"
 ];
 
 /**
@@ -89,7 +91,8 @@ export const CARD_LAYOUT_WIDTH: Partial<Record<CardName, number>> = {
   environment: 240,
   "flight-settings": 340,
   events: 240,
-  missions: 280
+  missions: 280,
+  "foot-status": 300
 };
 
 /**
@@ -147,7 +150,8 @@ export const CARD_ZONE_LIST: Record<CardName, readonly { id: string; label: stri
   environment: [],
   "flight-settings": FLIGHT_SETTINGS_ZONES.map(({ id, label }) => ({ id, label })),
   events: [],
-  missions: []
+  missions: [],
+  "foot-status": []
 };
 
 /** Zone ids each card can have (an action with another id is never drawn). */

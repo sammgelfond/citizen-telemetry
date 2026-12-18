@@ -94,7 +94,7 @@ class CardValidationTests(unittest.TestCase):
 
     def test_the_dashboard_cards_load_with_or_without_zones(self) -> None:
         # FLIGHT, FUEL… only show: no zone at all. WEAPONS presses decoys and noise.
-        for name in ("flight", "ship", "shields", "fuel", "power", "vitals", "environment", "events"):
+        for name in ("flight", "ship", "shields", "fuel", "power", "vitals", "environment", "events", "foot-status"):
             with self.subTest(card=name):
                 cleaned = validate_controls(controls_with_card(card=name, actions=[]))["panels"][0]["buttons"][-1]
                 self.assertEqual((cleaned["card"], cleaned["actions"]), (name, []))

@@ -4,6 +4,7 @@
   import EnvironmentPanel from "../EnvironmentPanel.svelte";
   import FlightPanel from "../FlightPanel.svelte";
   import FlightSettingsPanel from "../FlightSettingsPanel.svelte";
+  import FootStatusPanel from "../FootStatusPanel.svelte";
   import FuelPanel from "../FuelPanel.svelte";
   import MissionPanel from "../MissionPanel.svelte";
   import PowerPanel from "../PowerPanel.svelte";
@@ -99,6 +100,8 @@
           <WeaponsPanel {values} ship={data.ship} names={data.itemNames} {zones} onzone={(id) => press(id)} />
         {:else if button.card === "vitals"}
           <VitalsPanel {values} />
+        {:else if button.card === "foot-status"}
+          <FootStatusPanel {values} />
         {:else if button.card === "environment"}
           <EnvironmentPanel {values} />
         {:else if button.card === "flight-settings"}

@@ -5,6 +5,13 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **ON FOOT STATUS: a card for when you are out of your ship.** A body that fills up and changes
+  colour with your health, bars for oxygen, food and water, body temperature, heart rate, gravity and
+  pressure, your aUEC balance and, with Star Citizen 5.0, where you are, ARMISTICE ZONE and your
+  CrimeStat. It takes the place of PILOT STATUS in the default ON FOOT dashboard; a layout you have
+  saved does not change (add the card with EDIT LAYOUT → + ADD CARD). It is also in the cockpit's
+  INSERT gallery and in the ready-made ON FOOT HUD. No armour, weapons or ammunition: the game does
+  not send them. Versions 1.0.0 and older cannot open a dashboard, cockpit or HUD that has this card.
 - **LOGBOOK: LIVE and PTU told apart.** The RSI launcher copies a whole branch folder, old logs
   included, into another, so many sessions showed up twice, once as LIVE and once as PTU. Each
   session now takes its branch from its own log (the game it ran from), and the copies are merged

@@ -329,6 +329,7 @@ app.latest_values = {
     "actor.state.crew_role": "ACTOR_CREW_ROLE_PILOT",
     "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_SEATED",
     "actor.state.seat_name": "Pilot seat",
+    "actor.state.uec_balance": "125000",  # a 64-bit number arrives as text
     "actor.vitals.body_temperature.current": 37.1,
     "actor.vitals.gravity": 0.92,
     "actor.vitals.pressure": 0.87,

@@ -101,6 +101,7 @@
   import { parseItemNames, type ItemNames } from "./weapons";
   import { parseShipSpecs, specsFor, type ShipSpecs } from "./shipSpecs";
   import { SYSTEM_INDICATORS, type CardData } from "./cards";
+  import FootStatusPanel from "./FootStatusPanel.svelte";
   import VitalsPanel from "./VitalsPanel.svelte";
   import EnvironmentPanel from "./EnvironmentPanel.svelte";
   import ShieldDiagram from "./visuals/ShieldDiagram.svelte";
@@ -141,6 +142,7 @@
     flight_settings: { title: "FLIGHT SETTINGS", minW: 3, minH: 3 },
     events: { title: "ACTIVITY", minW: 2, minH: 4 },
     missions: { title: "MISSIONS", minW: 3, minH: 5 },
+    foot_status: { title: "ON FOOT STATUS", minW: 3, minH: 5 },
     force_feedback: { title: "FORCE FEEDBACK", minW: 2, minH: 3 },
     turret: { title: "TURRET", minW: 2, minH: 3 },
     other: { title: "OTHER DATA", minW: 2, minH: 3 }
@@ -169,12 +171,12 @@
     { id: "missions", x: 0, y: 48, w: 6, h: 10 }
   ];
 
-  /** ON FOOT: only what matters out of a seat (FOOT_CARDS). */
+  /** ON FOOT: only what matters out of a seat (FOOT_CARDS). ON FOOT STATUS says all PILOT STATUS does. */
   const DEFAULT_FOOT_GRID: GridItem[] = [
-    { id: "vitals", x: 0, y: 0, w: 6, h: 8 },
-    { id: "environment", x: 6, y: 0, w: 6, h: 8 },
-    { id: "missions", x: 0, y: 8, w: 6, h: 10 },
-    { id: "events", x: 6, y: 8, w: 6, h: 10 }
+    { id: "foot_status", x: 0, y: 0, w: 6, h: 9 },
+    { id: "environment", x: 6, y: 0, w: 6, h: 9 },
+    { id: "missions", x: 0, y: 9, w: 6, h: 10 },
+    { id: "events", x: 6, y: 9, w: 6, h: 10 }
   ];
 
   function defaultGrid(view: DashboardView): GridItem[] {
@@ -2694,13 +2696,15 @@
                 <MissionPanel {missions} />
               {:else if cardId === "vitals"}
                 <VitalsPanel {values} />
+              {:else if cardId === "foot_status"}
+                <FootStatusPanel {values} />
               {:else if cardId === "environment"}
                 <EnvironmentPanel {values} />
               {:else if cardId === "flight_settings"}
                 <FlightSettingsPanel {values} />
               {/if}
 
-              {#if !["weapons", "ship", "power", "events", "missions", "fuel", "flight", "vitals", "environment", "flight_settings"].includes(cardId)}
+              {#if !["weapons", "ship", "power", "events", "missions", "fuel", "flight", "vitals", "foot_status", "environment", "flight_settings"].includes(cardId)}
                 {@const rows = cardValues(cardId, values)}
                 {#if rows.length || !VISUAL_CARDS.has(cardId)}
                   <div class="value-list">

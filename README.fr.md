@@ -36,7 +36,7 @@ Les captures montrent des données de démonstration.
 
 - Consultez l’état du vaisseau, les données de vol, les boucliers, le train d’atterrissage, les armes et d’autres données télémétriques.
 - Cliquez sur **EDIT LAYOUT** pour placer les cartes où vous voulez sur une grille de 12 colonnes, les redimensionner librement, en ajouter ou en retirer ; la disposition est enregistrée sur votre ordinateur.
-- Passez le tableau de bord de **SHIP** à **ON FOOT**. La vue ON FOOT n’affiche que ce qui sert hors d’un siège (vos constantes vitales, l’environnement et l’activité récente), avec sa propre disposition. Avec **AUTO** coché, elle bascule toute seule quand vous vous levez ou vous asseyez. Sur un écran tactile, vous pouvez aussi glisser le doigt de côté.
+- Passez le tableau de bord de **SHIP** à **ON FOOT**. La vue ON FOOT n’affiche que ce qui sert hors d’un siège (votre santé, l’oxygène, la faim et la soif, l’environnement, les missions et l’activité récente), avec sa propre disposition. Avec **AUTO** coché, elle bascule toute seule quand vous vous levez ou vous asseyez. Sur un écran tactile, vous pouvez aussi glisser le doigt de côté.
 - Cliquez sur **⛶ FULL SCREEN** pour afficher le tableau de bord seul sur tout l’écran, comme les pages du COCKPIT.
 - Appuyez sur **F11** (ou cliquez sur **⛶ F11** en haut à droite) pour mettre n’importe quelle fenêtre de l’application en plein écran, sans barre de titre ; **F11** ou **Échap** la remet comme avant. Chaque fenêtre se rouvre là où vous l’aviez laissée, en plein écran si elle l’était.
 - Créez des alertes sonores à partir des valeurs télémétriques et des événements du jeu, avec répétition et volume par alerte. Tapez dans le champ de recherche de la liste pour trouver une valeur rapidement.

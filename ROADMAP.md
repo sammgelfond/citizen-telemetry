@@ -15,8 +15,8 @@ feedback and with Star Citizen's patches: nothing here has a date.
 ```mermaid
 flowchart LR
     NOW["🧪 <b>NOW</b><br/>1.0.0 released<br/><br/>Voice alerts and MY LINES<br/>HUDs over the game<br/>LOGBOOK"]
-    NEXT["🎯 <b>NEXT</b><br/>Next update<br/><br/>Cockpit pages that follow you<br/>New SETTINGS window<br/>LOGBOOK: LIVE and PTU apart<br/>Star Citizen 5.0 ready"]
-    LATER["💡 <b>AFTER 1.0</b><br/><br/>LOGBOOK export and stats<br/>Checklists, ON FOOT card<br/>Stream Deck, OBS, RGB lights<br/>Party by code, online backup"]
+    NEXT["🎯 <b>NEXT</b><br/>Next update<br/><br/>Cockpit pages that follow you<br/>New SETTINGS window<br/>LOGBOOK: LIVE and PTU apart<br/>ON FOOT STATUS card<br/>Star Citizen 5.0 ready"]
+    LATER["💡 <b>AFTER 1.0</b><br/><br/>LOGBOOK export and stats<br/>Checklists<br/>Stream Deck, OBS, RGB lights<br/>Party by code, online backup"]
     GAME["⏳ <b>WHEN THE GAME SENDS IT</b><br/><br/>Quantum travel, location<br/>Tracked contract<br/>Shields, hull, NAV / SCM"]
 
     NOW --> NEXT --> LATER
@@ -60,6 +60,7 @@ Already built, coming in the next update:
 - [x] **A real SETTINGS window**: categories on the left, one at a time on the right.
 - [x] **LOGBOOK: LIVE and PTU told apart**: each session takes its branch from its own log, copies made by the launcher are merged, a coloured chip per branch, sessions grouped by month, PLAYING NOW.
 - [x] **Star Citizen 5.0 ready**: the telemetry passphrase read from the game, cockpit buttons that can ask the game itself (GAME ACTION), CPU, GPU and shard in the footer.
+- [x] **ON FOOT STATUS card**: health, oxygen, food, water, where you are and your balance, on the ON FOOT dashboard, in the cockpit and in a HUD.
 - [x] Smaller fixes: shorter seat names, no QT SPOOLED in SCM, one-bubble shields, the ship's colour follows its hull, a HUD key needs Ctrl, Shift or Alt.
 - [ ] Fix what the 1.0.0 testing turns up.
 
@@ -73,7 +74,6 @@ Done in 1.0.0: ready-made HUDs, voice alerts with your own lines, the two-column
 | **LOGBOOK stats** | Hours played per week, the ships you fly most, missions completed and failed by type. |
 | **Phone vibration** | A short buzz when you press a cockpit button on the phone, with a switch to turn it off. |
 | **Flight charts** | Curves of a recorded flight (speed, fuel, quantum jumps), read from RECORD TELEMETRY files. |
-| **ON FOOT STATUS card** | A card of its own for when you are on foot: health, surroundings, what is going on. |
 | **Gains per session** | The aUEC you gained or lost in each LOGBOOK session. |
 | **Checklists** | A checklist card (take-off, landing…) whose lines tick themselves from the telemetry. |
 | **After-combat report** | A short summary once a fight is over: shields, hull, decoys and noise used. |

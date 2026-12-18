@@ -265,18 +265,16 @@ export const HUD_PRESETS: readonly HudPreset[] = [
     id: "on-foot",
     name: "ON FOOT HUD",
     kind: "activity",
-    hint: "Health, oxygen, radiation, body and outside temperature, breathable air. Shows on foot and in EVA.",
+    hint: "ON FOOT STATUS (health, oxygen, food, water, where you are), then radiation, outside temperature, breathable air. Shows on foot and in EVA.",
     width: 390,
-    height: 150,
+    height: 320,
     background: "glass",
     show: { when: "foot", field: null, equals: null },
     widgets: [
-      { template: "pilot-health", x: 0, y: 0, w: 16, h: 13 },
-      { template: "oxygen", x: 16, y: 0, w: 16, h: 13 },
-      { template: "radiation", x: 32, y: 0, w: 16, h: 13 },
-      { template: "body-temp", x: 0, y: 13, w: 16, h: 14 },
-      { template: "outside-temp", x: 16, y: 13, w: 16, h: 14 },
-      { template: "breathable", x: 32, y: 13, w: 16, h: 14 }
+      { template: "card-foot-status", x: 0, y: 0, w: 48, h: 21 },
+      { template: "radiation", x: 0, y: 21, w: 16, h: 6 },
+      { template: "outside-temp", x: 16, y: 21, w: 16, h: 6 },
+      { template: "breathable", x: 32, y: 21, w: 16, h: 6 }
     ]
   },
   {

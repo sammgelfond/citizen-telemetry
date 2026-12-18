@@ -42,6 +42,16 @@ export function bodyTemperatureTone(celsius: number | null): Tone {
   return "good";
 }
 
+/**
+ * The player's aUEC ("125,000"), or null when not sent. The game's 64-bit balance arrives as text
+ * (that is how protobuf writes one in JSON), so num() cannot read it.
+ */
+export function balanceText(raw: unknown): string | null {
+  if (typeof raw === "string" && !/^-?\d{1,19}$/.test(raw)) return null;
+  if (typeof raw !== "string" && num(raw) === null) return null;
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Number(raw));
+}
+
 const MODE_SCALES: Record<string, number> = {
   VEHICLE_MASTER_MODE_SCM: 400,
   VEHICLE_MASTER_MODE_NAVIGATION: 1500,

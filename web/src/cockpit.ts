@@ -1380,7 +1380,8 @@ const CARD_MIN_CELLS: Readonly<Record<CardName, Size>> = {
   environment: { w: 2, h: 2 },
   "flight-settings": { w: 3, h: 2 },
   events: { w: 2, h: 2 },
-  missions: { w: 2, h: 2 }
+  missions: { w: 2, h: 2 },
+  "foot-status": { w: 2, h: 2 }
 };
 /**
  * Same for controls with several zones: each part stays at least half an 8×5 cell, big enough to

@@ -50,6 +50,9 @@ class GridLayoutStorageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_grid([{"id": "shields", "x": 0, "y": 0, "w": 3, "h": 6}], foot)
         self.assertIn("shields", allowed_cards("ship"))
+        status = [{"id": "foot_status", "x": 0, "y": 0, "w": 6, "h": 9}]
+        self.assertEqual(validate_grid(status, foot), status)
+        self.assertEqual(validate_grid(status, allowed_cards("ship")), status)
 
     def test_auto_switch_is_on_until_turned_off(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
