@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { injuryTime, parseInjuries, PART_NAMES } from "../src/injuries.ts";
+import { list } from "./server.mjs";
 
 test("the parts of the body are the server's", () => {
-  const python = readFileSync(new URL("../../app/injuries.py", import.meta.url), "utf-8");
-  const table = /BODY_PARTS = \{([^}]*)\}/.exec(python)[1];
-  assert.deepEqual([...table.matchAll(/: "([a-z-]+)"/g)].map((match) => match[1]), Object.keys(PART_NAMES));
+  assert.deepEqual(list("injuries", "BODY_PARTS"), Object.keys(PART_NAMES));
 });
 
 test("injuries from the state: only well-formed ones", () => {

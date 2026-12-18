@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
+import * as server from "./server.mjs";
 
 import {
   DECOR_KINDS,
@@ -100,8 +100,7 @@ test("templates: where an inserted widget goes", () => {
 test("templates: ready widgets use the game's default keys and real fields", async () => {
 
   const { SUPPORTED_KEY_CODES, keyText } = await import("../src/cockpit.ts");
-  const python = readFileSync(new URL("../../app/sc_keybinds.py", import.meta.url), "utf-8");
-  const table = python.slice(python.indexOf("DEFAULT_BINDS"), python.indexOf("_MODIFIERS"));
+  const table = server.body("keybinds", "DEFAULT_BINDS");
   // "lalt+c" -> "ALT + C", as keyText writes it.
   const defaults = new Set(
     [...table.matchAll(/\("[a-z_0-9]+", "[^"]+", "([^"]+)", "(?:tap|hold)"\)/g)].map((match) =>
@@ -173,10 +172,9 @@ test("your own templates: made from a widget, sized in 8×5 cells, parsed defens
   const { templateFrom, parseUserTemplates, asGalleryTemplate, GALLERY_TABS: tabs } = await import("../src/templates.ts");
   const { withType } = await import("../src/cockpit.ts");
   assert.ok(tabs.some((tab) => tab.id === "mine"));
-  const python = readFileSync(new URL("../../app/user_templates.py", import.meta.url), "utf-8");
   const { MAX_TEMPLATE_NAME, MAX_USER_TEMPLATES } = await import("../src/templates.ts");
-  assert.equal(MAX_TEMPLATE_NAME, Number(python.match(/^MAX_NAME_LENGTH = (\d+)/m)[1]));
-  assert.equal(MAX_USER_TEMPLATES, Number(python.match(/^MAX_TEMPLATES = (\d+)/m)[1]));
+  assert.equal(MAX_TEMPLATE_NAME, server.number("cockpit", "MAX_TEMPLATE_NAME"));
+  assert.equal(MAX_USER_TEMPLATES, server.number("cockpit", "MAX_TEMPLATES"));
 
   const button = { ...newButton([]), label: "QUANTUM", key: { code: "KeyB", label: "B", ctrl: false, shift: false, alt: false }, hidden: true, locked: true };
   button.pos = at(2, 6, 0, 18, 11);
@@ -198,8 +196,7 @@ test("your own templates: made from a widget, sized in 8×5 cells, parsed defens
 
 test("IMPORT reads a pack file before sending it, with the server's format name", async () => {
   const { readPack, PACK_FORMAT } = await import("../src/templates.ts");
-  const server = readFileSync(new URL("../../app/user_templates.py", import.meta.url), "utf8");
-  assert.ok(server.includes(`PACK_FORMAT = "${PACK_FORMAT}"`), "same format name as user_templates.py");
+  assert.equal(server.text("cockpit", "TEMPLATES_FORMAT"), PACK_FORMAT);
   const pack = { format: PACK_FORMAT, version: 1, name: "Mine", templates: [{ id: "x" }], pictures: {} };
   assert.deepEqual(readPack(JSON.stringify(pack)), { pack });
   assert.match(readPack("not json").error, /not JSON/);

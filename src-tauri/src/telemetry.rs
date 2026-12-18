@@ -1,0 +1,258 @@
+//! The game's telemetry stream (gRPC): one task per connection, its news sent to the server's state.
+
+use std::{future::Future, time::Duration};
+
+use http::uri::PathAndQuery;
+use prost::Message;
+use prost_reflect::{DynamicMessage, MessageDescriptor};
+use tonic::{
+    Code, Request, Status,
+    client::Grpc,
+    codec::{Codec, DecodeBuf, Decoder, EncodeBuf, Encoder},
+    metadata::AsciiMetadataValue,
+    transport::{Channel, Endpoint},
+};
+
+use crate::{
+    frame::{Values, frame_values},
+    schema::StreamSchema,
+};
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const CONNECT_RETRY: Duration = Duration::from_millis(250);
+
+pub enum News {
+    Connected,
+    Schema { source: &'static str, new_fields: Vec<String> },
+    Frame(Values),
+    Finished(End),
+}
+
+/// Why a connection is over.
+#[derive(Debug, Default)]
+pub struct End {
+    /// What the status line says.
+    pub status: String,
+    pub refusal: Option<Refusal>,
+    pub passphrase_sent: bool,
+    /// Frames had come: if it then stops, the game may have made a new passphrase.
+    pub streamed: bool,
+}
+
+/// What the game has against the passphrase.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Refusal {
+    Missing,
+    Wrong,
+    NotYet,
+    TooMany,
+    Changed,
+}
+
+impl Refusal {
+    /// From the game's own messages.
+    fn read(status: &Status, passphrase_sent: bool) -> Option<Self> {
+        let text = status.message().to_lowercase();
+        let has = |part: &str| text.contains(part);
+        let found = if has("passphrase changed") {
+            Self::Changed
+        } else if has("too many wrong") {
+            Self::TooMany
+        } else if has("no passphrase yet") {
+            Self::NotYet
+        } else if has("passphrase") || has("authorization") || has("bearer") || status.code() == Code::Unauthenticated {
+            Self::Wrong
+        } else {
+            return None;
+        };
+        Some(if found == Self::Wrong && !passphrase_sent { Self::Missing } else { found })
+    }
+
+    fn status(self) -> &'static str {
+        match self {
+            Self::Missing => {
+                "THE GAME ASKS FOR A PASSPHRASE · TURN ON GAME TELEMETRY IN THE GAME'S OPTIONS, OR TYPE IT IN SETTINGS → TELEMETRY"
+            }
+            Self::Wrong => "THE GAME REFUSED THE PASSPHRASE · CHECK SETTINGS → TELEMETRY",
+            Self::NotYet => "THE GAME HAS NO PASSPHRASE YET · RETRYING…",
+            Self::TooMany => "TOO MANY WRONG PASSPHRASES · RETRYING…",
+            Self::Changed => "THE GAME MADE A NEW PASSPHRASE · RECONNECTING…",
+        }
+    }
+
+    /// The game is about to accept it: worth trying again without being asked.
+    pub fn passes(self) -> bool {
+        matches!(self, Self::NotYet | Self::TooMany | Self::Changed)
+    }
+}
+
+/// What a connection needs from the game's files, read once the game answers.
+pub struct Prepared {
+    pub schema: StreamSchema,
+    pub new_fields: Vec<String>,
+    /// A secret: only ever sent to the game.
+    pub passphrase: Option<String>,
+}
+
+/// Decodes with a schema known only at run time. The request is always empty.
+struct DynamicCodec(MessageDescriptor);
+struct EmptyEncoder;
+struct DynamicDecoder(MessageDescriptor);
+
+impl Codec for DynamicCodec {
+    type Encode = ();
+    type Decode = DynamicMessage;
+    type Encoder = EmptyEncoder;
+    type Decoder = DynamicDecoder;
+
+    fn encoder(&mut self) -> EmptyEncoder {
+        EmptyEncoder
+    }
+
+    fn decoder(&mut self) -> DynamicDecoder {
+        DynamicDecoder(self.0.clone())
+    }
+}
+
+impl Encoder for EmptyEncoder {
+    type Item = ();
+    type Error = Status;
+
+    fn encode(&mut self, (): (), _: &mut EncodeBuf<'_>) -> Result<(), Status> {
+        Ok(())
+    }
+}
+
+impl Decoder for DynamicDecoder {
+    type Item = DynamicMessage;
+    type Error = Status;
+
+    fn decode(&mut self, bytes: &mut DecodeBuf<'_>) -> Result<Option<DynamicMessage>, Status> {
+        let mut message = DynamicMessage::new(self.0.clone());
+        message.merge(bytes).map_err(|error| Status::internal(format!("unreadable frame: {error}")))?;
+        Ok(Some(message))
+    }
+}
+
+async fn open(address: &str) -> Result<Channel, String> {
+    let endpoint = Endpoint::from_shared(format!("http://{address}")).map_err(|_| format!("Not a host:port address: {address}"))?;
+    // The game may be about to open its port: try for a while, not once.
+    let attempts = async {
+        loop {
+            if let Ok(channel) = endpoint.connect().await {
+                return channel;
+            }
+            tokio::time::sleep(CONNECT_RETRY).await;
+        }
+    };
+    tokio::time::timeout(CONNECT_TIMEOUT, attempts)
+        .await
+        .map_err(|_| format!("No gRPC server responded at {address} (connection timed out)."))
+}
+
+/// gRPC's own names: "UNAVAILABLE", "DEADLINE_EXCEEDED"…
+fn code_name(code: Code) -> String {
+    let mut name = String::new();
+    for letter in format!("{code:?}").chars() {
+        if letter.is_uppercase() && !name.is_empty() {
+            name.push('_');
+        }
+        name.extend(letter.to_uppercase());
+    }
+    name
+}
+
+fn grpc_error(status: &Status) -> String {
+    let detail = if status.message().is_empty() { "gRPC error without details" } else { status.message() };
+    format!("gRPC error {}: {detail}", code_name(status.code()))
+}
+
+/// Runs until the stream ends; dropping the task closes the connection.
+pub async fn run<P, F, S>(address: String, prepare: P, send: F)
+where
+    P: FnOnce() -> Prepared + Send + 'static,
+    F: Fn(News) -> S,
+    S: Future<Output = ()>,
+{
+    let mut end = End::default();
+    match open(&address).await {
+        Err(problem) => end.status = problem,
+        Ok(channel) => {
+            send(News::Connected).await;
+            let Ok(Prepared { schema, new_fields, passphrase }) = tokio::task::spawn_blocking(prepare).await else {
+                end.status = "The game's files could not be read.".into();
+                return send(News::Finished(end)).await;
+            };
+            end.passphrase_sent = passphrase.is_some();
+            send(News::Schema { source: schema.source, new_fields }).await;
+            let result = stream(channel, schema, passphrase, &mut end.streamed, &send).await;
+            end.refusal = result.as_ref().err().and_then(|status| Refusal::read(status, end.passphrase_sent));
+            end.status = match (&result, end.refusal) {
+                (Ok(()), _) => "The game closed the telemetry stream.".into(),
+                (Err(_), Some(refusal)) => refusal.status().into(),
+                (Err(status), None) => grpc_error(status),
+            };
+        }
+    }
+    send(News::Finished(end)).await;
+}
+
+/// Adds the passphrase to a request to the game.
+pub fn authorize<T>(request: &mut Request<T>, passphrase: Option<String>) -> Result<(), Status> {
+    if let Some(passphrase) = passphrase {
+        // The error is replaced: it must not carry the passphrase.
+        let mut value: AsciiMetadataValue =
+            format!("Bearer {passphrase}").parse().map_err(|_| Status::invalid_argument("unusable passphrase"))?;
+        value.set_sensitive(true);
+        request.metadata_mut().insert("authorization", value);
+    }
+    Ok(())
+}
+
+async fn stream<F, S>(
+    channel: Channel,
+    schema: StreamSchema,
+    passphrase: Option<String>,
+    streamed: &mut bool,
+    send: &F,
+) -> Result<(), Status>
+where
+    F: Fn(News) -> S,
+    S: Future<Output = ()>,
+{
+    let mut client = Grpc::new(channel);
+    client.ready().await.map_err(|error| Status::unavailable(error.to_string()))?;
+    let path = PathAndQuery::try_from(schema.path).map_err(|error| Status::internal(error.to_string()))?;
+    let mut request = Request::new(());
+    authorize(&mut request, passphrase)?;
+    let mut frames = client.server_streaming(request, path, DynamicCodec(schema.message)).await?.into_inner();
+    while let Some(frame) = frames.message().await? {
+        *streamed = true;
+        send(News::Frame(frame_values(&frame))).await;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_game_refusals_are_told_apart() {
+        let read = |text: &str, sent| Refusal::read(&Status::unauthenticated(text), sent);
+        let wrong = "Missing or wrong telemetry passphrase. Send 'authorization: Bearer <passphrase>'.";
+        assert_eq!(read(wrong, true), Some(Refusal::Wrong));
+        assert_eq!(read(wrong, false), Some(Refusal::Missing));
+        assert_eq!(read("", true), Some(Refusal::Wrong));
+        assert_eq!(read("Game telemetry has no passphrase yet. Retry later.", true), Some(Refusal::NotYet));
+        assert_eq!(read("Too many wrong telemetry passphrases. Retry after one second.", true), Some(Refusal::TooMany));
+        assert_eq!(read("Client disconnected: the passphrase changed (id=3)", true), Some(Refusal::Changed));
+        assert_eq!(Refusal::read(&Status::unavailable("Socket closed"), true), None);
+    }
+
+    #[test]
+    fn error_codes_have_their_grpc_names() {
+        assert_eq!(code_name(Code::DeadlineExceeded), "DEADLINE_EXCEEDED");
+        assert_eq!(grpc_error(&Status::unavailable("")), "gRPC error UNAVAILABLE: gRPC error without details");
+    }
+}

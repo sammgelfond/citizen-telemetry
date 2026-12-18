@@ -1,9 +1,6 @@
-.venv/
-__pycache__/
-*.py[cod]
-/logs/
-/config/saves/*.json
-/web/node_modules/
-/web/.vite/
-/config/saves/templates/
-/config/saves/panels/
+target/
+node_modules/
+logs/
+.claude/
+web/dist/
+src-tauri/gen/

@@ -1,0 +1,783 @@
+//! The local server the windows talk to: the interface's files, the state over /ws, and /api.
+//! Same routes and messages as the Python app; a route not ported yet answers 404.
+
+use std::{
+    collections::HashMap,
+    io,
+    path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard, OnceLock, atomic::AtomicBool},
+    time::Duration,
+};
+
+use axum::{
+    Json, Router,
+    extract::{
+        DefaultBodyLimit, FromRequest, Query, Request, State,
+        ws::{Message, WebSocket, WebSocketUpgrade},
+    },
+    http::{HeaderMap, Method, StatusCode, Uri, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{Value, json};
+use tauri::WebviewWindow;
+use tokio::{
+    net::TcpListener,
+    sync::{Notify, watch},
+    task::JoinHandle,
+};
+
+use crate::{
+    actions, cockpit,
+    frame::Values,
+    game, game_log,
+    game_tables::{self, GameTables, Tables},
+    hud_windows::HudWindows,
+    huds,
+    injuries::{self, Cleared, Injury},
+    keybinds,
+    keys::Sender,
+    log_writer::LogWriter,
+    logbook::{self, Logbook},
+    missions,
+    packs,
+    preferences::{self, Preferences},
+    press::{self, Running},
+    schema,
+    settings::{self, View},
+    ship_images::{self, ShipImages},
+    sounds,
+    telemetry::{self, End, News, Prepared, Refusal},
+};
+
+const MAX_BODY: usize = 64 * 1024 * 1024;
+const MAX_COMMAND: usize = 16 * 1024;
+/// At most 20 states a second, however fast the game sends.
+const STATE_INTERVAL: Duration = Duration::from_millis(50);
+const PING_INTERVAL: Duration = Duration::from_secs(25);
+const NO_FRAMES_AFTER: Duration = Duration::from_secs(15);
+const RETRY_AFTER: Duration = Duration::from_secs(3);
+const MAX_RETRIES: u32 = 5;
+const NO_FRAMES_STATUS: &str = "SERVER REACHABLE · NO FRAMES YET, SPAWN IN GAME";
+
+#[derive(rust_embed::RustEmbed)]
+#[folder = "../web/dist"]
+struct Interface;
+
+pub struct Live {
+    values: Values,
+    status: String,
+    good: bool,
+    frames: u64,
+    address: String,
+    /// Where the last connection's schema came from, and the values only the game's has.
+    schema: Option<(&'static str, Vec<String>)>,
+    seen_fields: Vec<String>,
+    retries: u32,
+    pub preferences: Preferences,
+    log: LogWriter,
+    /// The ship the player was last in, and the cockpit profile in use.
+    ship: Option<String>,
+    profile: String,
+    sequence: Option<Running>,
+    /// What the game lets apps trigger, asked once per connection.
+    pub game_actions: Value,
+    /// What Game.log says, and when each part of the body was cleared.
+    missions: Value,
+    /// The branch (LIVE…) of the Game.log followed.
+    branch: Option<PathBuf>,
+    pub injuries: Vec<Injury>,
+    pub injuries_cleared: Cleared,
+    connection: Option<JoinHandle<()>>,
+    /// Counts connections: news of an older one is dropped.
+    connection_number: u64,
+    revisions: HashMap<&'static str, (u64, Option<String>)>,
+}
+
+pub struct App {
+    live: Mutex<Live>,
+    changed: Arc<Notify>,
+    state: watch::Sender<Arc<str>>,
+    pub folder: PathBuf,
+    pub keys: Arc<Sender>,
+    huds: Mutex<Value>,
+    hud_windows: OnceLock<HudWindows>,
+    /// Held while a cockpit file is read, changed and written back.
+    writing: Mutex<()>,
+    /// The last file exported of each kind: SHOW FILE opens only these.
+    pub exports: Mutex<HashMap<&'static str, PathBuf>>,
+    pub logbook: Logbook,
+    pub tables: Arc<GameTables>,
+    pub ship_images: ShipImages,
+    /// The player picked another game folder: Game.log is looked for again.
+    pub game_moved: AtomicBool,
+}
+
+pub type Shared = Arc<App>;
+
+impl Live {
+    fn warn(&mut self, status: impl Into<String>) {
+        self.status = status.into();
+        self.good = false;
+    }
+
+    fn schema_state(&self) -> Value {
+        self.schema.as_ref().map_or(Value::Null, |(source, fields)| {
+            let unseen: Vec<_> = fields.iter().filter(|field| !self.seen_fields.contains(field)).collect();
+            json!({"source": source, "newFields": fields, "unseen": unseen})
+        })
+    }
+
+    fn message(&self, tables: &Arc<GameTables>, hud_windows: Value, logbook: Value, (ship_images, images_cleared): (bool, i64)) -> String {
+        // The first reading takes a while: only once there is something to name.
+        let named = game_tables::classes_on_screen(&self.values).next().is_some();
+        let tables = self.branch.as_ref().filter(|_| named).and_then(|branch| tables.get(branch));
+        let revisions: serde_json::Map<_, _> = ["grid", "sounds", "controls", "huds"]
+            .into_iter()
+            .map(|key| {
+                let (n, by) = self.revisions.get(key).cloned().unwrap_or_default();
+                (key.to_owned(), json!({"n": n, "by": by}))
+            })
+            .collect();
+        json!({
+            "type": "state",
+            "values": self.values,
+            "statusText": self.status,
+            "statusTone": if self.good { "good" } else { "warning" },
+            "frameCount": self.frames,
+            "address": self.address,
+            "connectionActive": self.connection.is_some(),
+            "telemetrySchema": self.schema_state(),
+            "hudWindows": hud_windows,
+            "shipProfile": {"ship": self.ship, "controls": self.profile},
+            "revisions": revisions,
+            "macro": self.sequence.as_ref().map(Running::view),
+            "logActive": self.log.is_active(),
+            "logStatus": self.log.status(),
+            "dashboardAutoSwitch": self.preferences.dashboard_auto,
+            "cockpitAutoSwitch": self.preferences.cockpit_auto,
+            "appTheme": self.preferences.theme,
+            "welcome": self.preferences.welcome,
+            "animations": self.preferences.animations,
+            "missions": *missions::with_tracked_contract(&self.missions, &self.values),
+            "injuries": injuries::view(&self.injuries, &self.injuries_cleared),
+            "logbook": logbook,
+            "itemNames": tables.as_ref().map_or_else(|| json!({}), |tables| tables.names_on_screen(&self.values)),
+            "shipSpecs": tables.as_ref().map_or(Value::Null, |tables| tables.specs_on_screen(&self.values)),
+            "shipImages": ship_images,
+            "shipImagesCleared": images_cleared,
+            // What follows is not ported yet: each says "nothing" the way the interface expects.
+            "windowsAvailable": false,
+            "detachedTabs": [],
+            "fullscreenWindows": [],
+            "update": null,
+            "phoneAccess": {"enabled": false, "listening": false, "phones": 0, "paired": 0, "pairing": false, "error": null},
+        })
+        .to_string()
+    }
+}
+
+impl App {
+    fn live(&self) -> MutexGuard<'_, Live> {
+        self.live.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Change the state, then let every window know.
+    pub fn update<T>(&self, change: impl FnOnce(&mut Live) -> T) -> T {
+        let result = change(&mut self.live());
+        self.changed.notify_one();
+        result
+    }
+
+    pub fn bump(&self, key: &'static str, headers: &HeaderMap) {
+        let client = headers.get("x-client-id").and_then(|id| id.to_str().ok());
+        let client = client.filter(|id| (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
+        self.update(|live| {
+            let (n, _) = live.revisions.get(key).cloned().unwrap_or_default();
+            live.revisions.insert(key, (n + 1, client.map(str::to_owned)));
+        });
+    }
+
+    fn message(&self) -> String {
+        let no_windows = || {
+            json!({
+                "available": false, "open": [], "moving": false, "off": false,
+                "toggleKey": null, "toggleKeyProblem": null,
+            })
+        };
+        // Each has a lock of its own: never taken while the state's is held.
+        let hud_windows = self.hud_windows.get().map_or_else(no_windows, HudWindows::state);
+        let (logbook, images) = (self.logbook.status(), self.ship_images.status());
+        self.live().message(&self.tables, hud_windows, logbook, images)
+    }
+
+    /// The passphrase to send (typed, else the game's) with where it comes from.
+    pub fn passphrase(&self, branches: &[PathBuf]) -> Option<(String, Value)> {
+        if let Some(typed) = settings::typed_passphrase(&self.folder) {
+            return Some((typed, json!({"source": "typed", "branch": null})));
+        }
+        game::passphrase(branches).map(|(passphrase, branch)| (passphrase, json!({"source": "game", "branch": branch})))
+    }
+
+    fn prepare(&self) -> Prepared {
+        let branches = game::branches(&game::folders(&self.folder));
+        let schema = schema::load(&branches);
+        let new_fields = schema::new_fields(&schema);
+        Prepared { new_fields, schema, passphrase: self.passphrase(&branches).map(|(passphrase, _)| passphrase) }
+    }
+
+    fn open_connection(self: &Arc<Self>, live: &mut Live) {
+        live.values.clear();
+        live.frames = 0;
+        live.game_actions = actions::none_listed();
+        live.connection_number += 1;
+        live.warn(format!("CONNECTING TO {}…", live.address));
+        let (app, files, number) = (self.clone(), self.clone(), live.connection_number);
+        // The task's first news waits for the caller's lock, so `connection` is set before it.
+        live.connection = Some(tokio::spawn(telemetry::run(live.address.clone(), move || files.prepare(), move |news| {
+            let app = app.clone();
+            async move { app.receive(number, news) }
+        })));
+    }
+
+    /// After a connection ended by itself: try again soon when the game is about to accept it (a new
+    /// passphrase, or one it saves late), a few times at most.
+    fn finish(self: &Arc<Self>, live: &mut Live, end: End) {
+        live.connection = None;
+        live.warn(end.status);
+        let again = match end.refusal {
+            Some(refusal) => refusal.passes() || (refusal == Refusal::Wrong && live.retries > 0),
+            None => end.passphrase_sent && end.streamed,
+        };
+        if !again {
+            return;
+        }
+        if end.refusal.is_none() {
+            live.status = "THE TELEMETRY STOPPED · RECONNECTING…".into();
+        }
+        if live.retries >= MAX_RETRIES {
+            let problem = live.status.rsplit_once(" · ").map_or(live.status.as_str(), |(problem, _)| problem);
+            live.status = format!("{problem} · PRESS CONNECT");
+            return;
+        }
+        live.retries += 1;
+        let (app, number) = (self.clone(), live.connection_number);
+        tokio::spawn(async move {
+            tokio::time::sleep(RETRY_AFTER).await;
+            app.update(|live| {
+                if live.connection_number == number && live.connection.is_none() {
+                    app.open_connection(live);
+                }
+            });
+        });
+    }
+
+    pub fn main_window(&self) -> Option<WebviewWindow> {
+        self.hud_windows.get().and_then(HudWindows::main_window)
+    }
+
+    /// The windows can open now: show the HUDs of last time. Not on the main thread.
+    pub fn attach_windows(&self, windows: HudWindows) {
+        let _ = self.hud_windows.set(windows);
+        if let Err(problem) = self.sync_huds() {
+            eprintln!("{problem}");
+        }
+    }
+
+    pub fn hud_windows(&self) -> Option<&HudWindows> {
+        self.hud_windows.get()
+    }
+
+    pub fn writing(&self) -> MutexGuard<'_, ()> {
+        self.writing.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub fn ship(&self) -> Option<String> {
+        self.live().ship.clone()
+    }
+
+    /// Where to send an action: the game is streaming now.
+    pub fn streaming(&self) -> Option<String> {
+        let live = self.live();
+        (live.connection.is_some() && live.frames > 0).then(|| live.address.clone())
+    }
+
+    pub fn game_actions(&self) -> Value {
+        self.live().game_actions.clone()
+    }
+
+    /// The sequence being played, as the windows see it.
+    pub fn sequence(&self) -> Option<Value> {
+        self.live().sequence.as_ref().map(Running::view)
+    }
+
+    pub fn update_sequence<T>(&self, change: impl FnOnce(&mut Option<Running>) -> T) -> T {
+        self.update(|live| change(&mut live.sequence))
+    }
+
+    /// What Game.log says now.
+    pub fn follow_log(&self, branch: Option<PathBuf>, missions: Value, injuries: Vec<Injury>) {
+        self.update(|live| {
+            live.branch = branch;
+            live.missions = missions;
+            live.injuries = injuries;
+        });
+    }
+
+    /// What the followed branch's files say, once read.
+    pub fn branch_tables(&self) -> Option<Arc<Tables>> {
+        let branch = self.live().branch.clone()?;
+        self.tables.get(&branch)
+    }
+
+    pub fn use_profile(&self, name: &str) {
+        self.update(|live| live.profile = name.into());
+    }
+
+    pub fn huds(&self) -> MutexGuard<'_, Value> {
+        self.huds.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Save a changed copy of the HUDs.
+    pub fn change_huds(&self, change: impl FnOnce(&Value) -> Result<Value, Failure>) -> Result<(), Failure> {
+        let mut huds = self.huds();
+        let changed = change(&huds)?;
+        huds::save(&self.folder, &changed)?;
+        *huds = changed;
+        Ok(())
+    }
+
+    pub fn sync_huds(&self) -> Result<(), String> {
+        let shown = huds::shown(&self.huds());
+        let result = self.hud_windows.get().map_or(Ok(()), |windows| windows.sync(&shown));
+        self.changed.notify_one();
+        result
+    }
+
+    /// MOVE HUDS; turning it off keeps where they were left. Not on the main thread.
+    pub fn move_huds(&self, on: bool) -> Result<(), Failure> {
+        let places = self.hud_windows.get().map(|windows| windows.set_moving(on)).unwrap_or_default();
+        self.changed.notify_one();
+        if places.is_empty() {
+            return Ok(());
+        }
+        self.change_huds(|huds| {
+            Ok(places.iter().fold(huds.clone(), |huds, (id, place)| huds::with_place(&huds, id, *place).unwrap_or(huds)))
+        })
+    }
+
+    fn connect(self: &Arc<Self>, address: &str) {
+        let address = address.trim().to_owned();
+        self.update(|live| {
+            if address.is_empty() {
+                return live.warn("ENTER A HOST:PORT ADDRESS");
+            }
+            if live.connection.is_some() {
+                return live.warn("A CONNECTION IS ALREADY ACTIVE");
+            }
+            live.address = address;
+            live.retries = 0;
+            self.open_connection(live);
+        });
+    }
+
+    fn disconnect(&self) {
+        self.update(|live| {
+            if let Some(task) = live.connection.take() {
+                task.abort();
+            }
+            live.connection_number += 1;
+            live.warn("DISCONNECTED");
+        });
+    }
+
+    fn receive(self: &Arc<Self>, number: u64, news: News) {
+        if matches!(news, News::Connected) {
+            let app = self.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(NO_FRAMES_AFTER).await;
+                let waiting = |live: &Live| live.connection_number == number && live.connection.is_some() && live.frames == 0;
+                if waiting(&app.live()) {
+                    app.update(|live| live.warn(NO_FRAMES_STATUS));
+                }
+            });
+        }
+        self.update(|live| {
+            if live.connection_number != number {
+                return;
+            }
+            match news {
+                News::Connected => {
+                    live.status = "SERVER CONNECTED · WAITING FOR FRAMES".into();
+                    live.good = true;
+                }
+                News::Schema { source, new_fields } => live.schema = Some((source, new_fields)),
+                News::Frame(values) => {
+                    self.follow_ship(live, &values);
+                    live.log.record(&values);
+                    // Not on the first frame: its events may be older than the injuries.
+                    if !live.values.is_empty() && injuries::new_body(&live.values, &values) {
+                        live.injuries_cleared = injuries::all_cleared();
+                    }
+                    live.values = values;
+                    live.frames += 1;
+                    if live.frames == 1 {
+                        tokio::spawn(press::list_actions(self.clone()));
+                    }
+                    live.retries = 0;
+                    live.status = "LIVE TELEMETRY".into();
+                    live.good = true;
+                }
+                News::Finished(end) => self.finish(live, end),
+            }
+        });
+    }
+
+    /// Another ship may have a cockpit profile of its own.
+    fn follow_ship(&self, live: &mut Live, values: &Values) {
+        let ship = values.get("vehicle.state.class_name").and_then(Value::as_str).and_then(cockpit::ship_key);
+        let Some(ship) = ship.filter(|ship| live.ship.as_ref() != Some(ship)) else { return };
+        let profile = cockpit::active_profile(&self.folder, &ship);
+        live.ship = Some(ship);
+        if live.profile != profile {
+            live.profile = profile;
+            let (n, _) = live.revisions.get("controls").cloned().unwrap_or_default();
+            live.revisions.insert("controls", (n + 1, None));
+        }
+    }
+
+    /// One text for every window; a window that lags gets only the latest.
+    async fn publish(self: Arc<Self>) {
+        loop {
+            self.changed.notified().await;
+            let text = self.message();
+            self.state.send_replace(text.into());
+            tokio::time::sleep(STATE_INTERVAL).await;
+        }
+    }
+}
+
+/// A request's JSON; anything else is answered the way the interface reads errors.
+pub struct Body(pub Value);
+
+impl<S: Send + Sync> FromRequest<S> for Body {
+    type Rejection = Response;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Response> {
+        let body = Json::<Value>::from_request(request, state).await;
+        body.map(|Json(body)| Self(body)).map_err(|problem| match problem.status() {
+            StatusCode::PAYLOAD_TOO_LARGE => error(StatusCode::PAYLOAD_TOO_LARGE, "This is too big."),
+            _ => error(StatusCode::BAD_REQUEST, "Invalid JSON body."),
+        })
+    }
+}
+
+// --- answers ----------------------------------------------------------------------------------
+
+pub fn error(status: StatusCode, text: impl Into<String>) -> Response {
+    (status, Json(json!({"error": text.into()}))).into_response()
+}
+
+/// Why a request was refused: `?` on a check's text answers 400.
+#[derive(Debug)]
+pub struct Failure(pub StatusCode, pub String);
+
+impl Failure {
+    /// Not the request's fault: a file or a window that did not work.
+    pub fn broken(what: &str, problem: impl std::fmt::Display) -> Self {
+        Self(StatusCode::INTERNAL_SERVER_ERROR, format!("{what}: {problem}"))
+    }
+}
+
+impl From<String> for Failure {
+    fn from(text: String) -> Self {
+        Self(StatusCode::BAD_REQUEST, text)
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(text: &str) -> Self {
+        text.to_owned().into()
+    }
+}
+
+impl IntoResponse for Failure {
+    fn into_response(self) -> Response {
+        error(self.0, self.1)
+    }
+}
+
+pub fn read_error(text: String) -> Response {
+    error(StatusCode::INTERNAL_SERVER_ERROR, text)
+}
+
+/// DNS rebinding: only our own loopback name. Other web pages: their Origin is a different site.
+fn refusal(method: &Method, headers: &HeaderMap) -> Option<(StatusCode, &'static str)> {
+    let text = |name| headers.get(name).and_then(|value| value.to_str().ok());
+    let host = text(header::HOST).unwrap_or_default().to_owned();
+    if !matches!(host.rsplit_once(':').map_or(host.as_str(), |(name, _)| name), "127.0.0.1" | "localhost") {
+        return Some((StatusCode::MISDIRECTED_REQUEST, "Unknown host."));
+    }
+    if headers.contains_key(header::ORIGIN) && text(header::ORIGIN) != Some(&format!("http://{host}")) {
+        return Some((StatusCode::FORBIDDEN, "Cross-origin requests are not allowed."));
+    }
+    let kind = text(header::CONTENT_TYPE).and_then(|kind| kind.split(';').next()).map(str::trim);
+    if *method == Method::POST && kind != Some("application/json") {
+        return Some((StatusCode::UNSUPPORTED_MEDIA_TYPE, "Expected a JSON request body."));
+    }
+    None
+}
+
+async fn guard(request: Request, next: Next) -> Response {
+    match refusal(request.method(), request.headers()) {
+        Some((status, text)) => error(status, text),
+        None => next.run(request).await,
+    }
+}
+
+async fn file(uri: Uri) -> Response {
+    let path = uri.path().trim_start_matches('/');
+    if path.starts_with("api/") {
+        return error(StatusCode::NOT_FOUND, "Not in the Rust version yet.");
+    }
+    let has_extension = path.rsplit('/').next().is_some_and(|name| name.contains('.'));
+    let name = if has_extension { path } else { "index.html" };
+    match Interface::get(name) {
+        Some(found) => {
+            let kind = mime_guess::from_path(name).first_or_octet_stream();
+            ([(header::CONTENT_TYPE, kind.as_ref())], found.data).into_response()
+        }
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn get_layout(State(app): State<Shared>) -> Response {
+    settings::load_layout(&app.folder).map_or_else(read_error, |layout| Json(json!({"layout": layout})).into_response())
+}
+
+async fn save_layout(State(app): State<Shared>, Body(body): Body) -> Response {
+    let layout = match settings::validate_layout(&body["layout"]) {
+        Ok(layout) => layout,
+        Err(text) => return error(StatusCode::BAD_REQUEST, text),
+    };
+    match settings::write(&settings::layout_path(&app.folder), &layout) {
+        Ok(()) => Json(json!({"layout": layout})).into_response(),
+        Err(problem) => read_error(format!("Could not save layout: {problem}")),
+    }
+}
+
+fn view(query: &HashMap<String, String>) -> Option<View> {
+    View::named(query.get("view").map_or("ship", String::as_str))
+}
+
+async fn get_grid(State(app): State<Shared>, Query(query): Query<HashMap<String, String>>) -> Response {
+    let Some(view) = view(&query) else { return error(StatusCode::BAD_REQUEST, "Unknown dashboard view.") };
+    settings::load_grid(&app.folder, view).map_or_else(read_error, |grid| Json(json!({"grid": grid})).into_response())
+}
+
+async fn save_grid(
+    State(app): State<Shared>,
+    Query(query): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+    Body(body): Body,
+) -> Response {
+    let Some(view) = view(&query) else { return error(StatusCode::BAD_REQUEST, "Unknown dashboard view.") };
+    let grid = match settings::validate_grid(&body["grid"], view) {
+        Ok(grid) => grid,
+        Err(text) => return error(StatusCode::BAD_REQUEST, text),
+    };
+    if let Err(problem) = settings::save_grid(&app.folder, view, &grid) {
+        return read_error(format!("Could not save grid: {problem}"));
+    }
+    app.bump("grid", &headers);
+    Json(json!({"grid": grid})).into_response()
+}
+
+/// OK on the NEW TELEMETRY notice.
+async fn see_new_fields(State(app): State<Shared>) -> Response {
+    let seen = app.live().schema.as_ref().map(|(_, fields)| fields.clone()).unwrap_or_default();
+    if let Err(problem) = settings::write(&settings::seen_fields_path(&app.folder), &json!({"seen": seen})) {
+        return read_error(format!("Could not save the setting: {problem}"));
+    }
+    app.update(|live| live.seen_fields.clone_from(&seen));
+    Json(json!({"seen": seen})).into_response()
+}
+
+async fn websocket(State(app): State<Shared>, upgrade: WebSocketUpgrade) -> Response {
+    upgrade.max_message_size(MAX_COMMAND).on_upgrade(move |socket| serve_socket(app, socket))
+}
+
+async fn serve_socket(app: Shared, socket: WebSocket) {
+    let (mut output, mut input) = socket.split();
+    let mut states = app.state.subscribe();
+    states.mark_unchanged();
+    let first = app.message();
+    if output.send(Message::Text(first.into())).await.is_err() {
+        return;
+    }
+    let mut ping = tokio::time::interval(PING_INTERVAL);
+    loop {
+        let message = tokio::select! {
+            changed = states.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                let text = states.borrow_and_update().clone();
+                Message::Text(text.as_ref().into())
+            }
+            _ = ping.tick() => Message::Ping(Default::default()),
+            received = input.next() => match received {
+                Some(Ok(Message::Text(text))) => match command(&app, &text) {
+                    Ok(()) => continue,
+                    Err(text) => Message::Text(json!({"type": "error", "message": text}).to_string().into()),
+                },
+                Some(Ok(Message::Close(_)) | Err(_)) | None => return,
+                Some(Ok(_)) => continue,
+            },
+        };
+        if output.send(message).await.is_err() {
+            return;
+        }
+    }
+}
+
+fn command(app: &Shared, text: &str) -> Result<(), &'static str> {
+    let command: Value = serde_json::from_str(text).map_err(|_| "Invalid command JSON.")?;
+    match command["command"].as_str() {
+        Some("connect") => app.connect(command["address"].as_str().unwrap_or_default()),
+        Some("disconnect") => app.disconnect(),
+        Some("start_log") => app.update(|live| live.log.start(&app.folder)),
+        Some("stop_log") => app.update(|live| live.log.stop()),
+        _ => return Err("Unknown command."),
+    }
+    Ok(())
+}
+
+fn router(app: Shared) -> Router {
+    Router::new()
+        .route("/ws", get(websocket))
+        .route("/api/layout", get(get_layout).post(save_layout))
+        .route("/api/grid", get(get_grid).post(save_grid))
+        .merge(preferences::routes())
+        .merge(sounds::routes())
+        .route("/api/telemetry-schema/seen", post(see_new_fields))
+        .merge(cockpit::routes())
+        .merge(press::routes())
+        .merge(keybinds::routes())
+        .merge(packs::routes())
+        .merge(huds::routes())
+        .merge(injuries::routes())
+        .merge(logbook::routes())
+        .merge(game_tables::routes())
+        .merge(ship_images::routes())
+        .fallback(file)
+        .layer(middleware::from_fn(guard))
+        .layer(DefaultBodyLimit::max(MAX_BODY))
+        .with_state(app)
+}
+
+/// The app's state, from its settings; not connected.
+pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
+    let changed = Arc::new(Notify::new());
+    Arc::new(App {
+        live: Mutex::new(Live {
+            values: Values::new(),
+            status: "DISCONNECTED".into(),
+            good: false,
+            frames: 0,
+            address,
+            schema: None,
+            seen_fields: settings::seen_fields(&folder),
+            retries: 0,
+            preferences: Preferences::load(&folder),
+            log: LogWriter::default(),
+            ship: None,
+            profile: cockpit::DEFAULT_PROFILE.into(),
+            sequence: None,
+            game_actions: actions::none_listed(),
+            missions: missions::none(),
+            branch: None,
+            injuries: Vec::new(),
+            injuries_cleared: Cleared::new(),
+            connection: None,
+            connection_number: 0,
+            revisions: HashMap::new(),
+        }),
+        logbook: Logbook::load(folder.join("logbook.json"), changed.clone()),
+        tables: GameTables::new(folder.clone(), changed.clone()),
+        ship_images: ShipImages::new(&folder),
+        game_moved: AtomicBool::new(false),
+        changed,
+        state: watch::Sender::new("".into()),
+        keys: Arc::new(keys),
+        huds: Mutex::new(huds::load(&folder)),
+        hud_windows: OnceLock::new(),
+        writing: Mutex::new(()),
+        exports: Mutex::default(),
+        folder,
+    })
+}
+
+/// Starts the server on a free loopback port and returns its address.
+pub async fn start(address: String, folder: PathBuf) -> io::Result<(String, Shared)> {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+    let url = format!("http://{}/", listener.local_addr()?);
+    let app = app(address, folder, Sender::new());
+    tokio::spawn(app.clone().publish());
+    game_log::start(&app);
+    let routes = router(app.clone());
+    tokio::spawn(async move { axum::serve(listener, routes).await });
+    Ok((url, app))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_our_own_pages_are_answered() {
+        let check = |method: Method, pairs: &[(&'static str, &'static str)]| {
+            let headers = pairs.iter().map(|(name, value)| (name.parse().unwrap(), value.parse().unwrap())).collect();
+            refusal(&method, &headers).map(|(status, _)| status.as_u16())
+        };
+        let host = ("host", "127.0.0.1:5000");
+        assert_eq!(check(Method::GET, &[host]), None);
+        assert_eq!(check(Method::GET, &[host, ("origin", "http://127.0.0.1:5000")]), None);
+        assert_eq!(check(Method::GET, &[]), Some(421));
+        assert_eq!(check(Method::GET, &[("host", "example.com")]), Some(421));
+        assert_eq!(check(Method::GET, &[host, ("origin", "http://example.com")]), Some(403));
+        assert_eq!(check(Method::POST, &[host, ("content-type", "text/plain")]), Some(415));
+        assert_eq!(check(Method::POST, &[host, ("content-type", "application/json; charset=utf-8")]), None);
+    }
+
+    #[tokio::test]
+    async fn a_new_body_clears_the_injuries() {
+        let folder = settings::test_folder();
+        let app = app(String::new(), folder.clone(), Sender::new());
+        let mut tracker = injuries::InjuryTracker::default();
+        tracker.notification("Severe Injury Detected - Head - Tier 1", Some("2020-01-01T10:00:00.000Z"));
+        app.follow_log(None, missions::none(), tracker.snapshot());
+        app.update(|live| live.frames = 1); // else it asks the game for its actions
+        let shown = || serde_json::from_str::<Value>(&app.message()).unwrap()["injuries"].as_array().unwrap().len();
+        let frame = |names: &[&str]| {
+            let events = names.iter().enumerate();
+            let values = events.map(|(n, name)| (format!("events.events.{n}.type"), json!(format!("GAME_EVENT_TYPE_ACTOR_{name}"))));
+            app.receive(0, News::Frame(values.collect()));
+        };
+        frame(&["DEAD"]);
+        assert_eq!(shown(), 1, "the first frame's events may be older than the injury");
+        frame(&["DEAD", "RESPAWN"]);
+        assert_eq!(shown(), 0);
+
+        // Nothing to name: the game's files are not read.
+        app.follow_log(Some(folder.join("LIVE")), missions::none(), Vec::new());
+        app.message();
+        assert!(!app.tables.asked());
+        app.update(|live| live.values.insert("vehicle.state.class_name".into(), "TEST_Hauler".into()));
+        app.message();
+        assert!(app.tables.asked());
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}

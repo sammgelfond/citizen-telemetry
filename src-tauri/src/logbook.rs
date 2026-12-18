@@ -1,0 +1,733 @@
+//! The LOGBOOK: one entry per game session, read from Star Citizen's Game.log files (read only), and the
+//! player's notes, in `logbook.json`.
+//!
+//! The game keeps each session's log in `logbackups`, so past sessions fill in too. Only technical lines are
+//! read, never the localized texts, except the mission titles. The log also holds the player's name, ids,
+//! addresses and hardware: none of it is kept. The player's id is used while reading a log, to tell their own
+//! ships apart, and forgotten afterwards.
+
+use std::{
+    collections::{BTreeMap, HashSet},
+    fs, io,
+    path::{Path, PathBuf},
+    sync::{Arc, LazyLock, Mutex, MutexGuard},
+    time::{Duration, Instant, SystemTime},
+};
+
+use axum::{
+    Json, Router,
+    extract::State,
+    http::StatusCode,
+    routing::{get, post},
+};
+use regex_lite::Regex;
+use serde_json::{Map, Value, json};
+use tokio::sync::Notify;
+
+use crate::{
+    game::BRANCHES,
+    game_log,
+    game_tables::Tables,
+    missions::{MissionTracker, one_line, timestamp},
+    server::{Body, Failure, Shared},
+    settings,
+};
+
+/// Bump when the reader learns something new: sessions still in logbackups are read again.
+const READER_VERSION: u64 = 2;
+/// Same file as the Python app's.
+const FORMAT: &str = "citizen-telemetry-logbook";
+const MAX_NOTE: usize = 2000;
+/// While the history is read, the file is saved this often (logs read), so a closed app keeps them.
+const SAVE_EVERY: usize = 25;
+/// The session being played is saved at most this often; it is complete only once in logbackups.
+const LIVE_SAVE: Duration = Duration::from_secs(30);
+/// The header comes first; past it, the version lines are never looked for again.
+const HEADER_LINES: usize = 200;
+/// A vehicle at this level is gone for good (1 is crippled, still there).
+const DESTROYED_LEVEL: u64 = 2;
+
+macro_rules! patterns {
+    ($($name:ident = $pattern:expr;)*) => {$(
+        static $name: LazyLock<Regex> = LazyLock::new(|| Regex::new($pattern).expect("a valid pattern"));
+    )*};
+}
+
+patterns! {
+    BACKUP_NAME = r#"BackupNameAttachment="\s*([^"]+?)\s*""#;
+    FILE_VERSION = r"> FileVersion: (\d+\.\d+\.\d+)";
+    // The launcher copies whole branch folders (logbackups included) into others: the folder a log sits in
+    // does not say where the game ran. Only the branch word is kept, never the path.
+    EXECUTABLE = r"(?i)> Executable: .*[\\/](LIVE|PTU|EPTU|TECH-PREVIEW)[\\/]Bin64[\\/]";
+    ENVIRONMENT = r"\] Environment:\s+(\S+)";
+    CHARACTER = r"<AccountLoginCharacterStatus_Character> Character: .*? geid (\d+) .*?state STATE_CURRENT";
+    RELEASE = r"<Vehicle Control Flow> .*?releasing control token for '([^']+)' \[(\d+)\]";
+    DESTROYED = concat!(
+        r"<Vehicle Destroyed> Vehicle '[^']*' \[(?P<entity>\d+)\] class '(?P<ship>[^']+)' ",
+        r"\(owner player \[(?P<owner>\d+)\].*?reason \[(?P<reason>[^\]]*)\] level \[\d+\] -> \[(?P<level>\d+)\]",
+    );
+    BUY = concat!(
+        r"<CEntityComponentShopUIProvider::SendShopBuyRequest> .*?shopName\[(?P<shop>[^\]]*)\] ",
+        r".*?client_price\[(?P<price>[\d.]+)\].*?itemName\[(?P<item>[^\]]*)\] quantity\[(?P<quantity>\d+)\]",
+    );
+    SELL = concat!(
+        r"<CEntityComponentCommodityUIProvider::SendCommoditySellRequest> .*?shopName\[(?P<shop>[^\]]*)\] ",
+        r".*?amount\[(?P<amount>[\d.]+)\].*?quantity\[(?P<quantity>\d+)\]",
+    );
+    MARKUP = r"(?s)<EM\d>.*?</EM\d>|</?EM\d>";
+}
+
+/// 'ANVL_Gladiator_9876543' → 'ANVL_Gladiator': the entity's class, as telemetry names it.
+pub fn ship_class(entity: &str) -> &str {
+    match entity.rsplit_once('_') {
+        Some((class, number)) if !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()) => class,
+        _ => entity,
+    }
+}
+
+/// A mission title without the game's markup ('… <EM4>[25/50 Rep]</EM4>').
+fn plain_title(text: &str) -> Option<String> {
+    Some(one_line(&MARKUP.replace_all(text, ""))).filter(|title| !title.is_empty())
+}
+
+/// 750.000000 → 750, 12.345000 → 12.35.
+fn number(text: &str) -> Option<Value> {
+    let value: f64 = text.parse().ok()?;
+    Some(if value.fract() == 0.0 { json!(value as i64) } else { json!(format!("{value:.2}").parse::<f64>().ok()?) })
+}
+
+struct Destroyed {
+    entity: String,
+    owner: String,
+    ship: String,
+    reason: String,
+}
+
+/// One session's entry, from its Game.log lines fed in order.
+#[derive(Default)]
+pub struct SessionReader {
+    missions: MissionTracker,
+    lines: usize,
+    name: Option<String>,
+    version: Option<String>,
+    /// From the Executable line, else the Environment one.
+    branch: Option<&'static str>,
+    environment: Option<&'static str>,
+    started: Option<String>,
+    last: String,
+    quit: bool,
+    universe: bool,
+    quantum: u64,
+    /// Classes flown, in order.
+    ships: Vec<String>,
+    /// Entity numbers flown, and the player's id: never kept.
+    flown: HashSet<String>,
+    player: Option<String>,
+    destroyed: Vec<Destroyed>,
+    purchases: Vec<Value>,
+    sales: Vec<Value>,
+}
+
+impl SessionReader {
+    pub fn feed(&mut self, line: &str) {
+        self.lines += 1;
+        if let Some((time, _)) = timestamp(line) {
+            self.started.get_or_insert_with(|| time.into());
+            self.last.clear();
+            self.last.push_str(time);
+        }
+        self.missions.feed(line);
+        if self.lines <= HEADER_LINES {
+            self.header(line);
+        }
+        if line.contains('<') {
+            self.event(line);
+        }
+    }
+
+    fn header(&mut self, line: &str) {
+        let find = |pattern: &Regex| pattern.captures(line).map(|found| found[1].to_owned());
+        if line.contains("BackupNameAttachment=") && self.name.is_none() {
+            self.name = find(&BACKUP_NAME);
+        } else if line.contains("> FileVersion:") && self.version.is_none() {
+            self.version = find(&FILE_VERSION);
+        } else if line.contains("Executable:") && self.branch.is_none() {
+            let found = find(&EXECUTABLE);
+            self.branch = found.and_then(|found| BRANCHES.into_iter().find(|branch| branch.eq_ignore_ascii_case(&found)));
+        } else if line.contains("Environment:") && self.environment.is_none() {
+            let found = find(&ENVIRONMENT).map(|found| if found.eq_ignore_ascii_case("PUB") { "LIVE".into() } else { found });
+            self.environment = found.and_then(|found| BRANCHES.into_iter().find(|branch| branch.eq_ignore_ascii_case(&found)));
+        }
+    }
+
+    fn event(&mut self, line: &str) {
+        if line.contains("<Vehicle Control Flow>") {
+            if let Some(found) = RELEASE.captures(line) {
+                let class = ship_class(&found[1]);
+                if !self.ships.iter().any(|ship| ship == class) {
+                    self.ships.push(class.into());
+                }
+                self.flown.insert(found[2].into());
+            }
+        } else if line.contains("<Quantum Drive Arrived - Arrived at Final Destination>") {
+            self.quantum += 1;
+        } else if line.contains("<Vehicle Destroyed>") {
+            let found = DESTROYED.captures(line);
+            if let Some(found) = found.filter(|found| found["level"].parse::<u64>().is_ok_and(|level| level >= DESTROYED_LEVEL)) {
+                let get = |name: &str| found[name].to_owned();
+                self.destroyed.push(Destroyed { entity: get("entity"), owner: get("owner"), ship: get("ship"), reason: get("reason") });
+            }
+        } else if line.contains("SendShopBuyRequest>") {
+            self.purchases.extend(BUY.captures(line).and_then(|found| {
+                let quantity: u64 = found["quantity"].parse().ok()?;
+                Some(json!({"shop": &found["shop"], "item": &found["item"], "quantity": quantity, "price": number(&found["price"])?}))
+            }));
+        } else if line.contains("SendCommoditySellRequest>") {
+            self.sales.extend(SELL.captures(line).and_then(|found| {
+                let quantity: u64 = found["quantity"].parse().ok()?;
+                Some(json!({"shop": &found["shop"], "quantity": quantity, "amount": number(&found["amount"])?}))
+            }));
+        } else if line.contains("<AccountLoginCharacterStatus_Character>") {
+            if let Some(found) = CHARACTER.captures(line) {
+                self.player = Some(found[1].into());
+            }
+        } else if line.contains("<Join PU>") {
+            self.universe = true;
+        } else if line.contains("<SystemQuit>") {
+            self.quit = true;
+        }
+    }
+
+    /// Ships destroyed for good that the player flew this session or owns.
+    fn lost(&self) -> Vec<Value> {
+        let mut seen = HashSet::new();
+        let mine = |ship: &&Destroyed| self.flown.contains(&ship.entity) || self.player.as_ref() == Some(&ship.owner);
+        let lost = self.destroyed.iter().filter(mine).filter(|ship| seen.insert(&ship.entity));
+        lost.map(|ship| json!({"ship": ship.ship, "reason": ship.reason})).collect()
+    }
+
+    /// None for a log without a single timed line. `finished`: the log is over (in logbackups), so a mission
+    /// still going was cut short; else the game may still be writing it, and the entry is marked live.
+    pub fn entry(&self, folder_branch: &str, name: Option<&str>, finished: bool) -> Option<Value> {
+        let started = self.started.as_deref()?;
+        let known = self.branch.or(self.environment);
+        let branch = known.unwrap_or(folder_branch);
+        let name = self.name.as_deref().or(name).unwrap_or(started);
+        // Not a mission only seen in passing.
+        let missions = self.missions.missions.iter().filter(|mission| mission.accepted || !mission.active());
+        let missions: Vec<_> = missions
+            .map(|mission| {
+                json!({
+                    "title": mission.title.as_deref().and_then(plain_title),
+                    "type": mission.kind,
+                    "organization": mission.organization,
+                    "definitionId": mission.definition_id,
+                    "state": if finished && mission.active() { "interrupted" } else { mission.state },
+                    "acceptedAt": mission.accepted_at,
+                    "endedAt": mission.ended_at,
+                })
+            })
+            .collect();
+        Some(json!({
+            "id": format!("{branch}/{name}"),
+            "branch": branch,
+            "logBranch": known.is_some(),
+            "version": self.version,
+            "started": started,
+            "ended": self.last,
+            "quit": self.quit,
+            "universe": self.universe,
+            "ships": self.ships,
+            "lost": self.lost(),
+            "quantum": self.quantum,
+            "missions": missions,
+            "purchases": self.purchases,
+            "sales": self.sales,
+            "reader": READER_VERSION,
+            "live": !finished,
+        }))
+    }
+}
+
+/// 'Game Build(123) 08 Dec 26 (15 08 30).log' → 'Build(123) 08 Dec 26 (15 08 30)'.
+fn backup_name(path: &Path) -> Option<String> {
+    let name = path.file_stem()?.to_str()?.strip_prefix("Game ").filter(|name| name.starts_with("Build"))?;
+    Some(name.trim().to_owned())
+}
+
+/// (branch, log) for every past session the game keeps, oldest first.
+pub fn past_logs(folders: &[PathBuf]) -> Vec<(&'static str, PathBuf)> {
+    let mut found: Vec<(SystemTime, &str, PathBuf)> = Vec::new();
+    for (folder, branch) in folders.iter().flat_map(|folder| BRANCHES.map(|branch| (folder, branch))) {
+        for entry in fs::read_dir(game_log::backups(&folder.join(branch))).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let log = path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("log"));
+            if let (true, Some(time)) = (log && backup_name(&path).is_some(), entry.metadata().ok().and_then(|data| data.modified().ok())) {
+                found.push((time, branch, path));
+            }
+        }
+    }
+    found.sort();
+    found.into_iter().map(|(_, branch, path)| (branch, path)).collect()
+}
+
+// --- the stored logbook -----------------------------------------------------------------------------
+
+#[derive(Default)]
+struct Book {
+    sessions: BTreeMap<String, Value>,
+    notes: BTreeMap<String, String>,
+    revision: u64,
+    /// (done, total) while the history is read.
+    importing: Option<(usize, usize)>,
+    /// The session of the Game.log followed now.
+    live: Option<String>,
+    live_saved: Option<Instant>,
+    /// Changed since the last save.
+    changed: bool,
+}
+
+/// The history is read on its own thread, the live session on the log watcher's, the notes on the server's.
+pub struct Logbook {
+    path: PathBuf,
+    book: Mutex<Book>,
+    /// Held while the file is written; true once the app closes: nothing is written any more.
+    closed: Mutex<bool>,
+    /// The state's status changed: the windows fetch the logbook again.
+    changed: Arc<Notify>,
+}
+
+fn is_live(entry: &Value) -> bool {
+    entry["live"] == true
+}
+
+/// The same session, whatever branch it was filed under.
+fn session_name(id: &str) -> &str {
+    id.split_once('/').map_or(id, |(_, name)| name)
+}
+
+/// '4.10.201' → '4.10': the release a session belongs to.
+fn release(entry: &Value) -> String {
+    entry["version"].as_str().unwrap_or_default().split('.').take(2).collect::<Vec<_>>().join(".")
+}
+
+impl Book {
+    fn load(path: &Path) -> Self {
+        let data = match settings::read(path) {
+            Ok(None) => return Self::default(),
+            Ok(Some(data)) if data["format"] == FORMAT => data,
+            // Not lost: the player's notes may be in it.
+            _ => {
+                let _ = fs::rename(path, path.with_extension("damaged.json"));
+                return Self::default();
+            }
+        };
+        let sessions = data["sessions"].as_array().into_iter().flatten();
+        let notes = data["notes"].as_object().into_iter().flatten();
+        Self {
+            sessions: sessions.filter_map(|entry| Some((entry["id"].as_str()?.to_owned(), entry.clone()))).collect(),
+            notes: notes.filter_map(|(id, note)| Some((id.clone(), note.as_str()?.to_owned()))).collect(),
+            ..Self::default()
+        }
+    }
+
+    fn by_start(&self) -> Vec<(&String, &Value)> {
+        let mut sessions: Vec<_> = self.sessions.iter().collect();
+        sessions.sort_by_key(|(_, entry)| entry["started"].as_str().unwrap_or_default());
+        sessions
+    }
+
+    fn put(&mut self, id: &str, entry: Value) -> bool {
+        if self.sessions.get(id) == Some(&entry) {
+            return false;
+        }
+        self.sessions.insert(id.into(), entry);
+        true
+    }
+
+    /// One entry per session: copies of a log filed under several branches are merged, notes included. The
+    /// one whose branch was read from its log wins; else the branch most logs of that release ran from; else
+    /// LIVE. True if there were any.
+    fn merge_copies(&mut self) -> bool {
+        let mut copies: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
+        for id in self.sessions.keys() {
+            copies.entry(session_name(id)).or_default().push(id);
+        }
+        copies.retain(|_, ids| ids.len() > 1);
+        let known = |entry: &Value| entry["logBranch"] == true;
+        let usual_branch = |release_: &str| {
+            let logs = self.sessions.values().filter(|entry| known(entry) && release(entry) == release_);
+            let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+            for branch in logs.filter_map(|entry| entry["branch"].as_str()) {
+                *counts.entry(branch).or_default() += 1;
+            }
+            counts.into_iter().rev().max_by_key(|(_, count)| *count).map_or("LIVE", |(branch, _)| branch)
+        };
+        let rank = |id: &str| {
+            let entry = &self.sessions[id];
+            let current = known(entry) && entry["reader"] == READER_VERSION;
+            (current, known(entry), entry["branch"] == usual_branch(&release(entry)))
+        };
+        let groups: Vec<(String, Vec<String>)> = copies
+            .into_values()
+            .map(|ids| {
+                // The first of the best (max_by_key gives the last).
+                let keep: &String = ids.iter().copied().rev().max_by_key(|id| rank(id)).expect("at least two");
+                (keep.clone(), ids.into_iter().filter(|id| *id != keep).cloned().collect())
+            })
+            .collect();
+        for (keep, others) in &groups {
+            let mut texts: Vec<String> = self.notes.remove(keep).into_iter().collect();
+            for other in others {
+                self.sessions.remove(other);
+                texts.extend(self.notes.remove(other).filter(|text| !texts.contains(text)));
+            }
+            if !texts.is_empty() {
+                self.notes.insert(keep.clone(), texts.join("\n\n").chars().take(MAX_NOTE).collect());
+            }
+        }
+        !groups.is_empty()
+    }
+}
+
+impl Logbook {
+    pub fn load(path: PathBuf, changed: Arc<Notify>) -> Self {
+        Self { book: Mutex::new(Book::load(&path)), path, closed: Mutex::new(false), changed }
+    }
+
+    fn book(&self) -> MutexGuard<'_, Book> {
+        self.book.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Change the book; what the change returns says whether there was one.
+    fn change(&self, change: impl FnOnce(&mut Book) -> bool) -> bool {
+        let mut book = self.book();
+        let changed = change(&mut book);
+        if changed {
+            book.changed = true;
+            book.revision += 1;
+            self.changed.notify_one();
+        }
+        changed
+    }
+
+    fn save(&self) -> io::Result<()> {
+        let closed = self.closed.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if *closed {
+            return Ok(());
+        }
+        self.write()
+    }
+
+    fn write(&self) -> io::Result<()> {
+        let text = {
+            let mut book = self.book();
+            book.changed = false;
+            let sessions: Vec<_> = book.by_start().into_iter().map(|(_, entry)| entry).collect();
+            json!({"format": FORMAT, "version": 1, "sessions": sessions, "notes": book.notes}).to_string()
+        };
+        settings::write_bytes(&self.path, text.as_bytes()).inspect_err(|_| self.book().changed = true)
+    }
+
+    /// The app closes: keep the live session as it is now.
+    pub fn close(&self) {
+        let mut closed = self.closed.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        *closed = true;
+        let changed = self.book().changed;
+        if let (true, Err(problem)) = (changed, self.write()) {
+            eprintln!("Could not save the logbook: {problem}");
+        }
+    }
+
+    /// The session being played, saved now and then.
+    pub fn update_live(&self, entry: Value) {
+        let Some(id) = entry["id"].as_str().map(str::to_owned) else { return };
+        let mut save = false;
+        self.change(|book| {
+            book.live = Some(id.clone());
+            if book.sessions.get(&id).is_some_and(|known| !is_live(known)) {
+                return false; // already read whole from logbackups
+            }
+            let changed = book.put(&id, entry);
+            save = changed && book.live_saved.is_none_or(|at| at.elapsed() >= LIVE_SAVE);
+            if save {
+                book.live_saved = Some(Instant::now());
+            }
+            changed
+        });
+        if save {
+            let _ = self.save(); // tried again at the next change
+        }
+    }
+
+    /// Read the past sessions that are not in the logbook yet, or were read by an older reader or while they
+    /// were being played. Returns how many were read.
+    pub fn import(&self, logs: &[(&'static str, PathBuf)]) -> usize {
+        let todo: Vec<_> = {
+            let book = self.book();
+            let read = |(_, entry): &(&String, &Value)| entry["reader"] == READER_VERSION && !is_live(entry);
+            let done: HashSet<_> = book.sessions.iter().filter(read).map(|(id, _)| session_name(id)).collect();
+            logs.iter().filter(|(_, path)| backup_name(path).is_some_and(|name| !done.contains(name.as_str()))).collect()
+        };
+        let importing = |done: Option<usize>| {
+            self.book().importing = done.map(|done| (done, todo.len()));
+            self.changed.notify_one();
+        };
+        for (index, (branch, path)) in todo.iter().enumerate() {
+            importing(Some(index));
+            let mut reader = SessionReader::default();
+            if game_log::read_lines(path, |line| reader.feed(line)).is_ok()
+                && let Some(entry) = reader.entry(branch, backup_name(path).as_deref(), true)
+            {
+                let id = entry["id"].as_str().unwrap_or_default().to_owned();
+                self.change(|book| book.put(&id, entry));
+            }
+            if (index + 1).is_multiple_of(SAVE_EVERY) {
+                let _ = self.save(); // saved whole at the end
+            }
+        }
+        if !todo.is_empty() {
+            importing(None);
+            self.change(|_| true); // the windows fetch it once more, with nothing being read
+        }
+        if (self.change(Book::merge_copies) || !todo.is_empty())
+            && let Err(problem) = self.save()
+        {
+            eprintln!("Could not save the logbook: {problem}");
+        }
+        todo.len()
+    }
+
+    /// For the state message: small, so every window knows when to fetch the rest again.
+    pub fn status(&self) -> Value {
+        let book = self.book();
+        json!({"revision": book.revision, "sessions": book.sessions.len(), "importing": importing_view(&book)})
+    }
+
+    /// Every entry, newest first, with its note.
+    fn view(&self) -> Value {
+        let book = self.book();
+        let sessions = book.by_start().into_iter().rev().map(|(id, entry)| {
+            let followed = book.live.as_ref() == Some(id);
+            let mut entry = entry.clone();
+            // unclosed: saved while it was played, but no longer followed and not read whole yet.
+            entry["unclosed"] = (is_live(&entry) && !followed).into();
+            entry["live"] = (is_live(&entry) && followed).into();
+            entry["note"] = json!(book.notes.get(id).map_or("", String::as_str));
+            entry
+        });
+        let sessions: Vec<_> = sessions.collect();
+        json!({"revision": book.revision, "importing": importing_view(&book), "sessions": sessions})
+    }
+
+    /// An empty note is removed.
+    fn set_note(&self, id: &str, text: &str) -> Result<(), Failure> {
+        let found = self.change(|book| {
+            if !book.sessions.contains_key(id) {
+                return false;
+            }
+            match text.trim() {
+                "" => book.notes.remove(id),
+                text => book.notes.insert(id.into(), text.into()),
+            };
+            true
+        });
+        if !found {
+            return Err(Failure(StatusCode::NOT_FOUND, "No such session.".into()));
+        }
+        self.save().map_err(|problem| Failure::broken("Could not save the note", problem))
+    }
+}
+
+fn importing_view(book: &Book) -> Value {
+    book.importing.map_or(Value::Null, |(done, total)| json!({"done": done, "total": total}))
+}
+
+pub fn routes() -> Router<Shared> {
+    Router::new().route("/api/logbook", get(get_logbook)).route("/api/logbook/note", post(set_note))
+}
+
+/// With the names the game shows for the ships and items in it, once they are read.
+async fn get_logbook(State(app): State<Shared>) -> Json<Value> {
+    let mut view = app.logbook.view();
+    let names = app.branch_tables().map(|tables| names(&view, &tables)).unwrap_or_default();
+    view["names"] = names.into();
+    Json(view)
+}
+
+fn names(view: &Value, tables: &Tables) -> Map<String, Value> {
+    let each = |list: &'static str| move |session: &'_ Value| session[list].as_array().cloned().unwrap_or_default();
+    let mut names = Map::new();
+    for session in view["sessions"].as_array().into_iter().flatten() {
+        let lost = each("lost")(session).into_iter().map(|mut ship| ship["ship"].take());
+        let bought = each("purchases")(session).into_iter().map(|mut item| item["item"].take());
+        for class in each("ships")(session).into_iter().chain(lost).chain(bought) {
+            if let Value::String(class) = class
+                && !names.contains_key(&class)
+                && let Some(name) = tables.name(&class)
+            {
+                names.insert(class, name["name"].clone());
+            }
+        }
+    }
+    names
+}
+
+async fn set_note(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value>, Failure> {
+    let (Some(id), Some(text)) = (body["id"].as_str(), body["text"].as_str()) else {
+        return Err("Expected {id, text}.".into());
+    };
+    if text.chars().count() > MAX_NOTE {
+        return Err(format!("A note holds at most {MAX_NOTE} characters.").into());
+    }
+    app.logbook.set_note(id, text)?;
+    Ok(Json(json!({"ok": true})))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MISSION: &str = "11111111-2222-3333-4444-555555555555";
+
+    fn cases() -> Value {
+        serde_json::from_str(include_str!("../tests/data/game_log.json")).unwrap()
+    }
+
+    #[test]
+    fn the_entries_are_the_python_apps() {
+        for case in cases()["logs"].as_array().unwrap() {
+            let mut reader = SessionReader::default();
+            for line in case["lines"].as_array().unwrap() {
+                reader.feed(line.as_str().unwrap());
+            }
+            assert_eq!(json!(reader.entry("PTU", None, true)), case["entry"], "{}", case["name"]);
+            assert_eq!(json!(reader.entry("LIVE", Some("x"), false)), case["live"], "{}", case["name"]);
+        }
+    }
+
+    fn book(path: &Path) -> Logbook {
+        Logbook::load(path.into(), Arc::default())
+    }
+
+    fn ids(logbook: &Logbook) -> Vec<String> {
+        logbook.book().sessions.keys().cloned().collect()
+    }
+
+    #[test]
+    fn copies_merge_like_the_python_app() {
+        let folder = settings::test_folder();
+        let path = folder.join("logbook.json");
+        for case in cases()["merges"].as_array().unwrap() {
+            settings::write(&path, &case["before"]).unwrap();
+            assert_eq!(book(&path).import(&[]), 0);
+            let after = settings::read(&path).unwrap().unwrap();
+            assert_eq!(after["notes"], case["after"]["notes"]);
+            let ids = |data: &Value| -> std::collections::BTreeSet<String> {
+                data["sessions"].as_array().unwrap().iter().map(|entry| entry["id"].as_str().unwrap().into()).collect()
+            };
+            assert_eq!(ids(&after), ids(&case["after"]));
+        }
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    fn session(name: &str, day: u8) -> String {
+        let time = format!("<2026-11-{day:02}T10:00:00.000Z>");
+        format!(
+            "{time} BackupNameAttachment=\" {name}\"  -- used by backup system\r\n\
+             {time} FileVersion: 4.10.200.1\r\n\
+             {time} [Notice] SendCommsNotification +Missions.MissionType.Delivery,+Missions.CommsNotifications.MissionAccept \
+             - [c] - Mission: [{MISSION}] [Team]\r\n"
+        )
+    }
+
+    fn live(name: &str, day: u8) -> Value {
+        let mut reader = SessionReader::default();
+        session(name, day).lines().for_each(|line| reader.feed(line));
+        reader.entry("LIVE", None, false).unwrap()
+    }
+
+    const DAYS: [&str; 4] = ["Build(1) 01 Nov", "Build(1) 02 Nov", "Build(1) 03 Nov", "Build(1) 04 Nov"];
+
+    fn keep_log(game: &Path, branch: &str, day: u8) {
+        let name = DAYS[usize::from(day) - 1];
+        let folder = game.join(branch).join("logbackups");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(format!("Game {name}.log")), session(name, day)).unwrap();
+        fs::write(folder.join(format!("PSOCacheGen {name}.log")), "<2026-11-02T10:00:00.000Z> not a session").unwrap();
+    }
+
+    #[test]
+    fn the_history_is_read_once_and_the_notes_stay() {
+        let game = settings::test_folder();
+        let path = game.join("settings/logbook.json");
+        keep_log(&game, "LIVE", 1);
+        keep_log(&game, "LIVE", 2);
+        let logs = || past_logs(std::slice::from_ref(&game));
+        let logbook = book(&path);
+        assert_eq!(logbook.import(&logs()), 2);
+        assert_eq!(logbook.status()["importing"], Value::Null);
+        assert_eq!(book(&path).import(&logs()), 0, "nothing new: nothing read");
+        let id = format!("LIVE/{}", DAYS[0]);
+        logbook.set_note(&id, "  Cargo lost near Yéla.  ").unwrap();
+        assert_eq!(logbook.set_note("LIVE/nothing", "x").unwrap_err().0, StatusCode::NOT_FOUND);
+        logbook.book().sessions.get_mut(&id).unwrap()["reader"] = 0.into();
+        assert_eq!(logbook.import(&logs()), 1, "read by an older version");
+
+        // A copy in another branch's folder is the same session.
+        keep_log(&game, "PTU", 1);
+        assert_eq!(logbook.import(&logs()), 0);
+        let again = book(&path);
+        let view = again.view();
+        let seen = |index: usize, key: &str| view["sessions"][index][key].clone();
+        assert_eq!([seen(0, "id"), seen(1, "id")], [json!(format!("LIVE/{}", DAYS[1])), json!(id)], "newest first");
+        assert_eq!([seen(0, "note"), seen(1, "note")], [json!(""), json!("Cargo lost near Yéla.")]);
+        assert_eq!(view["sessions"][0]["missions"][0]["state"], "interrupted");
+        again.set_note(&id, " ").unwrap();
+        assert!(book(&path).book().notes.is_empty());
+        fs::remove_dir_all(game).unwrap();
+    }
+
+    #[test]
+    fn the_live_session_is_read_again_once_in_logbackups() {
+        let game = settings::test_folder();
+        let path = game.join("settings/logbook.json");
+        let logbook = book(&path);
+        logbook.update_live(live(DAYS[2], 3));
+        logbook.update_live(live(DAYS[3], 4));
+        let flags = |logbook: &Logbook| {
+            let view = logbook.view();
+            let flag = |entry: &Value| (entry["live"] == true, entry["unclosed"] == true);
+            view["sessions"].as_array().unwrap().iter().map(flag).collect::<Vec<_>>()
+        };
+        assert_eq!(flags(&logbook), [(true, false), (false, true)], "only the log followed now is live");
+        logbook.close();
+        assert_eq!(flags(&book(&path)), [(false, true), (false, true)], "after a restart, until the log is followed");
+
+        let logbook = book(&path);
+        keep_log(&game, "LIVE", 4);
+        assert_eq!(logbook.import(&past_logs(std::slice::from_ref(&game))), 1);
+        logbook.update_live(live(DAYS[3], 4));
+        assert_eq!(flags(&logbook), [(false, false), (false, true)], "the finished entry stays");
+        assert_eq!(ids(&logbook).len(), 2);
+        fs::remove_dir_all(game).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_file_starts_an_empty_logbook_and_is_kept_aside() {
+        let folder = settings::test_folder();
+        let path = folder.join("logbook.json");
+        settings::write_bytes(&path, b"{not json").unwrap();
+        assert!(ids(&book(&path)).is_empty());
+        assert_eq!(fs::read(folder.join("logbook.damaged.json")).unwrap(), b"{not json");
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn names() {
+        assert_eq!(ship_class("RSI_Constellation_Mk5_Centaurus_123456"), "RSI_Constellation_Mk5_Centaurus");
+        assert_eq!(ship_class("ANVL_Hornet_F7CS_Mk2"), "ANVL_Hornet_F7CS_Mk2");
+        assert_eq!(backup_name(Path::new("Game Build(1) 01 Dec 26 (21 00 00).log")).as_deref(), Some("Build(1) 01 Dec 26 (21 00 00)"));
+        assert_eq!(backup_name(Path::new("PSOCacheGen Build(1).log")), None);
+    }
+}

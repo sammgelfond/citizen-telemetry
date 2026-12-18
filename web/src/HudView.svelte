@@ -15,7 +15,7 @@
   /**
    * One HUD window's page (`?hud=ID`, opened by hud_windows.py): the HUD's widgets on its 48×27
    * grid, over a see-through window. It only shows: no key, no sound, no editing. While MOVE HUDS
-   * is on, the window takes the mouse and a drag anywhere moves it (pywebview's easy drag).
+   * is on, the window takes the mouse and a drag anywhere but its corner moves it (startDrag).
    */
   let { hudId }: { hudId: string } = $props();
 
@@ -88,6 +88,16 @@
     void sendSize();
   }
 
+  /** The mouse went down during MOVE HUDS: the server has Windows drag this window. */
+  function startDrag(event: PointerEvent): void {
+    if (!moving || event.button !== 0 || (event.target as Element).closest("button")) return;
+    void fetch("/api/huds/drag", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: hudId })
+    }).catch(() => undefined);
+  }
+
   async function loadHud(): Promise<void> {
     try {
       const response = await fetch("/api/huds");
@@ -150,7 +160,7 @@
 <!-- Its show condition false: nothing is drawn (the window stays, see-through), except during
      MOVE HUDS, so that it can be placed. -->
 {#if hud && (moving || (!off && hudVisible(hud.show, values)))}
-  <main class="hud-window-page" aria-label={hud.name}>
+  <main class="hud-window-page" aria-label={hud.name} onpointerdown={startDrag}>
     <HudFace {hud} {values} {live} {moving} onresize={resize} />
   </main>
 {/if}

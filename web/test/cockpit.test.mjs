@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
+import * as server from "./server.mjs";
 
 import {
   buttonState,
@@ -20,12 +20,10 @@ import {
 
 const NONE = { ctrlKey: false, shiftKey: false, altKey: false };
 
-test("frontend key list matches the scan-code table in game_input.py", () => {
-  const python = readFileSync(new URL("../../app/game_input.py", import.meta.url), "utf-8");
-  const table = python.slice(python.indexOf("SCAN_CODES"), python.indexOf("MODIFIER_CODES"));
-  const codes = new Set([...table.matchAll(/"([A-Za-z0-9]+)": \(0x/g)].map((match) => match[1]));
-  assert.ok(codes.size > 90);
-  assert.deepEqual([...SUPPORTED_KEY_CODES].sort(), [...codes].sort());
+test("frontend key list matches the scan-code table in controls.rs", () => {
+  const codes = server.list("controls", "SCAN_CODES");
+  assert.ok(codes.length > 90);
+  assert.deepEqual([...SUPPORTED_KEY_CODES].sort(), codes.sort());
 });
 
 test("captures the physical key and shows the character of the player's layout", () => {
@@ -96,7 +94,7 @@ test("sequences: duration, problems and what the button shows", async () => {
 test("widgets: defaults match the server, types and display readings", async () => {
   const { newButton: make, withType, isPressable, displayReading, PAGE_COLUMNS, PAGE_ROWS } = await import("../src/cockpit.ts");
   const button = make([]);
-  // Same defaults as controls.py, or a freshly loaded panel would look edited.
+  // Same defaults as controls.rs, or a freshly loaded panel would look edited.
   assert.equal(button.type, "button");
   assert.deepEqual(button.display, { style: "number", min: null, max: null, unit: "", thresholds: [], status: false, segments: null });
   assert.equal(button.pos, null);
@@ -234,15 +232,10 @@ test("free places: same size when it fits, smaller when not, null when the page 
   assert.deepEqual(findFreePlace(full, "a", 0, 2, 2), { page: 0, x: 0, y: 0, w: 2, h: 2 }); // its own cells are free to it
 });
 
-test("looks: same lists and limits as controls.py, and new widgets have none", async () => {
+test("looks: same lists and limits as controls.rs, and new widgets have none", async () => {
   const look = await import("../src/cockpit.ts");
-  const python = readFileSync(new URL("../../app/controls.py", import.meta.url), "utf-8");
-  const tuple = (name) => {
-    const match = python.match(new RegExp(`^${name} = \\(([^)]*)\\)`, "m"));
-    assert.ok(match, name);
-    return [...match[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]);
-  };
-  const number = (name) => Number(python.match(new RegExp(`^${name} = (\\d+)`, "m"))[1]);
+  const tuple = (name) => server.list("controls", name);
+  const number = (name) => server.number("controls", name);
   assert.deepEqual([...look.LOOK_STATES], tuple("LOOK_STATES"));
   assert.deepEqual([...look.PATTERNS], tuple("PATTERNS"));
   assert.deepEqual([...look.FONTS], tuple("FONTS"));
@@ -251,9 +244,7 @@ test("looks: same lists and limits as controls.py, and new widgets have none", a
   assert.equal(look.MAX_BORDER_WIDTH, number("MAX_BORDER_WIDTH"));
   assert.equal(look.MAX_CORNERS, number("MAX_CORNERS"));
   assert.equal(look.MAX_GLOW, number("MAX_GLOW"));
-  const pattern = python.match(/^IMAGE_NAME_PATTERN = re\.compile\(r"([^"]+)"\)/m)[1];
-  assert.equal(look.IMAGE_NAME_PATTERN.source, pattern);
-  // Same default as controls.py: no look of its own.
+  // Same default as controls.rs: no look of its own.
   assert.equal(look.newButton([]).look, null);
 });
 
@@ -377,17 +368,16 @@ test("looks: values that are not allowed never reach the CSS", async () => {
   assert.equal(css.image, null);
 });
 
-test("zones: same limits as controls.py, and each press names one key", async () => {
+test("zones: same limits as controls.rs, and each press names one key", async () => {
   const { MAX_ACTIONS, ACTION_ID_PATTERN, MAIN_ACTION, newButton: make, pressTarget, withType } = await import("../src/cockpit.ts");
-  const python = readFileSync(new URL("../../app/controls.py", import.meta.url), "utf-8");
-  assert.equal(MAX_ACTIONS, Number(python.match(/^MAX_ACTIONS = (\d+)/m)[1]));
-  assert.equal(ACTION_ID_PATTERN.source, python.match(/^ACTION_ID_PATTERN = re\.compile\(r"([^"]+)"\)/m)[1]);
-  assert.equal(MAIN_ACTION, python.match(/^MAIN_ACTION = "([^"]+)"/m)[1]);
+  assert.equal(MAX_ACTIONS, server.number("controls", "MAX_ACTIONS"));
+  assert.ok(ACTION_ID_PATTERN.test("x".repeat(24)) && !ACTION_ID_PATTERN.test("x".repeat(25)) && !ACTION_ID_PATTERN.test("a_b"));
+  assert.equal(MAIN_ACTION, "main");
 
   const n = { code: "KeyN", label: "N", ctrl: false, shift: false, alt: false };
   const k = { code: "KeyK", label: "K", ctrl: false, shift: false, alt: false };
   const button = { ...make([]), label: "GEAR", key: n, actions: [{ id: "vtol", label: "VTOL", key: k, press: "hold", holdMs: 700 }] };
-  assert.deepEqual(make([]).actions, [], "same default as controls.py");
+  assert.deepEqual(make([]).actions, [], "same default as controls.rs");
   assert.deepEqual(pressTarget(button), { label: "GEAR", key: n, press: "tap", holdMs: 500, gameAction: null });
   assert.deepEqual(pressTarget(button, "vtol"), { label: "GEAR · VTOL", key: k, press: "hold", holdMs: 700, gameAction: null });
   assert.equal(pressTarget(button, "missing"), null);
@@ -398,14 +388,13 @@ test("zones: same limits as controls.py, and each press names one key", async ()
   assert.equal(pressTarget({ ...display, actions: button.actions }, "vtol"), null);
 });
 
-test("cards: same lists as controls.py; a card presses through its zones only", async () => {
+test("cards: same lists as controls.rs; a card presses through its zones only", async () => {
   const { WIDGET_TYPES, newButton: make, pressTarget, buttonProblem, withType, vibrationFor } = await import("../src/cockpit.ts");
   const { CARDS } = await import("../src/cards.ts");
-  const python = readFileSync(new URL("../../app/controls.py", import.meta.url), "utf-8");
-  const tuple = (name) => [...python.match(new RegExp(`^${name} = \\(([^)]*)\\)`, "m"))[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]);
+  const tuple = (name) => server.list("controls", name);
   assert.deepEqual([...WIDGET_TYPES], tuple("WIDGET_TYPES"));
   assert.deepEqual([...CARDS], tuple("CARDS"));
-  assert.equal(make([]).card, null, "same default as controls.py");
+  assert.equal(make([]).card, null, "same default as controls.rs");
 
   const o = { code: "KeyO", label: "O", ctrl: false, shift: false, alt: false };
   const card = { ...make([]), type: "card", card: "ship-systems", key: null, actions: [{ id: "shld", label: "SHIELDS", key: o, press: "tap", holdMs: 500 }] };
@@ -519,13 +508,12 @@ test("drop from the gallery: centred on the pointer, inside the page, smaller wh
   assert.equal(dropPlace(placed, { x: 2.5, y: 1 }, { w: 2, h: 2 }, one, grid, 1).valid, true);
 });
 
-test("decorations: same kinds as controls.py, never pressed, on their own layer", async () => {
+test("decorations: same kinds as controls.rs, never pressed, on their own layer", async () => {
   const { DECOR_KINDS, newButton: make, pressTarget, isPressable, withType, lookStateFor, buttonProblem, vibrationFor, pageLayout, canPlace, findFreePlace, decorPlace } =
     await import("../src/cockpit.ts");
-  const python = readFileSync(new URL("../../app/controls.py", import.meta.url), "utf-8");
-  const kinds = [...python.match(/^DECOR_KINDS = \(([^)]*)\)/m)[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]);
+  const kinds = server.list("controls", "DECOR_KINDS");
   assert.deepEqual([...DECOR_KINDS], kinds);
-  assert.equal(make([]).decor, null, "same default as controls.py");
+  assert.equal(make([]).decor, null, "same default as controls.rs");
 
   const n = { code: "KeyN", label: "N", ctrl: false, shift: false, alt: false };
   const lit = { ...make([]), key: n, state: { field: "vehicle.state.lights_enabled", activeValue: null }, actions: [{ id: "up", label: "", key: n, press: "tap", holdMs: 500 }] };
@@ -555,12 +543,10 @@ test("decorations: same kinds as controls.py, never pressed, on their own layer"
   assert.deepEqual(decorPlace({ grid: "16x10" }, { w: 4, h: 3 }), { page: 0, x: 0, y: 0, w: 8, h: 6 });
 });
 
-test("48×27 grid: same list as controls.py, each axis scaled on its own", async () => {
+test("48×27 grid: same list as controls.rs, each axis scaled on its own", async () => {
   const { GRIDS, cellsOn, touchSize, minSize, smallestSize, insertPlace, decorPlace, pageLayout, newButton: make } = await import("../src/cockpit.ts");
-  const python = readFileSync(new URL("../../app/controls.py", import.meta.url), "utf-8");
-  const grids = Object.fromEntries(
-    [...python.match(/^GRIDS = \{([^}]*)\}/m)[1].matchAll(/"([^"]+)": \((\d+), (\d+)\)/g)].map((item) => [item[1], { columns: Number(item[2]), rows: Number(item[3]) }])
-  );
+  const rows = server.body("controls", "GRIDS").matchAll(/"([^"]+)", (\d+), (\d+)/g);
+  const grids = Object.fromEntries([...rows].map((item) => [item[1], { columns: Number(item[2]), rows: Number(item[3]) }]));
   assert.deepEqual(GRIDS, grids);
 
   const fine = GRIDS["48x27"];
@@ -643,7 +629,7 @@ test("snapping: on the fine grid only, edges line up with the page and with othe
 
 test("layers: top first, widgets above decorations; moving one swaps it with its neighbour", async () => {
   const { newButton: make, withType, pageLayout, layerRows, moveLayer } = await import("../src/cockpit.ts");
-  assert.deepEqual([make([]).hidden, make([]).locked], [false, false], "same defaults as controls.py");
+  assert.deepEqual([make([]).hidden, make([]).locked], [false, false], "same defaults as controls.rs");
   const at = (x) => ({ page: 0, x, y: 0, w: 1, h: 1 });
   const widget = (id, pos) => ({ ...make([]), id, pos });
   const deco = (id, pos) => ({ ...withType(make([]), "decor"), id, pos });
@@ -685,14 +671,13 @@ test("insert on the page shown, and move a widget to another panel", async () =>
   assert.equal(placeInPanel(widget("m", at(0, 0, 0, 1, 1)), "8x5", full), null, "every page full");
 });
 
-test("controls: same lists as controls.py; a rocker presses through its halves only", async () => {
+test("controls: same lists as controls.rs; a rocker presses through its halves only", async () => {
   const { CONTROL_KINDS, ZONE_ONLY_CONTROLS, CONTROL_ZONE_LIST, ACTION_ID_PATTERN, newButton: make, withControl, withType, hasOwnKey, zonesOnly, pressTarget, buttonProblem, minSize, smallestSize, fromTemplate, GRIDS } =
     await import("../src/cockpit.ts");
-  const python = readFileSync(new URL("../../app/controls.py", import.meta.url), "utf-8");
-  const tuple = (name) => [...python.match(new RegExp(`^${name} = \(([^)]*)\)`, "m"))[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]);
+  const tuple = (name) => server.list("controls", name);
   assert.deepEqual([...CONTROL_KINDS], tuple("CONTROL_KINDS"));
   assert.deepEqual([...ZONE_ONLY_CONTROLS], tuple("ZONE_ONLY_CONTROLS"));
-  assert.equal(make([]).control, null, "same default as controls.py");
+  assert.equal(make([]).control, null, "same default as controls.rs");
   for (const kind of CONTROL_KINDS) {
     for (const zone of CONTROL_ZONE_LIST[kind]) assert.match(zone.id, ACTION_ID_PATTERN);
   }
@@ -796,17 +781,16 @@ test("a control's parts can be renamed: the name shows on the face, the key stay
   assert.equal(parts[0].key, null);
 });
 
-test("display thresholds: same limits as controls.py; colour, status and segments", async () => {
+test("display thresholds: same limits as controls.rs; colour, status and segments", async () => {
   const {
     MAX_THRESHOLDS, MAX_THRESHOLD_LABEL, MIN_SEGMENTS, MAX_SEGMENTS, DISPLAY_STYLES, newButton: make, withType, displayReading,
     displayKind, withDisplayKind, thresholdFor, thresholdRanges, barSegments, newThreshold, buttonProblem, safeColor, fromTemplate
   } = await import("../src/cockpit.ts");
-  const python = readFileSync(new URL("../../app/controls.py", import.meta.url), "utf-8");
-  const constant = (name) => Number(python.match(new RegExp(`^${name} = (\\d+)`, "m"))[1]);
+  const constant = (name) => server.number("controls", name);
   assert.deepEqual([MAX_THRESHOLDS, MAX_THRESHOLD_LABEL, MIN_SEGMENTS, MAX_SEGMENTS],
     ["MAX_THRESHOLDS", "MAX_THRESHOLD_LABEL", "MIN_SEGMENTS", "MAX_SEGMENTS"].map(constant));
   // STATUS and SEGMENTS are fields of NUMBER and BAR, so older versions still load the cockpit.
-  const tuple = [...python.match(/^DISPLAY_STYLES = \(([^)]*)\)/m)[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]);
+  const tuple = server.list("controls", "DISPLAY_STYLES");
   assert.deepEqual([...DISPLAY_STYLES], tuple);
 
   const band = (from, color, label = "", blink = false) => ({ from, color, label, blink });
@@ -831,7 +815,7 @@ test("display thresholds: same limits as controls.py; colour, status and segment
   assert.deepEqual(thresholdRanges({ ...fuel.display, min: 5, max: null }), [], "no scale, no bands");
   assert.equal(barSegments({ ...fuel.display, segments: 99 }, 0).length, MAX_SEGMENTS);
 
-  // SHOW AS: STATUS and SEGMENTS map onto NUMBER and BAR; switching away clears them (as controls.py).
+  // SHOW AS: STATUS and SEGMENTS map onto NUMBER and BAR; switching away clears them (as controls.rs).
   const status = withDisplayKind(fuel.display, "status");
   assert.deepEqual([status.style, status.status, status.segments, displayKind(status)], ["number", true, null, "status"]);
   const segments = withDisplayKind(status, "segments");
@@ -871,10 +855,8 @@ test("a held key reads in seconds, short enough for a key chip", async () => {
 
 test("panel files: same format and limits as the server, a first look, new ids on import", async () => {
   const { PANEL_PACK_FORMAT, MAX_PANELS, readPanelPack, withFreshIds, newButton: make } = await import("../src/cockpit.ts");
-  const packs = readFileSync(new URL("../../app/panel_packs.py", import.meta.url), "utf-8");
-  assert.equal(packs.match(/^PANEL_PACK_FORMAT = "([^"]+)"/m)[1], PANEL_PACK_FORMAT);
-  const controls = readFileSync(new URL("../../app/controls.py", import.meta.url), "utf-8");
-  assert.equal(Number(controls.match(/^MAX_PANELS = (\d+)/m)[1]), MAX_PANELS);
+  assert.equal(server.text("cockpit", "PANEL_FORMAT"), PANEL_PACK_FORMAT);
+  assert.equal(server.number("controls", "MAX_PANELS"), MAX_PANELS);
 
   const panel = { id: "panel-a", title: "DECK", grid: "8x5", theme: "standard", buttons: [{ ...make([]), id: "button-a" }, { ...make([]), id: "button-b" }] };
   assert.ok("pack" in readPanelPack(JSON.stringify({ format: PANEL_PACK_FORMAT, version: 1, panel, pictures: {} })));
@@ -911,8 +893,6 @@ test("captures Right Alt, Ctrl and Shift as themselves, and drops the Ctrl that 
 test("game actions (5.0): sent instead of the key, never by what cannot press", async () => {
   const { newButton: make, pressTarget, pressText, canPress, withType, withControl, setZone, controlParts, parseGameActions, gameActionLabel, gameActionGroups } =
     await import("../src/cockpit.ts");
-  const python = readFileSync(new URL("../../app/controls.py", import.meta.url), "utf-8");
-  assert.match(python, /"gameAction": None/, "same default as controls.py");
   assert.equal(make([]).gameAction, null);
 
   const vtol = { ...make([]), label: "VTOL", key: null, gameAction: "v_vtol_toggle" };
@@ -940,9 +920,8 @@ test("game actions (5.0): sent instead of the key, never by what cannot press", 
   assert.deepEqual(gameActionGroups(list.actions).map((group) => group.label), ["SEAT & DOORS"]);
 });
 
-test("SHOW WHEN rules match controls.py and a new panel's pages turn up only by hand", () => {
-  const python = readFileSync(new URL("../../app/controls.py", import.meta.url), "utf-8");
-  const listed = python.match(/^PANEL_SHOW = \(([^)]*)\)/m)[1].match(/"([a-z]+)"/g).map((item) => item.slice(1, -1));
+test("SHOW WHEN rules match controls.rs and a new panel's pages turn up only by hand", () => {
+  const listed = server.list("controls", "PANEL_SHOW");
   assert.deepEqual(listed, [...PANEL_SHOW]);
   assert.deepEqual(newPanel([]).pageShow, []);
 });

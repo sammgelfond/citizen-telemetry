@@ -1,0 +1,65 @@
+# Plan
+
+Goal: the whole app in Rust, to replace the Python one (decided 2026-12-18: a full port, no longer a trial).
+The Python app stays the one players get until the Rust one does everything it does.
+
+## Choices
+
+- Window: Tauri 2 (WebView2, like today). Interface: the existing Svelte 5 code, copied at step 2.
+- Server for the windows and the phone: axum, same routes and messages as the Python app.
+- Telemetry: tonic + prost-reflect (the schema is read from the game's .exe at run time).
+- Windows parts (keys, HUD key, window styles): the `windows` crate.
+- Settings stay in `%LOCALAPPDATA%\CitizenTelemetryRust` until step 12.
+
+## Steps
+
+- [x] 0. Install the tools: Rust (rustup, 1.100.1) and the Visual Studio 2022 C++ Build Tools (2026-12-18).
+- [x] 1. Measure the Python app (2026-12-18, below).
+- [x] 2. Core: a window, the telemetry from the fake game (`../citizen_telemetry/tools/perf/fake_game.py`), the
+      DASHBOARD live (2026-12-18; code in `src-tauri/`, its window is the real app, not a test).
+      Build: `npm ci && npm run build` in `web/`, then `cargo build --release` in `src-tauri/`.
+      Parts not ported answer 404 or an empty state: `Live::message()` in `server.rs`.
+- [ ] 3. One see-through HUD window, clicks going through, never taking the focus from the game. Written and checked
+      over a fake game window (2026-12-18): the built-in FLIGHT HUD, shown from the HUDS tab, MOVE HUDS, size.
+      Still to check: dragging it by hand, and in the real game.
+- [x] 4. Settings: layouts, grid, themes, welcome, animations, game folder, sounds and alerts, voices, telemetry
+      logs (2026-12-18). Sound profiles (`saves`) and `logs` are in the settings folder for now; the Python app has
+      them beside its .exe: choose at step 11.
+- [x] 5. The game's schema and passphrase, reconnections (2026-12-18, made-up files; not yet with the real game).
+      Tools and end-to-end tests set `CT_GAME_FOLDER` to a made-up folder: never the player's game.
+- [ ] 6. Cockpit:
+  - [x] panels, editor, profiles per ship, templates, panel files, images; HUDs made, edited, exported and imported
+        (2026-12-18). Same answers as the Python app on 290 made-up cockpits and HUDs (`tools/controls_cases.py`).
+  - [x] keys, sequences, game actions, keybinds (FROM GAME, with the defaults read from `Data.p4k`) (2026-12-18).
+        Checked with a fake keyboard, a fake game and a made-up archive: with `CT_GAME_FOLDER` set, the app only
+        prints the keys.
+  - [ ] the player's try in game: a real key, a game action (5.0), FROM GAME with the real `Data.p4k`.
+- [x] 7. Game.log: missions, injuries, logbook (2026-12-18). Same answers as the Python app on made-up logs, tracked
+      contracts and logbooks (`tools/game_log_cases.py`); not yet with the player's real logs.
+      Unlike the Python app, a damaged `logbook.json` is kept aside (`logbook.damaged.json`) with its notes.
+- [x] 8. Game data (p4k): mission texts, item names, ship specs. Ship pictures (2026-12-18). Same answers as the Python
+      app on made-up databases (`tools/game_tables_cases.py`); not yet with the real `Data.p4k`.
+      Unlike the Python app, the database is read once for the three tables, kept in one file (`game-tables-LIVE.json`).
+      Memory: the whole database is held during that reading, after a patch; then 7 to 16 MB (private), the most with
+      30,000 made-up names.
+- [ ] 9. Detached windows, every HUD feature, the HUD key.
+- [ ] 10. Phone access.
+- [ ] 11. Bug report, packaging, installer. Measure against the Python app, in the same session.
+- [ ] 12. Updates from the Python app: same asset names, `--apply-update PID DIR`, settings kept.
+
+The new look (ship in the centre) and 3D come after that.
+
+## Measurements
+
+Python app from the sources (`a8fa6da`, Python 3.15.2, WebView2 159.0.4402.55, 16 logical cores), 2026-12-18.
+DASHBOARD, fake game, no game data. RAM is the private working set; CPU is % of ONE core.
+
+| | Python RAM | Python CPU | WebView2 RAM | WebView2 CPU |
+|---|---|---|---|---|
+| Not connected | ~63 MB | < 1 % | ~105 MB | 0-4 % |
+| Live, 10 frames/s | ~67 MB | 2-3 % (once 9 %) | 140-172 MB | 13-19 % |
+| Live, 20 frames/s | ~68 MB | 3-5 % | 173-195 MB | 10-24 % |
+
+Start: window after about 1.1 s, page running after about 1.4 s. The live rows rest on three runs only: in three
+others the page was not drawn (cause unknown) and they were left out. `tools/perf/measure_app.py` measures again;
+its window-state record was never run to the end.

@@ -1,0 +1,256 @@
+//! SETTINGS: the small choices (theme, animations, AUTO views, WELCOME), the game folder, the passphrase.
+//! Each has its own file, as in the Python app.
+
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    sync::atomic::Ordering,
+};
+
+use axum::{
+    Json, Router,
+    extract::State,
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use serde_json::{Value, json};
+
+use crate::{
+    game,
+    server::{Body, Shared, error, read_error},
+    settings,
+};
+
+/// Keep in step with APP_THEMES in web/src/appThemes.ts (a test checks it).
+const THEMES: [&str; 8] = ["brass", "salvage", "frontline", "strike", "explorer", "hauler", "prestige", "starliner"];
+
+const DASHBOARD_AUTO: &str = "dashboard-views.json";
+const COCKPIT_AUTO: &str = "cockpit-auto.json";
+const ANIMATIONS: &str = "animations.json";
+const THEME: &str = "app-theme.json";
+const WELCOME: &str = "welcome.json";
+
+pub struct Preferences {
+    pub dashboard_auto: bool,
+    pub cockpit_auto: bool,
+    pub animations: bool,
+    pub theme: &'static str,
+    pub welcome: bool,
+}
+
+impl Preferences {
+    /// What is saved; whatever is missing or unreadable keeps its default.
+    pub fn load(folder: &Path) -> Self {
+        let saved = |file: &str| settings::read(&folder.join(file)).ok().flatten().unwrap_or_default();
+        let on = |file: &str, key: &str| saved(file)[key] != false;
+        Self {
+            dashboard_auto: on(DASHBOARD_AUTO, "autoSwitch"),
+            cockpit_auto: on(COCKPIT_AUTO, "autoSwitch"),
+            animations: on(ANIMATIONS, "enabled"),
+            theme: saved(THEME)["theme"].as_str().and_then(theme).unwrap_or(THEMES[0]),
+            welcome: load_welcome(folder),
+        }
+    }
+}
+
+fn theme(name: &str) -> Option<&'static str> {
+    THEMES.into_iter().find(|known| *known == name)
+}
+
+/// WELCOME shows to a new player until closed: not to one who already has settings here. Its file is
+/// written at once, before this run adds settings that would make it look like an older install.
+fn load_welcome(folder: &Path) -> bool {
+    let path = folder.join(WELCOME);
+    match settings::read(&path) {
+        Ok(Some(data)) => data["done"] == false,
+        Err(_) => false,
+        Ok(None) => {
+            let is_settings = |entry: fs::DirEntry| entry.path().extension().is_some_and(|extension| extension == "json");
+            let new_player = !fs::read_dir(folder).into_iter().flatten().flatten().any(is_settings);
+            if new_player && let Err(problem) = settings::write(&path, &json!({"done": false})) {
+                eprintln!("Could not save the welcome screen setting: {problem}");
+            }
+            new_player
+        }
+    }
+}
+
+pub fn routes() -> Router<Shared> {
+    Router::new()
+        .route("/api/dashboard-views", post(set_dashboard_auto))
+        .route("/api/cockpit-auto", post(set_cockpit_auto))
+        .route("/api/animations", post(set_animations))
+        .route("/api/app-theme", post(set_theme))
+        .route("/api/welcome", post(set_welcome))
+        .route("/api/game-folder", get(get_game_folder).post(set_game_folder))
+        .route("/api/game-folder/browse", post(browse_game_folder))
+        .route("/api/telemetry-passphrase", get(get_passphrase).post(set_passphrase))
+}
+
+/// Save one on/off choice, then show it in every window.
+fn set_flag(app: &Shared, body: &Value, file: &str, key: &str, apply: impl FnOnce(&mut Preferences, bool)) -> Response {
+    let Some(on) = body[key].as_bool() else {
+        return error(StatusCode::BAD_REQUEST, format!("'{key}' must be true or false."));
+    };
+    let data = json!({key: on});
+    if let Err(problem) = settings::write(&app.folder.join(file), &data) {
+        return read_error(format!("Could not save the setting: {problem}"));
+    }
+    app.update(|live| apply(&mut live.preferences, on));
+    Json(data).into_response()
+}
+
+async fn set_dashboard_auto(State(app): State<Shared>, Body(body): Body) -> Response {
+    set_flag(&app, &body, DASHBOARD_AUTO, "autoSwitch", |preferences, on| preferences.dashboard_auto = on)
+}
+
+async fn set_cockpit_auto(State(app): State<Shared>, Body(body): Body) -> Response {
+    set_flag(&app, &body, COCKPIT_AUTO, "autoSwitch", |preferences, on| preferences.cockpit_auto = on)
+}
+
+async fn set_animations(State(app): State<Shared>, Body(body): Body) -> Response {
+    set_flag(&app, &body, ANIMATIONS, "enabled", |preferences, on| preferences.animations = on)
+}
+
+async fn set_welcome(State(app): State<Shared>, Body(body): Body) -> Response {
+    set_flag(&app, &body, WELCOME, "done", |preferences, done| preferences.welcome = !done)
+}
+
+async fn set_theme(State(app): State<Shared>, Body(body): Body) -> Response {
+    let Some(theme) = body["theme"].as_str().and_then(theme) else {
+        return error(StatusCode::BAD_REQUEST, "Unknown app theme.");
+    };
+    if let Err(problem) = settings::write(&app.folder.join(THEME), &json!({"theme": theme})) {
+        return read_error(format!("Could not save the setting: {problem}"));
+    }
+    app.update(|live| live.preferences.theme = theme);
+    Json(json!({"theme": theme})).into_response()
+}
+
+// --- GAME FOLDER ----------------------------------------------------------------------------------
+
+fn game_folder_view(folder: &Path) -> Value {
+    let found: Vec<_> = game::folders(folder)
+        .iter()
+        .map(|found| json!({"folder": found, "branches": game::installed(found)}))
+        .filter(|found| found["branches"] != json!([]))
+        .collect();
+    json!({"chosen": game::chosen_folder(folder), "found": found})
+}
+
+async fn get_game_folder(State(app): State<Shared>) -> Response {
+    Json(game_folder_view(&app.folder)).into_response()
+}
+
+/// Pick the StarCitizen folder by hand (null: search every drive again).
+async fn set_game_folder(State(app): State<Shared>, Body(body): Body) -> Response {
+    let text = match body.get("folder") {
+        None => return error(StatusCode::BAD_REQUEST, "'folder' is missing."),
+        Some(Value::Null) => "",
+        Some(Value::String(text)) => text.trim().trim_matches('"').trim(),
+        Some(_) => return error(StatusCode::BAD_REQUEST, "'folder' must be text or null."),
+    };
+    let chosen = if text.is_empty() { None } else { game::root(Path::new(text)) };
+    if !text.is_empty() && chosen.is_none() {
+        let text = "No Star Citizen install in this folder: pick the StarCitizen folder, the one that holds LIVE.";
+        return error(StatusCode::BAD_REQUEST, text);
+    }
+    match settings::write(&game::folder_path(&app.folder), &json!({"folder": chosen})) {
+        Ok(()) => {
+            app.game_moved.store(true, Ordering::Relaxed);
+            Json(game_folder_view(&app.folder)).into_response()
+        }
+        Err(problem) => read_error(format!("Could not save the setting: {problem}")),
+    }
+}
+
+/// BROWSE…: Windows' own folder picker, over the main window; null when cancelled.
+async fn browse_game_folder(State(app): State<Shared>) -> Response {
+    let mut dialog = rfd::AsyncFileDialog::new();
+    if let Some(window) = app.main_window() {
+        dialog = dialog.set_parent(&window);
+    }
+    if let Some(folder) = game::chosen_folder(&app.folder) {
+        dialog = dialog.set_directory(folder);
+    }
+    let picked: Option<PathBuf> = dialog.pick_folder().await.map(|folder| folder.path().to_owned());
+    Json(json!({"folder": picked})).into_response()
+}
+
+// --- the telemetry passphrase -----------------------------------------------------------------------
+
+async fn passphrase_source(app: Shared) -> Response {
+    let found = tokio::task::spawn_blocking(move || app.passphrase(&game::branches(&game::folders(&app.folder)))).await;
+    let source = found.ok().flatten().map_or_else(|| json!({"source": null, "branch": null}), |(_, source)| source);
+    Json(source).into_response()
+}
+
+/// Where the passphrase comes from, never the passphrase.
+async fn get_passphrase(State(app): State<Shared>) -> Response {
+    passphrase_source(app).await
+}
+
+async fn set_passphrase(State(app): State<Shared>, Body(body): Body) -> Response {
+    let path = settings::passphrase_path(&app.folder);
+    let result = match body.get("passphrase") {
+        None => return error(StatusCode::BAD_REQUEST, "'passphrase' is missing."),
+        Some(Value::String(text)) if !text.trim().is_empty() => {
+            if !game::sendable(text.trim()) {
+                return error(StatusCode::BAD_REQUEST, "A passphrase is up to 128 letters, digits or signs (no accents).");
+            }
+            settings::write(&path, &json!({"passphrase": text.trim()}))
+        }
+        Some(Value::Null | Value::String(_)) => fs::remove_file(&path).or_else(|problem| match problem.kind() {
+            io::ErrorKind::NotFound => Ok(()),
+            _ => Err(problem),
+        }),
+        Some(_) => return error(StatusCode::BAD_REQUEST, "'passphrase' must be text or null."),
+    };
+    match result {
+        Ok(()) => passphrase_source(app).await,
+        Err(problem) => read_error(format!("Could not save the passphrase: {problem}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_themes_are_the_interface_ones() {
+        let source = include_str!("../../web/src/appThemes.ts");
+        for theme in THEMES {
+            assert!(source.contains(&format!("id: \"{theme}\"")), "{theme}");
+        }
+        assert_eq!(source.matches("id: \"").count(), THEMES.len());
+    }
+
+    #[test]
+    fn a_new_player_sees_welcome_until_it_is_closed() {
+        let folder = settings::test_folder();
+        assert!(Preferences::load(&folder).welcome);
+        settings::write(&folder.join(THEME), &json!({"theme": "strike"})).unwrap();
+        assert!(Preferences::load(&folder).welcome, "still pending after other settings");
+        settings::write(&folder.join(WELCOME), &json!({"done": true})).unwrap();
+        assert!(!Preferences::load(&folder).welcome);
+        fs::remove_file(folder.join(WELCOME)).unwrap();
+        assert!(!Preferences::load(&folder).welcome, "an older install");
+        assert!(!folder.join(WELCOME).exists());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn unknown_or_broken_files_keep_the_defaults() {
+        let folder = settings::test_folder();
+        let load = || Preferences::load(&folder);
+        assert!(load().animations && load().dashboard_auto && load().cockpit_auto && load().theme == "brass");
+        settings::write(&folder.join(THEME), &json!({"theme": "nope"})).unwrap();
+        fs::write(folder.join(ANIMATIONS), "{broken").unwrap();
+        settings::write(&folder.join(COCKPIT_AUTO), &json!({"autoSwitch": false})).unwrap();
+        assert!(load().animations && load().dashboard_auto && !load().cockpit_auto && load().theme == "brass");
+        settings::write(&folder.join(THEME), &json!({"theme": "hauler"})).unwrap();
+        assert_eq!(load().theme, "hauler");
+        fs::remove_dir_all(folder).unwrap();
+    }
+}

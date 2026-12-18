@@ -1,0 +1,253 @@
+{
+ "version": 1,
+ "huds": [
+  {
+   "id": "hud-flight",
+   "name": "FLIGHT HUD",
+   "shown": false,
+   "width": 520,
+   "height": 76,
+   "background": "glass",
+   "opacity": 90,
+   "x": null,
+   "y": null,
+   "theme": "standard",
+   "show": {
+    "when": "always",
+    "field": null,
+    "equals": null
+   },
+   "buttons": [
+    {
+     "id": "hud-speed",
+     "type": "display",
+     "label": "SPEED",
+     "key": null,
+     "press": "tap",
+     "holdMs": 500,
+     "gameAction": null,
+     "steps": [],
+     "state": {
+      "field": "vehicle.state.flight.instruments.speed",
+      "activeValue": null
+     },
+     "display": {
+      "style": "number",
+      "min": null,
+      "max": null,
+      "unit": "m/s",
+      "thresholds": [],
+      "status": false,
+      "segments": null
+     },
+     "pos": {
+      "page": 0,
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 27
+     },
+     "style": {
+      "accent": null,
+      "backlight": null,
+      "textSize": "normal",
+      "shape": "rounded"
+     },
+     "look": null,
+     "actions": [],
+     "card": null,
+     "decor": null,
+     "control": null,
+     "hidden": false,
+     "locked": false
+    },
+    {
+     "id": "hud-g",
+     "type": "display",
+     "label": "G-FORCE",
+     "key": null,
+     "press": "tap",
+     "holdMs": 500,
+     "gameAction": null,
+     "steps": [],
+     "state": {
+      "field": "vehicle.state.flight.instruments.g_meter.current",
+      "activeValue": null
+     },
+     "display": {
+      "style": "number",
+      "min": null,
+      "max": null,
+      "unit": "G",
+      "thresholds": [
+       {
+        "from": 0,
+        "color": "#5dd39e",
+        "label": "OK",
+        "blink": false
+       },
+       {
+        "from": 5,
+        "color": "#ffb347",
+        "label": "HIGH",
+        "blink": false
+       },
+       {
+        "from": 7.5,
+        "color": "#ff5a4a",
+        "label": "DANGER",
+        "blink": true
+       }
+      ],
+      "status": false,
+      "segments": null
+     },
+     "pos": {
+      "page": 0,
+      "x": 12,
+      "y": 0,
+      "w": 12,
+      "h": 27
+     },
+     "style": {
+      "accent": null,
+      "backlight": null,
+      "textSize": "normal",
+      "shape": "rounded"
+     },
+     "look": null,
+     "actions": [],
+     "card": null,
+     "decor": null,
+     "control": null,
+     "hidden": false,
+     "locked": false
+    },
+    {
+     "id": "hud-hydrogen",
+     "type": "display",
+     "label": "HYDROGEN",
+     "key": null,
+     "press": "tap",
+     "holdMs": 500,
+     "gameAction": null,
+     "steps": [],
+     "state": {
+      "field": "vehicle.state.flight.instruments.hydrogen_fuel",
+      "activeValue": null
+     },
+     "display": {
+      "style": "bar",
+      "min": 0,
+      "max": 1,
+      "unit": "%",
+      "thresholds": [
+       {
+        "from": 0,
+        "color": "#ff5a4a",
+        "label": "CRITICAL",
+        "blink": true
+       },
+       {
+        "from": 25,
+        "color": "#ffb347",
+        "label": "LOW",
+        "blink": false
+       },
+       {
+        "from": 50,
+        "color": "#5dd39e",
+        "label": "OK",
+        "blink": false
+       }
+      ],
+      "status": false,
+      "segments": null
+     },
+     "pos": {
+      "page": 0,
+      "x": 24,
+      "y": 0,
+      "w": 12,
+      "h": 27
+     },
+     "style": {
+      "accent": null,
+      "backlight": null,
+      "textSize": "normal",
+      "shape": "rounded"
+     },
+     "look": null,
+     "actions": [],
+     "card": null,
+     "decor": null,
+     "control": null,
+     "hidden": false,
+     "locked": false
+    },
+    {
+     "id": "hud-quantum",
+     "type": "display",
+     "label": "QUANTUM FUEL",
+     "key": null,
+     "press": "tap",
+     "holdMs": 500,
+     "gameAction": null,
+     "steps": [],
+     "state": {
+      "field": "vehicle.state.flight.instruments.quantum_fuel",
+      "activeValue": null
+     },
+     "display": {
+      "style": "bar",
+      "min": 0,
+      "max": 1,
+      "unit": "%",
+      "thresholds": [
+       {
+        "from": 0,
+        "color": "#ff5a4a",
+        "label": "CRITICAL",
+        "blink": true
+       },
+       {
+        "from": 25,
+        "color": "#ffb347",
+        "label": "LOW",
+        "blink": false
+       },
+       {
+        "from": 50,
+        "color": "#5dd39e",
+        "label": "OK",
+        "blink": false
+       }
+      ],
+      "status": false,
+      "segments": null
+     },
+     "pos": {
+      "page": 0,
+      "x": 36,
+      "y": 0,
+      "w": 12,
+      "h": 27
+     },
+     "style": {
+      "accent": null,
+      "backlight": null,
+      "textSize": "normal",
+      "shape": "rounded"
+     },
+     "look": null,
+     "actions": [],
+     "card": null,
+     "decor": null,
+     "control": null,
+     "hidden": false,
+     "locked": false
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,780 @@
+//! What the app reads from the game's database, in English: the mission briefs, the names of ships and items,
+//! and each ship's own specs.
+//!
+//! The database is about 340 MB once decompressed: it is read once for the three tables, on a thread of its
+//! own, then kept small in the settings folder until the archive changes. Nothing from the game is ever
+//! written to the game's folder.
+
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+    sync::{
+        Arc, LazyLock, Mutex, MutexGuard,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+    thread,
+};
+
+use axum::{Json, Router, extract::State, http::StatusCode, routing::{get, post}};
+use regex_lite::{Captures, Regex};
+use serde_json::{Map, Value, json};
+use tokio::sync::Notify;
+
+use crate::{
+    dataforge::{DataForge, Instance, Number},
+    frame::Values,
+    game::{self, BRANCHES},
+    logbook::ship_class,
+    missions::one_line,
+    p4k::{self, Checked},
+    server::{Failure, Shared},
+    settings,
+};
+
+/// Bump when the reading or the cleaning of a text changes: what is kept is then made again.
+const READER_VERSION: u64 = 1;
+const MAX_DESCRIPTION: usize = 4000;
+const MAX_NAME: usize = 80;
+const ENTITY: &str = "EntityClassDefinition";
+const MAX_LOADOUT_DEPTH: usize = 6;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Brief {
+    pub title: Option<Box<str>>,
+    pub description: Option<Box<str>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Name {
+    name: Box<str>,
+    /// Only when it is another one.
+    short: Option<Box<str>>,
+}
+
+/// One branch's tables. A table the reader could not make is empty, and `problem` says why.
+#[derive(Debug, Default, PartialEq)]
+pub struct Tables {
+    /// By contract id.
+    pub briefs: HashMap<String, Brief>,
+    /// By class, in lower case.
+    names: HashMap<String, Name>,
+    ships: HashMap<String, Value>,
+    problem: Option<String>,
+}
+
+// --- texts ----------------------------------------------------------------------------------------------
+
+/// Keys that mean "no text".
+fn is_empty_key(key: &str) -> bool {
+    ["", "loc_uninitialized", "loc_empty"].iter().any(|empty| key.eq_ignore_ascii_case(empty))
+}
+
+/// At most `limit` characters.
+fn cut(text: String, limit: usize) -> String {
+    if text.chars().count() <= limit {
+        return text;
+    }
+    let short: String = text.chars().take(limit - 1).collect();
+    format!("{}…", short.trim_end())
+}
+
+/// '~mission(ScripAmount)' → '4' when the contract fixes it; other placeholders stay.
+fn fill_values(text: &str, values: &HashMap<String, String>) -> String {
+    static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)~mission\(([^)|]*)[^)]*\)").expect("a valid pattern"));
+    let value = |found: &Captures| values.get(&found[1].trim().to_lowercase()).map_or(&found[0], String::as_str).to_owned();
+    TOKEN.replace_all(text, value).into_owned()
+}
+
+/// '~mission(TargetName|First)' → '[Target Name]': the game fills these in, nothing says with what.
+fn placeholder(found: &Captures) -> String {
+    let mut token = String::new();
+    for letter in found[1].replace('_', " ").chars() {
+        let before = token.chars().next_back();
+        if before.is_some_and(|before| before.is_ascii_lowercase()) && (letter.is_ascii_uppercase() || letter.is_ascii_digit()) {
+            token.push(' ');
+        }
+        token.push(letter);
+    }
+    let mut letters = token.trim().chars();
+    let Some(first) = letters.next() else { return "[…]".into() };
+    format!("[{}{}]", first.to_uppercase(), letters.as_str())
+}
+
+/// A global.ini text made plain: real line breaks, no markup, placeholders named.
+fn clean_text(text: &str, limit: usize) -> String {
+    static MARKUP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"</?[A-Za-z][A-Za-z0-9_]*>").expect("a valid pattern"));
+    static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"~\w+\(([^)|]*)[^)]*\)").expect("a valid pattern"));
+    let text = text.replace("\\n", "\n").replace("\\t", " ");
+    let text = MARKUP.replace_all(&text, "");
+    let text = PLACEHOLDER.replace_all(&text, placeholder);
+    let mut lines: Vec<String> = text.split('\n').map(one_line).collect();
+    lines.dedup_by(|line, before| line.is_empty() && before.is_empty());
+    cut(lines.join("\n").trim().to_owned(), limit)
+}
+
+/// A one-line name, or None for a placeholder.
+fn label(text: &str) -> Option<String> {
+    let text = one_line(&text.replace("\\n", " "));
+    let shown = !text.is_empty() && !text.starts_with("<=") && !text.to_uppercase().contains("PLACEHOLDER");
+    shown.then(|| cut(text, MAX_NAME))
+}
+
+/// The wanted texts of global.ini, by key in lower case (the database does not always spell them alike).
+fn labels(file: &str, wanted: &HashSet<String>) -> HashMap<String, String> {
+    let line = |line: &str| {
+        let (key, text) = line.split_once('=')?;
+        let key = key.trim_start_matches('\u{feff}').split(',').next()?.trim().to_lowercase();
+        wanted.contains(&key).then(|| (key, text.trim().to_owned()))
+    };
+    file.lines().filter_map(line).collect()
+}
+
+// --- mission briefs ---------------------------------------------------------------------------------------
+
+/// What a contract says: the keys of its texts, and the numbers it fixes.
+#[derive(Clone, Default)]
+struct Contract {
+    title: Option<String>,
+    description: Option<String>,
+    /// By token in lower case; None when the game picks the number.
+    numbers: HashMap<String, Option<String>>,
+}
+
+/// 12500 → '12,500'.
+fn with_commas(value: i64) -> String {
+    let digits = value.unsigned_abs().to_string();
+    let mut text = String::from(if value < 0 { "-" } else { "" });
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
+
+/// The number of a property with one option and no variation; the game picks among several, or around the
+/// value, only when the mission starts.
+fn fixed_number(forge: &DataForge, property: Instance) -> Checked<Option<String>> {
+    let value = forge.one(property, "value")?.filter(|value| forge.class_name(value.class) == "MissionPropertyValue_Integer");
+    let Some(value) = value else { return Ok(None) };
+    let [option] = forge.list(value, "options")?[..] else { return Ok(None) };
+    let varies = forge.number(option, "variation")?.is_some_and(|variation| variation.real() != 0.0);
+    Ok(match forge.number(option, "value")? {
+        Some(Number::Whole(number)) if !varies => Some(with_commas(number)),
+        _ => None,
+    })
+}
+
+impl Contract {
+    /// A sub-contract keeps what its parent says unless it says it too.
+    fn add(&mut self, forge: &DataForge, from: Instance) -> Checked<()> {
+        for item in forge.list(from, "stringParamOverrides")? {
+            let (Some(param), Some(key)) = (forge.text(item, "param")?, forge.text(item, "value")?) else { continue };
+            let key = key.trim_start_matches('@');
+            match param.as_str() {
+                _ if is_empty_key(key) => {}
+                "Title" => self.title = Some(key.to_lowercase()),
+                "Description" => self.description = Some(key.to_lowercase()),
+                _ => {}
+            }
+        }
+        for property in forge.list(from, "propertyOverrides")? {
+            let token = forge.text(property, "extendedTextToken")?.unwrap_or_default().trim().to_lowercase();
+            if !token.is_empty() {
+                self.numbers.insert(token, fixed_number(forge, property)?);
+            }
+        }
+        Ok(())
+    }
+
+    fn brief(&self, labels: &HashMap<String, String>) -> Option<Brief> {
+        let numbers = self.numbers.iter().filter_map(|(token, number)| Some((token.clone(), number.clone()?))).collect();
+        let text = |key: &Option<String>| {
+            let text = clean_text(&fill_values(labels.get(key.as_ref()?)?, &numbers), MAX_DESCRIPTION);
+            (!text.is_empty()).then(|| text.into())
+        };
+        let brief = Brief { title: text(&self.title), description: text(&self.description) };
+        (brief.title.is_some() || brief.description.is_some()).then_some(brief)
+    }
+}
+
+/// Every contract and sub-contract, by id.
+fn contracts(forge: &DataForge) -> Checked<HashMap<String, Contract>> {
+    let mut found = HashMap::new();
+    for class in forge.classes().filter(|class| forge.is_contract(*class)) {
+        for at in forge.instances(class) {
+            let mut contract = Contract::default();
+            if let Some(own) = forge.one(at, "paramOverrides")? {
+                contract.add(forge, own)?;
+            }
+            for sub in forge.list(at, "subContracts")? {
+                if let Some(id) = forge.guid(sub, "id")? {
+                    let mut contract = contract.clone();
+                    contract.add(forge, sub)?;
+                    found.insert(id, contract);
+                }
+            }
+            if let Some(id) = forge.guid(at, "id")? {
+                found.insert(id, contract);
+            }
+        }
+    }
+    Ok(found)
+}
+
+// --- names and specs -----------------------------------------------------------------------------------------
+
+/// The entity classes of the database (ships, items…).
+struct Entities<'a> {
+    forge: &'a DataForge<'a>,
+    class: u32,
+    /// By class name, in lower case.
+    all: HashMap<String, Instance>,
+}
+
+/// A name's key and its short name's.
+type NameKeys = (String, Option<String>);
+
+impl<'a> Entities<'a> {
+    fn new(forge: &'a DataForge<'a>) -> Checked<Self> {
+        let class = forge.class(ENTITY).ok_or("The game database has no item classes.")?;
+        let name = |record: &str| Some(record.strip_prefix(ENTITY)?.strip_prefix('.')?.to_lowercase());
+        let all = forge.records().filter(|(_, at)| at.class == class).filter_map(|(record, at)| Some((name(record)?, at)));
+        Ok(Self { forge, class, all: all.collect() })
+    }
+
+    /// What `read` finds in each entity, by class name.
+    fn each<T>(&self, read: fn(&Self, Instance) -> Checked<Option<T>>) -> Checked<HashMap<String, T>> {
+        let found = self.all.iter().map(|(class, at)| Ok(read(self, *at)?.map(|found| (class.clone(), found))));
+        found.filter_map(Result::transpose).collect()
+    }
+
+    /// The first component of that class.
+    fn component(&self, entity: Instance, class: &str) -> Checked<Option<Instance>> {
+        let components = self.forge.list(entity, "Components")?;
+        Ok(components.into_iter().find(|component| self.forge.class_name(component.class) == class))
+    }
+
+    /// A class reached from another through its fields; None on any gap.
+    fn follow(&self, from: Option<Instance>, path: &[&str]) -> Checked<Option<Instance>> {
+        path.iter().try_fold(from, |at, name| at.map_or(Ok(None), |at| self.forge.one(at, name)))
+    }
+
+    fn number(&self, from: Option<Instance>, name: &str) -> Checked<Option<f64>> {
+        let number = from.map_or(Ok(None), |from| self.forge.number(from, name))?;
+        Ok(number.map(Number::real).filter(|number| number.is_finite()))
+    }
+
+    fn text(&self, from: Option<Instance>, name: &str) -> Checked<Option<String>> {
+        from.map_or(Ok(None), |from| self.forge.text(from, name))
+    }
+
+    fn name_keys(&self, entity: Instance) -> Checked<Option<NameKeys>> {
+        let attachable = self.component(entity, "SAttachableComponentParams")?;
+        let localization = self.follow(attachable, &["AttachDef", "Localization"])?;
+        let key = |name| {
+            let key = self.text(localization, name)?.unwrap_or_default();
+            let key = key.trim().trim_start_matches('@').to_lowercase();
+            Ok::<_, String>(Some(key).filter(|key| !is_empty_key(key) && key != "loc_placeholder"))
+        };
+        key("Name")?.map(|name| Ok((name, key("ShortName")?))).transpose()
+    }
+
+    /// The entities a default loadout puts on the ship, nested ones too.
+    fn loadout(&self, loadout: Option<Instance>, depth: usize, items: &mut Vec<Instance>) -> Checked<()> {
+        let manual = |loadout: &Instance| self.forge.class_name(loadout.class) == "SItemPortLoadoutManualParams";
+        let Some(loadout) = loadout.filter(manual).filter(|_| depth <= MAX_LOADOUT_DEPTH) else { return Ok(()) };
+        for entry in self.forge.list(loadout, "entries")? {
+            let name = self.forge.text(entry, "entityClassName")?.unwrap_or_default();
+            items.extend(if name.is_empty() {
+                self.forge.one(entry, "entityClassReference")?.filter(|item| item.class == self.class)
+            } else {
+                self.all.get(&name.to_lowercase()).copied()
+            });
+            self.loadout(self.forge.one(entry, "loadout")?, depth + 1, items)?;
+        }
+        Ok(())
+    }
+
+    /// A tank's capacity, in SCU.
+    fn capacity(&self, item: Instance) -> Checked<f64> {
+        let unit = self.follow(self.component(item, "ResourceContainer")?, &["capacity"])?;
+        let (field, scale) = match unit.map_or("", |unit| self.forge.class_name(unit.class)) {
+            "SStandardCargoUnit" => ("standardCargoUnits", 1.0),
+            "SCentiCargoUnit" => ("centiSCU", 0.01),
+            "SMicroCargoUnit" => ("microSCU", 1e-6),
+            _ => return Ok(0.0),
+        };
+        Ok(self.number(unit, field)?.unwrap_or(0.0) * scale)
+    }
+
+    /// The specs of a vehicle's hull: the parts a player can swap are left out, the game does not say which
+    /// ones they have. So is the cargo: some ships keep grids outside their default loadout.
+    fn specs(&self, entity: Instance) -> Checked<Option<Specs>> {
+        let vehicle = self.component(entity, "VehicleComponentParams")?;
+        if vehicle.is_none() {
+            return Ok(None);
+        }
+        let mut shown = Map::new();
+        if let Some(crew) = self.number(vehicle, "crewSize")?.filter(|crew| *crew > 0.0) {
+            shown.insert("crew".into(), json!(crew as i64));
+        }
+        let key = |name| Ok::<_, String>(self.text(vehicle, name)?.unwrap_or_default().trim().trim_start_matches('@').to_lowercase());
+        let (career, role) = (key("vehicleCareer")?, key("vehicleRole")?);
+        // Largest first: which side is the length depends on how the ship's model is turned.
+        let size = self.follow(vehicle, &["maxBoundingBoxSize"])?;
+        let mut sides = Vec::new();
+        for axis in ["x", "y", "z"] {
+            sides.extend(self.number(size, axis)?.filter(|side| *side > 0.0).map(|side| rounded(side, 1)));
+        }
+        if sides.len() == 3 {
+            sides.sort_by(|a, b| b.total_cmp(a));
+            shown.insert("size".into(), json!(sides));
+        }
+        let mut items = Vec::new();
+        let default = self.component(entity, "SEntityComponentDefaultLoadoutParams")?;
+        self.loadout(self.follow(default, &["loadout"])?, 0, &mut items)?;
+        let (mut hydrogen, mut quantum) = (0.0, 0.0);
+        for item in items {
+            let definition = self.follow(self.component(item, "SAttachableComponentParams")?, &["AttachDef"])?;
+            match self.text(definition, "Type")?.as_deref() {
+                Some("FuelTank") => hydrogen += self.capacity(item)?,
+                Some("QuantumFuelTank") => quantum += self.capacity(item)?,
+                Some("FlightController") if !shown.contains_key("scm") => {
+                    let flight = self.component(item, "IFCSParams")?;
+                    for (name, key) in [("scmSpeed", "scm"), ("boostSpeedForward", "boost"), ("maxSpeed", "max")] {
+                        if let Some(speed) = self.number(flight, name)?.filter(|speed| *speed > 0.0) {
+                            shown.insert(key.into(), json!(speed.round_ties_even() as i64));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        for (key, amount) in [("hydrogen", hydrogen), ("quantum", quantum)] {
+            if amount > 0.0 {
+                shown.insert(key.into(), json!(rounded(amount, 2)));
+            }
+        }
+        Ok(Some(Specs { shown, career, role }))
+    }
+}
+
+/// A ship's specs; the career and the role still name a text.
+struct Specs {
+    shown: Map<String, Value>,
+    career: String,
+    role: String,
+}
+
+fn rounded(value: f64, decimals: usize) -> f64 {
+    format!("{value:.decimals$}").parse().unwrap_or(value)
+}
+
+/// A table that could not be read is empty.
+fn or_empty<T>(table: Checked<HashMap<String, T>>, problems: &mut Vec<String>) -> HashMap<String, T> {
+    table.unwrap_or_else(|problem| {
+        problems.push(problem);
+        HashMap::new()
+    })
+}
+
+// --- the tables ---------------------------------------------------------------------------------------------
+
+impl Tables {
+    fn read(database: &[u8], texts: &str) -> Checked<Self> {
+        let forge = DataForge::read(database)?;
+        // Each table on its own: a patch may break one and not the others.
+        let entities = Entities::new(&forge);
+        let mut problems = Vec::new();
+        let contracts = or_empty(contracts(&forge), &mut problems);
+        let names = or_empty(entities.as_ref().map_err(String::clone).and_then(|all| all.each(Entities::name_keys)), &mut problems);
+        let ships = or_empty(entities.as_ref().map_err(String::clone).and_then(|all| all.each(Entities::specs)), &mut problems);
+        problems.dedup();
+
+        let mut wanted: HashSet<String> = HashSet::new();
+        wanted.extend(contracts.values().flat_map(|contract| [contract.title.clone(), contract.description.clone()]).flatten());
+        wanted.extend(names.values().flat_map(|(name, short)| [Some(name.clone()), short.clone()]).flatten());
+        wanted.extend(ships.values().flat_map(|ship| [ship.career.clone(), ship.role.clone()]));
+        wanted.remove("");
+        let labels = labels(texts, &wanted);
+        let text = |key: &str| labels.get(key).and_then(|text| label(text));
+        let name = |(class, (name, short)): (String, NameKeys)| {
+            let name = text(&name)?;
+            let short = short.and_then(|short| text(&short)).filter(|short| *short != name);
+            Some((class, Name { name: name.into(), short: short.map(Into::into) }))
+        };
+        let ship = |(class, mut ship): (String, Specs)| {
+            for (key, value) in [("career", text(&ship.career)), ("role", text(&ship.role))] {
+                ship.shown.extend(value.map(|value| (key.to_owned(), value.into())));
+            }
+            (!ship.shown.is_empty()).then_some((class, ship.shown.into()))
+        };
+        Ok(Self {
+            briefs: contracts.iter().filter_map(|(id, contract)| Some((id.clone(), contract.brief(&labels)?))).collect(),
+            names: names.into_iter().filter_map(name).collect(),
+            ships: ships.into_iter().filter_map(ship).collect(),
+            problem: (!problems.is_empty()).then(|| problems.join(" ")),
+        })
+    }
+
+    fn to_json(&self, source: &Value, version: Option<String>) -> Value {
+        let briefs = self.briefs.iter().map(|(id, brief)| (id.clone(), json!([brief.title, brief.description])));
+        let names = self.names.iter().map(|(class, name)| (class.clone(), json!([name.name, name.short])));
+        json!({
+            "source": source,
+            "version": version,
+            "missions": briefs.collect::<Map<_, _>>(),
+            "names": names.collect::<Map<_, _>>(),
+            "specs": self.ships,
+            "problem": self.problem,
+        })
+    }
+
+    fn from_json(mut data: Value) -> Option<Self> {
+        let mut table = |name: &str| match data[name].take() {
+            Value::Object(table) => Some(table),
+            _ => None,
+        };
+        let text = |value: &Value| value.as_str().map(Box::from);
+        Some(Self {
+            briefs: table("missions")?
+                .into_iter()
+                .map(|(id, brief)| (id, Brief { title: text(&brief[0]), description: text(&brief[1]) }))
+                .collect(),
+            names: table("names")?
+                .into_iter()
+                .filter_map(|(class, name)| Some((class, Name { name: text(&name[0])?, short: text(&name[1]) })))
+                .collect(),
+            ships: table("specs")?.into_iter().collect(),
+            problem: data["problem"].as_str().map(str::to_owned),
+        })
+    }
+
+    /// The game's name for a class as telemetry sends it, instance number or not: {name, short}.
+    pub fn name(&self, class: &str) -> Option<Value> {
+        let found = find(&self.names, class)?;
+        let mut view = json!({"name": found.name});
+        if let Some(short) = &found.short {
+            view["short"] = json!(short);
+        }
+        Some(view)
+    }
+
+    /// {class: {name, short}} for the ship and the weapons on screen.
+    pub fn names_on_screen(&self, values: &Values) -> Value {
+        classes_on_screen(values).filter_map(|class| Some((class.to_owned(), self.name(class)?))).collect::<Map<_, _>>().into()
+    }
+
+    /// The flown ship's own specs, with the class they are for.
+    pub fn specs_on_screen(&self, values: &Values) -> Value {
+        let Some(class) = values.get("vehicle.state.class_name").and_then(Value::as_str) else { return Value::Null };
+        find(&self.ships, class).map_or(Value::Null, |specs| {
+            let mut specs = specs.clone();
+            specs["ship"] = class.into();
+            specs
+        })
+    }
+}
+
+/// The classes telemetry names now: the ship's and the weapons'.
+pub fn classes_on_screen(values: &Values) -> impl Iterator<Item = &str> {
+    let named = |path: &str| {
+        matches!(path, "vehicle.state.class_name" | "vehicle.state.name") || (path.starts_with("weapons.weapons.") && path.ends_with(".name"))
+    };
+    let classes = values.iter().filter(move |(path, _)| named(path)).filter_map(|(_, value)| value.as_str());
+    classes.filter(|class| !class.is_empty())
+}
+
+/// "TEST_Blaster_S3_200000305711" → the entry of "test_blaster_s3".
+fn find<'a, T>(table: &'a HashMap<String, T>, class: &str) -> Option<&'a T> {
+    let class = class.trim().to_lowercase();
+    let mut key = class.as_str();
+    loop {
+        if let Some(found) = table.get(key) {
+            return Some(found);
+        }
+        let shorter = ship_class(key);
+        if shorter == key {
+            return None;
+        }
+        key = shorter;
+    }
+}
+
+/// None for a table that could not be read.
+fn shown_count(count: usize, problem: bool) -> Option<usize> {
+    (count > 0 || !problem).then_some(count)
+}
+
+fn kept_path(settings_folder: &Path, branch: &Path) -> PathBuf {
+    let name = branch.file_name().unwrap_or_default().to_string_lossy();
+    settings_folder.join("game-data").join(format!("game-tables-{name}.json"))
+}
+
+/// A branch's tables, from what is kept or (always, when `again`) from its archive. Empty without one.
+fn load(branch: &Path, settings_folder: &Path, again: bool) -> Checked<Tables> {
+    /// One at a time: each reading holds the whole database.
+    static READING: Mutex<()> = Mutex::new(());
+    let _reading = READING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(source) = p4k::source(branch, READER_VERSION) else { return Ok(Tables::default()) };
+    let kept = kept_path(settings_folder, branch);
+    if !again
+        && let Ok(Some(data)) = settings::read(&kept)
+        && data["source"] == source
+        && let Some(tables) = Tables::from_json(data)
+    {
+        return Ok(tables);
+    }
+    let (database, texts) = p4k::read_database(branch)?;
+    let tables = Tables::read(&database, &texts)?;
+    drop((database, texts));
+    let data = tables.to_json(&source, p4k::version(branch)).to_string();
+    if let Err(problem) = settings::write_bytes(&kept, data.as_bytes()) {
+        eprintln!("The game's texts are not kept: {problem}"); // read again next time
+    }
+    Ok(tables)
+}
+
+/// Hands out each branch's tables without ever waiting: the first ask starts reading them.
+pub struct GameTables {
+    folder: PathBuf,
+    /// None while they are read.
+    tables: Mutex<HashMap<PathBuf, Option<Arc<Tables>>>>,
+    /// Counts the tables read.
+    pub revision: AtomicU64,
+    changed: Arc<Notify>,
+    reloading: AtomicBool,
+}
+
+impl GameTables {
+    pub fn new(folder: PathBuf, changed: Arc<Notify>) -> Arc<Self> {
+        Arc::new(Self { folder, tables: Mutex::default(), revision: AtomicU64::new(0), changed, reloading: AtomicBool::new(false) })
+    }
+
+    fn tables(&self) -> MutexGuard<'_, HashMap<PathBuf, Option<Arc<Tables>>>> {
+        self.tables.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    #[cfg(test)]
+    pub fn asked(&self) -> bool {
+        !self.tables().is_empty()
+    }
+
+    fn set(&self, branch: &Path, tables: Tables) {
+        self.tables().insert(branch.into(), Some(Arc::new(tables)));
+        self.revision.fetch_add(1, Ordering::Release);
+        self.changed.notify_one();
+    }
+
+    pub fn get(self: &Arc<Self>, branch: &Path) -> Option<Arc<Tables>> {
+        let mut tables = self.tables();
+        if let Some(found) = tables.get(branch) {
+            return found.clone();
+        }
+        tables.insert(branch.into(), None);
+        let (reader, branch) = (self.clone(), branch.to_owned());
+        thread::spawn(move || {
+            // Files a patch changed must never stop the app: no names, then.
+            let read = std::panic::catch_unwind(|| load(&branch, &reader.folder, false));
+            let tables = read.unwrap_or_else(|_| Err("The game's files could not be read.".into()));
+            reader.set(&branch, tables.unwrap_or_else(|problem| {
+                eprintln!("{}: {problem}", branch.display());
+                Tables::default()
+            }));
+        });
+        None
+    }
+
+    /// RELOAD GAME DATA: read every branch's default keys and tables again, whatever is kept.
+    fn reload(&self) -> Vec<Value> {
+        let mut seen = HashSet::new();
+        let folders = game::folders(&self.folder);
+        let branches = folders.iter().flat_map(|folder| BRANCHES.map(|branch| (branch, folder.join(branch))));
+        let branches = branches.filter(|(name, branch)| branch.join("Data.p4k").is_file() && seen.insert(*name));
+        branches
+            .map(|(name, branch)| {
+                let keys = p4k::load_default_keys(&branch, &self.folder, true);
+                let keys = keys.map(|keys| keys.and_then(|data| data["actions"].as_array().map(Vec::len)).unwrap_or(0));
+                let tables = load(&branch, &self.folder, true);
+                let count = |table: fn(&Tables) -> usize| tables.as_ref().ok().and_then(|tables| shown_count(table(tables), tables.problem.is_some()));
+                let problems = [keys.as_ref().err(), tables.as_ref().map_or_else(Some, |tables| tables.problem.as_ref())];
+                let problems: Vec<_> = problems.into_iter().flatten().map(String::as_str).collect();
+                let result = json!({
+                    "branch": name,
+                    "version": p4k::version(&branch),
+                    "keys": keys.as_ref().ok(),
+                    "missions": count(|tables| tables.briefs.len()),
+                    "names": count(|tables| tables.names.len()),
+                    "specs": count(|tables| tables.ships.len()),
+                    "error": if problems.is_empty() { None } else { Some(problems.join(" ")) },
+                });
+                if let Ok(tables) = tables {
+                    self.set(&branch, tables);
+                }
+                result
+            })
+            .collect()
+    }
+
+    /// What is kept of each branch.
+    fn summary(&self) -> Vec<Value> {
+        let read = |path: &Path| settings::read(path).ok().flatten().unwrap_or_default();
+        let branches = BRANCHES.into_iter().filter_map(|branch| {
+            let keys = read(&p4k::kept_path(&self.folder, Path::new(branch)));
+            let tables = read(&kept_path(&self.folder, Path::new(branch)));
+            let count = |name: &str| shown_count(tables[name].as_object()?.len(), tables["problem"].is_string());
+            let version = [&tables, &keys].into_iter().find_map(|data| data["version"].as_str());
+            (keys["actions"].is_array() || tables["missions"].is_object()).then(|| {
+                json!({
+                    "branch": branch,
+                    "version": version,
+                    "keys": keys["actions"].as_array().map(Vec::len),
+                    "missions": count("missions"),
+                    "names": count("names"),
+                    "specs": count("specs"),
+                })
+            })
+        });
+        branches.collect()
+    }
+}
+
+pub fn routes() -> Router<Shared> {
+    Router::new().route("/api/game-data", get(get_summary)).route("/api/game-data/reload", post(reload))
+}
+
+async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, Failure> {
+    tokio::task::spawn_blocking(work).await.map_err(|problem| Failure::broken("Could not read the game data", problem))
+}
+
+async fn get_summary(State(app): State<Shared>) -> Result<Json<Value>, Failure> {
+    let branches = blocking(move || app.tables.summary()).await?;
+    Ok(Json(json!({"branches": branches})))
+}
+
+async fn reload(State(app): State<Shared>) -> Result<Json<Value>, Failure> {
+    if app.tables.reloading.swap(true, Ordering::Relaxed) {
+        return Err(Failure(StatusCode::CONFLICT, "Already reading the game data.".into()));
+    }
+    let tables = app.tables.clone();
+    let branches = blocking(move || tables.reload()).await;
+    app.tables.reloading.store(false, Ordering::Relaxed);
+    let branches = branches?;
+    if branches.is_empty() {
+        return Err(Failure(StatusCode::NOT_FOUND, "Star Citizen was not found.".into()));
+    }
+    Ok(Json(json!({"branches": branches})))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use base64::{Engine, prelude::BASE64_STANDARD};
+
+    use super::*;
+
+    /// Made by tools/game_tables_cases.py: the Python app's answers on made-up archives.
+    fn cases() -> Value {
+        serde_json::from_str(include_str!("../tests/data/game_tables.json")).unwrap()
+    }
+
+    fn branch(root: &Path, case: &Value) -> PathBuf {
+        let branch = root.join("LIVE");
+        fs::create_dir_all(&branch).unwrap();
+        fs::write(branch.join("Data.p4k"), BASE64_STANDARD.decode(case["archive"].as_str().unwrap()).unwrap()).unwrap();
+        fs::write(branch.join("build_manifest.id"), r#"{"Data": {"Version": "9.9.1.2"}}"#).unwrap();
+        branch
+    }
+
+    /// As the Python app says it.
+    fn view(tables: &Tables) -> Value {
+        let brief = |brief: &Brief| {
+            let mut view = Map::new();
+            view.extend(brief.title.as_deref().map(|text| ("title".to_owned(), text.into())));
+            view.extend(brief.description.as_deref().map(|text| ("description".to_owned(), text.into())));
+            Value::Object(view)
+        };
+        json!({
+            "missions": tables.briefs.iter().map(|(id, found)| (id.clone(), brief(found))).collect::<Map<_, _>>(),
+            "names": tables.names.keys().map(|class| (class.clone(), tables.name(class).unwrap())).collect::<Map<_, _>>(),
+            "specs": tables.ships,
+        })
+    }
+
+    #[test]
+    fn the_tables_are_the_python_apps() {
+        for case in cases()["archives"].as_array().unwrap() {
+            let root = settings::test_folder();
+            let branch = branch(&root, case);
+            let tables = load(&branch, &root, false).unwrap();
+            assert_eq!(view(&tables), case["tables"], "{}", case["name"]);
+            assert_eq!(tables.problem.is_some(), case["problem"] == true, "{}: {:?}", case["name"], tables.problem);
+
+            // Kept: the same without the archive's content, until the archive changes.
+            let archive = branch.join("Data.p4k");
+            let time = fs::metadata(&archive).unwrap().modified().unwrap();
+            fs::write(&archive, vec![0; fs::metadata(&archive).unwrap().len() as usize]).unwrap();
+            let file = fs::File::options().write(true).open(&archive).unwrap();
+            file.set_modified(time).unwrap();
+            assert_eq!(load(&branch, &root, false).unwrap(), tables);
+            assert!(load(&branch, &root, true).is_err());
+            file.set_modified(time + std::time::Duration::from_secs(9)).unwrap();
+            assert!(load(&branch, &root, false).is_err(), "read again after a patch");
+            fs::remove_dir_all(root).unwrap();
+        }
+    }
+
+    #[test]
+    fn texts_are_made_plain_like_the_python_app() {
+        for case in cases()["texts"].as_array().unwrap() {
+            let text = case["text"].as_str().unwrap();
+            assert_eq!(clean_text(text, 60), case["clean"], "{text:?}");
+            assert_eq!(json!(label(text)), case["label"], "{text:?}");
+        }
+        assert_eq!([0, 7, 1500, -12500, 1_234_567].map(with_commas), ["0", "7", "1,500", "-12,500", "1,234,567"]);
+    }
+
+    #[test]
+    fn the_first_ask_never_waits() {
+        let root = settings::test_folder();
+        let cases = cases();
+        let branch = branch(&root, &cases["archives"][0]);
+        let changed = Arc::<Notify>::default();
+        let tables = GameTables::new(root.clone(), changed);
+        assert!(tables.get(&branch).is_none());
+        while tables.revision.load(Ordering::Acquire) == 0 {
+            thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(!tables.get(&branch).unwrap().briefs.is_empty());
+        let summary = &tables.summary()[0];
+        assert_eq!((&summary["branch"], &summary["version"], &summary["missions"]), (&json!("LIVE"), &json!("9.9.1.2"), &json!(2)));
+        assert_eq!(load(&root.join("PTU"), &root, false), Ok(Tables::default()), "no archive");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn only_what_is_on_screen_is_named() {
+        let name = |name: &str, short: Option<&str>| Name { name: name.into(), short: short.map(Box::from) };
+        let tables = Tables {
+            names: [("test_blaster_s3", name("Sparkler S3", Some("Sparkler"))), ("test_hauler", name("Hauler", None))].map(|(key, name)| (key.to_owned(), name)).into(),
+            ships: [("test_hauler".to_owned(), json!({"crew": 3}))].into(),
+            ..Tables::default()
+        };
+        let values = json!({
+            "vehicle.state.class_name": "TEST_Hauler_12",
+            "weapons.weapons.0.name": "TEST_Blaster_S3_200000305711",
+            "weapons.weapons.1.name": "TEST_Unknown_S1_7",
+            "weapons.weapons.0.is_powered": true,
+            "actor.state.seat_name": "TEST_Blaster_S3",
+        });
+        let values = values.as_object().unwrap();
+        let names = json!({"TEST_Hauler_12": {"name": "Hauler"}, "TEST_Blaster_S3_200000305711": {"name": "Sparkler S3", "short": "Sparkler"}});
+        assert_eq!(tables.names_on_screen(values), names);
+        assert_eq!(tables.specs_on_screen(values), json!({"ship": "TEST_Hauler_12", "crew": 3}));
+        assert_eq!(tables.specs_on_screen(&Values::new()), Value::Null);
+        assert_eq!(tables.name("200000305711"), None);
+    }
+}
