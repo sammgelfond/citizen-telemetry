@@ -82,6 +82,26 @@ The Python app stays the one players get until the Rust one does everything it d
   - Tried with the real app on a hidden desktop: three starts at the same moment, a minimized window, a start while the
     first closes, a start after a crash. Not tried: the setup over a running app.
 
+## The interface of 2.1.0
+
+From the two BRASS mockups (kept outside the repository). Each lot is shown to the user in the real app before the next.
+For every lot: the eight themes keep their colours, saved layouts are read as they are, the phone and FULL SCREEN still
+work, no new default over a layout the player saved.
+
+- [x] A. (2026-12-19; to see on a real phone and in a tab's own window; the READMEs and pictures wait for the release)
+      One top bar instead of four (masthead, address, tabs, layout bar): emblem, tabs, LIVE, SHIP | ON FOOT, EDIT LAYOUT,
+      FULL SCREEN, PHONE, SETTINGS. The address, CONNECT and DISCONNECT go to SETTINGS → TELEMETRY; LIVE opens it, and they
+      come back by themselves in a strip when there is no telemetry. AUTO goes beside SHIP | ON FOOT; OPEN IN NEW WINDOW,
+      a ⧉ on the tab. Slimmer card headers.
+- [ ] B. The big SHIP & SHIELDS card: a new card, beside SHIP and SHIELDS, which stay.
+- [ ] C. Cards the player shapes: a look per card (DIAL/NUMBER, COLUMNS/BARS, RINGS/BARS), title hidden, one-number cards,
+      STANDARD/COMBAT/MINIMAL, SAVE AS MINE, UNDO, FIT TO WINDOW. New optional fields in `dashboard-grid.json`
+      (`validate_grid()` drops the ones it does not know: older versions still read the file, but refuse new cards).
+- [ ] D. Text size, in SETTINGS → APPEARANCE.
+- [ ] E. COCKPIT, the "Riche" mockup: smaller buttons with an icon, a big name and a light bar, among rich cards. Saved panels
+      keep their look.
+- Waiting for the user's answer: card frame orange or red on a problem, a layout for one ship, a MY SESSION card.
+
 The new look (ship in the centre) and 3D come after that.
 
 ## Measurements

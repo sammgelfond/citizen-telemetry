@@ -7,7 +7,7 @@ export type SettingsSection = { id: SettingsSectionId; label: string; hint: stri
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: "appearance", label: "APPEARANCE", hint: "Theme and animations" },
   { id: "game", label: "GAME", hint: "Game folder and game data" },
-  { id: "telemetry", label: "TELEMETRY", hint: "Schema and passphrase" },
+  { id: "telemetry", label: "TELEMETRY", hint: "Connection and passphrase" },
   { id: "ship-images", label: "SHIP IMAGES", hint: "FleetYards pictures and cache" },
   { id: "updates", label: "UPDATES", hint: "Version and new releases" },
   { id: "help", label: "HELP", hint: "Welcome, bug report, support" }

@@ -47,11 +47,13 @@
   import CockpitTab from "./CockpitTab.svelte";
   import PhoneAccessPanel from "./PhoneAccessPanel.svelte";
   import SettingsPanel from "./SettingsPanel.svelte";
+  import type { SettingsSectionId } from "./settingsSections";
   import WelcomeScreen from "./WelcomeScreen.svelte";
   import { applyAppTheme, appTheme, DEFAULT_APP_THEME } from "./appThemes";
   import { cardFlashes, motionMode, type CardFlash, type FlashTone } from "./motion";
   import { NO_HUD_WINDOWS, parseHudWindows, type HudWindowsState } from "./huds";
   import PhonePairing from "./PhonePairing.svelte";
+  import { isProblem, offlineDelay, statusChip } from "./topBar";
   import { parseShipProfile, type ShipProfileState } from "./profiles";
   import { parseRunningMacro, type RunningMacro } from "./cockpit";
   import { FuelTracker, type FuelEstimate } from "./fuel";
@@ -80,6 +82,7 @@
     parseRevisions,
     parseTabs,
     TAB_NAMES,
+    TABS,
     windowId,
     type RevisionKey,
     type Tab
@@ -504,6 +507,9 @@
   let statusTone = "warning";
   let logActive = false;
   let connectionActive = false;
+  /** No telemetry for a while: the address and CONNECT show under the bar. */
+  let offline = false;
+  let offlineTimer: number | undefined;
   let logStatus = "LOG INACTIVE";
   // A detached window shows a single tab (from ?window=); the main window shows them all.
   const detachedView: Tab | null = parseDetachedView(location.search);
@@ -521,6 +527,8 @@
   /** When the PC last cleared its picture cache: part of the picture URL. */
   let shipImagesCleared = 0;
   let showSettings = false;
+  /** The category SETTINGS opens on, when a button asks for one. */
+  let settingsSection: SettingsSectionId | null = null;
   /** WELCOME: the first-start screen (the state's `welcome`), PC main window only. */
   let welcome = false;
   let welcomeSaving = 0;
@@ -702,6 +710,7 @@
   });
 
   $: isPhone = clientMode === "phone";
+  $: watchConnection(statusTone === "good", socketConnected && !connectionActive);
   $: usesSounds = !isPhone && (!detachedView || detachedView === "alerts");
   $: shownTabDetached = !detachedView && !isPhone && detachedTabs.includes(activeTab);
   $: activeTabDirty =
@@ -2023,6 +2032,23 @@
     if (next) setDashboardView(next);
   }
 
+  function watchConnection(good: boolean, waitsForConnect: boolean): void {
+    window.clearTimeout(offlineTimer);
+    if (good) offline = false;
+    else offlineTimer = window.setTimeout(() => (offline = true), offlineDelay(waitsForConnect));
+  }
+
+  function openSettings(section: SettingsSectionId | null = null): void {
+    settingsSection = section ?? (logActive ? "help" : null);
+    showSettings = true;
+  }
+
+  function toggleEditLayout(): void {
+    editLayout = !editLayout;
+    showAddMenu = false;
+    cancelGridInteraction();
+  }
+
   function connectTelemetry(): void {
     send("connect", { address });
   }
@@ -2298,7 +2324,8 @@
 
 {#if showSettings && clientMode === "pc"}
   <SettingsPanel
-    startSection={logActive ? "help" : null}
+    startSection={settingsSection}
+    connection={connectionFields}
     {appThemeId}
     onapptheme={(id) => void setAppTheme(id)}
     shipImages={shipImagesEnabled}
@@ -2349,34 +2376,145 @@
   </div>
 {/snippet}
 
-<main class="app-shell" class:detached-shell={detachedView !== null} class:phone-shell={clientMode === "phone" || clientMode === "pair"}>
+{#snippet emblem()}
+  <svg class="brand-mark" viewBox="0 0 36 36" role="img" aria-label="Citizen Telemetry emblem">
+    <path d="M18 2 32 10v16L18 34 4 26V10Z" />
+    <path d="m18 7 7 12-7 10-7-10Z" />
+    <path d="M18 7v22M11 19h14" />
+  </svg>
+{/snippet}
+
+<!-- Under the bar when there is no telemetry, and in SETTINGS → TELEMETRY. -->
+{#snippet connectionFields()}
+  <div class="connection-fields">
+    <label>ADDRESS
+      <input
+        bind:value={address}
+        disabled={connectionActive}
+        spellcheck="false"
+        onkeydown={(event) => {
+          if (event.key === "Enter" && socketConnected && !connectionActive) connectTelemetry();
+        }}
+      />
+    </label>
+    {#if connectionActive}
+      <button class="button" onclick={disconnectTelemetry} disabled={!socketConnected}>DISCONNECT</button>
+    {:else}
+      <button class="button accent-button" onclick={connectTelemetry} disabled={!socketConnected}>CONNECT</button>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet tabMark(tab: Tab)}
+  {#if tab === "alerts" && enabledSoundCount > 0}<span class="tab-count" title="Alerts turned on">{enabledSoundCount}</span>{/if}
+  {#if tab === "huds" && hudWindows.open.length}<span class="tab-count" title="HUDs over the game">{hudWindows.open.length}</span>{/if}
+  {#if tab === "logbook" && logbookStatus?.importing}<span class="tab-count" title="Reading past sessions">…</span>{/if}
+  {#if detachedTabs.includes(tab)}<b class="detached-mark" title="Open in its own window">⧉</b>{/if}
+{/snippet}
+
+{#snippet liveStatus()}
+  <span class="status-dot"></span><span class="status-words">{statusChip(statusText)}</span>
+{/snippet}
+
+<!-- The PC's one bar: the tabs (or the name of a detached tab), then the state and the buttons. -->
+{#snippet topBar()}
+  <header class="top-bar">
+    {@render emblem()}
+    {#if detachedView}
+      <h1>{TAB_NAMES[detachedView]}</h1>
+    {:else}
+      <div class="top-tabs" role="tablist" aria-label="Sections">
+        {#each TABS as tab (tab)}
+          <button
+            id={`${tab}-tab`}
+            class:active={activeTab === tab}
+            role="tab"
+            aria-selected={activeTab === tab}
+            aria-controls={`${tab}-panel`}
+            onclick={() => (activeTab = tab)}
+          >{TAB_NAMES[tab]}{@render tabMark(tab)}</button>
+        {/each}
+      </div>
+      {#if windowsAvailable && !shownTabDetached}
+        <button
+          class="button icon-only"
+          disabled={activeTabDirty}
+          aria-label={`Open ${TAB_NAMES[activeTab]} in its own window`}
+          title={activeTabDirty ? "Save or finish editing first" : `Open ${TAB_NAMES[activeTab]} in its own window, then place it on any screen`}
+          onclick={() => openTabWindow(activeTab)}
+        >⧉</button>
+      {/if}
+    {/if}
+    <span class="bar-space"></span>
+    {#if gameChip}<div class="game-status" title="What the game says it is doing">{gameChip}</div>{/if}
+    {#if detachedView}
+      <div class="live-status" class:good={statusTone === "good"} title={statusText}>{@render liveStatus()}</div>
+    {:else}
+      <button class="live-status" class:good={statusTone === "good"} title={`${statusText} · click for the connection settings`} onclick={() => openSettings("telemetry")}>{@render liveStatus()}</button>
+    {/if}
+    {#if activeTab === "dashboard" && !shownTabDetached}
+      {@render viewSwitch()}
+      {#if !editLayout}
+        <button
+          class="button auto-button"
+          class:on={dashboardAutoSwitch}
+          aria-pressed={dashboardAutoSwitch}
+          title="Show ON FOOT when you leave your seat and SHIP when you sit down"
+          onclick={() => void setAutoSwitch(!dashboardAutoSwitch)}
+        >AUTO</button>
+      {/if}
+      <button
+        class="button"
+        class:accent-button={!editLayout}
+        class:edit-done={editLayout}
+        aria-pressed={editLayout}
+        title={editLayout ? "Finish editing" : "Edit layout: move, resize, add and remove cards"}
+        onclick={toggleEditLayout}
+      >{#if editLayout}✓ DONE{:else}✎<span class="wide-only">&nbsp;EDIT LAYOUT</span>{/if}</button>
+      {#if !editLayout && !windowFullscreen}
+        <button class="button" onclick={openDashboardFull} disabled={shownGrid.length === 0} aria-label="Full screen" title="The dashboard alone on the whole screen; Esc leaves (F11: the whole app)">⛶<span class="wide-only">&nbsp;FULL SCREEN</span></button>
+      {/if}
+    {/if}
+    {#if windowsAvailable && (windowFullscreen || activeTab !== "dashboard" || shownTabDetached)}
+      <button
+        class="button"
+        class:accent-button={windowFullscreen}
+        aria-label={windowFullscreen ? "Exit full screen" : "Full screen"}
+        title={windowFullscreen ? "Back to a normal window (F11 or Esc)" : "The whole app fills the screen (F11)"}
+        onclick={() => void setWindowFullscreen(!windowFullscreen)}
+      >{windowFullscreen ? "✕" : "⛶"}<span class="wide-only">&nbsp;{windowFullscreen ? "EXIT " : ""}FULL SCREEN</span></button>
+    {/if}
+    {#if !detachedView}
+      <button
+        class="button phone-button"
+        class:active={phoneAccess.listening}
+        title={phoneAccess.listening ? `Phone access is on${phoneAccess.phones ? ` · ${phoneAccess.phones} connected` : ""}` : "Use a phone on the same Wi-Fi as a second screen"}
+        onclick={() => (showPhonePanel = true)}
+      >PHONE{phoneAccess.listening ? ` · ${phoneAccess.phones || "ON"}` : ""}</button>
+      <button
+        class="button"
+        class:active={logActive}
+        aria-label="Settings"
+        title={logActive ? "Recording telemetry: stop it in SETTINGS → HELP" : "Settings: theme, connection, ship pictures, game data, updates and bug reports"}
+        onclick={() => openSettings()}
+      >⚙<span class="wide-only">&nbsp;SETTINGS</span>{logActive ? " · REC" : ""}</button>
+    {/if}
+  </header>
+{/snippet}
+
+<main class="app-shell" class:bar-shell={clientMode === "pc"} class:detached-shell={detachedView !== null} class:phone-shell={clientMode === "phone" || clientMode === "pair"}>
+  {#if clientMode === "pc"}
+    {@render topBar()}
+  {:else if clientMode !== null}
   <header class="masthead">
     <div class="brand-lockup">
-      <svg class="brand-mark" viewBox="0 0 36 36" role="img" aria-label="Citizen Telemetry emblem">
-        <path d="M18 2 32 10v16L18 34 4 26V10Z" />
-        <path d="m18 7 7 12-7 10-7-10Z" />
-        <path d="M18 7v22M11 19h14" />
-      </svg>
+      {@render emblem()}
       <div>
-        {#if detachedView}
-          <h1>{TAB_NAMES[detachedView]} <span>/</span> TELEMETRY</h1>
-        {:else}
-          <h1>FLIGHT SYSTEMS <span>/</span> TELEMETRY</h1>
-        {/if}
-        <p>STAR CITIZEN <i>·</i> {isPhone ? "PHONE LINK" : "LOCAL LINK"} <i>·</i> COCKPIT KEYBINDS{#if phoneAccess.listening && clientMode === "pc" && !detachedView} <button class="phone-badge" onclick={() => (showPhonePanel = true)}>PHONE ACCESS ON{phoneAccess.phones ? ` · ${phoneAccess.phones} CONNECTED` : ""}</button>{/if}</p>
+        <h1>FLIGHT SYSTEMS <span>/</span> TELEMETRY</h1>
+        <p>STAR CITIZEN <i>·</i> PHONE LINK <i>·</i> COCKPIT KEYBINDS</p>
       </div>
     </div>
     <div class="masthead-readouts">
-      {#if clientMode === "pc" && windowsAvailable}
-        <!-- The main window shows window errors beside its tabs; a detached one has no tabs. -->
-        {#if detachedView && windowError}<small class="window-error">{windowError}</small>{/if}
-        <button
-          class="button window-full-button"
-          class:active={windowFullscreen}
-          title={windowFullscreen ? "Back to a normal window (F11 or Esc)" : "The whole app fills the screen (F11)"}
-          onclick={() => void setWindowFullscreen(!windowFullscreen)}
-        >{windowFullscreen ? "✕ EXIT FULL SCREEN" : "⛶ FULL SCREEN"} <kbd>{windowFullscreen ? "ESC" : "F11"}</kbd></button>
-      {/if}
       <div class="header-readout">
         <small>SHIP</small>
         <strong>{shipDisplayName(value("vehicle.state.class_name", values)) ?? "NO SIGNAL"}</strong>
@@ -2388,6 +2526,7 @@
       </div>
     </div>
   </header>
+  {/if}
 
   {#if clientMode === "pair"}
     <PhonePairing onpaired={() => void startApp()} />
@@ -2422,27 +2561,12 @@
     >LOGBOOK</button>
   </div>
   {:else if !detachedView}
-  <section class="connection-bar" aria-label="Telemetry connection">
-    <label for="address">ADDRESS</label>
-    <input
-      id="address"
-      bind:value={address}
-      disabled={connectionActive}
-      spellcheck="false"
-      onkeydown={(event) => {
-        if (event.key === "Enter" && socketConnected && !connectionActive) connectTelemetry();
-      }}
-    />
-    <button class="button" onclick={connectTelemetry} disabled={!socketConnected || connectionActive}>CONNECT</button>
-    <button class="button" onclick={disconnectTelemetry} disabled={!socketConnected || !connectionActive}>DISCONNECT</button>
-    <button
-      class="button phone-button"
-      class:active={phoneAccess.listening}
-      title="Use a phone on the same Wi-Fi as a second screen"
-      onclick={() => (showPhonePanel = true)}
-    >PHONE{phoneAccess.listening ? " · ON" : ""}</button>
-    <button class="button settings-button" class:active={logActive} title={logActive ? "Recording telemetry: stop it in SETTINGS → HELP" : "Theme, ship pictures, game data, updates and bug reports"} onclick={() => (showSettings = true)}>⚙ SETTINGS{logActive ? " · REC" : ""}</button>
-  </section>
+  {#if offline}
+    <section class="update-strip offline-strip" aria-live="polite">
+      <strong>NO TELEMETRY · {statusText}</strong>
+      {@render connectionFields()}
+    </section>
+  {/if}
 
   {#if updateNotice && update}
     <section class="update-strip" aria-live="polite">
@@ -2470,62 +2594,13 @@
       <button class="button" disabled={telemetrySeenSaving} onclick={() => void seeNewTelemetry()}>OK</button>
     </section>
   {/if}
+  {/if}
 
-  <div class="section-tabs" role="tablist" aria-label="Dashboard sections" tabindex="0">
-    <button
-      id="dashboard-tab"
-      class:active={activeTab === "dashboard"}
-      role="tab"
-      aria-selected={activeTab === "dashboard"}
-      aria-controls="dashboard-panel"
-      onclick={() => (activeTab = "dashboard")}
-    >DASHBOARD{#if detachedTabs.includes("dashboard")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
-    <button
-      id="alerts-tab"
-      class:active={activeTab === "alerts"}
-      role="tab"
-      aria-selected={activeTab === "alerts"}
-      aria-controls="alerts-panel"
-      onclick={() => (activeTab = "alerts")}
-    >ALERTS & SOUNDS{#if enabledSoundCount > 0} <span>{enabledSoundCount}</span>{/if}{#if detachedTabs.includes("alerts")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
-    <button
-      id="cockpit-tab"
-      class:active={activeTab === "cockpit"}
-      role="tab"
-      aria-selected={activeTab === "cockpit"}
-      aria-controls="cockpit-panel"
-      onclick={() => (activeTab = "cockpit")}
-    >COCKPIT{#if detachedTabs.includes("cockpit")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
-    <button
-      id="huds-tab"
-      class:active={activeTab === "huds"}
-      role="tab"
-      aria-selected={activeTab === "huds"}
-      aria-controls="huds-panel"
-      onclick={() => (activeTab = "huds")}
-    >HUDS{#if hudWindows.open.length} <span title="HUDs over the game">{hudWindows.open.length}</span>{/if}{#if detachedTabs.includes("huds")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
-    <button
-      id="logbook-tab"
-      class:active={activeTab === "logbook"}
-      role="tab"
-      aria-selected={activeTab === "logbook"}
-      aria-controls="logbook-panel"
-      onclick={() => (activeTab = "logbook")}
-    >LOGBOOK{#if logbookStatus?.importing} <span title="Reading past sessions">…</span>{/if}{#if detachedTabs.includes("logbook")} <b class="detached-mark" title="Open in its own window">⧉</b>{/if}</button>
-    {#if windowsAvailable}
-      <div class="window-actions">
-        {#if windowError}<small class="window-error">{windowError}</small>{/if}
-        {#if !shownTabDetached}
-          <button
-            class="detach-button"
-            disabled={activeTabDirty}
-            title={activeTabDirty ? "Save or finish editing first" : "Open this tab in its own window, then place it on any screen"}
-            onclick={() => openTabWindow(activeTab)}
-          >⧉ OPEN {TAB_NAMES[activeTab]} IN NEW WINDOW</button>
-        {/if}
-      </div>
-    {/if}
-  </div>
+  {#if clientMode === "pc" && (windowError || (isProblem(notice) && !editLayout))}
+    <section class="update-strip problem-strip" aria-live="polite">
+      <strong>{windowError || notice}</strong>
+      <button class="button" onclick={() => { windowError = ""; notice = ""; }}>OK</button>
+    </section>
   {/if}
 
   {#if shownTabDetached}
@@ -2570,55 +2645,34 @@
       <button class="button accent-button" onclick={openDashboardFull} disabled={shownGrid.length === 0} title="The dashboard alone on the whole screen">⛶ FULL SCREEN</button>
     </div>
   </section>
-  {:else}
-  <section class="layout-bar" class:editing={editLayout} aria-label="Dashboard customization">
+  {:else if editLayout}
+  <section class="layout-bar editing" aria-label="Dashboard customization">
     <div class="layout-actions">
-      {@render viewSwitch()}
-      {#if !editLayout}
-        <label class="ship-images-toggle" title="Show ON FOOT when you leave your seat and SHIP when you sit down">
-          <input type="checkbox" checked={dashboardAutoSwitch} onchange={(event) => setAutoSwitch(event.currentTarget.checked)} />
-          AUTO
-        </label>
-        <button class="button" onclick={openDashboardFull} disabled={shownGrid.length === 0} title="The dashboard alone on the whole window; Esc leaves">⛶ FULL SCREEN</button>
-      {/if}
-      <button
-        class="button"
-        class:accent-button={!editLayout}
-        class:edit-done={editLayout}
-        aria-pressed={editLayout}
-        onclick={() => {
-          editLayout = !editLayout;
-          showAddMenu = false;
-          cancelGridInteraction();
-        }}
-      >{editLayout ? "✓ DONE" : "✎ EDIT LAYOUT"}</button>
-      {#if editLayout}
-        <div class="add-wrap">
-          <button
-            class="button accent-button"
-            aria-haspopup="true"
-            aria-expanded={showAddMenu}
-            onclick={() => (showAddMenu = !showAddMenu)}
-          >+ ADD CARD</button>
-          {#if showAddMenu}
-            <div class="add-menu">
-              {#if availableCards.length === 0}
-                <span>ALL CARDS ARE ALREADY SHOWN</span>
-              {:else}
-                {#each availableCards as card}
-                  <button onclick={() => addCard(card)}>{CARD_CATALOG[card].title}</button>
-                {/each}
-              {/if}
-            </div>
-          {/if}
-        </div>
-        <button class="button" onclick={resetLayout}>RESET</button>
-        <label class="ship-images-toggle" title="Download top-view ship images from FleetYards.net and keep them on this PC">
-          <input type="checkbox" checked={shipImagesEnabled} onchange={(event) => setShipImages(event.currentTarget.checked)} />
-          SHIP IMAGES · FLEETYARDS.NET
-        </label>
-        <span class="hint">DRAG A TITLE BAR TO MOVE · DRAG THE CORNER TO RESIZE · KEYBOARD: ARROWS MOVE, SHIFT+ARROWS RESIZE · ESC CANCELS</span>
-      {/if}
+      <div class="add-wrap">
+        <button
+          class="button accent-button"
+          aria-haspopup="true"
+          aria-expanded={showAddMenu}
+          onclick={() => (showAddMenu = !showAddMenu)}
+        >+ ADD CARD</button>
+        {#if showAddMenu}
+          <div class="add-menu">
+            {#if availableCards.length === 0}
+              <span>ALL CARDS ARE ALREADY SHOWN</span>
+            {:else}
+              {#each availableCards as card}
+                <button onclick={() => addCard(card)}>{CARD_CATALOG[card].title}</button>
+              {/each}
+            {/if}
+          </div>
+        {/if}
+      </div>
+      <button class="button" onclick={resetLayout}>RESET</button>
+      <label class="ship-images-toggle" title="Download top-view ship images from FleetYards.net and keep them on this PC">
+        <input type="checkbox" checked={shipImagesEnabled} onchange={(event) => setShipImages(event.currentTarget.checked)} />
+        SHIP IMAGES · FLEETYARDS.NET
+      </label>
+      <span class="hint">DRAG A TITLE BAR TO MOVE · DRAG THE CORNER TO RESIZE · KEYBOARD: ARROWS MOVE, SHIFT+ARROWS RESIZE · ESC CANCELS</span>
     </div>
     <span class="notice">{notice}</span>
   </section>

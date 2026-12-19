@@ -938,14 +938,14 @@
 
   .widget-settings {
     position: sticky;
-    top: 8px;
+    top: calc(var(--bar, 0px) + 8px);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: max-content;
     align-content: start;
     gap: 14px;
     min-width: 0;
-    max-height: calc(100vh - 16px);
+    max-height: calc(100vh - 16px - var(--bar, 0px));
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 14px;

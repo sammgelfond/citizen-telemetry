@@ -517,7 +517,7 @@
 
   .month-heading {
     position: sticky;
-    top: 0;
+    top: var(--bar, 0px);
     z-index: 1;
     display: flex;
     align-items: baseline;

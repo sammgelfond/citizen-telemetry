@@ -2228,11 +2228,11 @@
   .button-editor {
     position: sticky;
     min-width: 0;
-    top: 8px;
+    top: calc(var(--bar, 0px) + 8px);
     display: grid;
     grid-auto-rows: max-content;
     align-content: start;
-    max-height: calc(100vh - 16px);
+    max-height: calc(100vh - 16px - var(--bar, 0px));
     overflow-y: auto;
     overscroll-behavior: contain;
     gap: 14px;

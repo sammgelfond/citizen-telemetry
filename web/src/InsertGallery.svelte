@@ -162,7 +162,7 @@
 <style>
   .gallery {
     position: sticky;
-    top: 8px;
+    top: calc(var(--bar, 0px) + 8px);
     display: grid;
     /* Rows keep their full height and the gallery scrolls: without this, a short window squeezes the
        rows and the tabs (overflow: hidden) collapse to a line. */
@@ -170,7 +170,7 @@
     align-content: start;
     gap: 10px;
     min-width: 0;
-    max-height: calc(100vh - 16px);
+    max-height: calc(100vh - 16px - var(--bar, 0px));
     overflow-y: auto;
     padding: 12px;
     border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--background));

@@ -200,6 +200,12 @@ button {
   padding: 11px 14px 8px;
 }
 
+/* The PC's window: its one bar stays in sight (--bar is its height, for what sticks under it). */
+.bar-shell {
+  --bar: 46px;
+  padding-top: 0;
+}
+
 .masthead {
   position: relative;
   display: flex;
@@ -323,26 +329,6 @@ button {
   letter-spacing: 0.04em;
 }
 
-.window-full-button {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  min-height: 30px;
-  padding: 0 10px;
-  white-space: nowrap;
-}
-
-/* The key that does the same, as a small keycap. */
-.window-full-button kbd {
-  padding: 2px 4px;
-  border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
-  border-radius: calc(3px * var(--round));
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.5rem;
-}
-
 .header-readout,
 .frame-readout {
   display: grid;
@@ -418,7 +404,6 @@ button {
   box-shadow: 0 0 8px color-mix(in srgb, currentColor 50%, transparent);
 }
 
-.connection-bar,
 .layout-bar {
   display: flex;
   min-height: 40px;
@@ -430,7 +415,6 @@ button {
   background: linear-gradient(180deg, color-mix(in srgb, var(--background) 9%, var(--panel-raised)), color-mix(in srgb, var(--background) 7%, var(--panel)));
 }
 
-.connection-bar label,
 .hint,
 .notice,
 .layout-bar,
@@ -438,30 +422,188 @@ button {
   font: 600 0.57rem/1.3 var(--font-mono);
 }
 
-.connection-bar label {
-  padding: 0 4px;
+.top-bar {
+  position: sticky;
+  z-index: 30;
+  top: 0;
+  display: flex;
+  height: var(--bar);
+  align-items: center;
+  gap: 7px;
+  margin: 0 -14px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--panel-deep);
+  /* Edge to edge on a very wide window, where the page stops at 1880 px. */
+  box-shadow: 0 0 0 100vmax var(--panel-deep);
+  clip-path: inset(0 -100vmax -2px);
+}
+
+/* The theme's stripe, as under the phone's header. */
+.top-bar::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 3px;
+  background: var(--stripe);
+  content: "";
+  pointer-events: none;
+}
+
+.top-bar .brand-mark {
+  width: 28px;
+  height: 28px;
+  margin-right: 4px;
+}
+
+.top-bar h1 {
+  margin: 0;
+  overflow: hidden;
+  font: var(--display-weight) 0.95rem/1.1 var(--font-display);
+  letter-spacing: 0.1em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.top-tabs {
+  display: flex;
+  height: 100%;
+  flex: none;
+}
+
+.top-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 12px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: 700 0.66rem var(--font-mono);
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+}
+
+.top-tabs button:hover {
+  color: var(--text);
+}
+
+.top-tabs button.active {
+  border-bottom-color: var(--accent);
+  background: linear-gradient(transparent, color-mix(in srgb, var(--accent) 10%, transparent));
+  color: var(--accent-bright);
+}
+
+.tab-count {
+  display: inline-grid;
+  min-width: 17px;
+  height: 17px;
+  place-items: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--signal) 14%, transparent);
+  color: var(--signal);
+  font-size: 0.55rem;
+}
+
+.detached-mark {
   color: var(--accent);
+}
+
+.bar-space {
+  flex: 1;
+}
+
+.top-bar .button {
+  min-height: 30px;
+  flex: none;
+  font-size: 0.6rem;
+  white-space: nowrap;
+}
+
+.top-bar .icon-only {
+  padding: 0 8px;
+  font-size: 0.75rem;
+}
+
+.top-bar .live-status {
+  min-width: 0;
+  max-width: 260px;
+  flex: 0 1 auto;
+  cursor: pointer;
+}
+
+.top-bar div.live-status {
+  cursor: default;
+}
+
+.auto-button.on {
+  border-color: var(--ink-good-edge);
+  color: var(--ink-good);
+}
+
+.connection-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.connection-fields label {
+  color: var(--accent);
+  font: 600 0.6rem var(--font-mono);
   letter-spacing: 0.1em;
 }
 
-.connection-bar input {
-  width: 154px;
-  min-width: 120px;
+.connection-fields input {
+  width: 160px;
+  margin-left: 6px;
   padding: 7px 8px;
   border: 1px solid var(--edge);
   border-radius: calc(4px * var(--round));
-  outline: none;
   background: var(--panel-deep);
   color: var(--text);
-  font: 0.66rem var(--font-mono);
+  font: 0.7rem var(--font-mono);
 }
 
-.connection-bar input:focus {
-  border-color: var(--accent);
-}
-
-.connection-bar input:disabled {
+.connection-fields input:disabled {
   opacity: 0.65;
+}
+
+.bar-shell .update-strip {
+  margin: 0;
+  border-radius: calc(6px * var(--round));
+}
+
+.offline-strip {
+  border-color: color-mix(in srgb, var(--warning) 45%, var(--edge));
+  background: color-mix(in srgb, var(--warning) 8%, var(--panel));
+}
+
+.offline-strip strong {
+  color: var(--warning);
+}
+
+.problem-strip {
+  border-color: color-mix(in srgb, var(--error) 45%, var(--edge));
+  background: color-mix(in srgb, var(--error) 8%, var(--panel));
+}
+
+.problem-strip strong {
+  color: var(--ink-error);
+}
+
+/* The labels give way to their signs when the window is not wide. */
+@media (max-width: 1240px) {
+  .wide-only {
+    display: none;
+  }
+
+  .top-tabs button {
+    padding-inline: 9px;
+  }
 }
 
 .section-tabs {
@@ -1410,7 +1552,7 @@ button {
 
 .card-header {
   display: flex;
-  min-height: 30px;
+  min-height: 26px;
   align-items: center;
   gap: 6px;
   padding: 0 7px;
@@ -1421,6 +1563,7 @@ button {
 }
 
 .dashboard-grid.editing .card-header {
+  min-height: 30px;
   cursor: grab;
   touch-action: none;
 }
@@ -2416,12 +2559,23 @@ input:focus-visible {
     font-size: 0.43rem;
   }
 
-  .connection-bar {
-    flex-wrap: wrap;
+  /* A tab's own window can be this narrow: the bar wraps and scrolls away. */
+  .bar-shell {
+    --bar: 0px;
   }
 
-  .connection-bar input {
-    flex: 1;
+  .top-bar {
+    position: relative;
+    height: auto;
+    min-height: 44px;
+    flex-wrap: wrap;
+    margin: 0 -8px;
+    padding: 5px 8px;
+  }
+
+  .top-tabs {
+    height: 34px;
+    overflow-x: auto;
   }
 
   .section-tabs button {
@@ -2872,36 +3026,9 @@ input:focus-visible {
   align-content: start;
 }
 
-.window-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
-}
-
 .window-error {
   color: var(--error);
   font: 600 0.62rem var(--font-mono);
-}
-
-.section-tabs button.detach-button {
-  align-self: center;
-  min-height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--edge);
-  border-radius: calc(4px * var(--round));
-  background: color-mix(in srgb, var(--background) 46%, var(--edge));
-  color: var(--accent);
-}
-
-.section-tabs button.detach-button:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 59%, var(--panel-raised));
-  color: var(--accent-bright);
-}
-
-.section-tabs button.detach-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
 }
 
 .detached-placeholder {
@@ -2938,31 +3065,10 @@ input:focus-visible {
   font-size: 2rem;
 }
 
-.section-tabs button .detached-mark {
-  color: var(--accent);
-  font-weight: 700;
-}
-
 /* Phone access */
-.phone-badge {
-  margin-left: 8px;
-  padding: 1px 8px;
-  border: 1px solid var(--ink-good-edge);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--signal) 14%, var(--background));
-  color: var(--ink-good);
-  cursor: pointer;
-  font: inherit;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
-.connection-bar .phone-button {
-  margin-left: auto;
-}
-
-.connection-bar .phone-button.active {
+.phone-button.active {
   border-color: var(--ink-good-edge);
+  background: color-mix(in srgb, var(--signal) 10%, var(--background));
   color: var(--ink-good);
 }
 
@@ -3017,18 +3123,6 @@ input:focus-visible {
 
   .section-tabs {
     flex-wrap: wrap;
-  }
-
-  .window-actions {
-    min-width: 0;
-    flex-wrap: wrap;
-  }
-
-  .detach-button {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 }
 

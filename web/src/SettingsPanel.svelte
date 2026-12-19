@@ -6,7 +6,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, tick, untrack, type Snippet } from "svelte";
   import { APP_THEMES, type AppTheme } from "./appThemes";
   import { updateStatusText, type UpdateState } from "./updates";
   import { telemetrySchemaText, type TelemetrySchemaState } from "./telemetrySchema";
@@ -15,6 +15,7 @@
   /** SETTINGS (PC only): a category list on the left (settingsSections.ts), one category's settings on the right. */
   let {
     startSection = null,
+    connection,
     appThemeId,
     onapptheme,
     shipImages,
@@ -38,6 +39,8 @@
   }: {
     /** Opens on this category instead of the last one shown (HELP while recording telemetry). */
     startSection?: SettingsSectionId | null;
+    /** The address, CONNECT and DISCONNECT. */
+    connection: Snippet;
     /** The app theme in use (appThemes.ts). */
     appThemeId: string;
     onapptheme: (id: string) => void;
@@ -511,6 +514,14 @@
             <p class="note">Use it when a mission brief, a name or a default key looks wrong (up to half a minute). Nothing is downloaded, and your settings are not touched.</p>
           </div>
         {:else if section === "telemetry"}
+          <div class="setting block">
+            <div class="setting-text">
+              <span class="setting-name">Connection</span>
+              <span class="setting-hint">Where the game sends its telemetry. Once connected, the app tries again by itself when the link is cut.</span>
+            </div>
+            {@render connection()}
+          </div>
+
           <div class="setting block">
             <div class="setting-text">
               <span class="setting-name">Telemetry layout</span>

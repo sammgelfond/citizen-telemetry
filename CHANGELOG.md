@@ -9,6 +9,10 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   undo the settings of the other. Starting it again now shows the window already open.
 - **Links open again in your browser:** CITIZEN TELEMETRY VOICES, the shared panels, REPORT A BUG,
   RELEASE PAGE, HOW TO TURN IT ON and SUPPORT ON KO-FI did nothing in 2.0.0.
+- **One bar at the top instead of four:** the tabs, the LIVE light, SHIP | ON FOOT, AUTO and the buttons,
+  always in sight, and more room for the cards. The address and CONNECT show by themselves when there is
+  no telemetry, and are in **⚙ SETTINGS → TELEMETRY** (or click LIVE). **⧉** beside the tabs opens the tab
+  in its own window. The phone does not change.
 
 ## 2.0.0 (2026-12-19)
 
