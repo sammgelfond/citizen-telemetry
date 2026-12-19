@@ -67,7 +67,6 @@ The Python app stays the one players get until the Rust one does everything it d
   - [x] The Python app's identity in `tools/installer.iss`.
   - [ ] The installer over an installed 1.0.0: done on the player's PC, settings kept, live on LIVE 5.0 (2026-12-19).
         Its uninstall, by hand, is left.
-  - [ ] After 2.0.0: nothing stops two copies from running at once (as in the Python app); the last one to save wins.
   - [x] The public files, version 2.0.0 (2026-12-19): READMEs, CHANGELOG, ROADMAP, issue and discussion templates,
         `checks.yml` (not yet run on GitHub), `SECURITY.md`, `.gitattributes`, `screenshots/` (taken again), and in
         `tools/`: `make_icon.py`, `brand`, `voices`.
@@ -75,6 +74,14 @@ The Python app stays the one players get until the Rust one does everything it d
         `list_game_actions.py`. `tools/*_cases.py` and `tools/perf/measure_app.py` read `../citizen_telemetry`: keep it.
   - [x] The release (2026-12-19): the Python app on the branch `python`, this code on `main`, `v2.0.0` with the zip and
         the setup. No testers before it (the user's choice).
+- [ ] 13. 2.0.1: one copy of the app at a time (planned 2026-12-19, not started: wait for the user's word).
+      Today two copies can run at once (as in the Python app), and the last one to save wins. Seen on the player's PC:
+      two starts 0.3 s apart.
+  - A Windows mutex named after the settings folder, taken before the log and the settings: a build for players, any
+    other build and the tests' made-up folders never block each other.
+  - The second start shows the window of the first, then closes. Never Tauri's `set_focus()` (it may press Alt).
+  - Not for `--apply-update`; the new version it starts must wait for the old one to let go, never give up at once.
+  - To check: two starts at the same moment, a start after a crash, `tools/try_update.py`, the setup over a running app.
 
 The new look (ship in the centre) and 3D come after that.
 
