@@ -25,10 +25,14 @@ use crate::{
 /// Keep in step with APP_THEMES in web/src/appThemes.ts (a test checks it).
 const THEMES: [&str; 8] = ["brass", "salvage", "frontline", "strike", "explorer", "hauler", "prestige", "starliner"];
 
+/// Keep in step with TEXT_SIZES in web/src/textSize.ts (a test checks it).
+const TEXT_SIZES: [&str; 3] = ["normal", "large", "larger"];
+
 const DASHBOARD_AUTO: &str = "dashboard-views.json";
 const COCKPIT_AUTO: &str = "cockpit-auto.json";
 const ANIMATIONS: &str = "animations.json";
 const THEME: &str = "app-theme.json";
+const TEXT_SIZE: &str = "text-size.json";
 const WELCOME: &str = "welcome.json";
 
 pub struct Preferences {
@@ -36,6 +40,7 @@ pub struct Preferences {
     pub cockpit_auto: bool,
     pub animations: bool,
     pub theme: &'static str,
+    pub text_size: &'static str,
     pub welcome: bool,
 }
 
@@ -49,6 +54,7 @@ impl Preferences {
             cockpit_auto: on(COCKPIT_AUTO, "autoSwitch"),
             animations: on(ANIMATIONS, "enabled"),
             theme: saved(THEME)["theme"].as_str().and_then(theme).unwrap_or(THEMES[0]),
+            text_size: saved(TEXT_SIZE)["size"].as_str().and_then(text_size).unwrap_or(TEXT_SIZES[0]),
             welcome: load_welcome(folder),
         }
     }
@@ -56,6 +62,10 @@ impl Preferences {
 
 fn theme(name: &str) -> Option<&'static str> {
     THEMES.into_iter().find(|known| *known == name)
+}
+
+fn text_size(name: &str) -> Option<&'static str> {
+    TEXT_SIZES.into_iter().find(|known| *known == name)
 }
 
 /// WELCOME shows to a new player until closed: not to one who already has settings here. Its file is
@@ -82,6 +92,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/cockpit-auto", post(set_cockpit_auto))
         .route("/api/animations", post(set_animations))
         .route("/api/app-theme", post(set_theme))
+        .route("/api/text-size", post(set_text_size))
         .route("/api/welcome", post(set_welcome))
         .route("/api/game-folder", get(get_game_folder).post(set_game_folder))
         .route("/api/game-folder/browse", post(browse_game_folder))
@@ -115,6 +126,17 @@ async fn set_animations(State(app): State<Shared>, Body(body): Body) -> Response
 
 async fn set_welcome(State(app): State<Shared>, Body(body): Body) -> Response {
     set_flag(&app, &body, WELCOME, "done", |preferences, done| preferences.welcome = !done)
+}
+
+async fn set_text_size(State(app): State<Shared>, Body(body): Body) -> Response {
+    let Some(size) = body["size"].as_str().and_then(text_size) else {
+        return error(StatusCode::BAD_REQUEST, "Unknown text size.");
+    };
+    if let Err(problem) = settings::write(&app.folder.join(TEXT_SIZE), &json!({"size": size})) {
+        return read_error(format!("Could not save the setting: {problem}"));
+    }
+    app.update(|live| live.preferences.text_size = size);
+    Json(json!({"size": size})).into_response()
 }
 
 async fn set_theme(State(app): State<Shared>, Body(body): Body) -> Response {
@@ -252,6 +274,11 @@ mod tests {
         assert!(load().animations && load().dashboard_auto && !load().cockpit_auto && load().theme == "brass");
         settings::write(&folder.join(THEME), &json!({"theme": "hauler"})).unwrap();
         assert_eq!(load().theme, "hauler");
+        assert_eq!(load().text_size, "normal");
+        settings::write(&folder.join(TEXT_SIZE), &json!({"size": "huge"})).unwrap();
+        assert_eq!(load().text_size, "normal");
+        settings::write(&folder.join(TEXT_SIZE), &json!({"size": "large"})).unwrap();
+        assert_eq!(load().text_size, "large");
         fs::remove_dir_all(folder).unwrap();
     }
 }

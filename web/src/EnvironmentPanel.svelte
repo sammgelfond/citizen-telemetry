@@ -172,6 +172,7 @@
   }
 
   .air strong {
+    text-align: center;
     font-size: 0.95rem;
     letter-spacing: 0.08em;
   }
@@ -199,6 +200,15 @@
     justify-content: space-between;
     align-items: baseline;
     gap: 8px;
+  }
+
+  .head small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .head strong {
+    white-space: nowrap;
   }
 
   .cold strong {

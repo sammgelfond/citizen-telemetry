@@ -606,6 +606,25 @@ button {
   }
 }
 
+/* TEXT SIZE: the labels need the room sooner. */
+@media (max-width: 1400px) {
+  :root[data-text-size="larger"] .wide-only {
+    display: none;
+  }
+}
+
+@media (max-width: 1060px) {
+  :root[data-text-size="larger"] .top-tabs button {
+    padding-inline: 4px;
+  }
+}
+
+@media (max-width: 1320px) {
+  :root[data-text-size="large"] .wide-only {
+    display: none;
+  }
+}
+
 .section-tabs {
   display: flex;
   min-height: 36px;
@@ -1656,6 +1675,10 @@ button {
     height: clamp(48px, 23cqi, 66px);
   }
 
+  .card-body.fill > .vitals .ring strong {
+    font-size: min(0.68rem, 5.2cqi);
+  }
+
   .card-body.fill > .power-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 3px;
@@ -2674,6 +2697,7 @@ button {
   min-height: 19px;
   align-items: center;
   gap: 7px;
+  margin-top: auto;
   color: var(--muted);
   letter-spacing: 0.04em;
 }

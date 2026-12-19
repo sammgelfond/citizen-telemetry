@@ -31,6 +31,8 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   saved does not change. Version 2.0.0 and older cannot open a dashboard with a new card.
 - **Cards that call you:** the frame of a card turns orange, then red, when something on it needs a look (low
   hull, shields, fuel or boost, a system alert, few decoys, a vital sign).
+- **Text size:** NORMAL, LARGE or LARGER, in **⚙ SETTINGS → APPEARANCE**, for the app's windows on this PC. Cockpit
+  panels and HUDs keep the SIZE chosen in their editor.
 - **Less empty space:** tall FLIGHT, FUEL, POWER, PILOT STATUS and ENVIRONMENT cards spread over their height.
 
 ## 2.0.0 (2026-12-19)

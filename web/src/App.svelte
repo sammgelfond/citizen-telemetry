@@ -67,6 +67,7 @@
   import type { SettingsSectionId } from "./settingsSections";
   import WelcomeScreen from "./WelcomeScreen.svelte";
   import { applyAppTheme, appTheme, DEFAULT_APP_THEME } from "./appThemes";
+  import { applyTextSize, textSize, type TextSizeId } from "./textSize";
   import { cardFlashes, motionMode, type CardFlash, type FlashTone } from "./motion";
   import { NO_HUD_WINDOWS, parseHudWindows, type HudWindowsState } from "./huds";
   import PhonePairing from "./PhonePairing.svelte";
@@ -452,6 +453,9 @@
   /** SETTINGS → ANIMATIONS (the state's `animations`), kept on this device to start in it. */
   let animationsEnabled = storedAnimations();
   let animationsSaving = 0;
+  /** SETTINGS → TEXT SIZE (the state's `textSize`), on the PC only: a phone has its own. */
+  let textSizeId: TextSizeId = "normal";
+  let textSizeSaving = 0;
   const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
   let reducedBySystem = window.matchMedia(REDUCED_MOTION_QUERY).matches;
   $: motion = motionMode(animationsEnabled, reducedBySystem);
@@ -796,6 +800,28 @@
     }
   }
 
+  function showTextSize(id: TextSizeId): void {
+    textSizeId = id;
+    applyTextSize(id);
+  }
+
+  async function setTextSize(id: TextSizeId): Promise<void> {
+    showTextSize(id);
+    textSizeSaving += 1;
+    try {
+      const response = await fetch("/api/text-size", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ size: id })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (problem) {
+      console.warn("Could not save the text size.", problem);
+    } finally {
+      textSizeSaving -= 1;
+    }
+  }
+
   /** The ✕ of an injury: treated (the game does not say it). The next state message drops it. */
   async function clearInjury(part: BodyPart): Promise<void> {
     try {
@@ -1027,6 +1053,7 @@
         if (cockpitAutoSaving === 0) cockpitAutoSwitch = message.cockpitAutoSwitch !== false;
         if (welcomeSaving === 0) welcome = message.welcome === true;
         if (animationsSaving === 0 && typeof message.animations === "boolean" && message.animations !== animationsEnabled) showAnimations(message.animations);
+        if (!isPhone && textSizeSaving === 0 && textSize(message.textSize) !== textSizeId) showTextSize(textSize(message.textSize));
         if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
         shipImagesCleared = typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0;
         // Unchanged objects are kept, so what depends on them is not redrawn 20 times a second.
@@ -2375,6 +2402,8 @@
     logAvailable={socketConnected}
     ontogglelog={toggleLog}
     onwelcome={() => { showSettings = false; void setWelcome(true); }}
+    {textSizeId}
+    ontextsize={(id) => void setTextSize(id)}
     animations={animationsEnabled}
     onanimations={(enabled) => void setAnimations(enabled)}
     onclose={() => (showSettings = false)}

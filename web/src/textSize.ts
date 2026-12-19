@@ -1,0 +1,27 @@
+/** SETTINGS → TEXT SIZE: the size every text of the app's windows follows (they are in rem). The HUDs have their own. */
+
+import { writable } from "svelte/store";
+
+export type TextSizeId = "normal" | "large" | "larger";
+
+/** `pixels` is the root's font size. */
+export const TEXT_SIZES: readonly { id: TextSizeId; label: string; pixels: number }[] = [
+  { id: "normal", label: "NORMAL", pixels: 16 },
+  { id: "large", label: "LARGE", pixels: 18 },
+  { id: "larger", label: "LARGER", pixels: 20 }
+];
+
+/** How much bigger than usual the texts are: the cockpit's cards take it back, their own SIZE rules there. */
+export const textScale = writable(1);
+
+export function textSize(raw: unknown): TextSizeId {
+  return TEXT_SIZES.find((size) => size.id === raw)?.id ?? "normal";
+}
+
+export function applyTextSize(id: TextSizeId): void {
+  const { pixels } = TEXT_SIZES.find((size) => size.id === id) ?? TEXT_SIZES[0];
+  const root = document.documentElement;
+  root.style.fontSize = `${pixels}px`;
+  root.dataset.textSize = id;
+  textScale.set(pixels / 16);
+}

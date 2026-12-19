@@ -99,7 +99,8 @@ work, no new default over a layout the player saved.
       COLUMNS/BARS, RINGS/BARS, SHIELDS/SHIP ONLY), title hidden, one-number cards, SYSTEMS, MY SESSION,
       STANDARD/COMBAT/MINIMAL/CLASSIC, SAVE AS MINE, UNDO, FIT TO WINDOW, the frame orange or red on a problem.
       STANDARD is the default for a player without a saved layout; CLASSIC is the old default.
-- [ ] D. Text size, in SETTINGS → APPEARANCE.
+- [x] D. (2026-12-19) Text size, in SETTINGS → APPEARANCE: NORMAL, LARGE, LARGER. No smaller one: the smallest texts are
+      9 px already.
 - [ ] E. COCKPIT, the "Riche" mockup: smaller buttons with an icon, a big name and a light bar, among rich cards. Saved panels
       keep their look.
 - Later, if the user wants it: a layout for one ship.

@@ -17,6 +17,7 @@
   import ShipSystems from "../cards/ShipSystems.svelte";
   import { CARD_DATA, CARD_LAYOUT_WIDTH, NO_CARD_DATA, type CardData } from "../cards";
   import { specsFor } from "../shipSpecs";
+  import { textScale } from "../textSize";
   import { keyText, gameActionLabel, canPress, type CockpitButton } from "../cockpit";
 
   /**
@@ -65,9 +66,10 @@
   let boxWidth = $state(0);
   let boxHeight = $state(0);
   let contentHeight = $state(0);
-  const layoutWidth = $derived(Math.max(narrowest, boxWidth));
+  // TEXT SIZE does not change a panel: the card gets that much more room, then shrinks back.
+  const layoutWidth = $derived(Math.max(narrowest, boxWidth) * $textScale);
   const scale = $derived(
-    layoutWidth && boxWidth && boxHeight && contentHeight ? Math.min(1, boxWidth / layoutWidth, boxHeight / contentHeight) : 1
+    layoutWidth && boxWidth && boxHeight && contentHeight ? Math.min(1 / $textScale, boxWidth / layoutWidth, boxHeight / contentHeight) : 1
   );
   const scaledStyle = $derived(
     `--panel-height:${boxWidth ? (boxHeight * layoutWidth) / boxWidth : 0}px;width:${layoutWidth}px;top:${Math.max(0, (boxHeight - contentHeight * scale) / 2)}px;transform:translateX(-50%) scale(${scale})`

@@ -10,6 +10,7 @@
   import { APP_THEMES, type AppTheme } from "./appThemes";
   import { updateStatusText, type UpdateState } from "./updates";
   import { telemetrySchemaText, type TelemetrySchemaState } from "./telemetrySchema";
+  import { TEXT_SIZES, type TextSizeId } from "./textSize";
   import { SETTINGS_SECTIONS, sectionBadge, stepSection } from "./settingsSections";
 
   /** SETTINGS (PC only): a category list on the left (settingsSections.ts), one category's settings on the right. */
@@ -33,6 +34,8 @@
     logAvailable,
     ontogglelog,
     onwelcome,
+    textSizeId,
+    ontextsize,
     animations,
     onanimations,
     onclose
@@ -66,6 +69,8 @@
     ontogglelog: () => void;
     /** Opens the WELCOME screen (first-start checks) again. */
     onwelcome: () => void;
+    textSizeId: TextSizeId;
+    ontextsize: (id: TextSizeId) => void;
     /** ANIMATIONS: panels, tabs, the cards powering up and flashing on game events. */
     animations: boolean;
     onanimations: (enabled: boolean) => void;
@@ -447,6 +452,18 @@
                 </button>
               {/each}
             </div>
+          </div>
+
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-name">Text size</span>
+              <span class="setting-hint">For the app's windows on this PC. Cards may need more room: make them taller in EDIT LAYOUT. Cockpit panels and HUDs keep the SIZE chosen in their editor.</span>
+            </div>
+            <span class="choice" role="radiogroup" aria-label="Text size">
+              {#each TEXT_SIZES as size (size.id)}
+                <button role="radio" aria-checked={size.id === textSizeId} class:active={size.id === textSizeId} onclick={() => ontextsize(size.id)}>{size.label}</button>
+              {/each}
+            </span>
           </div>
 
           <label class="setting">

@@ -177,6 +177,7 @@ impl Live {
             "dashboardAutoSwitch": self.preferences.dashboard_auto,
             "cockpitAutoSwitch": self.preferences.cockpit_auto,
             "appTheme": self.preferences.theme,
+            "textSize": self.preferences.text_size,
             "welcome": self.preferences.welcome,
             "animations": self.preferences.animations,
             "missions": *missions::with_tracked_contract(&self.missions, &self.values),
@@ -439,6 +440,7 @@ impl App {
             "game": game,
             "settings": {
                 "appTheme": live.preferences.theme,
+                "textSize": live.preferences.text_size,
                 "animations": live.preferences.animations,
                 "shipImages": ship_images,
                 "dashboardAutoSwitch": live.preferences.dashboard_auto,

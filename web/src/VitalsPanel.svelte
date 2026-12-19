@@ -102,7 +102,7 @@
 
   .rings {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(3.375rem, 1fr));
     gap: 8px 4px;
   }
 
@@ -127,8 +127,8 @@
 
   .ring {
     display: grid;
-    width: 52px;
-    height: 52px;
+    width: 3.25rem;
+    height: 3.25rem;
     place-items: center;
     border-radius: 50%;
     background:
