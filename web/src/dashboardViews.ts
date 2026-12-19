@@ -9,8 +9,8 @@ export const DASHBOARD_VIEWS: readonly DashboardView[] = ["ship", "foot"];
 
 export const VIEW_NAMES: Readonly<Record<DashboardView, string>> = { ship: "SHIP", foot: "ON FOOT" };
 
-/** Cards the ON FOOT view may show. Keep in step with FOOT_CARDS in grid_layout.py. */
-export const FOOT_CARDS: readonly string[] = ["vitals", "environment", "events", "missions", "foot_status"];
+/** Cards the ON FOOT view may show. Keep in step with FOOT_CARDS in settings.rs. */
+export const FOOT_CARDS: readonly string[] = ["vitals", "environment", "events", "missions", "foot_status", "session"];
 
 /**
  * The view that fits what the game reports: ON FOOT on foot or in EVA, SHIP when seated.

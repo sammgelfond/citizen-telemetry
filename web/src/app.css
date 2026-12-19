@@ -778,6 +778,11 @@ button {
   align-content: stretch;
 }
 
+/* As in FIT TO WINDOW: a long card scrolls, it does not push the rows. */
+.full-view .dashboard-grid .card {
+  contain: size;
+}
+
 .full-view.night .dashboard-scroll {
   filter: brightness(0.5) saturate(0.85);
 }
@@ -1447,8 +1452,8 @@ button {
   left: 0;
   display: grid;
   min-width: 230px;
-  max-height: 55vh;
-  gap: 2px;
+  max-height: 76vh;
+  gap: 1px;
   overflow: auto;
   padding: 5px;
   border: 1px solid var(--edge);
@@ -1459,7 +1464,7 @@ button {
 
 .add-menu button,
 .add-menu span {
-  padding: 9px;
+  padding: 7px 9px;
   border: 0;
   border-radius: calc(3px * var(--round));
   background: transparent;
@@ -1487,6 +1492,19 @@ button {
   grid-template-rows: repeat(var(--grid-rows, 1), var(--grid-row-height, 24px));
   align-content: start;
   gap: var(--grid-gap, 8px);
+}
+
+/*
+ * FIT TO WINDOW: the rows share the height left in the window, but are never lower than --grid-row-height.
+ * "contain" takes the cards' content out of it: a long card scrolls, it does not push the rows.
+ */
+.dashboard-grid.fit {
+  flex-basis: calc(var(--grid-rows, 1) * (var(--grid-row-height, 22px) + var(--grid-gap, 8px)) - var(--grid-gap, 8px));
+  grid-template-rows: repeat(var(--grid-rows, 1), minmax(var(--grid-row-height, 22px), 1fr));
+}
+
+.dashboard-grid.fit .card {
+  contain: size;
 }
 
 .card {
@@ -1523,6 +1541,198 @@ button {
 /* The header starts where the padding box does: same cut as the panel layer. */
 :root[data-app-theme="frontline"] .card-header {
   mask-image: linear-gradient(135deg, transparent var(--cut), #000 var(--cut));
+}
+
+/* Something on the card needs a look (cardProblems.ts). No transition: values drive it. */
+.card.problem-warn {
+  --problem: var(--warning);
+}
+
+.card.problem-bad {
+  --problem: var(--error);
+}
+
+.card:is(.problem-warn, .problem-bad) {
+  --cut-edge: var(--problem);
+  border-color: var(--problem);
+  box-shadow: inset 0 0 0 1px var(--problem), 0 5px 15px #0004;
+}
+
+.card.problem-bad {
+  box-shadow: inset 0 0 0 1px var(--problem), 0 0 18px color-mix(in srgb, var(--problem) 38%, transparent);
+}
+
+.card:is(.problem-warn, .problem-bad) .card-header {
+  background: color-mix(in srgb, var(--problem) 34%, var(--panel));
+}
+
+.card:is(.problem-warn, .problem-bad) .card-header h2 {
+  color: var(--text);
+}
+
+:root[data-app-theme="frontline"] .card:is(.problem-warn, .problem-bad) {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* A tall card spreads its content instead of leaving the bottom empty; a short one still scrolls. */
+.card-body.fill {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+
+.card-body.fill > * {
+  flex: none;
+}
+
+.card-body.fill > :is(.flight, .fuel-bank, .level-bars, .power-grid, .vitals, .environment, .ship-systems) {
+  flex: 1 0 auto;
+}
+
+.card-body.fill > .flight {
+  grid-template-rows: minmax(auto, 1fr) auto auto;
+  align-content: stretch;
+}
+
+.card-body.fill > .flight .dial {
+  align-content: space-evenly;
+}
+
+.card-body.fill > .flight .readouts {
+  grid-auto-rows: 1fr;
+  align-content: stretch;
+}
+
+.card-body.fill > .flight .readout {
+  align-content: space-evenly;
+}
+
+.card-body.fill > .fuel-bank {
+  align-items: stretch;
+}
+
+.card-body.fill .fuel-column {
+  grid-template-rows: minmax(82px, 1fr);
+}
+
+.card-body.fill .fuel-tube {
+  height: auto;
+}
+
+.card-body.fill > .power-grid {
+  grid-auto-rows: minmax(auto, 1fr);
+}
+
+.card-body.fill > :is(.vitals, .environment) {
+  align-content: space-evenly;
+}
+
+.card-body.fill > .ship-systems {
+  grid-auto-rows: minmax(35px, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+/* Ten tiles: 10, 5 or 2 in a row, so that no row is left with a hole. */
+@container (min-width: 900px) {
+  .card-body.fill > .ship-systems {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 440px) {
+  .card-body.fill > .ship-systems {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 300px) {
+  .card-body.fill > .vitals .rings {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .card-body.fill > .vitals .ring {
+    width: clamp(48px, 23cqi, 66px);
+    height: clamp(48px, 23cqi, 66px);
+  }
+
+  .card-body.fill > .power-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .card-body.fill .power-node {
+    padding-block: 3px;
+  }
+}
+
+/* The look of a card that shows its levels as lying bars (FUEL, PILOT STATUS). */
+.level-bars {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 9px;
+}
+
+.level-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.level-bar > span {
+  flex: 1;
+  color: var(--muted);
+  font: 600 0.6rem var(--font-mono);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.level-bar > em {
+  color: var(--signal);
+  font: 600 0.58rem var(--font-mono);
+  white-space: nowrap;
+}
+
+.level-bar > strong {
+  color: var(--text);
+  font: 700 0.95rem/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.level-bar > i {
+  --tone: var(--accent);
+  flex: 0 0 100%;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel-deep) 40%, var(--edge));
+}
+
+.level-bar > i:is(.quantum, .good) {
+  --tone: var(--signal);
+}
+
+.level-bar > i.warn {
+  --tone: var(--warning);
+}
+
+.level-bar > i.bad {
+  --tone: var(--error);
+}
+
+.level-bar > i.muted {
+  --tone: var(--muted);
+}
+
+.level-bar b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tone);
 }
 
 .card-resize-handle {
@@ -2683,8 +2893,29 @@ input:focus-visible {
     flex-direction: column;
   }
 
+  .dashboard-grid.fit {
+    flex-basis: auto;
+  }
+
+  .dashboard-grid.fit .card,
+  .full-view .dashboard-grid .card {
+    contain: none;
+  }
+
   .dashboard-grid .card {
     min-height: 220px;
+  }
+
+  /* These fill the height they are given: here nothing else gives one. */
+  .dashboard-grid .card.number {
+    height: 130px;
+    min-height: 0;
+    flex: none;
+  }
+
+  .dashboard-grid #card-ship_shields {
+    height: min(118vw, 480px);
+    flex: none;
   }
 
   .grid-guides {
@@ -2974,6 +3205,81 @@ input:focus-visible {
   --cut-edge: var(--accent-bright);
   border-color: transparent;
   box-shadow: 0 12px 30px #000a;
+}
+
+/* One choice out of several: the ready-made layouts, the look of a card. */
+.choice {
+  display: inline-flex;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: calc(4px * var(--round));
+}
+
+.choice button {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  background: color-mix(in srgb, var(--background) 46%, var(--edge));
+  color: var(--muted);
+  cursor: pointer;
+  font: 700 0.62rem var(--font-mono);
+  letter-spacing: 0.06em;
+}
+
+.choice button + button {
+  border-left: 1px solid var(--edge);
+}
+
+.choice button:hover {
+  color: var(--text);
+}
+
+.choice button.active,
+.button.fit-on {
+  background: color-mix(in srgb, var(--accent) 20%, var(--background));
+  color: var(--accent-bright);
+}
+
+.button.fit-on {
+  border-color: var(--accent);
+}
+
+.card-options {
+  position: fixed;
+  width: 260px;
+  margin: 0;
+  padding: 11px;
+  border: 1px solid var(--accent);
+  border-radius: calc(6px * var(--round));
+  background: var(--panel-raised);
+  box-shadow: 0 16px 36px #000c;
+  color: var(--muted);
+  font: 600 0.62rem var(--font-mono);
+  letter-spacing: 0.06em;
+}
+
+.card-options:popover-open {
+  display: grid;
+  gap: 9px;
+}
+
+.card-options > strong {
+  color: var(--accent-bright);
+  font-size: 0.66rem;
+}
+
+.card-options > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.add-menu small {
+  float: right;
+  color: var(--muted);
+  font-size: 0.54rem;
 }
 
 .card-size-badge {

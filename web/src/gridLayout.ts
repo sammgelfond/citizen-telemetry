@@ -10,6 +10,10 @@ export interface GridItem {
   y: number;
   w: number;
   h: number;
+  /** Another way to draw the card (dashboardCards.ts); nothing for its usual look. */
+  look?: string;
+  /** false: the card has no title bar, except while editing. */
+  title?: false;
 }
 
 export interface GridLimits {
@@ -36,7 +40,7 @@ export function clampItem(item: GridItem, limits: GridLimitsById): GridItem {
   const h = Math.max(minH, Math.min(GRID_MAX_HEIGHT, Math.round(item.h)));
   const x = Math.max(0, Math.min(GRID_COLUMNS - w, Math.round(item.x)));
   const y = Math.max(0, Math.min(GRID_MAX_ROWS - h, Math.round(item.y)));
-  return { id: item.id, x, y, w, h };
+  return { ...item, x, y, w, h };
 }
 
 /**
@@ -94,7 +98,7 @@ export function portraitGrid(items: readonly GridItem[]): GridItem[] {
     let spot: GridItem | null = null;
     for (let y = top; spot === null; y += 1) {
       for (let x = 0; x + w <= GRID_COLUMNS; x += half) {
-        const candidate = { id: item.id, x, y, w, h: item.h };
+        const candidate = { ...item, x, y, w };
         if (!placed.some((other) => overlaps(candidate, other))) {
           spot = candidate;
           break;
@@ -126,6 +130,9 @@ export function gridFromOrder(
   }
   return result;
 }
+
+/** Rows as tall as the window allows (FIT TO WINDOW) are never lower than this, in pixels. */
+export const FIT_ROW_HEIGHT = 22;
 
 export function hasOverlap(items: readonly GridItem[]): boolean {
   return items.some((item, index) => items.slice(index + 1).some((other) => overlaps(item, other)));

@@ -682,9 +682,10 @@ fn view(query: &HashMap<String, String>) -> Option<View> {
 
 pub async fn get_grid(State(app): State<Shared>, Query(query): Query<HashMap<String, String>>) -> Response {
     let Some(view) = view(&query) else { return error(StatusCode::BAD_REQUEST, "Unknown dashboard view.") };
-    settings::load_grid(&app.folder, view).map_or_else(read_error, |grid| Json(json!({"grid": grid})).into_response())
+    settings::load_grid(&app.folder, view).map_or_else(read_error, |layout| Json(layout).into_response())
 }
 
+/// `?view=ship|foot`, and `&mine=1` for the player's own preset (SAVE AS MINE).
 async fn save_grid(
     State(app): State<Shared>,
     Query(query): Query<HashMap<String, String>>,
@@ -692,15 +693,16 @@ async fn save_grid(
     Body(body): Body,
 ) -> Response {
     let Some(view) = view(&query) else { return error(StatusCode::BAD_REQUEST, "Unknown dashboard view.") };
+    let (fit, mine) = (body["fit"] == true, query.contains_key("mine"));
     let grid = match settings::validate_grid(&body["grid"], view) {
         Ok(grid) => grid,
         Err(text) => return error(StatusCode::BAD_REQUEST, text),
     };
-    if let Err(problem) = settings::save_grid(&app.folder, view, &grid) {
+    if let Err(problem) = settings::save_grid(&app.folder, view, &grid, fit, mine) {
         return read_error(format!("Could not save grid: {problem}"));
     }
     app.bump("grid", &headers);
-    Json(json!({"grid": grid})).into_response()
+    Json(json!({"grid": grid, "fit": fit})).into_response()
 }
 
 /// OK on the NEW TELEMETRY notice.

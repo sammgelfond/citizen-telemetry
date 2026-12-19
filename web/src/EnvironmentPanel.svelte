@@ -140,6 +140,7 @@
 
   .environment {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 10px;
     font-family: var(--font-mono);

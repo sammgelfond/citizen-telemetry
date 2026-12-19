@@ -106,9 +106,11 @@ test("the state's logbook status", () => {
   assert.deepEqual(parseLogbookStatus({ revision: 4, sessions: 410, importing: { done: 3, total: 10 } }), {
     revision: 4,
     sessions: 410,
-    importing: { done: 3, total: 10 }
+    importing: { done: 3, total: 10 },
+    session: null
   });
-  assert.deepEqual(parseLogbookStatus({ revision: 1, sessions: 2, importing: null }), { revision: 1, sessions: 2, importing: null });
+  const session = { started: "2026-11-01T10:00:00.000Z", ended: "2026-11-01T11:24:00.000Z", quantum: 6, missions: 2 };
+  assert.deepEqual(parseLogbookStatus({ revision: 1, sessions: 2, importing: null, session }), { revision: 1, sessions: 2, importing: null, session });
   assert.equal(parseLogbookStatus(undefined), null);
 });
 

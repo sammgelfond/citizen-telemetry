@@ -8,7 +8,8 @@
     values,
     live,
     estimate,
-    specs = null
+    specs = null,
+    look = null
   }: {
     values: Record<string, unknown>;
     /** The stream is live (not standby). */
@@ -16,11 +17,27 @@
     estimate: FuelEstimate;
     /** The flown ship's own tank capacities, when the PC app has read them. */
     specs?: ShipSpecs | null;
+    /** "bars": lying bars instead of the tubes. */
+    look?: string | null;
   } = $props();
 
   const capacity = (path: string) => (path === HYDROGEN_PATH ? specs?.hydrogen ?? null : path === QUANTUM_PATH ? specs?.quantum ?? null : null);
 </script>
 
+{#if look === "bars"}
+  <div class="level-bars">
+    {#each FUEL_METERS as meter (meter.path)}
+      {@const ratio = percent(values[meter.path])}
+      {@const left = meter.path === HYDROGEN_PATH ? estimate.hydrogenMinutes : meter.path === QUANTUM_PATH ? estimate.quantumJumps : null}
+      <div class="level-bar">
+        <span>{meter.label}</span>
+        {#if left !== null}<em>{meter.path === HYDROGEN_PATH ? formatMinutes(left) : formatJumps(left)}</em>{/if}
+        <strong title={tankAmount(ratio, capacity(meter.path)) ?? undefined}>{ratio === null ? "N/A" : `${Math.round(ratio)}%`}</strong>
+        <i class:quantum={meter.path === QUANTUM_PATH}><b style={`width:${ratio ?? 0}%`}></b></i>
+      </div>
+    {/each}
+  </div>
+{:else}
 <div class="fuel-bank">
   {#each FUEL_METERS as meter (meter.path)}
     {@const ratio = percent(values[meter.path])}
@@ -41,3 +58,4 @@
   {/each}
 </div>
 <div class="fuel-footer"><span>FUEL RESERVES</span><i></i><strong>{live ? "LIVE" : "STANDBY"}</strong></div>
+{/if}

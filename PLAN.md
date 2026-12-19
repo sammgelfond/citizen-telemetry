@@ -95,13 +95,14 @@ work, no new default over a layout the player saved.
       a ⧉ on the tab. Slimmer card headers.
 - [x] B. (2026-12-19) The big SHIP & SHIELDS card: a new card, beside SHIP and SHIELDS, which stay. In no default layout yet:
       lot C's STANDARD has it.
-- [ ] C. Cards the player shapes: a look per card (DIAL/NUMBER, COLUMNS/BARS, RINGS/BARS), title hidden, one-number cards,
-      STANDARD/COMBAT/MINIMAL, SAVE AS MINE, UNDO, FIT TO WINDOW. New optional fields in `dashboard-grid.json`
-      (`validate_grid()` drops the ones it does not know: older versions still read the file, but refuse new cards).
+- [x] C. (2026-12-19; to see in game and on a real phone) Cards the player shapes: a look per card (DIAL/NUMBER,
+      COLUMNS/BARS, RINGS/BARS, SHIELDS/SHIP ONLY), title hidden, one-number cards, SYSTEMS, MY SESSION,
+      STANDARD/COMBAT/MINIMAL/CLASSIC, SAVE AS MINE, UNDO, FIT TO WINDOW, the frame orange or red on a problem.
+      STANDARD is the default for a player without a saved layout; CLASSIC is the old default.
 - [ ] D. Text size, in SETTINGS → APPEARANCE.
 - [ ] E. COCKPIT, the "Riche" mockup: smaller buttons with an icon, a big name and a light bar, among rich cards. Saved panels
       keep their look.
-- Waiting for the user's answer: card frame orange or red on a problem, a layout for one ship, a MY SESSION card.
+- Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.
 

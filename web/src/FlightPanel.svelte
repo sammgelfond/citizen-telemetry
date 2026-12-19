@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { centeredBar, gaugePercent, headingTicks, inSpace, isUnsetFloat, modeLabel, num, speedScale } from "./instruments";
+  import { centeredBar, gaugePercent, headingText, headingTicks, inSpace, isUnsetFloat, modeLabel, num, speedScale } from "./instruments";
 
   import { quantumView } from "./quantum";
 
@@ -7,11 +7,14 @@
 
   let {
     values,
-    specs = null
+    specs = null,
+    look = null
   }: {
     values: Record<string, unknown>;
     /** The flown ship's own specs (speeds), when the PC app has read them. */
     specs?: ShipSpecs | null;
+    /** "number": the speed in big instead of the dial. */
+    look?: string | null;
   } = $props();
 
   const I = "vehicle.state.flight.instruments.";
@@ -49,6 +52,10 @@
     <div class="dial-head">
       <span class="mode">{modeLabel(mode)}</span>
     </div>
+    {#if look === "number"}
+      <div class="big"><strong style={`--length:${Math.max(3, whole.format(Math.abs(speed ?? 0)).length)}`}>{show(speed, whole)}</strong><small>M/S</small></div>
+      <div class="track"><b style={`width:${speedFill}%`}></b></div>
+    {:else}
     <svg viewBox="0 8 180 104" role="img" aria-label={`Speed ${show(speed)} metres per second`}>
       <path d="M18 98 A72 72 0 0 1 162 98" class="track" />
       <path d="M18 98 A72 72 0 0 1 162 98" pathLength="100" class="fill" style={`stroke-dasharray:${speedFill} 100`} />
@@ -56,6 +63,7 @@
       <text x="90" y="77" class="number">{show(speed)}</text>
       <text x="90" y="91" class="unit">M/S</text>
     </svg>
+    {/if}
     <div class="scale"><span>0</span><span>{whole.format(scale / 2)}</span><span>{whole.format(scale)}</span></div>
   </div>
 
@@ -91,7 +99,7 @@
       {/each}
       <i class="pointer"></i>
     </div>
-    <strong>{heading === null ? "—" : `${String(Math.round(((heading % 360) + 360) % 360)).padStart(3, "0")}°`}</strong>
+    <strong>{heading === null ? "—" : `${headingText(heading)}°`}</strong>
   </div>
 
   <div class="boost" class:engaged={boostEngaged} class:critical={boostCritical}>
@@ -204,6 +212,20 @@
     padding: 0 6px;
     color: var(--muted);
     font-size: 0.56rem;
+  }
+
+  .big {
+    display: grid;
+    padding: 12px 0 10px;
+    justify-items: center;
+    container-type: inline-size;
+  }
+
+  .big strong {
+    color: var(--text);
+    font: 700 1rem/1 var(--font-ui);
+    font-size: min(3.6rem, calc(150cqw / var(--length)));
+    font-variant-numeric: tabular-nums;
   }
 
   /* Readouts */

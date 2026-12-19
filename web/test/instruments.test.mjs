@@ -96,3 +96,13 @@ test("the aUEC balance reads the game's 64-bit number, which arrives as text", (
   assert.equal(balanceText(4200), "4,200");
   for (const missing of [undefined, null, "", "x", "1.5", Number.NaN, true]) assert.equal(balanceText(missing), null);
 });
+
+test("the one-number cards: short texts, a dash when the game does not say", async () => {
+  const { bigNumber, headingText } = await import("../src/instruments.ts");
+  const I = "vehicle.state.flight.instruments.";
+  const values = { [`${I}speed`]: 1234.4, [`${I}radar_altitude`]: 3.4e38, [`${I}g_meter.current`]: -0.04, [`${I}heading`]: 359.7 };
+  const shown = (card) => bigNumber(card, values).text;
+  assert.deepEqual(["speed", "ground", "g_force", "heading"].map(shown), ["1,234", "—", "0.0", "000"]);
+  assert.equal(bigNumber("heading", {}).text, "—");
+  assert.equal(headingText(-90), "270");
+});

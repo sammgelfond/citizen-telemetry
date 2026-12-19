@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import {
     createSoundProfileData,
     detectSoundAlerts,
@@ -35,9 +35,26 @@
     isGridItem,
     placeItem,
     portraitGrid,
-    type GridItem,
-    type GridLimits
+    FIT_ROW_HEIGHT,
+    type GridItem
   } from "./gridLayout";
+  import {
+    CARD_CATALOG,
+    CLASSIC_GRID,
+    PRESETS,
+    addedSize,
+    cardsFor,
+    cleanCard,
+    presetLayout,
+    presetShown,
+    sameLayout,
+    shapeCard,
+    type Layout
+  } from "./dashboardCards";
+  import { cardProblem, type Problem } from "./cardProblems";
+  import NumberCard from "./NumberCard.svelte";
+  import SessionPanel from "./SessionPanel.svelte";
+  import ShipSystems from "./cards/ShipSystems.svelte";
   import {
     shieldFaces,
     shieldPercent,
@@ -62,7 +79,6 @@
   import { newTelemetryNotice, parseTelemetrySchema, type TelemetrySchemaState } from "./telemetrySchema";
   import {
     DASHBOARD_VIEWS,
-    FOOT_CARDS,
     VIEW_NAMES,
     stepView,
     swipeStep,
@@ -123,6 +139,7 @@
     start: GridItem;
     original: GridItem[];
     columnStep: number;
+    rowStep: number;
   };
   type TelemetryField = {
     path: string;
@@ -134,68 +151,11 @@
     | { id: string; label: string; kind: "field"; field: TelemetryField }
     | { id: string; label: string; kind: "event"; sourceType: Exclude<SoundAlertSourceType, "field"> };
 
-  const CARD_CATALOG: Record<string, { title: string } & GridLimits> = {
-    flight: { title: "FLIGHT & INSTRUMENTS", minW: 4, minH: 7 },
-    ship: { title: "SHIP & SYSTEMS", minW: 5, minH: 8 },
-    shields: { title: "SHIELDS", minW: 3, minH: 6 },
-    ship_shields: { title: "SHIP & SHIELDS", minW: 2, minH: 7 },
-    landing_gear: { title: "GEAR & VTOL", minW: 2, minH: 5 },
-    fuel: { title: "FUEL", minW: 2, minH: 6 },
-    power: { title: "POWER", minW: 3, minH: 6 },
-    weapons: { title: "WEAPONS", minW: 3, minH: 6 },
-    vitals: { title: "PILOT STATUS", minW: 3, minH: 5 },
-    environment: { title: "ENVIRONMENT", minW: 2, minH: 3 },
-    flight_settings: { title: "FLIGHT SETTINGS", minW: 3, minH: 3 },
-    events: { title: "ACTIVITY", minW: 2, minH: 4 },
-    missions: { title: "MISSIONS", minW: 3, minH: 5 },
-    foot_status: { title: "ON FOOT STATUS", minW: 3, minH: 5 },
-    force_feedback: { title: "FORCE FEEDBACK", minW: 2, minH: 3 },
-    turret: { title: "TURRET", minW: 2, minH: 3 },
-    other: { title: "OTHER DATA", minW: 2, minH: 3 }
-  };
-
   /** Grid geometry: 12 columns, rows of GRID_ROW_HEIGHT px separated by GRID_GAP px. */
   const GRID_ROW_HEIGHT = 24;
   const GRID_GAP = 8;
   const EDIT_SPARE_ROWS = 8;
-
-  const DEFAULT_GRID: GridItem[] = [
-    { id: "flight", x: 0, y: 0, w: 6, h: 10 },
-    { id: "ship", x: 6, y: 0, w: 6, h: 10 },
-    { id: "shields", x: 0, y: 10, w: 3, h: 9 },
-    { id: "landing_gear", x: 3, y: 10, w: 3, h: 9 },
-    { id: "fuel", x: 6, y: 10, w: 3, h: 9 },
-    { id: "power", x: 9, y: 10, w: 3, h: 9 },
-    { id: "weapons", x: 0, y: 19, w: 6, h: 11 },
-    { id: "vitals", x: 6, y: 19, w: 3, h: 11 },
-    { id: "environment", x: 9, y: 19, w: 3, h: 11 },
-    { id: "flight_settings", x: 0, y: 30, w: 6, h: 8 },
-    { id: "events", x: 6, y: 30, w: 3, h: 10 },
-    { id: "force_feedback", x: 9, y: 30, w: 3, h: 10 },
-    { id: "turret", x: 0, y: 38, w: 3, h: 8 },
-    { id: "other", x: 3, y: 40, w: 9, h: 8 },
-    { id: "missions", x: 0, y: 48, w: 6, h: 10 }
-  ];
-
-  /** + ADD CARD: the size of a card that is not in the default layouts. */
-  const ADDED_SIZE: Record<string, { w: number; h: number }> = { ship_shields: { w: 4, h: 15 } };
-
-  /** ON FOOT: only what matters out of a seat (FOOT_CARDS). ON FOOT STATUS says all PILOT STATUS does. */
-  const DEFAULT_FOOT_GRID: GridItem[] = [
-    { id: "foot_status", x: 0, y: 0, w: 6, h: 9 },
-    { id: "environment", x: 6, y: 0, w: 6, h: 9 },
-    { id: "missions", x: 0, y: 9, w: 6, h: 10 },
-    { id: "events", x: 6, y: 9, w: 6, h: 10 }
-  ];
-
-  function defaultGrid(view: DashboardView): GridItem[] {
-    return (view === "foot" ? DEFAULT_FOOT_GRID : DEFAULT_GRID).map((item) => ({ ...item }));
-  }
-
-  /** Cards a view may show: every card on SHIP, FOOT_CARDS on ON FOOT. */
-  function cardsFor(view: DashboardView): string[] {
-    return view === "foot" ? [...FOOT_CARDS] : Object.keys(CARD_CATALOG);
-  }
+  const UNDO_STEPS = 50;
 
   const INDICATOR_NAMES: Record<string, string> = {
     PWR: "Power",
@@ -222,6 +182,8 @@
     "force_feedback.stick_shaker": "Stick shaker"
   };
 
+  /** Cards whose content spreads over the height they are given (.card-body.fill). */
+  const FILLING_CARDS = new Set(["flight", "fuel", "power", "vitals", "environment", "systems"]);
   const VISUAL_CARDS = new Set(["flight", "shields", "landing_gear", "vitals"]);
 
   const KNOWN_NUMERIC_FIELDS = [
@@ -465,10 +427,19 @@
   let values: TelemetryValues = {};
   const fuelTracker = new FuelTracker();
   let fuelEstimate: FuelEstimate = fuelTracker.estimate();
-  let grid: GridItem[] = DEFAULT_GRID.map((item) => ({ ...item }));
-  /** SHIP or ON FOOT. `grid` is always the shown view's layout; `grids` keeps both. */
+  /** SHIP or ON FOOT. `grid` and `fit` are always the shown view's layout; `layouts` keeps both. */
   let dashboardView: DashboardView = "ship";
-  let grids: Record<DashboardView, GridItem[]> = { ship: defaultGrid("ship"), foot: defaultGrid("foot") };
+  let layouts: Record<DashboardView, Layout> = { ship: presetLayout("ship"), foot: presetLayout("foot") };
+  let grid: GridItem[] = layouts.ship.grid;
+  /** FIT TO WINDOW: the rows share the height of the window. */
+  let fit = layouts.ship.fit;
+  /** SAVE AS MINE: the player's own preset of each view. */
+  let mine: Record<DashboardView, Layout | null> = { ship: null, foot: null };
+  /** What UNDO goes back to, the last one first to come back. */
+  let undo: Record<DashboardView, Layout[]> = { ship: [], foot: [] };
+  /** While dragging, the rows keep the height they had, so that nothing moves under the pointer. */
+  let dragRowHeight: number | null = null;
+  let weaponsProblem: Problem = null;
   /** AUTO: ON FOOT when the player leaves a seat, SHIP when they sit down (saved on the PC). */
   let dashboardAutoSwitch = true;
   /** Cockpit AUTO: panels with a SHOW WHEN rule turn up by themselves (saved on the PC). */
@@ -601,7 +572,14 @@
     .filter((item): item is GridItem => item !== undefined);
   // A tablet held upright shows the cards two by two (phones already stack them in one column).
   $: shownGrid = upright && !editLayout ? portraitGrid(orderedGrid) : orderedGrid;
-  $: gridRows = Math.max(1, bottomRow(shownGrid) + (editLayout ? EDIT_SPARE_ROWS : 0));
+  // FULL SCREEN always fills the screen.
+  $: fitted = fit && !dashboardFull && gridInteraction === null;
+  $: gridRows = Math.max(1, bottomRow(shownGrid) + (editLayout && !fitted ? EDIT_SPARE_ROWS : 0));
+  $: shownPreset = presetShown(dashboardView, { grid, fit }, mine[dashboardView]);
+  $: problems =
+    statusTone === "good" && !editLayout
+      ? new Map(shownGrid.map((item) => [item.id, cardProblem(item.id, values, weaponsProblem, item.look)]))
+      : new Map<string, Problem>();
   $: fieldCount = Object.keys(values).length;
   // From the game's `game` frame (PTU and later): nothing in LIVE.
   $: gameChip = gameStatus(values);
@@ -762,7 +740,7 @@
     if (clientMode !== "pc" || !windowsAvailable) return;
     // An Esc that closes a menu, a drag or the full dashboard does only that.
     const usedElsewhere =
-      event.defaultPrevented || (event.key === "Escape" && (dashboardFull || showAddMenu || showSettings || welcome || gridInteraction !== null));
+      event.defaultPrevented || (event.key === "Escape" && (dashboardFull || showAddMenu || showSettings || welcome || gridInteraction !== null || document.querySelector(":popover-open") !== null));
     const want = fullscreenKey(event.key, usedElsewhere, windowFullscreen);
     if (want === null) return;
     event.preventDefault();
@@ -1903,70 +1881,122 @@
     socket.send(JSON.stringify({ command, ...extra }));
   }
 
-  async function fetchGrid(view: DashboardView): Promise<GridItem[] | null> {
+  /** The saved layout of a view and the player's own preset; null for the one never saved. */
+  async function fetchLayout(view: DashboardView): Promise<{ saved: Layout | null; mine: Layout | null }> {
     const response = await fetch(`/api/grid?view=${view}`);
     if (!response.ok) throw new Error(await responseErrorMessage(response));
-    const data = (await response.json()) as { grid?: unknown };
-    if (!Array.isArray(data.grid)) return null;
+    const data = (await response.json()) as { mine?: unknown };
     const allowed = cardsFor(view);
-    return data.grid
-      .filter(isGridItem)
-      .filter((item) => allowed.includes(item.id))
-      .map((item) => clampItem(item, CARD_CATALOG));
+    const read = (raw: unknown): Layout | null => {
+      const layout = (raw ?? {}) as { grid?: unknown; fit?: unknown };
+      if (!Array.isArray(layout.grid)) return null;
+      const items = layout.grid.filter(isGridItem).filter((item) => allowed.includes(item.id));
+      return { grid: items.map((item) => cleanCard(clampItem(item, CARD_CATALOG))), fit: layout.fit === true };
+    };
+    return { saved: read(data), mine: read(data.mine) };
   }
 
   /** Both views; each fills its own slot, and `grid` follows the view shown. */
   async function loadGrid(): Promise<void> {
     try {
-      const [ship, foot] = await Promise.all([fetchGrid("ship"), fetchGrid("foot")]);
-      grids = {
-        ship: ship ?? (await loadLegacyLayout()) ?? defaultGrid("ship"),
-        foot: foot ?? defaultGrid("foot")
+      const [ship, foot] = await Promise.all([fetchLayout("ship"), fetchLayout("foot")]);
+      layouts = {
+        ship: ship.saved ?? (await loadLegacyLayout()) ?? presetLayout("ship"),
+        foot: foot.saved ?? presetLayout("foot")
       };
-      grid = grids[dashboardView];
-      if (ship || foot) notice = "LAYOUT LOADED";
+      mine = { ship: ship.mine, foot: foot.mine };
+      undo = { ship: [], foot: [] };
+      ({ grid, fit } = layouts[dashboardView]);
+      if (ship.saved || foot.saved) notice = "LAYOUT LOADED";
     } catch (error) {
       notice = `DEFAULT LAYOUT · ${String(error)}`;
     }
   }
 
   /** Older versions saved only the SHIP card order; turn it into grid positions. */
-  async function loadLegacyLayout(): Promise<GridItem[] | null> {
+  async function loadLegacyLayout(): Promise<Layout | null> {
     const response = await fetch("/api/layout");
     if (!response.ok) return null;
     const data = (await response.json()) as { layout?: unknown };
     if (!Array.isArray(data.layout)) return null;
     const order = data.layout.filter((card): card is string => typeof card === "string" && card in CARD_CATALOG);
     const isDefaultOrder =
-      order.length === DEFAULT_GRID.length && order.every((card, index) => card === DEFAULT_GRID[index].id);
-    return isDefaultOrder ? null : gridFromOrder(order, DEFAULT_GRID, CARD_CATALOG);
+      order.length === CLASSIC_GRID.length && order.every((card, index) => card === CLASSIC_GRID[index].id);
+    return isDefaultOrder ? null : { grid: gridFromOrder(order, CLASSIC_GRID, CARD_CATALOG), fit: false };
   }
 
   /** Saves the shown view (the view is read now, so a later switch cannot redirect it). */
-  async function saveGrid(): Promise<void> {
+  async function saveGrid(asMine = false): Promise<void> {
     const view = dashboardView;
-    const items = grid;
-    grids = { ...grids, [view]: items };
+    const layout = { grid, fit };
+    if (asMine) mine = { ...mine, [view]: layout };
+    else layouts = { ...layouts, [view]: layout };
     try {
-      const response = await fetch(`/api/grid?view=${view}`, {
+      const response = await fetch(`/api/grid?view=${view}${asMine ? "&mine=1" : ""}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Client-Id": clientId },
-        body: JSON.stringify({ grid: items })
+        body: JSON.stringify(layout)
       });
       if (!response.ok) throw new Error(await responseErrorMessage(response));
-      notice = "LAYOUT SAVED";
+      notice = asMine ? "SAVED AS MINE" : "LAYOUT SAVED";
     } catch (error) {
       notice = `SAVE ERROR · ${String(error)}`;
     }
+  }
+
+  /** Every change of the player goes through here: UNDO brings the layout before it back. */
+  function changeLayout(next: Partial<Layout>): void {
+    const before = { grid, fit };
+    const after = { ...before, ...next };
+    if (sameLayout(before, after)) return;
+    undo = { ...undo, [dashboardView]: [...undo[dashboardView], before].slice(-UNDO_STEPS) };
+    ({ grid, fit } = after);
+    void saveGrid();
+  }
+
+  function undoLayout(): void {
+    const steps = undo[dashboardView];
+    const last = steps.at(-1);
+    if (!last) return;
+    cancelGridInteraction();
+    undo = { ...undo, [dashboardView]: steps.slice(0, -1) };
+    ({ grid, fit } = last);
+    void saveGrid();
+  }
+
+  function choosePreset(name: string): void {
+    const own = mine[dashboardView];
+    if (name !== "MINE") changeLayout(presetLayout(dashboardView, name));
+    else if (own) changeLayout(own);
+  }
+
+  function shape(item: GridItem, change: { look?: string | null; title?: boolean }): void {
+    changeLayout({ grid: grid.map((other) => (other.id === item.id ? shapeCard(other, change) : other)) });
+  }
+
+  function usualSize(item: GridItem): void {
+    changeLayout({ grid: placeItem(grid, { ...item, ...pick(addedSize(item.id, dashboardView)) }, CARD_CATALOG) });
+  }
+
+  const pick = ({ w, h }: { w: number; h: number }) => ({ w, h });
+
+  /** The options open under their button, inside the window. The browser closes them (Esc, a click elsewhere). */
+  function placeOptions(event: ToggleEvent): void {
+    const menu = event.currentTarget;
+    if (event.newState !== "open" || !(menu instanceof HTMLElement)) return;
+    const button = document.querySelector(`[popovertarget="${menu.id}"]`)?.getBoundingClientRect();
+    if (!button) return;
+    menu.style.left = `${Math.max(8, Math.min(window.innerWidth - 268, button.right - 260))}px`;
+    menu.style.top = `${Math.max(8, Math.min(window.innerHeight - 190, button.bottom + 5))}px`;
   }
 
   /** Shows SHIP or ON FOOT. Never while editing: a drag or an unsaved change stays on its view. */
   function setDashboardView(view: DashboardView): void {
     if (view === dashboardView || editLayout || gridInteraction !== null) return;
     viewEnter = DASHBOARD_VIEWS.indexOf(view) > DASHBOARD_VIEWS.indexOf(dashboardView) ? "next" : "previous";
-    grids = { ...grids, [dashboardView]: grid };
+    layouts = { ...layouts, [dashboardView]: { grid, fit } };
     dashboardView = view;
-    grid = grids[view];
+    ({ grid, fit } = layouts[view]);
     showAddMenu = false;
   }
 
@@ -2086,22 +2116,19 @@
 
   function addCard(card: string): void {
     if (!CARD_CATALOG[card] || !cardsFor(dashboardView).includes(card) || grid.some((item) => item.id === card)) return;
-    const preferred = defaultGrid(dashboardView).find((item) => item.id === card) ?? DEFAULT_GRID.find((item) => item.id === card) ?? ADDED_SIZE[card];
-    const limits = CARD_CATALOG[card];
-    grid = [...grid, findFreeSpot(grid, card, preferred?.w ?? limits.minW, preferred?.h ?? limits.minH)];
+    const { w, h } = addedSize(card, dashboardView);
+    changeLayout({ grid: [...grid, findFreeSpot(grid, card, w, h)] });
     showAddMenu = false;
-    void saveGrid();
+    // Often under the others: the player must see where it went.
+    void tick().then(() => {
+      const added = document.getElementById(`card-${card}`);
+      added?.scrollIntoView({ block: "center" });
+      added?.querySelector<HTMLElement>(".drag-grip")?.focus({ preventScroll: true });
+    });
   }
 
   function removeCard(card: string): void {
-    grid = grid.filter((item) => item.id !== card);
-    void saveGrid();
-  }
-
-  async function resetLayout(): Promise<void> {
-    if (!window.confirm(`Reset the ${VIEW_NAMES[dashboardView]} card positions, sizes and visibility to the default layout?`)) return;
-    grid = defaultGrid(dashboardView);
-    await saveGrid();
+    changeLayout({ grid: grid.filter((item) => item.id !== card) });
   }
 
   function openDashboardFull() {
@@ -2134,6 +2161,9 @@
     const target = event.target;
     if (kind === "move" && target instanceof Element && target.closest("button:not(.drag-grip)")) return;
     event.preventDefault();
+    // FIT TO WINDOW: the rows are as tall as the window made them.
+    const rowHeight = fitted ? parseFloat(getComputedStyle(gridElement).gridTemplateRows) || GRID_ROW_HEIGHT : GRID_ROW_HEIGHT;
+    dragRowHeight = rowHeight;
     const columnWidth = (gridElement.clientWidth - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS;
     gridInteraction = {
       kind,
@@ -2143,7 +2173,8 @@
       startY: event.clientY,
       start: { ...item },
       original: grid.map((entry) => ({ ...entry })),
-      columnStep: Math.max(1, columnWidth + GRID_GAP)
+      columnStep: Math.max(1, columnWidth + GRID_GAP),
+      rowStep: rowHeight + GRID_GAP
     };
     previewGrid = gridInteraction.original;
     if (event.currentTarget instanceof Element) event.currentTarget.setPointerCapture(event.pointerId);
@@ -2153,7 +2184,7 @@
     const active = gridInteraction;
     if (!active || active.pointerId !== event.pointerId) return;
     const columns = Math.round((event.clientX - active.startX) / active.columnStep);
-    const rows = Math.round((event.clientY - active.startY) / (GRID_ROW_HEIGHT + GRID_GAP));
+    const rows = Math.round((event.clientY - active.startY) / active.rowStep);
     const moved =
       active.kind === "move"
         ? { ...active.start, x: active.start.x + columns, y: active.start.y + rows }
@@ -2164,16 +2195,15 @@
   function finishGridInteraction(event: PointerEvent): void {
     const active = gridInteraction;
     if (!active || active.pointerId !== event.pointerId) return;
-    const changed = JSON.stringify(previewGrid) !== JSON.stringify(active.original);
-    if (previewGrid) grid = previewGrid;
-    gridInteraction = null;
-    previewGrid = null;
-    if (changed) void saveGrid();
+    const next = previewGrid;
+    cancelGridInteraction();
+    if (next) changeLayout({ grid: next });
   }
 
   function cancelGridInteraction(): void {
     gridInteraction = null;
     previewGrid = null;
+    dragRowHeight = null;
   }
 
   /** Keyboard editing: arrows move the card, Shift+arrows resize it. */
@@ -2192,10 +2222,7 @@
     const moved = event.shiftKey
       ? { ...item, w: item.w + dx, h: item.h + dy }
       : { ...item, x: item.x + dx, y: item.y + dy };
-    const next = placeItem(grid, moved, CARD_CATALOG);
-    if (JSON.stringify(next) === JSON.stringify(grid)) return;
-    grid = next;
-    void saveGrid();
+    changeLayout({ grid: placeItem(grid, moved, CARD_CATALOG) });
   }
 
   function cardValues(card: string, currentValues: TelemetryValues): [string, Scalar][] {
@@ -2653,6 +2680,11 @@
   {:else if editLayout}
   <section class="layout-bar editing" aria-label="Dashboard customization">
     <div class="layout-actions">
+      <span class="choice" role="group" aria-label="Ready-made layouts">
+        {#each [...Object.keys(PRESETS[dashboardView]), ...(mine[dashboardView] ? ["MINE"] : [])] as name (name)}
+          <button class:active={shownPreset === name} aria-pressed={shownPreset === name} title={name === "MINE" ? "The layout you saved with SAVE AS MINE" : name === "CLASSIC" ? "Every card, as before version 2.1" : "Replaces the cards shown · UNDO brings yours back"} onclick={() => choosePreset(name)}>{name}</button>
+        {/each}
+      </span>
       <div class="add-wrap">
         <button
           class="button accent-button"
@@ -2665,19 +2697,21 @@
             {#if availableCards.length === 0}
               <span>ALL CARDS ARE ALREADY SHOWN</span>
             {:else}
-              {#each availableCards as card}
-                <button onclick={() => addCard(card)}>{CARD_CATALOG[card].title}</button>
+              {#each availableCards as card (card)}
+                <button onclick={() => addCard(card)}>{CARD_CATALOG[card].title}{#if CARD_CATALOG[card].number}<small>ONE NUMBER</small>{/if}</button>
               {/each}
             {/if}
           </div>
         {/if}
       </div>
-      <button class="button" onclick={resetLayout}>RESET</button>
+      <button class="button" disabled={undo[dashboardView].length === 0} onclick={undoLayout}>↶ UNDO</button>
+      <button class="button" class:fit-on={fit} aria-pressed={fit} title="The rows share the height of the window: no empty space under the cards, no scrolling" onclick={() => changeLayout({ fit: !fit })}>FIT TO WINDOW</button>
+      <button class="button" disabled={shownPreset !== null} title="Keeps this layout under MINE, beside the ready-made ones" onclick={() => saveGrid(true)}>SAVE AS MINE</button>
       <label class="ship-images-toggle" title="Download top-view ship images from FleetYards.net and keep them on this PC">
         <input type="checkbox" checked={shipImagesEnabled} onchange={(event) => setShipImages(event.currentTarget.checked)} />
-        SHIP IMAGES · FLEETYARDS.NET
+        SHIP IMAGES
       </label>
-      <span class="hint">DRAG A TITLE BAR TO MOVE · DRAG THE CORNER TO RESIZE · KEYBOARD: ARROWS MOVE, SHIFT+ARROWS RESIZE · ESC CANCELS</span>
+      <span class="hint" title="Keyboard, on ⠿: arrows move, Shift+arrows resize. Esc cancels a drag.">DRAG A TITLE TO MOVE, A CORNER TO RESIZE</span>
     </div>
     <span class="notice">{notice}</span>
   </section>
@@ -2695,8 +2729,9 @@
       class="dashboard-grid"
       class:editing={editLayout}
       class:interacting={gridInteraction !== null}
+      class:fit={fitted}
       bind:this={gridElement}
-      style={`--grid-rows:${gridRows};--grid-row-height:${GRID_ROW_HEIGHT}px;--grid-gap:${GRID_GAP}px`}
+      style={`--grid-rows:${gridRows};--grid-row-height:${dragRowHeight ?? (fitted ? FIT_ROW_HEIGHT : GRID_ROW_HEIGHT)}px;--grid-gap:${GRID_GAP}px`}
       aria-label="Telemetry dashboard"
     >
       {#if editLayout}
@@ -2710,8 +2745,14 @@
         {@const cardId = item.id}
         {@const definition = CARD_CATALOG[cardId]}
         {@const flash = cardFlash[cardId === "ship_shields" ? "shields" : cardId]}
+        {@const problem = problems.get(cardId)}
         <article
           class="card"
+          id={`card-${cardId}`}
+          aria-label={definition.title}
+          class:number={definition.number}
+          class:problem-warn={problem === "warn"}
+          class:problem-bad={problem === "bad"}
           class:active-card={gridInteraction?.id === cardId}
           class:power-up={powerUp}
           style={`${cardStyle(item)};--power-index:${powerOrder.get(cardId) ?? 0}`}
@@ -2719,6 +2760,8 @@
           {#if flash}
             {#key flash.n}<span class={`card-flash flash-${flash.tone}`} aria-hidden="true"></span>{/key}
           {/if}
+          <!-- A hidden title comes back while editing: it holds the card's buttons. -->
+          {#if editLayout || item.title !== false}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <header
             class="card-header"
@@ -2738,17 +2781,46 @@
             <h2>{definition.title}</h2>
             {#if editLayout}
               <span class="card-size-badge">{item.w}×{item.h}</span>
-              <button class="icon-button remove-button" title="Remove card" onclick={() => removeCard(cardId)}>×</button>
+              <button class="icon-button" popovertarget={`options-${cardId}`} title="Card options" aria-label={`Options of ${definition.title}`}>⋯</button>
+              <button class="icon-button remove-button" title="Remove card" aria-label={`Remove ${definition.title}`} onclick={() => removeCard(cardId)}>×</button>
             {/if}
           </header>
+          {/if}
+          {#if editLayout}
+            <div class="card-options" id={`options-${cardId}`} popover onbeforetoggle={placeOptions}>
+              <strong>{definition.title}</strong>
+              {#if definition.looks}
+                <div>LOOK
+                  <span class="choice" role="group" aria-label="Look">
+                    {#each definition.looks as look (look.name)}
+                      <button class:active={(item.look ?? null) === look.id} aria-pressed={(item.look ?? null) === look.id} onclick={() => shape(item, { look: look.id })}>{look.name}</button>
+                    {/each}
+                  </span>
+                </div>
+              {/if}
+              <div title="A hidden title shows again while you edit">TITLE
+                <span class="choice" role="group" aria-label="Title">
+                  <button class:active={item.title !== false} aria-pressed={item.title !== false} onclick={() => shape(item, { title: true })}>SHOWN</button>
+                  <button class:active={item.title === false} aria-pressed={item.title === false} onclick={() => shape(item, { title: false })}>HIDDEN</button>
+                </span>
+              </div>
+              <button class="button" onclick={() => usualSize(item)}>USUAL SIZE</button>
+            </div>
+          {/if}
 
-            <div class="card-body">
+            <div class="card-body" class:fill={FILLING_CARDS.has(cardId)}>
               {#if cardId === "ship"}
                 <ShipPanel {values} live={statusTone === "good"} shipImages={shipImagesEnabled} {shipImagesCleared} names={itemNames} specs={shipSpecs} format={formatValue} />
               {:else if cardId === "ship_shields"}
-                <ShipShieldsPanel {values} live={statusTone === "good"} shipImages={shipImagesEnabled} {shipImagesCleared} names={itemNames} specs={shipSpecs} format={formatValue} />
+                <ShipShieldsPanel {values} live={statusTone === "good"} shipImages={shipImagesEnabled} {shipImagesCleared} names={itemNames} specs={shipSpecs} look={item.look} format={formatValue} />
+              {:else if definition.number}
+                <NumberCard card={cardId} {values} />
+              {:else if cardId === "systems"}
+                <ShipSystems {values} format={formatValue} />
+              {:else if cardId === "session"}
+                <SessionPanel session={logbookStatus?.session ?? null} closed={missions.gameClosed} balance={values["actor.state.uec_balance"]} />
               {:else if cardId === "flight"}
-                <FlightPanel {values} specs={specsFor(shipSpecs, values["vehicle.state.class_name"])} />
+                <FlightPanel {values} specs={specsFor(shipSpecs, values["vehicle.state.class_name"])} look={item.look} />
               {:else if cardId === "shields"}
                 {@const shieldLevel = shieldPercent(value("vehicle.state.shields.level", values))}
                 <div class="shield-graphic" role="img" aria-label={`Shields ${shieldLevel === null ? "unknown" : `${Math.round(shieldLevel)} percent`}`}>
@@ -2764,17 +2836,17 @@
                   />
                 </div>
               {:else if cardId === "fuel"}
-                <FuelPanel {values} live={statusTone === "good"} estimate={fuelEstimate} specs={specsFor(shipSpecs, values["vehicle.state.class_name"])} />
+                <FuelPanel {values} live={statusTone === "good"} estimate={fuelEstimate} specs={specsFor(shipSpecs, values["vehicle.state.class_name"])} look={item.look} />
               {:else if cardId === "power"}
                 <PowerPanel {values} />
               {:else if cardId === "weapons"}
-                <WeaponsPanel {values} ship={shipProfile.ship} names={itemNames} />
+                <WeaponsPanel {values} ship={shipProfile.ship} names={itemNames} bind:problem={weaponsProblem} />
               {:else if cardId === "events"}
                 <ActivityPanel {values} format={formatValue} />
               {:else if cardId === "missions"}
                 <MissionPanel {missions} />
               {:else if cardId === "vitals"}
-                <VitalsPanel {values} />
+                <VitalsPanel {values} look={item.look} />
               {:else if cardId === "foot_status"}
                 <FootStatusPanel {values} {injuries} onclear={isPhone ? undefined : clearInjury} />
               {:else if cardId === "environment"}
@@ -2783,7 +2855,7 @@
                 <FlightSettingsPanel {values} />
               {/if}
 
-              {#if !["weapons", "ship", "ship_shields", "power", "events", "missions", "fuel", "flight", "vitals", "foot_status", "environment", "flight_settings"].includes(cardId)}
+              {#if !definition.number && !["weapons", "ship", "ship_shields", "systems", "session", "power", "events", "missions", "fuel", "flight", "vitals", "foot_status", "environment", "flight_settings"].includes(cardId)}
                 {@const rows = cardValues(cardId, values)}
                 {#if rows.length || !VISUAL_CARDS.has(cardId)}
                   <div class="value-list">

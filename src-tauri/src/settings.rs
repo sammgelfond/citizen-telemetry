@@ -14,12 +14,15 @@ const GRID_MAX_HEIGHT: i64 = 60;
 const GRID_VERSION: i64 = 1;
 
 /// Every dashboard card.
-pub const CARDS: [&str; 17] = [
+pub const CARDS: [&str; 23] = [
     "flight", "ship", "shields", "landing_gear", "fuel", "power", "weapons", "vitals", "environment", "flight_settings",
-    "events", "missions", "foot_status", "force_feedback", "turret", "other", "ship_shields",
+    "events", "missions", "foot_status", "force_feedback", "turret", "other", "ship_shields", "systems", "session",
+    "speed", "ground", "g_force", "heading",
 ];
 /// Keep in step with FOOT_CARDS in web/src/dashboardViews.ts.
-const FOOT_CARDS: [&str; 5] = ["vitals", "environment", "events", "missions", "foot_status"];
+const FOOT_CARDS: [&str; 6] = ["vitals", "environment", "events", "missions", "foot_status", "session"];
+/// The second look of a card ("card:look"); the first one is not written. Keep in step with web/src/dashboardCards.ts.
+const LOOKS: [&str; 4] = ["flight:number", "ship_shields:ship", "fuel:bars", "vitals:bars"];
 
 /// Built by tools/build_app.sh. A build made while working on the app never touches the player's settings, nor
 /// installs updates.
@@ -124,6 +127,14 @@ impl View {
             Self::Foot => "dashboard-grid-foot.json",
         })
     }
+
+    /// SAVE AS MINE.
+    fn mine(self, folder: &Path) -> PathBuf {
+        folder.join(match self {
+            Self::Ship => "dashboard-mine.json",
+            Self::Foot => "dashboard-mine-foot.json",
+        })
+    }
 }
 
 pub fn validate_grid(items: &Value, view: View) -> Result<Value, String> {
@@ -149,23 +160,42 @@ pub fn validate_grid(items: &Value, view: View) -> Result<Value, String> {
             return Err("Grid card is outside the grid rows.".into());
         }
         seen.push(id);
-        cleaned.push(json!({"id": id, "x": x, "y": y, "w": w, "h": h}));
+        let mut card = json!({"id": id, "x": x, "y": y, "w": w, "h": h});
+        // Only a comfort: one this version does not know is left out, the card stays.
+        if let Some(look) = item["look"].as_str().filter(|look| LOOKS.contains(&format!("{id}:{look}").as_str())) {
+            card["look"] = look.into();
+        }
+        if item["title"] == false {
+            card["title"] = false.into();
+        }
+        cleaned.push(card);
     }
     Ok(cleaned.into())
 }
 
-/// The saved grid, or null when the player never saved one.
-pub fn load_grid(folder: &Path, view: View) -> Result<Value, String> {
-    let Some(data) = read(&view.path(folder))? else { return Ok(Value::Null) };
+fn read_grid(path: &Path, view: View) -> Result<Value, String> {
+    let Some(data) = read(path)? else { return Ok(Value::Null) };
     if data["version"].as_i64() != Some(GRID_VERSION) {
         return Err("Grid layout file format is not supported.".into());
     }
-    validate_grid(&data["cards"], view)
+    Ok(json!({"grid": validate_grid(&data["cards"], view)?, "fit": data["fit"] == true}))
 }
 
-/// `grid` is validate_grid()'s.
-pub fn save_grid(folder: &Path, view: View, grid: &Value) -> io::Result<()> {
-    write(&view.path(folder), &json!({"version": GRID_VERSION, "cards": grid}))
+/// `{"grid", "fit", "mine"}`: the saved layout and the player's own preset. `grid` is null when the player never
+/// saved one, `mine` too, or when its file cannot be read: it must not take the dashboard with it.
+pub fn load_grid(folder: &Path, view: View) -> Result<Value, String> {
+    let mut layout = read_grid(&view.path(folder), view)?;
+    if layout.is_null() {
+        layout = json!({"grid": null, "fit": false});
+    }
+    layout["mine"] = read_grid(&view.mine(folder), view).unwrap_or_default();
+    Ok(layout)
+}
+
+/// `grid` is validate_grid()'s. `fit` (FIT TO WINDOW): the rows share the height of the window.
+pub fn save_grid(folder: &Path, view: View, grid: &Value, fit: bool, mine: bool) -> io::Result<()> {
+    let path = if mine { view.mine(folder) } else { view.path(folder) };
+    write(&path, &json!({"version": GRID_VERSION, "cards": grid, "fit": fit}))
 }
 
 /// A folder of its own for one test.
@@ -185,14 +215,37 @@ mod tests {
     #[test]
     fn a_grid_is_kept_and_read_again() {
         let folder = test_folder();
-        assert_eq!(load_grid(&folder, View::Ship), Ok(Value::Null));
+        let nothing = json!({"grid": null, "fit": false, "mine": null});
+        assert_eq!(load_grid(&folder, View::Ship), Ok(nothing.clone()));
         let grid = validate_grid(&json!([card("flight", 0, 0, 12, 5)]), View::Ship).unwrap();
         assert!(grid[0].get("other").is_none());
-        save_grid(&folder, View::Ship, &grid).unwrap();
-        assert_eq!(load_grid(&folder, View::Ship), Ok(grid));
-        assert_eq!(load_grid(&folder, View::Foot), Ok(Value::Null));
-        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1, "no temporary file left");
+        save_grid(&folder, View::Ship, &grid, false, false).unwrap();
+        assert_eq!(load_grid(&folder, View::Ship), Ok(json!({"grid": grid, "fit": false, "mine": null})));
+        assert_eq!(load_grid(&folder, View::Foot), Ok(nothing));
+        save_grid(&folder, View::Ship, &json!([]), true, true).unwrap();
+        let all = json!({"grid": grid, "fit": false, "mine": {"grid": [], "fit": true}});
+        assert_eq!(load_grid(&folder, View::Ship), Ok(all));
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 2, "no temporary file left");
+
+        // A layout of 2.0.0 has no "fit"; a broken preset does not take the dashboard with it.
+        write(&View::Ship.path(&folder), &json!({"version": 1, "cards": grid})).unwrap();
+        fs::write(View::Ship.mine(&folder), "{").unwrap();
+        assert_eq!(load_grid(&folder, View::Ship), Ok(json!({"grid": grid, "fit": false, "mine": null})));
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_card_keeps_its_look_and_its_title() {
+        let shaped = |id: &str, look: Value, title: Value| {
+            let mut card = card(id, 0, 0, 4, 5);
+            (card["look"], card["title"]) = (look, title);
+            validate_grid(&json!([card]), View::Ship).unwrap()[0].clone()
+        };
+        let plain = json!({"id": "fuel", "x": 0, "y": 0, "w": 4, "h": 5});
+        assert_eq!(shaped("fuel", "bars".into(), false.into())["look"], "bars");
+        assert_eq!(shaped("fuel", "bars".into(), false.into())["title"], false);
+        assert_eq!(shaped("fuel", "number".into(), true.into()), plain, "not a look of this card");
+        assert_eq!(shaped("fuel", 1.into(), 0.into()), plain);
     }
 
     #[test]

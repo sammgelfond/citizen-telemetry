@@ -32,7 +32,15 @@ export type LogbookSession = {
   note: string;
 };
 
-export type LogbookStatus = { revision: number; sessions: number; importing: { done: number; total: number } | null };
+/** The session of the log followed now, for MY SESSION. `missions`: the completed ones. */
+export type SessionSummary = { started: string; ended: string; quantum: number; missions: number };
+
+export type LogbookStatus = {
+  revision: number;
+  sessions: number;
+  importing: { done: number; total: number } | null;
+  session: SessionSummary | null;
+};
 
 export type Logbook = {
   sessions: LogbookSession[];
@@ -108,15 +116,19 @@ export function parseLogbookStatus(raw: unknown): LogbookStatus | null {
   const data = record(raw);
   if (typeof data.revision !== "number") return null;
   const importing = record(data.importing);
+  const session = record(data.session);
+  const started = text(session.started);
+  const ended = text(session.ended);
   return {
     revision: data.revision,
     sessions: count(data.sessions),
-    importing: typeof importing.total === "number" ? { done: count(importing.done), total: count(importing.total) } : null
+    importing: typeof importing.total === "number" ? { done: count(importing.done), total: count(importing.total) } : null,
+    session: started && ended ? { started, ended, quantum: count(session.quantum), missions: count(session.missions) } : null
   };
 }
 
-export function sessionMs(session: LogbookSession): number {
-  return Math.max(0, Date.parse(session.ended) - Date.parse(session.started));
+export function sessionMs(session: Pick<LogbookSession, "started" | "ended">): number {
+  return Math.max(0, Date.parse(session.ended) - Date.parse(session.started)) || 0;
 }
 
 /** 95 minutes -> "1 h 35", 4 minutes -> "4 min", 0 -> "< 1 min". */

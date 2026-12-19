@@ -9,8 +9,6 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   undo the settings of the other. Starting it again now shows the window already open.
 - **Links open again in your browser:** CITIZEN TELEMETRY VOICES, the shared panels, REPORT A BUG,
   RELEASE PAGE, HOW TO TURN IT ON and SUPPORT ON KO-FI did nothing in 2.0.0.
-- **New players get the layout meant for them:** 2.0.0 showed every card one after the other. A layout you
-  saved does not change.
 - **One bar at the top instead of four:** the tabs, the LIVE light, SHIP | ON FOOT, AUTO and the buttons,
   always in sight, and more room for the cards. The address and CONNECT show by themselves when there is
   no telemetry, and are in **⚙ SETTINGS → TELEMETRY** (or click LIVE). **⧉** beside the tabs opens the tab
@@ -19,6 +17,21 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   name, shields and hull. The ship turns orange, then red, with the hull. Add it with **EDIT LAYOUT →
   + ADD CARD**, or from INSERT in the cockpit and the HUDs. Version 2.0.0 and older cannot open a
   dashboard, cockpit or HUD that has this card.
+- **A dashboard you can shape.** In **EDIT LAYOUT**:
+  - ready-made layouts: **STANDARD**, **COMBAT**, **MINIMAL** and **CLASSIC** (every card, as before), and
+    **SAVE AS MINE** for your own;
+  - **UNDO** for every change, and **FIT TO WINDOW**: the cards share the height of the window, with nothing
+    to scroll;
+  - **⋯** on a card: another look (speed as a dial or a number, fuel in columns or bars, vitals in rings or
+    bars, the ship with or without its shields), its title hidden, its usual size;
+  - new cards: **SPEED**, **GROUND**, **G-FORCE** and **HEADING** in big, **SYSTEMS**, and **MY SESSION** (time
+    played, jumps, missions done, your aUEC).
+
+  If you never changed your dashboard, you now see STANDARD; CLASSIC brings the old one back. A layout you
+  saved does not change. Version 2.0.0 and older cannot open a dashboard with a new card.
+- **Cards that call you:** the frame of a card turns orange, then red, when something on it needs a look (low
+  hull, shields, fuel or boost, a system alert, few decoys, a vital sign).
+- **Less empty space:** tall FLIGHT, FUEL, POWER, PILOT STATUS and ENVIRONMENT cards spread over their height.
 
 ## 2.0.0 (2026-12-19)
 

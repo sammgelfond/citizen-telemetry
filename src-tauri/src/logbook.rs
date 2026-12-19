@@ -501,7 +501,19 @@ impl Logbook {
     /// For the state message: small, so every window knows when to fetch the rest again.
     pub fn status(&self) -> Value {
         let book = self.book();
-        json!({"revision": book.revision, "sessions": book.sessions.len(), "importing": importing_view(&book)})
+        // MY SESSION on the dashboard: the log followed now.
+        let session = book.live.as_ref().and_then(|id| book.sessions.get(id)).map(|entry| {
+            let missions = entry["missions"].as_array().map_or(0, |missions| {
+                missions.iter().filter(|mission| mission["state"] == "completed").count()
+            });
+            json!({
+                "started": entry["started"], "ended": entry["ended"], "quantum": entry["quantum"], "missions": missions,
+            })
+        });
+        json!({
+            "revision": book.revision, "sessions": book.sessions.len(), "importing": importing_view(&book),
+            "session": session,
+        })
     }
 
     /// Every entry, newest first, with its note.
@@ -693,6 +705,7 @@ mod tests {
         let game = settings::test_folder();
         let path = game.join("settings/logbook.json");
         let logbook = book(&path);
+        assert_eq!(logbook.status()["session"], Value::Null);
         logbook.update_live(live(DAYS[2], 3));
         logbook.update_live(live(DAYS[3], 4));
         let flags = |logbook: &Logbook| {
@@ -701,6 +714,9 @@ mod tests {
             view["sessions"].as_array().unwrap().iter().map(flag).collect::<Vec<_>>()
         };
         assert_eq!(flags(&logbook), [(true, false), (false, true)], "only the log followed now is live");
+        let (session, entry) = (&logbook.status()["session"], &logbook.view()["sessions"][0]);
+        assert_eq!([&session["started"], &session["ended"]], [&entry["started"], &entry["ended"]]);
+        assert_eq!(session["missions"], 0, "accepted, not completed");
         logbook.close();
         assert_eq!(flags(&book(&path)), [(false, true), (false, true)], "after a restart, until the log is followed");
 

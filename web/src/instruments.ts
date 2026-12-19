@@ -42,6 +42,23 @@ export function bodyTemperatureTone(celsius: number | null): Tone {
   return "good";
 }
 
+/** The one-number cards: the value as text, and its unit. */
+export function bigNumber(card: string, values: Readonly<Record<string, unknown>>): { text: string; unit: string } {
+  const read = (path: string) => num(values[`vehicle.state.flight.instruments.${path}`]);
+  const show = (value: number | null, digits = 0) =>
+    value === null ? "—" : new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value).replace(/^-(0(\.0)?)$/, "$1");
+  if (card === "speed") return { text: show(read("speed")), unit: "M/S" };
+  if (card === "ground") return { text: show(read("radar_altitude")), unit: "METRES" };
+  if (card === "g_force") return { text: show(read("g_meter.current"), 1), unit: "G" };
+  const heading = read("heading");
+  return { text: heading === null ? "—" : headingText(heading), unit: "DEGREES" };
+}
+
+/** 7.6 -> "008", 359.7 -> "000". */
+export function headingText(heading: number): string {
+  return String(((Math.round(heading) % 360) + 360) % 360).padStart(3, "0");
+}
+
 /**
  * The player's aUEC ("125,000"), or null when not sent. The game's 64-bit balance arrives as text
  * (that is how protobuf writes one in JSON), so num() cannot read it.

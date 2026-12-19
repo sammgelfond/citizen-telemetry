@@ -19,7 +19,8 @@
     ship,
     names = {},
     zones = null,
-    onzone = () => {}
+    onzone = () => {},
+    problem = $bindable(null)
   }: {
     values: Record<string, unknown>;
     ship: string | null;
@@ -27,6 +28,8 @@
     names?: ItemNames;
     zones?: Record<string, Zone> | null;
     onzone?: (id: string) => void;
+    /** Few decoys or noise left: the frame of the DASHBOARD's card. */
+    problem?: "warn" | "bad" | null;
   } = $props();
 
   const weapons = $derived(recordsAt("weapons.weapons.", values));
@@ -51,6 +54,11 @@
     if (next.ship !== peaks.ship || next.decoys !== peaks.decoys || next.noise !== peaks.noise) peaks = next;
   });
 
+  const low = (amount: number | null, peak: number | null) => amount !== null && peak !== null && peak > 0 && amount <= peak * 0.25;
+  $effect(() => {
+    problem = low(decoys, peaks.decoys) || low(noise, peaks.noise) ? "warn" : null;
+  });
+
   let open = $state<Record<string, boolean>>({});
 
   function fill(amount: number | null, peak: number | null): number {
@@ -71,7 +79,7 @@
 
     {#each [{ id: "decoy", label: "DECOYS", amount: decoys, peak: peaks.decoys }, { id: "noise", label: "NOISE", amount: noise, peak: peaks.noise }] as counter (counter.label)}
       {@const zone = zones?.[counter.id]}
-      <div class="counter" class:zoned={zone} class:low={counter.amount !== null && counter.peak !== null && counter.amount <= counter.peak * 0.25} class:empty={counter.amount === 0}>
+      <div class="counter" class:zoned={zone} class:low={low(counter.amount, counter.peak)} class:empty={counter.amount === 0}>
         {#if zone}
           <button type="button" class="zone-cover" aria-label={`Launch ${counter.label.toLowerCase()}`} title={zone.title} disabled={zone.disabled} onclick={() => onzone(counter.id)}></button>
         {/if}
@@ -155,10 +163,12 @@
   }
 
   small {
+    overflow: hidden;
     color: var(--muted);
     font-size: 0.56rem;
     font-weight: 600;
     letter-spacing: 0.08em;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
@@ -228,6 +238,10 @@
 
   .ready.warn strong {
     color: var(--warning);
+  }
+
+  .ready small {
+    letter-spacing: 0.02em;
   }
 
   .ready .sub {
@@ -306,6 +320,7 @@
   /* Weapon groups. */
   .groups {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 4px;
     /* Shrinks and scrolls when the card is short, but never grows: the HUD row stays under the weapons. */

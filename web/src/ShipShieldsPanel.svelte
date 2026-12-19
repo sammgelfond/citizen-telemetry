@@ -17,6 +17,7 @@
     shipImagesCleared = 0,
     names = {},
     specs = null,
+    look = null,
     format
   }: {
     values: Record<string, string | number | boolean | null>;
@@ -27,13 +28,15 @@
     /** The game's own ship names, when the PC app has read them. */
     names?: ItemNames;
     specs?: ShipSpecs | null;
+    /** "ship": no ring, the ship takes its place. */
+    look?: string | null;
     format: (value: string | number | boolean | null | undefined) => string;
   } = $props();
 
   // The drawing is 300 × 300; the shields' ring is outside the ship.
   const CENTRE = 150;
   const RING = 139;
-  const SHIP = 190;
+  const ship = $derived(look === "ship" ? 290 : 190);
   const arcs = shieldArcs(SHIELD_QUADRANTS, 12);
   // Left and right, the text is wider than it is tall: a little nearer the ship.
   const labels = arcs.map((arc) => polarPoint(CENTRE, CENTRE, arc.index % 2 ? 105 : 115, arc.middle));
@@ -86,14 +89,15 @@
               src={image}
               cx={CENTRE}
               cy={CENTRE}
-              size={SHIP}
+              size={ship}
               tone={hullTone === "caution" || hullTone === "danger" ? hullTone : "bright"}
               onfail={() => (failedImage = image)}
             />
           </svg>
         {:else}
-          <div class="outline"><VehicleSilhouette type={values["vehicle.state.type"]} {live} /></div>
+          <div class="outline" class:alone={look === "ship"}><VehicleSilhouette type={values["vehicle.state.type"]} {live} /></div>
         {/if}
+        {#if look !== "ship"}
         <svg viewBox="0 0 300 300" aria-hidden="true">
           {#each arcs as arc (arc.index)}
             {@const level = faces[arc.index]}
@@ -105,6 +109,7 @@
             <text class={`tone-${levelTone(level)}`} x={labels[arc.index].x} y={labels[arc.index].y + 6}>{text(level)}</text>
           {/each}
         </svg>
+        {/if}
       </div>
     </div>
     <div class="identity">
@@ -165,6 +170,10 @@
     inset: 22%;
     display: grid;
     place-items: center;
+  }
+
+  .outline.alone {
+    inset: 4%;
   }
 
   .outline :global(.vehicle-silhouette) {

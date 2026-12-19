@@ -1,7 +1,14 @@
 <script lang="ts">
   import { bodyTemperatureTone, crewLine, gaugePercent, num, vitalTone, type Tone } from "./instruments";
 
-  let { values }: { values: Record<string, unknown> } = $props();
+  let {
+    values,
+    look = null
+  }: {
+    values: Record<string, unknown>;
+    /** "bars": lying bars instead of the rings. */
+    look?: string | null;
+  } = $props();
 
   const V = "actor.vitals.";
   const meters = $derived(
@@ -26,6 +33,14 @@
 <div class="vitals">
   {#if crew}<div class="crew">{crew}</div>{/if}
 
+  {#if look === "bars"}
+  <div class="level-bars">
+    {#each meters as meter (meter.id)}
+      <div class="level-bar"><span>{meter.label}</span><strong>{meter.text}</strong><i class={meter.tone}><b style={`width:${meter.percent ?? 0}%`}></b></i></div>
+    {/each}
+    <div class="level-bar"><span>BODY TEMP</span><strong>{bodyTemp === null ? "—" : `${bodyTemp.toFixed(1)}°`}</strong><i class={bodyTone}><b style={`width:${bodyFill}%`}></b></i></div>
+  </div>
+  {:else}
   <div class="rings">
     {#each meters as meter (meter.id)}
       <div class="meter {meter.tone}">
@@ -38,6 +53,7 @@
       <small>BODY TEMP</small>
     </div>
   </div>
+  {/if}
 
   <div class="lines">
     <div class="line {heartTone}">
