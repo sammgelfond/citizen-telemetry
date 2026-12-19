@@ -1,10 +1,10 @@
 # Citizen Telemetry (Rust): notes for Claude
 
 A Windows desktop app for Star Citizen: a Rust server in a Tauri window reads the game's telemetry over gRPC; the
-Svelte 5 dashboard runs in that window, and a paired phone can open it too. It replaces the Python app (decided
-2026-12-18), which players have until 2.0 is released.
+Svelte 5 dashboard runs in that window, and a paired phone can open it too. It replaced the Python app with
+version 2.0.0 (2026-12-19).
 
-The work is on the branch `rust`; `main` stays the Python app until the switch (PLAN.md, step 12).
+The work is on `main`. The Python app (1.0.0 and older) stays on the branch `python`.
 
 - `PLAN.md`: the steps of the port, where things stand, what is still to check. Read it first.
 - `docs/feature-notes.md`: how every feature behaves and why, written for the Python app. **Read a feature's note

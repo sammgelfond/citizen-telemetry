@@ -1,0 +1,80 @@
+# Roadmap
+
+What is being tested now and what comes next. Plans change with your
+feedback and with Star Citizen's patches: nothing here has a date.
+
+## Telemetry status
+
+[![Telemetry: LIVE 5.0 active](https://img.shields.io/badge/Telemetry%20%C2%B7%20LIVE%205.0-ACTIVE-2ea043)](ROADMAP.md#telemetry-status)
+
+| Game build | Telemetry |
+| --- | --- |
+| **LIVE 5.0** | 🟢 **Active with 2.0.0 and later**: the passphrase the game now asks for is read from its settings. 1.0.0 and older cannot connect. |
+
+```mermaid
+flowchart LR
+    NOW["🧪 <b>NOW</b><br/>2.0.0, rewritten in Rust<br/><br/>Star Citizen 5.0<br/>Cockpit pages that follow you<br/>ON FOOT STATUS card"]
+    NEXT["🎯 <b>NEXT</b><br/>2.0.x<br/><br/>Fixes from your reports"]
+    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export and stats<br/>Checklists<br/>Stream Deck, OBS, RGB lights<br/>Party by code, online backup"]
+
+    NOW --> NEXT --> LATER
+
+    classDef now fill:#2f6b3a,stroke:#7fd48f,color:#ffffff
+    classDef next fill:#7a5a14,stroke:#f0c25a,color:#ffffff
+    classDef later fill:#23476e,stroke:#7fb4f0,color:#ffffff
+    class NOW now
+    class NEXT next
+    class LATER later
+```
+
+| | Meaning |
+| --- | --- |
+| 🧪 | Released, being tested: tell us how it goes |
+| 🎯 | Next on the list |
+| 💡 | Planned or being considered |
+| 🚫 | Not planned, and why |
+
+## 🧪 Now: 2.0.0
+
+The app rewritten in Rust, with everything the Python one did, and ready for Star Citizen 5.0. Your reports count most on these parts:
+
+- [ ] **The update from 1.0.0** (INSTALL & RESTART, or the installer): your settings, panels, HUDs and alerts still there.
+- [ ] **What Star Citizen 5.0 sends**: quantum travel, location, the tracked contract, ping and server; and shields, hull and NAV / SCM mode on your ship.
+- [ ] **Cockpit buttons that ask the game itself** (SEND: GAME ACTION).
+- [ ] **Cockpit pages that follow you** ([#6](../../issues/6)): IN A TURRET, NAV and SCM above all.
+- [ ] **ON FOOT STATUS card**: your injuries, read from the game's log.
+- [ ] **HUDs over the game** with Star Citizen in **Borderless** window mode: on top (also after Alt+Tab), clicks reaching the game, the HUD key, two screens with different scales.
+- [ ] **Voice alerts** in real play, and your own lines from [Citizen Telemetry Voices](https://github.com/sammgelfond/citizen-telemetry-voices) under MY LINES.
+- [ ] **LOGBOOK** with your own past sessions, LIVE and PTU told apart, on the PC and the phone.
+
+## 🎯 Next: 2.0.x
+
+- [ ] Fix what the 2.0.0 testing turns up.
+
+## 💡 Later
+
+| Idea | What it does |
+| --- | --- |
+| **LOGBOOK export** | Save your sessions to a file, or copy a session summary ready to paste on Discord (no handle, no ids). |
+| **LOGBOOK stats** | Hours played per week, the ships you fly most, missions completed and failed by type. |
+| **Phone vibration** | A short buzz when you press a cockpit button on the phone, with a switch to turn it off. |
+| **Flight charts** | Curves of a recorded flight (speed, fuel, quantum jumps), read from RECORD TELEMETRY files. |
+| **Gains per session** | The aUEC you gained or lost in each LOGBOOK session. |
+| **Checklists** | A checklist card (take-off, landing…) whose lines tick themselves from the telemetry. |
+| **After-combat report** | A short summary once a fight is over: shields, hull, decoys and noise used. |
+| **Mission ending alert** | A sound when the time left on the mission you track runs out. |
+| **Stream Deck** | A plugin to put your cockpit buttons on a Stream Deck. |
+| **OBS overlay** | A source to show a HUD in your streams. |
+| **RGB lights** | Lighting (iCUE, VIRPIL…) that reacts to your alert rules. |
+| **App website** | A simple page for the app, with the download button. |
+| **Party by code** | Join friends with a code and see their ship, where they are and their mission. |
+| **Online backup and gallery** | Back up your panels, HUDs and alerts online, and share panels with other players. |
+
+## 🚫 Not planned
+
+- **Automated key presses** (macros, timed or chained inputs): RSI's Terms of Service ban automated inputs. Every key the app sends starts with your own press, one press for one action.
+- **Ammunition counts and firing history**: the telemetry does not provide them.
+
+## Have an idea?
+
+[Open an issue](../../issues/new/choose) and pick **Idea or request**. What players ask for moves up this list.

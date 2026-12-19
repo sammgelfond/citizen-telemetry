@@ -19,21 +19,22 @@ The Python app stays the one players get until the Rust one does everything it d
       DASHBOARD live (2026-12-18; code in `src-tauri/`, its window is the real app, not a test).
       Build: `npm ci && npm run build` in `web/`, then `cargo build --release` in `src-tauri/`.
       Parts not ported answer 404 or an empty state: `Live::message()` in `server.rs`.
-- [ ] 3. One see-through HUD window, clicks going through, never taking the focus from the game. Written and checked
+- [x] 3. One see-through HUD window, clicks going through, never taking the focus from the game. Written and checked
       over a fake game window (2026-12-18): the built-in FLIGHT HUD, shown from the HUDS tab, MOVE HUDS, size.
-      Still to check: dragging it by hand, and in the real game.
+      Tried by the player in game on LIVE 5.0 (2026-12-19).
 - [x] 4. Settings: layouts, grid, themes, welcome, animations, game folder, sounds and alerts, voices, telemetry
       logs (2026-12-18). Sound profiles (`saves`) and `logs` are in the settings folder for now; the Python app has
       them beside its .exe (kept so at step 11).
 - [x] 5. The game's schema and passphrase, reconnections (2026-12-18, made-up files; not yet with the real game).
       Tools and end-to-end tests set `CT_GAME_FOLDER` to a made-up folder: never the player's game.
-- [ ] 6. Cockpit:
+- [x] 6. Cockpit:
   - [x] panels, editor, profiles per ship, templates, panel files, images; HUDs made, edited, exported and imported
         (2026-12-18). Same answers as the Python app on 290 made-up cockpits and HUDs (`tools/controls_cases.py`).
   - [x] keys, sequences, game actions, keybinds (FROM GAME, with the defaults read from `Data.p4k`) (2026-12-18).
         Checked with a fake keyboard, a fake game and a made-up archive: with `CT_GAME_FOLDER` set, the app only
         prints the keys.
-  - [ ] the player's try in game: a real key, a game action (5.0), FROM GAME with the real `Data.p4k`.
+  - [x] the player's try in game, on LIVE 5.0: a real key, a game action, FROM GAME, HUDs, missions, LOGBOOK, phone
+        (2026-12-19).
 - [x] 7. Game.log: missions, injuries, logbook (2026-12-18). Same answers as the Python app on made-up logs, tracked
       contracts and logbooks (`tools/game_log_cases.py`); not yet with the player's real logs.
       Unlike the Python app, a damaged `logbook.json` is kept aside (`logbook.damaged.json`) with its notes.
@@ -64,10 +65,16 @@ The Python app stays the one players get until the Rust one does everything it d
   - [x] Settings: a build for players (Cargo feature `players`) uses the Python app's folder as it is. First start
         (`moving_in.rs`): a copy in `backup-before-2.0`, the exports of `config/saves` copied to `saves`.
   - [x] The Python app's identity in `tools/installer.iss`.
-  - [ ] The installer over an installed 1.0.0, then its uninstall, by hand.
-  - [ ] On `main`: this code in place of the Python one (kept on a branch), READMEs, issue templates (they name
-        `config/saves` and the log's place), CHANGELOG, ROADMAP, `.github/workflows/checks.yml`.
-  - [ ] Testers first, with the zip given by hand: any GitHub release, pre-releases included, is offered to everyone.
+  - [ ] The installer over an installed 1.0.0: done on the player's PC, settings kept, live on LIVE 5.0 (2026-12-19).
+        Its uninstall, by hand, is left.
+  - [ ] After 2.0.0: nothing stops two copies from running at once (as in the Python app); the last one to save wins.
+  - [x] The public files, version 2.0.0 (2026-12-19): READMEs, CHANGELOG, ROADMAP, issue and discussion templates,
+        `checks.yml` (not yet run on GitHub), `SECURITY.md`, `.gitattributes`, `screenshots/` (taken again), and in
+        `tools/`: `make_icon.py`, `brand`, `voices`.
+        Left with the Python app, which they import: `tools/screenshots`, `perf/fake_game.py`, `telemetry_schema.py`,
+        `list_game_actions.py`. `tools/*_cases.py` and `tools/perf/measure_app.py` read `../citizen_telemetry`: keep it.
+  - [x] The release (2026-12-19): the Python app on the branch `python`, this code on `main`, `v2.0.0` with the zip and
+        the setup. No testers before it (the user's choice).
 
 The new look (ship in the centre) and 3D come after that.
 

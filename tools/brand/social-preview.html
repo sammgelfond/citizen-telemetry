@@ -1,0 +1,192 @@
+<!doctype html>
+<!-- GitHub social preview, 1280×640: shot by make_brand.py. Keep text inside 64 px of the edges. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "Rajdhani"; font-weight: 600; src: url("../../web/src/fonts/rajdhani-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Rajdhani"; font-weight: 700; src: url("../../web/src/fonts/rajdhani-latin-700-normal.woff2") format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 600; src: url("../../web/src/fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2"); }
+
+  :root {
+    --background: #111210;
+    --panel: #1a1b18;
+    --edge: #3a3b34;
+    --accent: #d3b77f;
+    --bright: #f0d7a2;
+    --signal: #73c9a4;
+    --text: #e8e4da;
+    --muted: #96958c;
+  }
+
+  * { box-sizing: border-box; margin: 0; }
+
+  html, body {
+    width: 1280px;
+    height: 640px;
+    overflow: hidden;
+    background: var(--background);
+  }
+
+  body {
+    position: relative;
+    font-family: "Rajdhani", sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(ellipse 60% 80% at 78% 50%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%),
+      linear-gradient(color-mix(in srgb, var(--edge) 22%, transparent) 1px, transparent 1px) 0 0 / 32px 32px,
+      linear-gradient(90deg, color-mix(in srgb, var(--edge) 22%, transparent) 1px, transparent 1px) 0 0 / 32px 32px,
+      var(--background);
+  }
+
+  /* The brass band of the app's header, along the top and bottom. */
+  body::before, body::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 6px;
+    background: repeating-linear-gradient(135deg, var(--accent) 0 14px, transparent 14px 28px);
+    opacity: 0.55;
+  }
+  body::before { top: 0; }
+  body::after { bottom: 0; }
+
+  .words {
+    position: absolute;
+    left: 72px;
+    top: 0;
+    bottom: 0;
+    width: 560px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 26px;
+  }
+
+  .logo { width: 116px; height: 116px; filter: drop-shadow(0 10px 24px #00000080); }
+
+  h1 {
+    font-weight: 700;
+    font-size: 84px;
+    line-height: 0.88;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+
+  h1 span { color: var(--accent); }
+
+  p {
+    font-weight: 600;
+    font-size: 31px;
+    line-height: 1.18;
+    color: color-mix(in srgb, var(--text) 86%, var(--muted));
+    max-width: 520px;
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-family: "JetBrains Mono", monospace;
+    font-weight: 600;
+    font-size: 15px;
+    letter-spacing: 0.08em;
+  }
+
+  .tags span {
+    padding: 7px 12px;
+    border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--edge));
+    border-radius: 4px;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  }
+
+  .tags span.live {
+    border-color: color-mix(in srgb, var(--signal) 60%, var(--edge));
+    color: var(--signal);
+    background: color-mix(in srgb, var(--signal) 9%, var(--panel));
+  }
+
+  .tags span.live::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: var(--signal);
+    box-shadow: 0 0 8px var(--signal);
+    vertical-align: 1px;
+  }
+
+  .note {
+    font-family: "JetBrains Mono", monospace;
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  /*
+   * Pieces of the README screenshots, cropped with background-position:
+   * --x, --y, --w, --h are the crop in the screenshot's pixels, --s the scale.
+   */
+  .shot {
+    position: absolute;
+    width: calc(var(--w) * var(--s) * 1px);
+    height: calc(var(--h) * var(--s) * 1px);
+    background-image: var(--image);
+    background-repeat: no-repeat;
+    background-size: calc(var(--iw) * var(--s) * 1px) auto;
+    background-position: calc(var(--x) * var(--s) * -1px) calc(var(--y) * var(--s) * -1px);
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--edge));
+    border-radius: 10px;
+    box-shadow: 0 24px 60px #000000b0, 0 0 0 6px color-mix(in srgb, var(--background) 80%, transparent);
+  }
+
+  .cockpit {
+    --image: url("../../screenshots/cockpit.png");
+    --iw: 1440;
+    --x: 224; --y: 274; --w: 992; --h: 360; --s: 0.56;
+    right: 64px;
+    top: 70px;
+  }
+
+  .flight {
+    --image: url("../../screenshots/dashboard.png");
+    --iw: 1440;
+    --x: 15; --y: 212; --w: 700; --h: 310; --s: 0.6;
+    right: 214px;
+    top: 318px;
+  }
+
+  .gear {
+    --image: url("../../screenshots/dashboard.png");
+    --iw: 1440;
+    --x: 370; --y: 532; --w: 345; --h: 278; --s: 0.62;
+    right: 56px;
+    top: 330px;
+  }
+</style>
+</head>
+<body>
+  <div class="shot cockpit" aria-hidden="true"></div>
+  <div class="shot gear" aria-hidden="true"></div>
+  <div class="shot flight" aria-hidden="true"></div>
+
+  <div class="words">
+    <img class="logo" src="../../assets/logo.svg" alt="">
+    <h1>Citizen<br><span>Telemetry</span></h1>
+    <p>Live dashboard and cockpit panels for Star Citizen, on your PC and your phone.</p>
+    <div class="tags">
+      <span class="live">LIVE TELEMETRY</span>
+      <span>COCKPIT PANELS</span>
+      <span>SOUND ALERTS</span>
+    </div>
+    <div class="note">Free Windows app · Unofficial fan project</div>
+  </div>
+</body>
+</html>
