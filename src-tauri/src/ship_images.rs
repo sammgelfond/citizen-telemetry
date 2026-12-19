@@ -21,11 +21,10 @@ use axum::{
 };
 use serde::{Deserialize, de::IgnoredAny};
 use serde_json::{Value, json};
-use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 use crate::{
     cockpit::ship_key,
-    packs,
+    http_get, packs,
     server::{Body, Failure, Shared, error},
     settings,
 };
@@ -42,7 +41,6 @@ const RETRY_AFTER: f64 = 600.0;
 const MAX_LIST_BYTES: u64 = 40 * 1024 * 1024;
 const MAX_PICTURE_BYTES: u64 = 3 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(30);
-const USER_AGENT: &str = "CitizenTelemetry";
 
 type Fetch = Box<dyn Fn(&str, u64) -> Option<Vec<u8>> + Send + Sync>;
 type Clock = Box<dyn Fn() -> f64 + Send + Sync>;
@@ -69,12 +67,9 @@ pub struct ShipImages {
     clock: Clock,
 }
 
-fn download(agent: &str, url: &str, max: u64) -> Option<Vec<u8>> {
-    // Windows' own TLS and certificates.
-    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
-    let config = ureq::Agent::config_builder().timeout_global(Some(TIMEOUT)).user_agent(agent).https_only(true).tls_config(tls);
-    let mut answer = config.build().new_agent().get(url).call().ok()?;
-    answer.body_mut().with_config().limit(max).read_to_vec().ok()
+fn download(url: &str, max: u64) -> Option<Vec<u8>> {
+    let mut data = Vec::new();
+    http_get::get(url, TIMEOUT, max, &mut data).ok().map(|()| data)
 }
 
 /// What is read of FleetYards' list: it is 12 MB, so the rest is never kept in memory.
@@ -143,7 +138,7 @@ fn match_model(key: &str, models: &HashMap<String, String>) -> Option<String> {
 impl ShipImages {
     pub fn new(settings_folder: &std::path::Path) -> Self {
         let now = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64();
-        Self::with(settings_folder.join("ship-images"), Box::new(|url, max| download(USER_AGENT, url, max)), Box::new(now))
+        Self::with(settings_folder.join("ship-images"), Box::new(download), Box::new(now))
     }
 
     fn with(folder: PathBuf, fetch: Fetch, clock: Clock) -> Self {
@@ -476,9 +471,9 @@ mod tests {
     #[test]
     #[ignore = "uses the network"]
     fn the_real_site_answers() {
-        let list = download("Mozilla/5.0", MODELS_URL, MAX_LIST_BYTES).expect("the list of models");
+        let list = download(MODELS_URL, MAX_LIST_BYTES).expect("the list of models");
         let models = models(&list);
-        let picture = download("Mozilla/5.0", &models["drak_cutlass_black"], MAX_PICTURE_BYTES).expect("a picture");
+        let picture = download(&models["drak_cutlass_black"], MAX_PICTURE_BYTES).expect("a picture");
         println!("{} bytes, {} models, a {:?} of {} bytes", list.len(), models.len(), packs::kind(&picture), picture.len());
         assert!(models.len() > 100 && packs::kind(&picture).is_some());
     }

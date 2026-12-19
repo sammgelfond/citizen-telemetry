@@ -4,12 +4,11 @@
 ; updates can replace the app in place. The player's files (settings, exports, logs) are in another folder,
 ; never touched by install or uninstall.
 
-; Until it replaces the Python app (PLAN.md, step 12), it installs BESIDE it, under its own name. Then:
-;   Id "{D330B506-BEE6-4E2E-A0C4-6A331EB1B499}" (the Python app's: never change it again),
-;   Name "Citizen Telemetry", Folder "CitizenTelemetry", and what the Python app leaves is to be removed.
-#define Id "{4C0B8F0E-5B0B-4B52-9B0C-6E1B7C3A9D27}"
-#define Name "Citizen Telemetry (Rust)"
-#define Folder "CitizenTelemetryRust"
+; The same Id as the Python app before 2.0, so that Windows replaces it: never change it (UNINSTALL_KEY in
+; updates.rs repeats it).
+#define Id "{D330B506-BEE6-4E2E-A0C4-6A331EB1B499}"
+#define Name "Citizen Telemetry"
+#define Folder "CitizenTelemetry"
 
 #define Site "https://github.com/sammgelfond/citizen-telemetry"
 #ifndef AppVersion
@@ -28,6 +27,8 @@ AppUpdatesURL={#Site}/releases
 PrivilegesRequired=lowest
 DefaultDirName={userpf}\{#Folder}
 DisableProgramGroupPage=yes
+DisableDirPage=auto
+UsePreviousAppDir=yes
 LicenseFile={#RepoRoot}\LICENSE
 OutputDir={#OutDir}
 OutputBaseFilename=CitizenTelemetry-{#AppVersion}-setup
@@ -50,7 +51,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"
 
 [InstallDelete]
+; What an older version left. The Python app's exports (config\saves) and logs stay.
 Type: filesandordirs; Name: "{app}\licenses"
+Type: filesandordirs; Name: "{app}\_internal"
+Type: files; Name: "{app}\README.md"
+Type: files; Name: "{app}\README.fr.md"
 
 [Files]
 Source: "{#AppDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -70,5 +75,5 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -NonInteractive -Command ""G
 ; Also what an update put there after the install.
 Type: filesandordirs; Name: "{app}\licenses"
 Type: filesandordirs; Name: "{app}\_update"
-Type: files; Name: "{app}\*.old"
+Type: filesandordirs; Name: "{app}\*.old"
 Type: files; Name: "{app}\*.md"

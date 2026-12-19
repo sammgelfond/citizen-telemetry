@@ -54,6 +54,7 @@ use crate::{
     ship_images::{self, ShipImages},
     sounds,
     telemetry::{self, End, News, Prepared, Refusal},
+    updates::{self, Updates},
     windows::{self, AppWindows, TauriBackend, Windows},
 };
 
@@ -119,6 +120,7 @@ pub struct App {
     pub tables: Arc<GameTables>,
     pub ship_images: ShipImages,
     pub phone: PhoneAccess,
+    pub updates: Arc<Updates>,
     /// The player picked another game folder: Game.log is looked for again.
     pub game_moved: AtomicBool,
 }
@@ -145,6 +147,7 @@ impl Live {
         logbook: Value,
         (ship_images, images_cleared): (bool, i64),
         phone_access: Value,
+        update: Value,
     ) -> String {
         // The first reading takes a while: only once there is something to name.
         let named = game_tables::classes_on_screen(&self.values).next().is_some();
@@ -187,8 +190,7 @@ impl Live {
             "detachedTabs": windows["tabs"],
             "fullscreenWindows": windows["fullscreen"],
             "phoneAccess": phone_access,
-            // Not ported yet: "nothing", the way the interface expects it.
-            "update": null,
+            "update": update,
         })
         .to_string()
     }
@@ -229,7 +231,8 @@ impl App {
             "fullscreen": windows.map(Windows::fullscreen).unwrap_or_default(),
         });
         let (logbook, images, phone) = (self.logbook.status(), self.ship_images.status(), self.phone.state());
-        self.live().message(&self.tables, (windows, hud_windows), logbook, images, phone)
+        let update = self.updates.state();
+        self.live().message(&self.tables, (windows, hud_windows), logbook, images, phone, update)
     }
 
     /// The passphrase to send (typed, else the game's) with where it comes from.
@@ -422,7 +425,7 @@ impl App {
         game["missions"] = json!(live.missions["missions"].as_array().map(Vec::len));
         game["data"] = data.into();
         json!({
-            "app": {"version": app_log::version()},
+            "app": {"version": app_log::version(), "update": self.updates.state()},
             "connection": {
                 "address": live.address,
                 "active": live.connection.is_some(),
@@ -645,7 +648,7 @@ async fn guard(request: Request, next: Next) -> Response {
 pub async fn file(uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
     if path.starts_with("api/") {
-        return error(StatusCode::NOT_FOUND, "Not in the Rust version yet.");
+        return error(StatusCode::NOT_FOUND, "Unknown address.");
     }
     let has_extension = path.rsplit('/').next().is_some_and(|name| name.contains('.'));
     let name = if has_extension { path } else { "index.html" };
@@ -791,6 +794,7 @@ pub fn router(app: Shared) -> Router {
         .merge(ship_images::routes())
         .merge(phone::pc_routes())
         .merge(diagnostics::routes())
+        .merge(updates::routes())
         .fallback(file)
         .layer(middleware::from_fn(guard))
         .layer(DefaultBodyLimit::max(MAX_BODY))
@@ -828,6 +832,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         tables: GameTables::new(folder.clone(), changed.clone()),
         ship_images: ShipImages::new(&folder),
         phone: PhoneAccess::load(&folder, changed.clone()),
+        updates: Arc::new(Updates::load(&folder, changed.clone())),
         game_moved: AtomicBool::new(false),
         changed,
         state: watch::Sender::new("".into()),
@@ -849,6 +854,7 @@ pub async fn start(address: String, folder: PathBuf) -> io::Result<(String, Shar
     let app = app(address, folder, Sender::new());
     tokio::spawn(app.clone().publish());
     game_log::start(&app);
+    app.updates.start();
     let routes = router(app.clone());
     tokio::spawn(async move { axum::serve(listener, routes).await });
     phone::start(&app).await;

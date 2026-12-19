@@ -12,13 +12,16 @@ use std::{
 use serde_json::Value;
 use windows_sys::Win32::{
     Foundation::INVALID_HANDLE_VALUE,
-    System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle},
+    Storage::FileSystem::{FILE_TYPE_DISK, FILE_TYPE_PIPE, GetFileType},
+    System::Console::{GetConsoleMode, GetStdHandle, STD_ERROR_HANDLE, STD_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle},
     UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW},
 };
 
 pub const NAME: &str = "app.log";
 /// The log of the run before: after a crash, the player starts the app again to report it.
 pub const PREVIOUS: &str = "app.previous.log";
+/// What installing an update says.
+pub const UPDATE: &str = "update.log";
 
 /// A line of the log, with the time. Never a telemetry value, a token or the passphrase.
 macro_rules! say {
@@ -52,9 +55,14 @@ fn open(settings: &Path) -> std::io::Result<File> {
 /// Writes the app's output to its log, unless something else reads it already (a console, a tool's pipe).
 pub fn start(settings: &Path) {
     let missing = |handle: STD_HANDLE| {
-        // SAFETY: only asks for this process's own handle.
-        let found = unsafe { GetStdHandle(handle) };
-        found.is_null() || ptr::eq(found, INVALID_HANDLE_VALUE)
+        let mut mode = 0;
+        // SAFETY: only asks about this process's own handle; `mode` outlives the call.
+        unsafe {
+            let found = GetStdHandle(handle);
+            // Started by an update, it is Windows' NUL: nobody would read it either.
+            let mut read = || matches!(GetFileType(found), FILE_TYPE_DISK | FILE_TYPE_PIPE) || GetConsoleMode(found, &mut mode) != 0;
+            found.is_null() || ptr::eq(found, INVALID_HANDLE_VALUE) || !read()
+        }
     };
     if missing(STD_ERROR_HANDLE) && let Ok(file) = open(settings) {
         let output = missing(STD_OUTPUT_HANDLE).then(|| file.try_clone().ok()).flatten();
@@ -73,8 +81,11 @@ pub fn start(settings: &Path) {
 pub fn show_failed_start(problem: &str, settings: &Path) {
     say!("Could not start: {problem}");
     let log = folder(settings).join(NAME);
-    let text = format!("Citizen Telemetry could not start.\n\n{problem}\n\nDetails: {}", log.display());
+    show_problem(&format!("Citizen Telemetry could not start.\n\n{problem}\n\nDetails: {}", log.display()));
+}
+
+pub fn show_problem(text: &str) {
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<_>>();
     // SAFETY: both texts end with a zero and outlive the call.
-    unsafe { MessageBoxW(ptr::null_mut(), wide(&text).as_ptr(), wide("Citizen Telemetry").as_ptr(), MB_ICONERROR) };
+    unsafe { MessageBoxW(ptr::null_mut(), wide(text).as_ptr(), wide("Citizen Telemetry").as_ptr(), MB_ICONERROR) };
 }

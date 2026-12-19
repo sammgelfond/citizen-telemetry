@@ -21,7 +21,7 @@ VERSION="$(node -p 'require("./web/package.json").version')"
 SEP=$'\x1f'
 CARGO_DIR="$(cygpath -w "${CARGO_HOME:-$HOME/.cargo}")"
 FLAGS="-Ctarget-feature=+crt-static$SEP--remap-path-prefix=$CARGO_DIR=cargo$SEP--remap-path-prefix=$(cygpath -w "$ROOT")=app"
-(cd src-tauri && CARGO_ENCODED_RUSTFLAGS="$FLAGS" CARGO_TARGET_DIR="$OUT/work" cargo build --release --locked)
+(cd src-tauri && CARGO_ENCODED_RUSTFLAGS="$FLAGS" CARGO_TARGET_DIR="$OUT/work" cargo build --release --locked --features players)
 
 APP="$OUT/CitizenTelemetry"
 rm -rf "$APP"

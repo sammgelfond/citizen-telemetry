@@ -38,6 +38,7 @@ What is inside:
   values the game sends (their names, not their values), the game folders and game data found,
   the phone setting (on or off, how many phones).
 - app.log and app.previous.log: what the app wrote while running, this time and the time before.
+- update.log: when an update was installed, and whether it worked.
 
 What is not inside: your telemetry values, your Game.log, your layouts, panels and alerts, your
 phones' names. Your Windows user name, your PC's name, e-mail addresses and network addresses are
@@ -160,7 +161,7 @@ fn write(mut summary: Value, logs: &Path, now: DateTime<Local>, names: &Names) -
     summary["created"] = now.to_rfc3339_opts(SecondsFormat::Secs, false).into();
     summary["system"] = system();
     let mut files = vec![("README.txt", README.to_owned()), ("summary.json", format!("{summary:#}\n"))];
-    files.extend([app_log::NAME, app_log::PREVIOUS].into_iter().filter_map(|name| Some((name, tail(&logs.join(name)).ok()?))));
+    files.extend([app_log::NAME, app_log::PREVIOUS, app_log::UPDATE].into_iter().filter_map(|name| Some((name, tail(&logs.join(name)).ok()?))));
     let mut zip = ZipWriter::new(io::Cursor::new(Vec::new()));
     for (name, text) in files {
         zip.start_file(name, SimpleFileOptions::default())?;

@@ -9,7 +9,7 @@ The Python app stays the one players get until the Rust one does everything it d
 - Server for the windows and the phone: axum, same routes and messages as the Python app.
 - Telemetry: tonic + prost-reflect (the schema is read from the game's .exe at run time).
 - Windows parts (keys, HUD key, window styles): the `windows` crate.
-- Settings stay in `%LOCALAPPDATA%\CitizenTelemetryRust` until step 12.
+- Settings: `%LOCALAPPDATA%\CitizenTelemetry` in a build for players, `CitizenTelemetryRust` in any other (step 12).
 
 ## Steps
 
@@ -56,12 +56,18 @@ The Python app stays the one players get until the Rust one does everything it d
   - [x] `tools/build_app.sh OUT_DIR`: the .exe, its licences, the zip and the installer. The version is the one of
         `web/package.json`. It stops when the build names this PC or its user.
   - [x] Exports (`saves`) and `logs` stay in the settings folder, not beside the .exe (SETTINGS → HELP → YOUR FILES).
-  - [ ] Install and uninstall tried by hand. Until step 12 the installer has its own name and identity, so it sits beside
-        the Python app instead of replacing it.
-  - [ ] Measure both apps in the same session: `tools/perf/measure_app.py --rust EXE` (PC left alone, game closed).
-- [ ] 12. Updates from the Python app: same asset names, `--apply-update PID DIR`, settings kept.
-  Also: the Python app's identity in `tools/installer.iss` (its header says what to change), its `config/saves` moved to the
-  settings folder, the issue templates and READMEs that name that folder, and the version shown in SETTINGS.
+  - [ ] Install and uninstall tried by hand. It replaces the installed Python app (step 12).
+  - Measuring both apps in the same session was dropped by the user (2026-12-19); `tools/perf/measure_app.py --rust EXE` can.
+- [ ] 12. Taking the Python app's place (2.0.0).
+  - [x] Updates (`updates.rs`): same tag, asset names and `--apply-update PID DIR` as every version since 0.1.12; the old
+        files come back when it fails, and the app starts again.
+  - [x] Settings: a build for players (Cargo feature `players`) uses the Python app's folder as it is. First start
+        (`moving_in.rs`): a copy in `backup-before-2.0`, the exports of `config/saves` copied to `saves`.
+  - [x] The Python app's identity in `tools/installer.iss`.
+  - [ ] The installer over an installed 1.0.0, then its uninstall, by hand.
+  - [ ] On `main`: this code in place of the Python one (kept on a branch), READMEs, issue templates (they name
+        `config/saves` and the log's place), CHANGELOG, ROADMAP, `.github/workflows/checks.yml`.
+  - [ ] Testers first, with the zip given by hand: any GitHub release, pre-releases included, is offered to everyone.
 
 The new look (ship in the centre) and 3D come after that.
 

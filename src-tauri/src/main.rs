@@ -12,6 +12,7 @@ mod game_log;
 mod game_tables;
 mod hud_key;
 mod hud_windows;
+mod http_get;
 mod huds;
 mod injuries;
 mod keybinds;
@@ -19,6 +20,7 @@ mod keys;
 mod log_writer;
 mod logbook;
 mod missions;
+mod moving_in;
 mod p4k;
 mod packs;
 mod phone;
@@ -30,6 +32,7 @@ mod settings;
 mod ship_images;
 mod sounds;
 mod telemetry;
+mod updates;
 mod windows;
 
 use std::{path::PathBuf, thread};
@@ -63,7 +66,20 @@ const NO_WEBVIEW: &str = "It needs Microsoft Edge WebView2, which is part of Win
 
 fn main() {
     let folder = settings::folder();
+    let mut arguments = std::env::args_os().skip(1);
+    if arguments.next().is_some_and(|argument| argument == updates::APPLY) {
+        // Before the log: it is still the old app's.
+        let pid = arguments.next().and_then(|pid| pid.to_str()?.parse().ok());
+        if let Err(problem) = updates::apply(pid, arguments.next().map(PathBuf::from), &folder) {
+            app_log::show_problem(&problem);
+            std::process::exit(1);
+        }
+        return;
+    }
     app_log::start(&folder);
+    if settings::FOR_PLAYERS {
+        moving_in::run(&folder, &settings::app_dir());
+    }
     if let Err(problem) = run(folder.clone()) {
         app_log::show_failed_start(&problem, &folder);
         std::process::exit(1);

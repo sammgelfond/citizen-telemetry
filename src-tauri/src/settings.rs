@@ -21,10 +21,19 @@ pub const CARDS: [&str; 16] = [
 /// Keep in step with FOOT_CARDS in web/src/dashboardViews.ts.
 const FOOT_CARDS: [&str; 5] = ["vitals", "environment", "events", "missions", "foot_status"];
 
-/// Never the Python app's folder (`CitizenTelemetry`): see PLAN.md, step 12.
+/// Built by tools/build_app.sh. A build made while working on the app never touches the player's settings, nor
+/// installs updates.
+pub const FOR_PLAYERS: bool = cfg!(feature = "players");
+
+/// The same folder as the Python app before 2.0, with the same files.
 pub fn folder() -> PathBuf {
     let base = env::var_os("LOCALAPPDATA").map_or_else(env::temp_dir, PathBuf::from);
-    base.join("CitizenTelemetryRust")
+    base.join(if FOR_PLAYERS { "CitizenTelemetry" } else { "CitizenTelemetryRust" })
+}
+
+/// Where the .exe is.
+pub fn app_dir() -> PathBuf {
+    env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_owned)).unwrap_or_default()
 }
 
 /// A whole file or the old one, never half of it.
