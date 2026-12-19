@@ -532,7 +532,7 @@ fn load(branch: &Path, settings_folder: &Path, again: bool) -> Checked<Tables> {
     drop((database, texts));
     let data = tables.to_json(&source, p4k::version(branch)).to_string();
     if let Err(problem) = settings::write_bytes(&kept, data.as_bytes()) {
-        eprintln!("The game's texts are not kept: {problem}"); // read again next time
+        crate::app_log::say!("The game's texts are not kept: {problem}"); // read again next time
     }
     Ok(tables)
 }
@@ -580,7 +580,7 @@ impl GameTables {
             let read = std::panic::catch_unwind(|| load(&branch, &reader.folder, false));
             let tables = read.unwrap_or_else(|_| Err("The game's files could not be read.".into()));
             reader.set(&branch, tables.unwrap_or_else(|problem| {
-                eprintln!("{}: {problem}", branch.display());
+                crate::app_log::say!("{}: {problem}", branch.display());
                 Tables::default()
             }));
         });
@@ -619,7 +619,7 @@ impl GameTables {
     }
 
     /// What is kept of each branch.
-    fn summary(&self) -> Vec<Value> {
+    pub fn summary(&self) -> Vec<Value> {
         let read = |path: &Path| settings::read(path).ok().flatten().unwrap_or_default();
         let branches = BRANCHES.into_iter().filter_map(|branch| {
             let keys = read(&p4k::kept_path(&self.folder, Path::new(branch)));

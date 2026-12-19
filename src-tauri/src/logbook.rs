@@ -435,7 +435,7 @@ impl Logbook {
         *closed = true;
         let changed = self.book().changed;
         if let (true, Err(problem)) = (changed, self.write()) {
-            eprintln!("Could not save the logbook: {problem}");
+            crate::app_log::say!("Could not save the logbook: {problem}");
         }
     }
 
@@ -493,7 +493,7 @@ impl Logbook {
         if (self.change(Book::merge_copies) || !todo.is_empty())
             && let Err(problem) = self.save()
         {
-            eprintln!("Could not save the logbook: {problem}");
+            crate::app_log::say!("Could not save the logbook: {problem}");
         }
         todo.len()
     }

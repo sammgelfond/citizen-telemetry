@@ -7,7 +7,7 @@
 
 use std::{
     collections::HashMap,
-    fs,
+    fs, io,
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::Command,
@@ -166,10 +166,24 @@ pub fn export(app: &Shared, kind: &'static str, name: &str, pack: &Value) -> Res
 pub fn show(app: &Shared, kind: &str, none: &str) -> Result<Json<Value>, Failure> {
     let path = app.exports.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(kind).cloned();
     let path = path.filter(|path| path.is_file()).ok_or_else(|| Failure(StatusCode::NOT_FOUND, none.into()))?;
-    // Explorer reads "/select," and the quoted path as a whole, spaces included.
-    let explorer = Command::new("explorer").raw_arg(format!("/select,\"{}\"", path.display())).spawn();
-    explorer.map_err(|problem| Failure::broken("Could not open the folder", problem))?;
+    reveal(&path).map_err(|problem| Failure::broken("Could not open the folder", problem))?;
     Ok(Json(json!({"ok": true})))
+}
+
+/// Shows a file in Explorer, which reads "/select," and the quoted path as a whole, spaces included.
+pub fn reveal(path: &Path) -> io::Result<()> {
+    explorer(format!("/select,\"{}\"", path.display()))
+}
+
+pub fn open_folder(path: &Path) -> io::Result<()> {
+    explorer(format!("\"{}\"", path.display()))
+}
+
+fn explorer(argument: String) -> io::Result<()> {
+    if cfg!(test) {
+        return Ok(());
+    }
+    Command::new("explorer").raw_arg(argument).spawn().map(drop)
 }
 
 /// The prefix and ten random characters: an imported widget never clashes with the player's own.

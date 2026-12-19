@@ -69,7 +69,7 @@ fn load_welcome(folder: &Path) -> bool {
             let is_settings = |entry: fs::DirEntry| entry.path().extension().is_some_and(|extension| extension == "json");
             let new_player = !fs::read_dir(folder).into_iter().flatten().flatten().any(is_settings);
             if new_player && let Err(problem) = settings::write(&path, &json!({"done": false})) {
-                eprintln!("Could not save the welcome screen setting: {problem}");
+                crate::app_log::say!("Could not save the welcome screen setting: {problem}");
             }
             new_player
         }
@@ -130,7 +130,8 @@ async fn set_theme(State(app): State<Shared>, Body(body): Body) -> Response {
 
 // --- GAME FOLDER ----------------------------------------------------------------------------------
 
-fn game_folder_view(folder: &Path) -> Value {
+/// The folder picked, and every install found.
+pub fn game_folder_view(folder: &Path) -> Value {
     let found: Vec<_> = game::folders(folder)
         .iter()
         .map(|found| json!({"folder": found, "branches": game::installed(found)}))

@@ -314,7 +314,7 @@
     }
   }
 
-  // BUG REPORT: a zip for a GitHub issue (diagnostics.py), written beside the app and shown in Explorer.
+  // BUG REPORT: a zip for a GitHub issue (diagnostics.rs), written in the app's logs folder and shown in Explorer.
   let reportBusy = $state(false);
   let reportMessage = $state("");
   let reportTone = $state<"muted" | "good" | "error">("muted");
@@ -331,6 +331,18 @@
       reportTone = "error";
     } finally {
       reportBusy = false;
+    }
+  }
+
+  // YOUR FILES: the folder with the settings, exports and logs, in Explorer.
+  let filesMessage = $state("");
+
+  async function openFolder() {
+    filesMessage = "";
+    try {
+      await request("/api/settings-folder/open", "POST");
+    } catch (problem) {
+      filesMessage = problem instanceof Error ? problem.message : String(problem);
     }
   }
 
@@ -606,6 +618,15 @@
               <button class="button" disabled={reportBusy} onclick={saveDiagnostic}>{reportBusy ? "SAVING…" : "SAVE DIAGNOSTIC FILE"}</button>
               <a class="button" href="https://github.com/sammgelfond/citizen-telemetry/issues/new/choose" target="_blank" rel="noreferrer">REPORT A BUG</a>
             </div>
+          </div>
+
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-name">Your files</span>
+              <span class="setting-hint">Your settings, what you export (saves) and the logs. Updates and uninstalling leave them alone.</span>
+              {@render status(filesMessage, "error")}
+            </div>
+            <button class="button" onclick={openFolder}>OPEN FOLDER</button>
           </div>
 
           <div class="setting">

@@ -1,9 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod actions;
+mod app_log;
 mod cockpit;
 mod controls;
 mod dataforge;
+mod diagnostics;
 mod frame;
 mod game;
 mod game_log;
@@ -32,6 +34,7 @@ mod windows;
 
 use std::{path::PathBuf, thread};
 
+use app_log::say;
 use tauri::{Manager, RunEvent, WindowEvent};
 
 const DEFAULT_ADDRESS: &str = "127.0.0.1:2942";
@@ -55,21 +58,37 @@ fn address_argument() -> String {
     DEFAULT_ADDRESS.into()
 }
 
+const NO_WEBVIEW: &str = "It needs Microsoft Edge WebView2, which is part of Windows 11. On Windows 10, install \
+    the \"Evergreen\" runtime from https://developer.microsoft.com/microsoft-edge/webview2";
+
 fn main() {
+    let folder = settings::folder();
+    app_log::start(&folder);
+    if let Err(problem) = run(folder.clone()) {
+        app_log::show_failed_start(&problem, &folder);
+        std::process::exit(1);
+    }
+}
+
+fn run(folder: PathBuf) -> Result<(), String> {
+    tauri::webview_version().map_err(|_| NO_WEBVIEW)?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
         .build()
-        .expect("the async runtime starts");
+        .map_err(|problem| problem.to_string())?;
     let (url, server) = runtime
-        .block_on(server::start(address_argument(), settings::folder()))
-        .expect("the local server starts");
+        .block_on(server::start(address_argument(), folder))
+        .map_err(|problem| format!("The local server did not start: {problem}"))?;
     println!("{url}");
 
     let closing = server.clone();
     tauri::Builder::default()
         .setup(move |app| {
-            server.open_main_window(app.handle().clone(), url.clone())?;
+            if let Err(problem) = server.open_main_window(app.handle().clone(), url.clone()) {
+                app_log::show_failed_start(&format!("The window did not open: {problem}"), &server.folder);
+                std::process::exit(1);
+            }
             let windows = hud_windows::HudWindows::new(app.handle().clone(), url.clone());
             thread::spawn(move || server.attach_huds(windows));
             Ok(())
@@ -84,7 +103,7 @@ fn main() {
                     let (server, app) = (closing.clone(), window.app_handle().clone());
                     thread::spawn(move || {
                         if let Err(server::Failure(_, problem)) = server.move_huds(false) {
-                            eprintln!("{problem}");
+                            say!("{problem}");
                         }
                         if let Some(windows) = server.windows() {
                             windows.close_all();
@@ -98,11 +117,12 @@ fn main() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("the window opens")
+        .map_err(|problem| problem.to_string())?
         .run(|_, event| {
             // Tauri quits with its last window: wait for the thread above, which lets go of a key still down.
             if let RunEvent::ExitRequested { code: None, api, .. } = event {
                 api.prevent_exit();
             }
         });
+    Ok(())
 }

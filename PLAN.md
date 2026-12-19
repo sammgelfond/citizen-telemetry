@@ -24,7 +24,7 @@ The Python app stays the one players get until the Rust one does everything it d
       Still to check: dragging it by hand, and in the real game.
 - [x] 4. Settings: layouts, grid, themes, welcome, animations, game folder, sounds and alerts, voices, telemetry
       logs (2026-12-18). Sound profiles (`saves`) and `logs` are in the settings folder for now; the Python app has
-      them beside its .exe: choose at step 11.
+      them beside its .exe (kept so at step 11).
 - [x] 5. The game's schema and passphrase, reconnections (2026-12-18, made-up files; not yet with the real game).
       Tools and end-to-end tests set `CT_GAME_FOLDER` to a made-up folder: never the player's game.
 - [ ] 6. Cockpit:
@@ -50,8 +50,18 @@ The Python app stays the one players get until the Rust one does everything it d
   Unlike the Python app, a phone must ask for the very address it is connected to (no list to refresh when the PC's
   address changes), and OFF and REMOVE hold until the app closes even when they cannot be saved.
   Both apps use port 2950: only one can have phone access on at a time.
-- [ ] 11. Bug report, packaging, installer. Measure against the Python app, in the same session.
+- [ ] 11. Bug report, packaging, installer, measurements.
+  - [x] Bug report (`diagnostics.rs`) and the app's own log, `logs/app.log`, with the one of the run before (2026-12-19).
+        A name of two words is taken out whole; the Python app's `scrub()` leaves the second one in paths.
+  - [x] `tools/build_app.sh OUT_DIR`: the .exe, its licences, the zip and the installer. The version is the one of
+        `web/package.json`. It stops when the build names this PC or its user.
+  - [x] Exports (`saves`) and `logs` stay in the settings folder, not beside the .exe (SETTINGS → HELP → YOUR FILES).
+  - [ ] Install and uninstall tried by hand. Until step 12 the installer has its own name and identity, so it sits beside
+        the Python app instead of replacing it.
+  - [ ] Measure both apps in the same session: `tools/perf/measure_app.py --rust EXE` (PC left alone, game closed).
 - [ ] 12. Updates from the Python app: same asset names, `--apply-update PID DIR`, settings kept.
+  Also: the Python app's identity in `tools/installer.iss` (its header says what to change), its `config/saves` moved to the
+  settings folder, the issue templates and READMEs that name that folder, and the version shown in SETTINGS.
 
 The new look (ship in the centre) and 3D come after that.
 

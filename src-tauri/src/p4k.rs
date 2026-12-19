@@ -389,7 +389,7 @@ pub fn load_default_keys(branch: &Path, settings_folder: &Path, again: bool) -> 
     }
     let data = json!({"source": source, "version": version(branch), "actions": read_default_keys(&archive)?});
     if let Err(problem) = settings::write(&kept, &data) {
-        eprintln!("The game's default keys are not kept: {problem}"); // read again next time
+        crate::app_log::say!("The game's default keys are not kept: {problem}"); // read again next time
     }
     Ok(Some(data))
 }

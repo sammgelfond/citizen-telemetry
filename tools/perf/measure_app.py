@@ -1,6 +1,9 @@
-"""RAM, CPU and start time of the Python app, its own process and WebView2 apart.
+"""RAM, CPU and start time of the Python app and of this one, their own process and WebView2 apart.
 
-    ../citizen_telemetry/.venv/Scripts/python.exe -B tools/perf/measure_app.py --sandbox DIR [--runs 3]
+    ../citizen_telemetry/.venv/Scripts/python.exe -B tools/perf/measure_app.py --sandbox DIR --rust EXE [--runs 3]
+
+EXE is the .exe of tools/build_app.sh; the two apps take turns, in the same session. Without --rust, the
+Python app alone. About 5 minutes per run of both.
 
 Copies the original app into DIR (it is never run or written to in place), with empty settings, and
 feeds it with its own fake game. Each run: start, then DASHBOARD not connected, live at 10 and at
@@ -31,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 ORIGINAL = HERE.parents[2] / "citizen_telemetry"
 PORTS = {10: 2960, 20: 2961}
 # Chromium stops drawing a window it believes covered: off, so that every run does the same work.
-# Measure the Rust app with the same argument.
+# Both apps get it; a run whose browser process does not have it stops.
 ALWAYS_DRAW = "--disable-features=CalculateNativeWinOcclusion"
 BUSY = {"StarCitizen.exe", "CitizenTelemetry.exe"}
 
@@ -212,25 +215,51 @@ def prepare(sandbox: Path) -> None:
     (sandbox / "temp").mkdir()
 
 
-def environment(sandbox: Path, run: str) -> dict[str, str]:
-    settings = sandbox / f"settings-{run}" / "CitizenTelemetry"
-    settings.mkdir(parents=True)
+def environment(sandbox: Path, run: str, app: str) -> dict[str, str]:
+    settings = sandbox / f"settings-{run}" / {"python": "CitizenTelemetry", "rust": "CitizenTelemetryRust"}[app]
+    (settings / "ship-images").mkdir(parents=True)
+    (settings / "ship-images" / "settings.json").write_text('{"enabled": false}\n', encoding="utf-8")
+    (sandbox / "no-game").mkdir(exist_ok=True)
     (settings / "welcome.json").write_text('{"done": true}\n', encoding="utf-8")
     return {**os.environ, "LOCALAPPDATA": str(settings.parent), "TEMP": str(sandbox / "temp"), "TMP": str(sandbox / "temp"),
             "PYTHONPYCACHEPREFIX": str(sandbox / "pycache"), "PYTHONIOENCODING": "utf-8",
+            "CT_GAME_FOLDER": str(sandbox / "no-game"),  # the Rust app: no game, no key sent
             "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": ALWAYS_DRAW}
 
 
-async def one_run(sandbox: Path, run: str, args) -> dict:
+def marks_in(log: Path, app: str) -> dict[str, str]:
+    """The server's address, and when the page first asked for the state."""
+    lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+    if app == "python":
+        return dict(line.split()[1:] for line in lines if line.startswith("MARK "))
+    found = {"url": line for line in lines if line.startswith("http://127.0.0.1:")}
+    if any(line.endswith(" The interface is connected.") for line in lines):
+        found["page"] = str(time.time())  # read every 10 ms
+    return found
+
+
+def command_line(pid: int) -> str:
+    handle = k32.OpenProcess(0x1000, False, pid)
+    try:
+        buffer, size = ctypes.create_string_buffer(65536), w.ULONG()
+        if not handle or ntdll.NtQueryInformationProcess(handle, 60, buffer, len(buffer), ctypes.byref(size)):
+            return ""
+        return buffer.raw[16:size.value].decode("utf-16-le", "ignore")
+    finally:
+        k32.CloseHandle(handle)
+
+
+async def one_run(sandbox: Path, run: str, app_name: str, args) -> dict:
     busy = {name for _, name in processes().values()} & BUSY
     if busy:
         raise SystemExit(f"Close {', '.join(sorted(busy))} first: it would change the numbers.")
     log = sandbox / f"run-{run}.log"
-    env = environment(sandbox, run)
+    env = environment(sandbox, run, app_name)
+    command = {"python": [sys.executable, str(HERE / "run_python_app.py"), str(sandbox / "app-copy")],
+               "rust": [str(args.rust), "--address", "127.0.0.1:2960"]}[app_name]
     with log.open("w", encoding="utf-8") as output:
         launched = time.time()
-        app = subprocess.Popen([sys.executable, str(HERE / "run_python_app.py"), str(sandbox / "app-copy")],
-                               cwd=sandbox, env=env, stdout=output, stderr=subprocess.STDOUT)
+        app = subprocess.Popen(command, cwd=sandbox, env=env, stdout=output, stderr=subprocess.STDOUT)
     hwnd, shown, marks = None, None, {}
     try:
         while not (hwnd and "page" in marks):
@@ -239,12 +268,16 @@ async def one_run(sandbox: Path, run: str, args) -> dict:
             if not hwnd:
                 hwnd = main_window(set(tree(app.pid)))
                 shown = time.time() if hwnd else None
-            marks = dict(line.split()[1:] for line in log.read_text(encoding="utf-8").splitlines() if line.startswith("MARK "))
+            if "page" not in marks:
+                marks = marks_in(log, app_name)
             await asyncio.sleep(0.01)
         result = {"start": {"window": shown - launched, "page": float(marks["page"]) - launched}}
         if args.warm_up_only:
             await asyncio.sleep(3)
             return result
+        browsers = [pid for pid, item in tree(app.pid).items() if group(item) == "webview2" and role(pid) == "browser"]
+        if not browsers or "CalculateNativeWinOcclusion" not in command_line(browsers[0]):
+            raise SystemExit(f"{app_name}: WebView2 did not get {ALWAYS_DRAW}")
         u32.SetWindowPos(hwnd, w.HWND(-1), 0, 0, 0, 0, 0x0013)  # on top; no move, no size, no focus
         await asyncio.sleep(args.settle)
         result["idle"] = await sample(marks["url"], app.pid, hwnd, args.seconds)
@@ -298,6 +331,7 @@ def report(runs: list[dict]) -> None:
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--sandbox", type=Path, required=True, help="a new folder for the copy and its settings")
+    parser.add_argument("--rust", type=Path, help="the Rust app's .exe, as built for players")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--seconds", type=float, default=30)
     parser.add_argument("--settle", type=float, default=15)
@@ -315,16 +349,21 @@ async def main() -> None:
         if any(game.poll() is not None for game in games):
             raise SystemExit("The fake game did not start (is its port taken?)")
         args.warm_up_only = True
-        print("warm-up (not counted):", await one_run(sandbox, "warmup", args), flush=True)
+        apps = ["python", "rust"] if args.rust else ["python"]
+        for app in apps:
+            print(f"{app}, warm-up (not counted):", await one_run(sandbox, f"{app}-warmup", app, args), flush=True)
         args.warm_up_only = False
-        runs = []
+        runs = {app: [] for app in apps}
         for number in range(1, args.runs + 1):
-            runs.append(await one_run(sandbox, str(number), args))
-            print(f"run {number}:", json.dumps(runs[-1]), flush=True)
+            for app in apps if number % 2 else apps[::-1]:
+                runs[app].append(await one_run(sandbox, f"{app}-{number}", app, args))
+                print(f"{app}, run {number}:", json.dumps(runs[app][-1]), flush=True)
         (sandbox / "results.json").write_text(json.dumps(runs, indent=1), encoding="utf-8")
-        drawn = [run for run in runs if "not_drawn" not in run]
-        if drawn:
-            report(drawn)
+        for app in apps:
+            drawn = [run for run in runs[app] if "not_drawn" not in run]
+            if drawn:
+                print(f"\n=== {app}")
+                report(drawn)
     finally:
         for game in games:
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(game.pid)], capture_output=True)

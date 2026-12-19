@@ -5,7 +5,7 @@ use std::{
     collections::HashMap,
     io,
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard, OnceLock, atomic::AtomicBool},
+    sync::{Arc, Mutex, MutexGuard, Once, OnceLock, atomic::AtomicBool},
     time::Duration,
 };
 
@@ -30,7 +30,9 @@ use tokio::{
 };
 
 use crate::{
-    actions, cockpit,
+    actions, app_log,
+    app_log::say,
+    cockpit, diagnostics,
     frame::Values,
     game, game_log,
     game_tables::{self, GameTables, Tables},
@@ -264,6 +266,7 @@ impl App {
     fn finish(self: &Arc<Self>, live: &mut Live, end: End) {
         live.connection = None;
         live.warn(end.status);
+        say!("{}", live.status);
         let again = match end.refusal {
             Some(refusal) => refusal.passes() || (refusal == Refusal::Wrong && live.retries > 0),
             None => end.passphrase_sent && end.streamed,
@@ -316,7 +319,7 @@ impl App {
             }
         });
         if let Err(problem) = self.sync_huds() {
-            eprintln!("{problem}");
+            say!("{problem}");
         }
     }
 
@@ -402,6 +405,55 @@ impl App {
         })
     }
 
+    /// What a bug report needs to know about the app now: never a telemetry value, the passphrase, a phone's
+    /// name or the player's layouts (diagnostics.rs takes out the rest).
+    pub fn diagnostic(&self, mut game: Value) -> Value {
+        let (phone, windows, huds) = (self.phone.state(), self.windows.get(), self.huds()["huds"].as_array().map(Vec::len));
+        let detached = windows.map(Windows::open_tabs).unwrap_or_default();
+        let fullscreen = windows.map(Windows::fullscreen).unwrap_or_default();
+        let shown = self.hud_windows.get().map(|windows| windows.state()["open"].take());
+        let (ship_images, _) = self.ship_images.status();
+        let data = self.tables.summary();
+        let live = self.live();
+        if !game.is_object() {
+            game = json!({});
+        }
+        game["followedLog"] = json!(live.branch.as_ref().map(|branch| branch.join("Game.log")));
+        game["missions"] = json!(live.missions["missions"].as_array().map(Vec::len));
+        game["data"] = data.into();
+        json!({
+            "app": {"version": app_log::version()},
+            "connection": {
+                "address": live.address,
+                "active": live.connection.is_some(),
+                "status": live.status,
+                "frames": live.frames,
+                "log": live.log.is_active(),
+            },
+            // The names of the values the game sends now, not what they hold.
+            "telemetryFields": live.values.keys().collect::<std::collections::BTreeSet<_>>(),
+            "telemetrySchema": live.schema_state(),
+            "game": game,
+            "settings": {
+                "appTheme": live.preferences.theme,
+                "animations": live.preferences.animations,
+                "shipImages": ship_images,
+                "dashboardAutoSwitch": live.preferences.dashboard_auto,
+                "cockpitAutoSwitch": live.preferences.cockpit_auto,
+                "detachedTabs": detached,
+                "fullscreenWindows": fullscreen,
+                "huds": huds,
+                "hudsShown": shown,
+            },
+            "phone": phone,
+        })
+    }
+
+    #[cfg(test)]
+    pub fn receive_values(&self, values: Value) {
+        self.update(|live| live.values = values.as_object().cloned().unwrap_or_default());
+    }
+
     fn connect(self: &Arc<Self>, address: &str) {
         let address = address.trim().to_owned();
         self.update(|live| {
@@ -447,7 +499,10 @@ impl App {
                     live.status = "SERVER CONNECTED · WAITING FOR FRAMES".into();
                     live.good = true;
                 }
-                News::Schema { source, new_fields } => live.schema = Some((source, new_fields)),
+                News::Schema { source, new_fields } => {
+                    say!("Telemetry decoded with the {source} schema.");
+                    live.schema = Some((source, new_fields));
+                }
                 News::Frame(values) => {
                     self.follow_ship(live, &values);
                     live.log.record(&values);
@@ -669,6 +724,8 @@ pub async fn websocket(State(app): State<Shared>, phone: FromPhone, upgrade: Web
 type Command = fn(&Shared, &str) -> Result<(), &'static str>;
 
 async fn serve_socket(app: &Shared, socket: WebSocket, command: Command) {
+    static FIRST: Once = Once::new();
+    FIRST.call_once(|| say!("The interface is connected."));
     let (mut output, mut input) = socket.split();
     let mut states = app.state.subscribe();
     states.mark_unchanged();
@@ -733,6 +790,7 @@ pub fn router(app: Shared) -> Router {
         .merge(game_tables::routes())
         .merge(ship_images::routes())
         .merge(phone::pc_routes())
+        .merge(diagnostics::routes())
         .fallback(file)
         .layer(middleware::from_fn(guard))
         .layer(DefaultBodyLimit::max(MAX_BODY))

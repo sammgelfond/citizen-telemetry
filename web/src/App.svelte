@@ -2826,7 +2826,7 @@
             {loadingSoundProfile ? "LOADING..." : "LOAD SELECTED"}
           </button>
         </div>
-        <span>SAVED IN CONFIG/SAVES · PROFILES INCLUDE ALERTS, AUDIO & VOLUME</span>
+        <span>SAVED IN THE APP'S SAVES FOLDER · PROFILES INCLUDE ALERTS, AUDIO & VOLUME</span>
       </section>
       <section class="sound-rule-builder" aria-labelledby="custom-alert-title">
         <div class="sound-rule-builder-heading">
@@ -3126,7 +3126,7 @@
         {/if}
       </div>
       <p class="sound-alerts-footnote">
-        Number fields can use threshold crossings; state fields can use changes or exact values. Your current alerts and sounds are saved on this PC and come back at every launch; named profiles are in config/saves.
+        Number fields can use threshold crossings; state fields can use changes or exact values. Your current alerts and sounds are saved on this PC and come back at every launch; named profiles are in the app's saves folder (SETTINGS → HELP → YOUR FILES).
       </p>
     </div>
   {/if}
