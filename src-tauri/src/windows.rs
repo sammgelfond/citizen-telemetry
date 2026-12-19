@@ -11,22 +11,25 @@ use std::{
         Arc, Mutex, MutexGuard,
         atomic::{AtomicU64, Ordering},
     },
+    thread,
 };
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
 use serde_json::{Value, json};
-use tauri::{AppHandle, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, webview::NewWindowResponse};
 use tokio::sync::Notify;
 use windows_sys::Win32::{
     Foundation::{HWND, RECT},
     Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect},
+    UI::Shell::ShellExecuteW,
     UI::WindowsAndMessaging::{
         GWL_STYLE, GetWindowLongPtrW, GetWindowRect, IsIconic, IsZoomed, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
-        SetForegroundWindow, SetWindowPos, WS_CAPTION,
+        SW_SHOWNORMAL, SetForegroundWindow, SetWindowPos, WS_CAPTION,
     },
 };
 
 use crate::{
+    app_log::say,
     server::{Body, Failure, Shared},
     settings, webview_folder,
 };
@@ -186,6 +189,13 @@ impl<B: Backend> Windows<B> {
         self.open(&KINDS[0])
     }
 
+    /// The app was started again. False when the main window is closed.
+    pub fn show_main(&self) -> bool {
+        let _one = self.acting();
+        let main = self.registry().open.get(MAIN).map(|open| open.window.clone());
+        main.inspect(|window| window.bring_to_front()).is_some()
+    }
+
     /// Open a window, or bring it to the front when it is open already.
     fn open(&self, kind: &'static Kind) -> Result<(), String> {
         let _one = self.acting();
@@ -299,6 +309,36 @@ impl<B: Backend> Windows<B> {
     }
 }
 
+// --- links to web pages ---------------------------------------------------------------------------------------
+
+/// The sites the interface links to: nothing else is ever opened.
+fn may_open(url: &Url) -> bool {
+    url.scheme() == "https" && matches!(url.host_str(), Some("github.com" | "ko-fi.com"))
+}
+
+/// A link of the page (`target="_blank"`), in the player's browser.
+fn open_link(url: &Url) {
+    if !may_open(url) {
+        return say!("A link was not opened: its site is not one of the app's.");
+    }
+    // With a made-up game, nothing leaves the app: see CLAUDE.md.
+    if std::env::var_os("CT_GAME_FOLDER").is_some() {
+        return say!("Link: {url}");
+    }
+    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (verb, address) = (wide("open"), wide(url.as_str()));
+    // On its own thread: a browser may take a while to start, and the window must not wait.
+    thread::spawn(move || {
+        // SAFETY: both texts end with a zero and outlive the call.
+        let result = unsafe {
+            ShellExecuteW(ptr::null_mut(), verb.as_ptr(), address.as_ptr(), ptr::null(), ptr::null(), SW_SHOWNORMAL)
+        };
+        if result as usize <= 32 {
+            say!("Windows could not open a link (error {}).", result as usize);
+        }
+    });
+}
+
 // --- the real windows -----------------------------------------------------------------------------------------
 
 /// Never `set_focus()`, nor a window built full screen: to take the focus, the window library (tao) may then
@@ -333,6 +373,10 @@ impl Backend for TauriBackend {
             .disable_drag_drop_handler()
             // Every window's, so that they share one browser process.
             .data_directory(webview_folder())
+            .on_new_window(|url, _| {
+                open_link(&url);
+                NewWindowResponse::Deny
+            })
             .incognito(true)
             .build()
             .map_err(|error| error.to_string())?;
@@ -568,6 +612,16 @@ mod tests {
     }
 
     #[test]
+    fn only_the_apps_own_sites_open_in_the_browser() {
+        let may = |url: &str| may_open(&url.parse().unwrap());
+        assert!(may("https://github.com/sammgelfond/citizen-telemetry-voices"));
+        assert!(may("https://ko-fi.com/sammgelfond"));
+        for url in ["http://github.com/", "https://github.com.example.org/", "file:///C:/Windows/notepad.exe", "ms-settings:"] {
+            assert!(!may(url), "{url}");
+        }
+    }
+
+    #[test]
     fn opening_twice_brings_the_window_to_the_front() {
         let desk = Desk::new();
         let windows = desk.start(true);
@@ -613,6 +667,10 @@ mod tests {
         assert_eq!(desk.log().created[0], ["main", "Star Citizen | Flight Telemetry", "http://127.0.0.1:1234/"]);
         assert_eq!(windows.open_tabs(), ["alerts", "cockpit"]);
         desk.place(&windows, "main", RECT);
+        assert!(windows.show_main());
+        windows.closed("main");
+        assert!(!windows.show_main());
+        assert_eq!(desk.log().fronted, 1);
         windows.close_all();
         assert_eq!(desk.log().closed, ["alerts-1", "cockpit-0"]);
         assert!(windows.open_tabs().is_empty());

@@ -74,14 +74,13 @@ The Python app stays the one players get until the Rust one does everything it d
         `list_game_actions.py`. `tools/*_cases.py` and `tools/perf/measure_app.py` read `../citizen_telemetry`: keep it.
   - [x] The release (2026-12-19): the Python app on the branch `python`, this code on `main`, `v2.0.0` with the zip and
         the setup. No testers before it (the user's choice).
-- [ ] 13. 2.0.1: one copy of the app at a time (planned 2026-12-19, not started: wait for the user's word).
-      Today two copies can run at once (as in the Python app), and the last one to save wins. Seen on the player's PC:
-      two starts 0.3 s apart.
-  - A Windows mutex named after the settings folder, taken before the log and the settings: a build for players, any
-    other build and the tests' made-up folders never block each other.
-  - The second start shows the window of the first, then closes. Never Tauri's `set_focus()` (it may press Alt).
-  - Not for `--apply-update`; the new version it starts must wait for the old one to let go, never give up at once.
-  - To check: two starts at the same moment, a start after a crash, `tools/try_update.py`, the setup over a running app.
+- [ ] 13. 2.1.0: the improved interface (BRASS), with the fixes below. No 2.0.1 (the user's choice, 2026-12-19).
+  - Links to web pages open in the browser (`open_link` in `windows.rs`); left to try: a real click, up to the browser.
+  - One copy of the app at a time (`one_copy.rs`).
+  - A Windows mutex named after the settings folder, taken before the log and the settings. The second start asks the
+    first to show its window, then ends; when the first is closing, it waits and takes its place.
+  - Tried with the real app on a hidden desktop: three starts at the same moment, a minimized window, a start while the
+    first closes, a start after a crash. Not tried: the setup over a running app.
 
 The new look (ship in the centre) and 3D come after that.
 

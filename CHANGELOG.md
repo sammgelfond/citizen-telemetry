@@ -3,6 +3,13 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## 2.1.0 (not released yet)
+
+- **One copy of the app at a time.** Started twice, the app ran twice, and the last copy to save could
+  undo the settings of the other. Starting it again now shows the window already open.
+- **Links open again in your browser:** CITIZEN TELEMETRY VOICES, the shared panels, REPORT A BUG,
+  RELEASE PAGE, HOW TO TURN IT ON and SUPPORT ON KO-FI did nothing in 2.0.0.
+
 ## 2.0.0 (2026-12-19)
 
 **Star Citizen LIVE 5.0 needs this version:** 1.0.0 and older cannot read its telemetry any more.

@@ -21,6 +21,7 @@ mod log_writer;
 mod logbook;
 mod missions;
 mod moving_in;
+mod one_copy;
 mod p4k;
 mod packs;
 mod phone;
@@ -64,6 +65,9 @@ fn address_argument() -> String {
 const NO_WEBVIEW: &str = "It needs Microsoft Edge WebView2, which is part of Windows 11. On Windows 10, install \
     the \"Evergreen\" runtime from https://developer.microsoft.com/microsoft-edge/webview2";
 
+const ALREADY_RUNNING: &str = "Citizen Telemetry is already running, but its window could not be shown.\n\nIf you do \
+    not see it, end CitizenTelemetry.exe in the Task Manager, then start it again.";
+
 fn main() {
     let folder = settings::folder();
     let mut arguments = std::env::args_os().skip(1);
@@ -76,17 +80,26 @@ fn main() {
         }
         return;
     }
+    // Before the log and the settings: they are the first copy's.
+    let first = match one_copy::start(&folder) {
+        one_copy::Start::First(first) => first,
+        one_copy::Start::Shown => return,
+        one_copy::Start::Silent => {
+            app_log::show_problem(ALREADY_RUNNING);
+            std::process::exit(1);
+        }
+    };
     app_log::start(&folder);
     if settings::FOR_PLAYERS {
         moving_in::run(&folder, &settings::app_dir());
     }
-    if let Err(problem) = run(folder.clone()) {
+    if let Err(problem) = run(folder.clone(), first) {
         app_log::show_failed_start(&problem, &folder);
         std::process::exit(1);
     }
 }
 
-fn run(folder: PathBuf) -> Result<(), String> {
+fn run(folder: PathBuf, first: one_copy::FirstCopy) -> Result<(), String> {
     tauri::webview_version().map_err(|_| NO_WEBVIEW)?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -105,6 +118,8 @@ fn run(folder: PathBuf) -> Result<(), String> {
                 app_log::show_failed_start(&format!("The window did not open: {problem}"), &server.folder);
                 std::process::exit(1);
             }
+            let shown = server.clone();
+            thread::spawn(move || first.answer(|| shown.windows().is_some_and(|windows| windows.show_main())));
             let windows = hud_windows::HudWindows::new(app.handle().clone(), url.clone());
             thread::spawn(move || server.attach_huds(windows));
             Ok(())
@@ -116,6 +131,8 @@ fn run(folder: PathBuf) -> Result<(), String> {
                 WindowEvent::Destroyed if label != windows::MAIN => windows.closed(label),
                 // The others close with the main window; a move of the HUDs in progress keeps its spots.
                 WindowEvent::Destroyed => {
+                    // Forgotten at once: an app started now waits for this one to end, then takes its place.
+                    windows.closed(label);
                     let (server, app) = (closing.clone(), window.app_handle().clone());
                     thread::spawn(move || {
                         if let Err(server::Failure(_, problem)) = server.move_huds(false) {

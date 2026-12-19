@@ -17,6 +17,8 @@ From `web/`: `npm.cmd run check`, `npm.cmd test`, `npm.cmd run build` (`npm.cmd`
 From `src-tauri/`: `cargo test`, `cargo build --release` (after the web build: `web/dist` goes into the .exe, and is
 not committed here). Cargo may be missing from Git Bash's PATH: `~/.cargo/bin`.
 
+To try the app while working on it, `cargo build --profile quick` is much faster (`target/quick`).
+
 Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .exe, the zip, the installer), then
 `tools/try_update.py OLD_ZIP NEW_ZIP WORK_DIR`, which makes a published version install it.
 
@@ -61,6 +63,7 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `phone.rs` | `remote_access.py` | another port, its own short list of routes |
 | `diagnostics.rs`, `app_log.rs` | `diagnostics.py` | bug report, `logs/app.log` |
 | `updates.rs`, `moving_in.rs` | `app_updates.py` | updates; the first start after the Python app |
+| `one_copy.rs` | | one copy of the app at a time for each settings folder |
 
 ## What differs from the Python app
 
