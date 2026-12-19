@@ -22,6 +22,7 @@ use crate::{
     actions::{self, Outcome},
     cockpit, game,
     keys::{Problem, Sender},
+    phone::FromPhone,
     server::{App, Body, Failure, Shared},
 };
 
@@ -61,7 +62,9 @@ fn find<'a>(controls: &'a Value, id: &str) -> Option<&'a Value> {
     panels.iter().filter_map(|panel| panel["buttons"].as_array()).flatten().find(|button| button["id"] == id)
 }
 
-async fn press(State(app): State<Shared>, Body(body): Body) -> Result<Response, Failure> {
+/// A tap on a phone never brings the game forward, and never types into another app.
+pub async fn press(State(app): State<Shared>, phone: FromPhone, Body(body): Body) -> Result<Response, Failure> {
+    let from_phone = phone.is_some();
     let id = body["buttonId"].as_str().ok_or("Button identifier is missing.")?;
     let zone = match body.get("action").map(Value::as_str) {
         None | Some(Some("main")) => None,
@@ -82,7 +85,8 @@ async fn press(State(app): State<Shared>, Body(body): Body) -> Result<Response, 
     let target = match zone {
         None if button["press"] == "sequence" => {
             // On a task of its own: it ends, and says so, even if the page that started it is gone.
-            let played = tokio::spawn(play(app, id.to_owned(), button["steps"].as_array().cloned().unwrap_or_default()));
+            let steps = button["steps"].as_array().cloned().unwrap_or_default();
+            let played = tokio::spawn(play(app, id.to_owned(), steps, from_phone));
             return played.await.map_err(|problem| Failure::broken("The sequence stopped", problem))?;
         }
         None => button,
@@ -94,7 +98,7 @@ async fn press(State(app): State<Shared>, Body(body): Body) -> Result<Response, 
     if app.sequence().is_some() {
         return Err(conflict("A sequence is running. Press it again to stop it."));
     }
-    let via = send(&app, target, if zone.is_some() { "zone" } else { "button" }).await?;
+    let via = send(&app, target, if zone.is_some() { "zone" } else { "button" }, from_phone).await?;
     let mut answer = json!({"pressed": id, "via": via});
     if let Some(zone) = zone {
         answer["action"] = zone.into();
@@ -103,7 +107,7 @@ async fn press(State(app): State<Shared>, Body(body): Body) -> Result<Response, 
 }
 
 /// The in-game action when there is one and the game takes it, else the key: exactly one of the two, once.
-async fn send(app: &Shared, target: &Value, what: &str) -> Result<&'static str, Failure> {
+async fn send(app: &Shared, target: &Value, what: &str, from_phone: bool) -> Result<&'static str, Failure> {
     let hold = target["holdMs"].as_i64().filter(|_| target["press"] == "hold");
     let action = target["gameAction"].as_str();
     let mut outcome = None;
@@ -128,7 +132,7 @@ async fn send(app: &Shared, target: &Value, what: &str) -> Result<&'static str, 
             (Some(_), None) => conflict("The game is not connected: connect first."),
         });
     }
-    press_key(&app.keys, key, hold, false).await.map_err(|problem| conflict(problem.to_string()))?;
+    press_key(&app.keys, key, hold, from_phone).await.map_err(|problem| conflict(problem.to_string()))?;
     Ok("key")
 }
 
@@ -148,7 +152,7 @@ async fn passphrase(app: &Shared) -> Option<String> {
 // --- sequences ------------------------------------------------------------------------------------------------
 
 /// Starts a sequence, or stops it when it is the one running.
-async fn play(app: Shared, id: String, steps: Vec<Value>) -> Result<Response, Failure> {
+async fn play(app: Shared, id: String, steps: Vec<Value>, from_phone: bool) -> Result<Response, Failure> {
     let started = app.update_sequence(|sequence| match sequence {
         Some(running) if running.button != id => Err(Err(conflict("Another sequence is running. Press it again to stop it."))),
         Some(running) if running.started.elapsed() < STOP_GRACE => Err(Ok(json!({"ignored": id}))),
@@ -166,14 +170,20 @@ async fn play(app: Shared, id: String, steps: Vec<Value>) -> Result<Response, Fa
         Ok(stopped) => stopped,
         Err(answer) => return answer.map(|answer| Json(answer).into_response()),
     };
-    let answer = play_steps(&app, &id, &steps, stopped).await;
+    let answer = play_steps(&app, &id, &steps, from_phone, stopped).await;
     app.update_sequence(|sequence| *sequence = None);
     Ok(answer)
 }
 
-/// Only the first step may bring the game forward: if the player switches away meanwhile, the sequence
+/// Only the first step, from the PC, may bring the game forward: if the player switches away meanwhile, the sequence
 /// stops instead of typing elsewhere.
-async fn play_steps(app: &App, id: &str, steps: &[Value], mut stopped: watch::Receiver<bool>) -> Response {
+async fn play_steps(
+    app: &App,
+    id: &str,
+    steps: &[Value],
+    from_phone: bool,
+    mut stopped: watch::Receiver<bool>,
+) -> Response {
     for (index, step) in steps.iter().enumerate() {
         if *stopped.borrow() {
             return Json(json!({"stopped": id, "step": index})).into_response();
@@ -186,7 +196,7 @@ async fn play_steps(app: &App, id: &str, steps: &[Value], mut stopped: watch::Re
         let hold = step["holdMs"].as_i64().filter(|_| step["press"] == "hold");
         let mut tries = 1;
         let pressed = loop {
-            match press_key(&app.keys, &step["key"], hold, index > 0).await {
+            match press_key(&app.keys, &step["key"], hold, from_phone || index > 0).await {
                 Err(Problem::Busy) if tries < BUSY_TRIES => {
                     tries += 1;
                     tokio::time::sleep(BUSY_WAIT).await;
@@ -256,7 +266,7 @@ mod tests {
     }
 
     async fn ask(app: &Shared, body: Value) -> (u16, Value) {
-        let response = press(State(app.clone()), Body(body)).await.unwrap_or_else(IntoResponse::into_response);
+        let response = press(State(app.clone()), None, Body(body)).await.unwrap_or_else(IntoResponse::into_response);
         let status = response.status().as_u16();
         let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
         (status, serde_json::from_slice(&bytes).unwrap())

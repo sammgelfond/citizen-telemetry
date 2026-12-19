@@ -305,7 +305,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/ship-images/cache/clear", post(clear_cache))
 }
 
-async fn get_picture(State(app): State<Shared>, Segment(name): Segment<String>) -> Response {
+pub async fn get_picture(State(app): State<Shared>, Segment(name): Segment<String>) -> Response {
     match tokio::task::spawn_blocking(move || app.ship_images.picture(&name)).await.ok().flatten() {
         Some((data, kind)) => ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "private, max-age=86400")], data).into_response(),
         None => error(StatusCode::NOT_FOUND, "No image for this ship."),

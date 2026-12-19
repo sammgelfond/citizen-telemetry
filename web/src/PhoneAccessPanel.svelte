@@ -161,7 +161,7 @@
         <summary>The phone cannot connect?</summary>
         <ul>
           <li>The phone and the PC must be on the same Wi-Fi (not mobile data, not a guest network).</li>
-          <li>When Windows asks, allow Python on <b>private networks</b>. In Windows settings, the Wi-Fi network profile must be <b>Private</b>, not Public.</li>
+          <li>When Windows asks, allow Citizen Telemetry on <b>private networks</b>. In Windows settings, the Wi-Fi network profile must be <b>Private</b>, not Public.</li>
           <li>Pause any VPN on the phone.</li>
           <li>Buttons only press keys while Star Citizen is the active window on the PC.</li>
         </ul>

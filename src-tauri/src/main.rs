@@ -19,6 +19,7 @@ mod logbook;
 mod missions;
 mod p4k;
 mod packs;
+mod phone;
 mod preferences;
 mod press;
 mod schema;

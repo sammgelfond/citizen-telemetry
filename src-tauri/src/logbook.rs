@@ -548,7 +548,7 @@ pub fn routes() -> Router<Shared> {
 }
 
 /// With the names the game shows for the ships and items in it, once they are read.
-async fn get_logbook(State(app): State<Shared>) -> Json<Value> {
+pub async fn get_logbook(State(app): State<Shared>) -> Json<Value> {
     let mut view = app.logbook.view();
     let names = app.branch_tables().map(|tables| names(&view, &tables)).unwrap_or_default();
     view["names"] = names.into();

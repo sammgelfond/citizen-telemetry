@@ -45,7 +45,11 @@ The Python app stays the one players get until the Rust one does everything it d
 - [x] 9. Detached windows, every HUD feature, the HUD key (2026-12-18). Windows come back where they were, full screen
   too; same `windows.json` and `hud-hotkey.json` as the Python app. Never Tauri's `set_focus()` nor a window built full
   screen: both may press Alt. Not tried yet: the HUD key pressed by hand in game, two screens with different scales.
-- [ ] 10. Phone access.
+- [x] 10. Phone access (2026-12-19, `phone.rs`): same routes, port (2950) and `phone-access.json` as the Python app. Checked
+  with a phone-sized browser on the PC's home-network address; not yet with a real phone, nor from another device.
+  Unlike the Python app, a phone must ask for the very address it is connected to (no list to refresh when the PC's
+  address changes), and OFF and REMOVE hold until the app closes even when they cannot be saved.
+  Both apps use port 2950: only one can have phone access on at a time.
 - [ ] 11. Bug report, packaging, installer. Measure against the Python app, in the same session.
 - [ ] 12. Updates from the Python app: same asset names, `--apply-update PID DIR`, settings kept.
 

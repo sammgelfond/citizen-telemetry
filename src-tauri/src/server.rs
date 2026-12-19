@@ -10,7 +10,7 @@ use std::{
 };
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{
         DefaultBodyLimit, FromRequest, Query, Request, State,
         ws::{Message, WebSocket, WebSocketUpgrade},
@@ -44,6 +44,7 @@ use crate::{
     logbook::{self, Logbook},
     missions,
     packs,
+    phone::{self, FromPhone, PhoneAccess},
     preferences::{self, Preferences},
     press::{self, Running},
     schema,
@@ -115,6 +116,7 @@ pub struct App {
     pub logbook: Logbook,
     pub tables: Arc<GameTables>,
     pub ship_images: ShipImages,
+    pub phone: PhoneAccess,
     /// The player picked another game folder: Game.log is looked for again.
     pub game_moved: AtomicBool,
 }
@@ -140,6 +142,7 @@ impl Live {
         (windows, hud_windows): (Value, Value),
         logbook: Value,
         (ship_images, images_cleared): (bool, i64),
+        phone_access: Value,
     ) -> String {
         // The first reading takes a while: only once there is something to name.
         let named = game_tables::classes_on_screen(&self.values).next().is_some();
@@ -181,9 +184,9 @@ impl Live {
             "windowsAvailable": windows["available"],
             "detachedTabs": windows["tabs"],
             "fullscreenWindows": windows["fullscreen"],
-            // What follows is not ported yet: each says "nothing" the way the interface expects.
+            "phoneAccess": phone_access,
+            // Not ported yet: "nothing", the way the interface expects it.
             "update": null,
-            "phoneAccess": {"enabled": false, "listening": false, "phones": 0, "paired": 0, "pairing": false, "error": null},
         })
         .to_string()
     }
@@ -223,8 +226,8 @@ impl App {
             "tabs": windows.map(Windows::open_tabs).unwrap_or_default(),
             "fullscreen": windows.map(Windows::fullscreen).unwrap_or_default(),
         });
-        let (logbook, images) = (self.logbook.status(), self.ship_images.status());
-        self.live().message(&self.tables, (windows, hud_windows), logbook, images)
+        let (logbook, images, phone) = (self.logbook.status(), self.ship_images.status(), self.phone.state());
+        self.live().message(&self.tables, (windows, hud_windows), logbook, images, phone)
     }
 
     /// The passphrase to send (typed, else the game's) with where it comes from.
@@ -544,13 +547,29 @@ pub fn read_error(text: String) -> Response {
     error(StatusCode::INTERNAL_SERVER_ERROR, text)
 }
 
-/// DNS rebinding: only our own loopback name. Other web pages: their Origin is a different site.
-fn refusal(method: &Method, headers: &HeaderMap) -> Option<(StatusCode, &'static str)> {
-    let text = |name| headers.get(name).and_then(|value| value.to_str().ok());
-    let host = text(header::HOST).unwrap_or_default().to_owned();
-    if !matches!(host.rsplit_once(':').map_or(host.as_str(), |(name, _)| name), "127.0.0.1" | "localhost") {
+type Refused = Option<(StatusCode, &'static str)>;
+
+fn text(headers: &HeaderMap, name: header::HeaderName) -> Option<&str> {
+    headers.get(name).and_then(|value| value.to_str().ok())
+}
+
+/// The host asked for, without its port.
+pub fn host_name(headers: &HeaderMap) -> Option<&str> {
+    text(headers, header::HOST).map(|host| host.rsplit_once(':').map_or(host, |(name, _)| name))
+}
+
+/// DNS rebinding: the PC's windows only use our own loopback name.
+fn refusal(method: &Method, headers: &HeaderMap) -> Refused {
+    if !matches!(host_name(headers), Some("127.0.0.1" | "localhost")) {
         return Some((StatusCode::MISDIRECTED_REQUEST, "Unknown host."));
     }
+    foreign(method, headers)
+}
+
+/// Requests made by other web pages: their Origin is a different site.
+pub fn foreign(method: &Method, headers: &HeaderMap) -> Refused {
+    let text = |name| text(headers, name);
+    let host = text(header::HOST).unwrap_or_default();
     if headers.contains_key(header::ORIGIN) && text(header::ORIGIN) != Some(&format!("http://{host}")) {
         return Some((StatusCode::FORBIDDEN, "Cross-origin requests are not allowed."));
     }
@@ -568,7 +587,7 @@ async fn guard(request: Request, next: Next) -> Response {
     }
 }
 
-async fn file(uri: Uri) -> Response {
+pub async fn file(uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
     if path.starts_with("api/") {
         return error(StatusCode::NOT_FOUND, "Not in the Rust version yet.");
@@ -603,7 +622,7 @@ fn view(query: &HashMap<String, String>) -> Option<View> {
     View::named(query.get("view").map_or("ship", String::as_str))
 }
 
-async fn get_grid(State(app): State<Shared>, Query(query): Query<HashMap<String, String>>) -> Response {
+pub async fn get_grid(State(app): State<Shared>, Query(query): Query<HashMap<String, String>>) -> Response {
     let Some(view) = view(&query) else { return error(StatusCode::BAD_REQUEST, "Unknown dashboard view.") };
     settings::load_grid(&app.folder, view).map_or_else(read_error, |grid| Json(json!({"grid": grid})).into_response())
 }
@@ -636,11 +655,20 @@ async fn see_new_fields(State(app): State<Shared>) -> Response {
     Json(json!({"seen": seen})).into_response()
 }
 
-async fn websocket(State(app): State<Shared>, upgrade: WebSocketUpgrade) -> Response {
-    upgrade.max_message_size(MAX_COMMAND).on_upgrade(move |socket| serve_socket(app, socket))
+pub async fn websocket(State(app): State<Shared>, phone: FromPhone, upgrade: WebSocketUpgrade) -> Response {
+    upgrade.max_message_size(MAX_COMMAND).on_upgrade(async move |socket| match phone {
+        None => serve_socket(&app, socket, command).await,
+        // Connecting, logging and settings stay on the PC.
+        Some(Extension(phone)) => {
+            let refuse: Command = |_, _| Err("Not available from the phone.");
+            app.phone.with_socket(&phone, serve_socket(&app, socket, refuse)).await;
+        }
+    })
 }
 
-async fn serve_socket(app: Shared, socket: WebSocket) {
+type Command = fn(&Shared, &str) -> Result<(), &'static str>;
+
+async fn serve_socket(app: &Shared, socket: WebSocket, command: Command) {
     let (mut output, mut input) = socket.split();
     let mut states = app.state.subscribe();
     states.mark_unchanged();
@@ -660,7 +688,7 @@ async fn serve_socket(app: Shared, socket: WebSocket) {
             }
             _ = ping.tick() => Message::Ping(Default::default()),
             received = input.next() => match received {
-                Some(Ok(Message::Text(text))) => match command(&app, &text) {
+                Some(Ok(Message::Text(text))) => match command(app, &text) {
                     Ok(()) => continue,
                     Err(text) => Message::Text(json!({"type": "error", "message": text}).to_string().into()),
                 },
@@ -686,7 +714,7 @@ fn command(app: &Shared, text: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn router(app: Shared) -> Router {
+pub fn router(app: Shared) -> Router {
     Router::new()
         .route("/ws", get(websocket))
         .route("/api/layout", get(get_layout).post(save_layout))
@@ -704,6 +732,7 @@ fn router(app: Shared) -> Router {
         .merge(logbook::routes())
         .merge(game_tables::routes())
         .merge(ship_images::routes())
+        .merge(phone::pc_routes())
         .fallback(file)
         .layer(middleware::from_fn(guard))
         .layer(DefaultBodyLimit::max(MAX_BODY))
@@ -740,6 +769,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         logbook: Logbook::load(folder.join("logbook.json"), changed.clone()),
         tables: GameTables::new(folder.clone(), changed.clone()),
         ship_images: ShipImages::new(&folder),
+        phone: PhoneAccess::load(&folder, changed.clone()),
         game_moved: AtomicBool::new(false),
         changed,
         state: watch::Sender::new("".into()),
@@ -763,6 +793,7 @@ pub async fn start(address: String, folder: PathBuf) -> io::Result<(String, Shar
     game_log::start(&app);
     let routes = router(app.clone());
     tokio::spawn(async move { axum::serve(listener, routes).await });
+    phone::start(&app).await;
     Ok((url, app))
 }
 

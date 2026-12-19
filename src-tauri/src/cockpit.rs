@@ -14,6 +14,7 @@ use serde_json::{Map, Value, json};
 use crate::{
     controls::{default_controls, valid_id, validate_button, validate_controls},
     packs,
+    phone::FromPhone,
     server::{Body, Failure, Shared},
     settings,
 };
@@ -143,10 +144,15 @@ fn view(profiles: &Value, name: &str, ship: Option<&str>) -> Json<Value> {
     }))
 }
 
-async fn get_controls(State(app): State<Shared>, Query(query): Query<HashMap<String, String>>) -> Answer {
+/// A phone always gets the profile in use; only the PC's editor picks another one.
+pub async fn get_controls(
+    State(app): State<Shared>,
+    phone: FromPhone,
+    Query(query): Query<HashMap<String, String>>,
+) -> Answer {
     let profiles = load_profiles(&app.folder)?;
     let ship = app.ship();
-    let wanted = query.get("profile").filter(|name| !name.is_empty());
+    let wanted = query.get("profile").filter(|name| phone.is_none() && !name.is_empty());
     let name = wanted.map_or_else(|| active(&profiles, ship.as_deref()), String::as_str);
     if profile(&profiles, name).is_none() {
         return Err(Failure(StatusCode::NOT_FOUND, "This ship has no profile.".into()));

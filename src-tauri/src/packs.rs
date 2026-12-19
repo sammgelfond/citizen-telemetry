@@ -82,7 +82,7 @@ fn read(folder: &Path, name: &str) -> Option<(Vec<u8>, &'static str)> {
     Some((data, content_type))
 }
 
-async fn get_picture(State(app): State<Shared>, Segment(name): Segment<String>) -> Response {
+pub async fn get_picture(State(app): State<Shared>, Segment(name): Segment<String>) -> Response {
     match read(&app.folder, &name) {
         // A name always means the same picture.
         Some((data, kind)) => {
