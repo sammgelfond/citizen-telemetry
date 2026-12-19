@@ -4,6 +4,8 @@
   import { gridOf, pageLayout, pageRule, panelRules, PANEL_SHOW_NAMES, PANEL_SHOW_TAGS, type CockpitButton, type CockpitPanel } from "./cockpit";
   import { openFullView } from "./fullView";
 
+  type Place = { panelId: string; page: number };
+
   /**
    * The cockpit's pages: one page per panel page, swiped sideways. A swipe scrolls the pages,
    * and the browser drops the click of a finger that moved, so a swipe never presses a key.
@@ -28,6 +30,8 @@
     embedded = false,
     tools,
     goToPanel = null,
+    at = null,
+    onpage = () => {},
     auto = false
   }: {
     panels: CockpitPanel[];
@@ -52,6 +56,13 @@
     tools?: Snippet;
     /** SHOW WHEN: the page the player's context turned to; a new seq turns to it again. */
     goToPanel?: { panelId: string; page: number; seq: number } | null;
+    /**
+     * The page shown by the other view, so that FULL SCREEN opens on the page the tab shows, and the tab
+     * is on the page left in full screen. Full screen only starts there; the tab follows it.
+     */
+    at?: Place | null;
+    /** This view turned to another page. */
+    onpage?: (place: Place) => void;
     /** AUTO is on: the tabs of panels and pages with a rule show it. */
     auto?: boolean;
   } = $props();
@@ -79,7 +90,8 @@
   /** Dims the pages for playing in the dark; remembered on this device. */
   let night = $state(localStorage.getItem("cockpit-night") === "1");
   $effect(() => localStorage.setItem("cockpit-night", night ? "1" : "0"));
-  let current = $state(0);
+  const placeOf = (place: Place) => pages.findIndex((page) => page.panelId === place.panelId && page.page === place.page);
+  let current = $state(untrack(() => (!embedded && at ? Math.max(0, placeOf(at)) : 0)));
 
   function onScroll() {
     if (!scroller || scroller.clientWidth === 0) return;
@@ -94,16 +106,35 @@
   // SHOW WHEN: turn to the page the context asks for, unless it is shown already. The first turn
   // is straight away (the cockpit opens on it), later ones smoothly.
   let turned = false;
+  // Opened on the page of the tab: the last turn is already behind it, only the next one counts.
+  let skipped = untrack(() => (at && !embedded ? goToPanel?.seq : undefined));
   $effect(() => {
     const target = goToPanel;
     untrack(() => {
-      if (!target || !scroller) return;
+      if (!target || !scroller || target.seq === skipped) return;
+      skipped = undefined;
       const index = pages.findIndex((page) => page.panelId === target.panelId && page.page === target.page);
       if (index < 0 || index === current) return;
       goTo(index, turned);
       turned = true;
       current = index;
     });
+  });
+
+  $effect(() => {
+    const place = at;
+    untrack(() => {
+      if (!embedded || !place) return;
+      const index = placeOf(place);
+      if (index < 0 || index === current) return;
+      goTo(index, false);
+      current = index;
+    });
+  });
+
+  $effect(() => {
+    const page = pages[current];
+    if (page) untrack(() => onpage({ panelId: page.panelId, page: page.page }));
   });
 
   /** Embedded: the height left in the window under the bars above the pages, in pixels. */
@@ -123,7 +154,11 @@
   let leave: (() => void) | null = null;
 
   onMount(() => {
-    if (!embedded) leave = openFullView(onclose, { landscape: true });
+    if (!embedded) {
+      if (current > 0) goTo(current, false);
+      turned = at !== null;
+      leave = openFullView(onclose, { landscape: true });
+    }
     measureRoom();
     // A tab shown after being hidden, or a window resized: measure again.
     const stage = scroller?.parentElement;

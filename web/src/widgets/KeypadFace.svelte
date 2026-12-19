@@ -24,9 +24,11 @@
   } = $props();
 
   const keys = $derived(controlParts(button, "keypad"));
+  /** The longest name sizes them all, so none is cut; past 9 letters it is, rather than shrink the others. */
+  const letters = $derived(Math.min(9, Math.max(...keys.map((part) => part.label.length))));
 </script>
 
-<div class="face keypad-face">
+<div class="face keypad-face" style={`--letters:${letters}`}>
   <span class="label">{label}</span>
   {#if status.light !== "none"}
     <span class="state">{status.text}</span>
@@ -117,7 +119,9 @@
   .part {
     max-width: 100%;
     overflow: hidden;
-    font: 700 calc(clamp(8px, 9cqmin, 20px) * var(--text-scale, 1)) "Bahnschrift", "Segoe UI", sans-serif;
+    font: 700
+      max(7px, min(calc(clamp(8px, 9cqmin, 20px) * var(--text-scale, 1)), calc((100cqw - 2 * var(--pad) - 22px) / var(--across, 4) / (var(--letters) * 0.68))))
+      "Bahnschrift", "Segoe UI", sans-serif;
     letter-spacing: 0.04em;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -134,6 +138,7 @@
 
   @container (orientation: portrait) {
     .pad {
+      --across: 3;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       grid-template-rows: repeat(4, minmax(0, 1fr));
     }

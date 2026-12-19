@@ -195,6 +195,8 @@
   });
   /** Full-screen pages, made for a phone held sideways. */
   let fullscreen = $state(false);
+  /** The page in view, in the tab or in full screen: each opens where the other was. */
+  let place = $state<{ panelId: string; page: number } | null>(null);
   /** Panel shown in the editor (one at a time, picked with the panel tabs). */
   let editPanelId = $state<string | null>(null);
   const editPanel = $derived(controls.panels.find((panel) => panel.id === editPanelId) ?? controls.panels[0] ?? null);
@@ -1206,6 +1208,8 @@
     keyLabel={(button) => pressText(button, macro)}
     onpress={press}
     onclose={() => (fullscreen = false)}
+    at={place}
+    onpage={(shown) => (place = shown)}
     goToPanel={autoSwitch ? autoTarget : null}
   />
 {/if}
@@ -1429,6 +1433,10 @@
       <div class="play-pages">
         <CockpitPager
           embedded
+          at={fullscreen ? place : null}
+          onpage={(shown) => {
+            if (!fullscreen) place = shown;
+          }}
           tools={remote ? undefined : playTools}
           panels={controls.panels}
           {values}
