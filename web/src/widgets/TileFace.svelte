@@ -44,7 +44,7 @@
   {disabled}
   tabindex={editing ? -1 : undefined}
   aria-pressed={button.type === "toggle" ? status.light === "on" : undefined}
-  title={sequence ? `Press ${keyLabel}` : button.key || button.gameAction ? `Press ${keyLabel} in Star Citizen` : "No key bound"}
+  title={sequence ? `${label}: press ${keyLabel}` : button.key || button.gameAction ? `${label}: press ${keyLabel} in Star Citizen` : `${label}: no key bound`}
   onclick={() => press()}
 >
   {#if sequence}
@@ -242,10 +242,15 @@
     }
 
     button.face.tile-face .words .label {
-      font-size: min(
-        calc(clamp(11px, 19cqmin, 16px) * var(--text-scale, 1)),
-        calc((100cqw - 2 * var(--pad) - var(--slide) - var(--beside, 40px)) / (var(--label-word, 1) * 0.7))
+      /* Never too small to read: past that, the name is cut with an ellipsis (it is whole in the tooltip). */
+      font-size: max(
+        8.5px,
+        min(
+          calc(clamp(11px, 19cqmin, 16px) * var(--text-scale, 1)),
+          calc((100cqw - 2 * var(--pad) - var(--slide) - var(--beside, 40px)) / (var(--label-word, 1) * 0.7))
+        )
       );
+      text-overflow: ellipsis;
     }
 
     /* Beside the name: the icon, and the key when it shows. */
@@ -293,8 +298,9 @@
   }
 
   @container (max-width: 130px) {
-    button.face.tile-face.tile-face {
-      --beside: 34px;
+    /* As specific as the rule that makes room for the key, which no longer shows. */
+    button.face.tile-face:not(#key):not(#key) {
+      --beside: 32px;
     }
 
     button.face.tile-face.tile-face > .keycap {

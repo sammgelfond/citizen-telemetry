@@ -1309,7 +1309,8 @@
   style={editing ? `--gallery-width:${galleryFolded ? "34px" : "210px"};--settings-width:${settingsFolded ? "34px" : "290px"}` : undefined}
   aria-label="Cockpit control panels">
   {#if editing}
-  <div class="cockpit-bar">
+  <!-- One row, so the grid starts higher: the buttons and panels, what was just done, the profile. -->
+  <div class="cockpit-bar edit-bar">
     <div class="cockpit-actions">
         <button class="button edit-done" onclick={save} disabled={saving}>{saving ? "SAVING…" : "DONE"}</button>
         <button class="button" onclick={cancelEdit} disabled={saving}>CANCEL</button>
@@ -1361,16 +1362,10 @@
           </div>
         </div>
     </div>
-    <p class={`cockpit-message tone-${messageTone}`} role="status">{message}</p>
+    <p class={`cockpit-message tone-${messageTone}`} role="status" title={message}>{message}</p>
     {#if exported}
       <button class="button" onclick={showExportedFile} title="Open the folder of the file just exported">SHOW FILE</button>
     {/if}
-  </div>
-  {:else if remote || controls.panels.length === 0}
-  <div class="cockpit-bar">{@render playTools()}</div>
-  {/if}
-
-  {#if editing}
     <ProfileBar
       {info}
       ship={shipProfile.ship}
@@ -1381,13 +1376,16 @@
       oncreate={createShipProfile}
       ondelete={deleteProfile}
     />
+  </div>
+  {:else if remote || controls.panels.length === 0}
+  <div class="cockpit-bar">{@render playTools()}</div>
   {/if}
 
   {#if remote}
   <p class="cockpit-note">
     Buttons only work while <b>Star Citizen is the active window</b> on the PC. Edit panels on the PC.
   </p>
-  {:else if editing || controls.panels.length === 0}
+  {:else if controls.panels.length === 0}
   <p class="cockpit-note">
     Each button brings Star Citizen to the front and presses the key you bound in the game
     (<b>Options → Keybindings</b>). The light shows the real state reported by the game.
@@ -1950,6 +1948,24 @@
   /* Nothing to say: what the buttons do, in one quiet line, whole in its tooltip. */
   .cockpit-message.idle {
     font: 400 0.82rem var(--font-ui);
+  }
+
+  /* Many panels, or a narrow window: the profile goes under. A long message takes two small lines, never a row. */
+  .edit-bar {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
+  .edit-bar .cockpit-message {
+    display: -webkit-box;
+    flex: 1 1 160px;
+    min-width: 0;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    line-height: 1.3;
+    text-align: right;
+    white-space: normal;
   }
 
   .profile-chip {

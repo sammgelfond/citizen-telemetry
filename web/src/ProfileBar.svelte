@@ -32,13 +32,14 @@
   );
 </script>
 
+<!-- Which ship uses what is in the list's tooltip: the bar shares a row with the editor's buttons. -->
 <div class="profile-bar">
-  <label>
+  <label class:own={ownProfile}>
     <span>PROFILE</span>
     <select
       value={info.profile}
       disabled={busy || locked}
-      title={locked ? "Save or discard your changes first" : `Choose which ${what} to edit`}
+      title={`${status}\n${locked ? "Save or discard your changes first" : `Choose which ${what} to edit`}`}
       onchange={(event) => onselect(event.currentTarget.value)}
     >
       <option value={DEFAULT_PROFILE}>ALL SHIPS</option>
@@ -58,7 +59,6 @@
   {#if info.profile !== DEFAULT_PROFILE}
     <button class="button" disabled={busy} onclick={() => ondelete(info.profile)}>DELETE PROFILE</button>
   {/if}
-  <span class="profile-status" class:own={ownProfile}>{status}</span>
 </div>
 
 <style>
@@ -68,9 +68,6 @@
     align-items: center;
     gap: 8px 10px;
     min-width: 0;
-    padding: 7px 10px;
-    border: 1px solid var(--edge-soft);
-    background: color-mix(in srgb, var(--shade) 18%, transparent);
   }
 
   label {
@@ -80,15 +77,14 @@
     min-width: 0;
   }
 
-  label span,
-  .profile-status {
+  label span {
     color: var(--muted);
     font: 600 0.62rem var(--font-mono);
     letter-spacing: 0.08em;
   }
 
   select {
-    width: 200px;
+    width: 150px;
     max-width: 100%;
     min-width: 0;
     min-height: 29px;
@@ -102,16 +98,8 @@
     text-overflow: ellipsis;
   }
 
-  .profile-status {
-    flex: 1 1 180px;
-    min-width: 0;
-    overflow: hidden;
-    text-align: right;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .profile-status.own {
+  /* The ship flown has panels of its own. */
+  .own span {
     color: var(--signal);
   }
 </style>
