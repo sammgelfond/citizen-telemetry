@@ -180,6 +180,7 @@ export const TEMPLATES: readonly WidgetTemplate[] = [
   { id: "card-flight", tab: "dashboard", name: "Flight & instruments", size: { w: 4, h: 3 }, widget: card("flight", "FLIGHT") },
   { id: "card-ship", tab: "dashboard", name: "Ship", size: { w: 4, h: 3 }, widget: card("ship", "SHIP") },
   { id: "card-shields", tab: "dashboard", name: "Shield quadrants", size: { w: 2, h: 2 }, widget: card("shields", "SHIELDS") },
+  { id: "card-ship-shields", tab: "dashboard", name: "Ship & shields", size: { w: 3, h: 3 }, widget: card("ship-shields", "SHIP & SHIELDS") },
   { id: "card-fuel", tab: "dashboard", name: "Fuel", size: { w: 2, h: 2 }, widget: card("fuel", "FUEL") },
   { id: "card-power", tab: "dashboard", name: "Power", size: { w: 3, h: 2 }, widget: card("power", "POWER") },
   {

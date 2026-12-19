@@ -9,6 +9,7 @@
   import MissionPanel from "../MissionPanel.svelte";
   import PowerPanel from "../PowerPanel.svelte";
   import ShipPanel from "../ShipPanel.svelte";
+  import ShipShieldsPanel from "../ShipShieldsPanel.svelte";
   import VitalsPanel from "../VitalsPanel.svelte";
   import WeaponsPanel from "../WeaponsPanel.svelte";
   import GearVtol from "../cards/GearVtol.svelte";
@@ -69,7 +70,7 @@
     layoutWidth && boxWidth && boxHeight && contentHeight ? Math.min(1, boxWidth / layoutWidth, boxHeight / contentHeight) : 1
   );
   const scaledStyle = $derived(
-    `width:${layoutWidth}px;top:${Math.max(0, (boxHeight - contentHeight * scale) / 2)}px;transform:translateX(-50%) scale(${scale})`
+    `--panel-height:${boxWidth ? (boxHeight * layoutWidth) / boxWidth : 0}px;width:${layoutWidth}px;top:${Math.max(0, (boxHeight - contentHeight * scale) / 2)}px;transform:translateX(-50%) scale(${scale})`
   );
 
   const shown = $derived(values as Record<string, string | number | boolean | null>);
@@ -90,6 +91,8 @@
           <FlightPanel {values} specs={specsFor(data.shipSpecs, values["vehicle.state.class_name"])} />
         {:else if button.card === "ship"}
           <ShipPanel values={shown} live={data.live} shipImages={data.shipImages} shipImagesCleared={data.shipImagesCleared} names={data.itemNames} specs={data.shipSpecs} format={formatShown} />
+        {:else if button.card === "ship-shields"}
+          <ShipShieldsPanel values={shown} live={data.live} shipImages={data.shipImages} shipImagesCleared={data.shipImagesCleared} names={data.itemNames} specs={data.shipSpecs} format={formatShown} />
         {:else if button.card === "shields"}
           <Shields {values} shipImages={data.shipImages} shipImagesCleared={data.shipImagesCleared} />
         {:else if button.card === "fuel"}
@@ -168,6 +171,11 @@
   /* Inside the SHIP card the system tiles keep the dashboard's height. */
   .card-panel :global(.ship-systems) {
     grid-auto-rows: auto;
+  }
+
+  /* It fills what it is given, and here the height comes from the content: as tall as the widget, or enough to read. */
+  .card-panel :global(.ship-shields) {
+    height: max(var(--panel-height, 0px), 330px);
   }
 
   /* The gear drawing takes the whole height left under the name. */

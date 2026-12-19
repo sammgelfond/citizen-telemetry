@@ -9,10 +9,16 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   undo the settings of the other. Starting it again now shows the window already open.
 - **Links open again in your browser:** CITIZEN TELEMETRY VOICES, the shared panels, REPORT A BUG,
   RELEASE PAGE, HOW TO TURN IT ON and SUPPORT ON KO-FI did nothing in 2.0.0.
+- **New players get the layout meant for them:** 2.0.0 showed every card one after the other. A layout you
+  saved does not change.
 - **One bar at the top instead of four:** the tabs, the LIVE light, SHIP | ON FOOT, AUTO and the buttons,
   always in sight, and more room for the cards. The address and CONNECT show by themselves when there is
   no telemetry, and are in **⚙ SETTINGS → TELEMETRY** (or click LIVE). **⧉** beside the tabs opens the tab
   in its own window. The phone does not change.
+- **A big SHIP & SHIELDS card:** your ship as large as the card allows, inside its four shields, with its
+  name, shields and hull. The ship turns orange, then red, with the hull. Add it with **EDIT LAYOUT →
+  + ADD CARD**, or from INSERT in the cockpit and the HUDs. Version 2.0.0 and older cannot open a
+  dashboard, cockpit or HUD that has this card.
 
 ## 2.0.0 (2026-12-19)
 

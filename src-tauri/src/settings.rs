@@ -13,10 +13,10 @@ const GRID_MAX_ROWS: i64 = 400;
 const GRID_MAX_HEIGHT: i64 = 60;
 const GRID_VERSION: i64 = 1;
 
-/// Every dashboard card, in the default order.
-pub const CARDS: [&str; 16] = [
+/// Every dashboard card.
+pub const CARDS: [&str; 17] = [
     "flight", "ship", "shields", "landing_gear", "fuel", "power", "weapons", "vitals", "environment", "flight_settings",
-    "events", "missions", "foot_status", "force_feedback", "turret", "other",
+    "events", "missions", "foot_status", "force_feedback", "turret", "other", "ship_shields",
 ];
 /// Keep in step with FOOT_CARDS in web/src/dashboardViews.ts.
 const FOOT_CARDS: [&str; 5] = ["vitals", "environment", "events", "missions", "foot_status"];
@@ -96,8 +96,9 @@ pub fn validate_layout(layout: &Value) -> Result<Value, String> {
     Ok(json!(seen))
 }
 
+/// The card order an old version saved, or null: the interface then shows its default layout.
 pub fn load_layout(folder: &Path) -> Result<Value, String> {
-    read(&layout_path(folder))?.map_or_else(|| Ok(json!(CARDS)), |layout| validate_layout(&layout))
+    read(&layout_path(folder))?.map_or(Ok(Value::Null), |layout| validate_layout(&layout))
 }
 
 // --- the cards' places and sizes, one file per view -----------------------------------------------
@@ -218,5 +219,7 @@ mod tests {
         assert!(validate_layout(&json!(["flight", "flight"])).is_err());
         assert!(validate_layout(&json!(["nope"])).is_err());
         assert!(validate_layout(&json!("flight")).is_err());
+        let folder = test_folder();
+        assert_eq!(load_layout(&folder), Ok(Value::Null), "a new player has none");
     }
 }

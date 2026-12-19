@@ -92,6 +92,7 @@
   import FlightPanel from "./FlightPanel.svelte";
   import FlightSettingsPanel from "./FlightSettingsPanel.svelte";
   import ShipPanel from "./ShipPanel.svelte";
+  import ShipShieldsPanel from "./ShipShieldsPanel.svelte";
   import LogbookTab from "./LogbookTab.svelte";
   import HudsTab from "./HudsTab.svelte";
   import { parseLogbookStatus, type LogbookStatus } from "./logbook";
@@ -137,6 +138,7 @@
     flight: { title: "FLIGHT & INSTRUMENTS", minW: 4, minH: 7 },
     ship: { title: "SHIP & SYSTEMS", minW: 5, minH: 8 },
     shields: { title: "SHIELDS", minW: 3, minH: 6 },
+    ship_shields: { title: "SHIP & SHIELDS", minW: 2, minH: 7 },
     landing_gear: { title: "GEAR & VTOL", minW: 2, minH: 5 },
     fuel: { title: "FUEL", minW: 2, minH: 6 },
     power: { title: "POWER", minW: 3, minH: 6 },
@@ -174,6 +176,9 @@
     { id: "other", x: 3, y: 40, w: 9, h: 8 },
     { id: "missions", x: 0, y: 48, w: 6, h: 10 }
   ];
+
+  /** + ADD CARD: the size of a card that is not in the default layouts. */
+  const ADDED_SIZE: Record<string, { w: number; h: number }> = { ship_shields: { w: 4, h: 15 } };
 
   /** ON FOOT: only what matters out of a seat (FOOT_CARDS). ON FOOT STATUS says all PILOT STATUS does. */
   const DEFAULT_FOOT_GRID: GridItem[] = [
@@ -2081,7 +2086,7 @@
 
   function addCard(card: string): void {
     if (!CARD_CATALOG[card] || !cardsFor(dashboardView).includes(card) || grid.some((item) => item.id === card)) return;
-    const preferred = defaultGrid(dashboardView).find((item) => item.id === card) ?? DEFAULT_GRID.find((item) => item.id === card);
+    const preferred = defaultGrid(dashboardView).find((item) => item.id === card) ?? DEFAULT_GRID.find((item) => item.id === card) ?? ADDED_SIZE[card];
     const limits = CARD_CATALOG[card];
     grid = [...grid, findFreeSpot(grid, card, preferred?.w ?? limits.minW, preferred?.h ?? limits.minH)];
     showAddMenu = false;
@@ -2704,7 +2709,7 @@
       {#each shownGrid as item (item.id)}
         {@const cardId = item.id}
         {@const definition = CARD_CATALOG[cardId]}
-        {@const flash = cardFlash[cardId]}
+        {@const flash = cardFlash[cardId === "ship_shields" ? "shields" : cardId]}
         <article
           class="card"
           class:active-card={gridInteraction?.id === cardId}
@@ -2740,6 +2745,8 @@
             <div class="card-body">
               {#if cardId === "ship"}
                 <ShipPanel {values} live={statusTone === "good"} shipImages={shipImagesEnabled} {shipImagesCleared} names={itemNames} specs={shipSpecs} format={formatValue} />
+              {:else if cardId === "ship_shields"}
+                <ShipShieldsPanel {values} live={statusTone === "good"} shipImages={shipImagesEnabled} {shipImagesCleared} names={itemNames} specs={shipSpecs} format={formatValue} />
               {:else if cardId === "flight"}
                 <FlightPanel {values} specs={specsFor(shipSpecs, values["vehicle.state.class_name"])} />
               {:else if cardId === "shields"}
@@ -2776,7 +2783,7 @@
                 <FlightSettingsPanel {values} />
               {/if}
 
-              {#if !["weapons", "ship", "power", "events", "missions", "fuel", "flight", "vitals", "foot_status", "environment", "flight_settings"].includes(cardId)}
+              {#if !["weapons", "ship", "ship_shields", "power", "events", "missions", "fuel", "flight", "vitals", "foot_status", "environment", "flight_settings"].includes(cardId)}
                 {@const rows = cardValues(cardId, values)}
                 {#if rows.length || !VISUAL_CARDS.has(cardId)}
                   <div class="value-list">

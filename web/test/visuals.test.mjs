@@ -95,7 +95,7 @@ test("ship images: safe URL from the class name, tone from the shield level", ()
   assert.equal(holoToneForLevel("none"), "gold");
   assert.equal(holoToneForLevel("danger"), "danger");
   assert.equal(HOLO_GREY.trim().split(/\s+/).length, 20);
-  for (const tint of Object.values(HOLO_TINTS)) assert.match(tint.color, /^var\(--(accent|signal|warning|error)\)$/);
+  for (const tint of Object.values(HOLO_TINTS)) assert.match(tint.color, /^var\(--(accent|accent-bright|signal|warning|error)\)$/);
 });
 
 test("ship names drop the maker code and the instance number", () => {

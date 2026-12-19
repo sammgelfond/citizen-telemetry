@@ -22,9 +22,9 @@ const MAX_SEQUENCE_MS: i64 = 10_000;
 const MAX_ACTIONS: usize = 12;
 const WIDGET_TYPES: [&str; 6] = ["button", "toggle", "guarded", "display", "card", "decor"];
 /// Dashboard cards a "card" widget can draw (web/src/cards.ts).
-const CARDS: [&str; 14] = [
+const CARDS: [&str; 15] = [
     "ship-systems", "gear-vtol", "flight", "ship", "shields", "fuel", "power", "weapons", "vitals", "environment",
-    "flight-settings", "events", "missions", "foot-status",
+    "flight-settings", "events", "missions", "foot-status", "ship-shields",
 ];
 /// A "button" drawn as another control; all but "hold-ring" have no key of their own, only zones.
 const CONTROL_KINDS: [&str; 5] = ["hold-ring", "rocker", "rotary", "selector", "keypad"];

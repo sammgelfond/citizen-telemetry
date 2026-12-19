@@ -93,7 +93,8 @@ work, no new default over a layout the player saved.
       FULL SCREEN, PHONE, SETTINGS. The address, CONNECT and DISCONNECT go to SETTINGS → TELEMETRY; LIVE opens it, and they
       come back by themselves in a strip when there is no telemetry. AUTO goes beside SHIP | ON FOOT; OPEN IN NEW WINDOW,
       a ⧉ on the tab. Slimmer card headers.
-- [ ] B. The big SHIP & SHIELDS card: a new card, beside SHIP and SHIELDS, which stay.
+- [x] B. (2026-12-19) The big SHIP & SHIELDS card: a new card, beside SHIP and SHIELDS, which stay. In no default layout yet:
+      lot C's STANDARD has it.
 - [ ] C. Cards the player shapes: a look per card (DIAL/NUMBER, COLUMNS/BARS, RINGS/BARS), title hidden, one-number cards,
       STANDARD/COMBAT/MINIMAL, SAVE AS MINE, UNDO, FIT TO WINDOW. New optional fields in `dashboard-grid.json`
       (`validate_grid()` drops the ones it does not know: older versions still read the file, but refuse new cards).

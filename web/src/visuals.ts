@@ -134,7 +134,7 @@ export function vehicleShape(raw: unknown): VehicleShape {
   return "spaceship";
 }
 
-export type HoloTone = "gold" | "good" | "caution" | "danger";
+export type HoloTone = "gold" | "bright" | "good" | "caution" | "danger";
 
 /**
  * Grey FleetYards render -> app colour: its grey level times the tone's theme colour (a CSS
@@ -142,6 +142,8 @@ export type HoloTone = "gold" | "good" | "caution" | "danger";
  */
 export const HOLO_TINTS: Record<HoloTone, { color: string; glow: number }> = {
   gold: { color: "var(--accent)", glow: 45 },
+  /** Away from the warning colour, which BRASS's accent is close to. */
+  bright: { color: "var(--accent-bright)", glow: 35 },
   good: { color: "var(--signal)", glow: 45 },
   caution: { color: "var(--warning)", glow: 50 },
   danger: { color: "var(--error)", glow: 60 }
