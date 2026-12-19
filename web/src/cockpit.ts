@@ -89,6 +89,8 @@ export type ZoneAction = { id: string; label: string; key: BoundKey | null; pres
 export type GridName = "8x5" | "16x10" | "48x27";
 export type ThemeName = "standard" | "industrial" | "luxury" | "military" | "holo";
 export type Grid = { columns: number; rows: number };
+/** A button drawn as a tile (tiles.ts): its icon, and a second reading beside its state. */
+export type Tile = { icon: string | null; detail: string | null };
 export type CockpitButton = {
   id: string;
   type: WidgetType;
@@ -116,6 +118,8 @@ export type CockpitButton = {
   decor: DecorKind | null;
   /** The control a "button" is drawn as; null for a plain button and for every other type. */
   control: ControlKind | null;
+  /** Drawn as a tile; missing or null: the classic look, as every panel saved before 2.1. */
+  tile?: Tile | null;
   /** Layers: a hidden widget is drawn only while editing; a locked one cannot be moved or resized. */
   hidden: boolean;
   locked: boolean;
@@ -934,7 +938,7 @@ export function dropPlace(
 
 /**
  * A ready-made panel (presets.ts, "+ PANEL"): each widget made from its INSERT template, at its
- * place on the 8×5 grid. `templates` is TEMPLATES (passed in: this module cannot import it);
+ * place on the preset's grid. `templates` is TEMPLATES (passed in: this module cannot import it);
  * `taken` holds every panel and widget id already used, so the new ones never clash.
  */
 export function panelFromPreset(
@@ -943,7 +947,7 @@ export function panelFromPreset(
   taken: Iterable<string>
 ): CockpitPanel {
   const used = new Set(taken);
-  const panel: CockpitPanel = { ...newPanel(used), title: preset.title, theme: preset.theme, grid: "8x5" };
+  const panel: CockpitPanel = { ...newPanel(used), title: preset.title, theme: preset.theme, grid: preset.grid ?? "8x5" };
   used.add(panel.id);
   preset.pages.forEach((widgets, page) => {
     for (const { template, x, y, w, h } of widgets) {
@@ -1069,14 +1073,14 @@ export function withType(button: CockpitButton, type: WidgetType): CockpitButton
   const decor = type === "decor" ? button.decor ?? "plate" : null;
   if (type === "decor") {
     const state = { field: null, activeValue: null };
-    return { ...button, type, key: null, gameAction: null, press: "tap", steps: [], actions: [], card, decor, control: null, state };
+    return { ...button, type, key: null, gameAction: null, press: "tap", steps: [], actions: [], card, decor, control: null, state, tile: null };
   }
-  if (type === "display") return { ...button, type, key: null, gameAction: null, press: "tap", steps: [], actions: [], card, decor, control: null };
+  if (type === "display") return { ...button, type, key: null, gameAction: null, press: "tap", steps: [], actions: [], card, decor, control: null, tile: null };
   if (type === "button") return { ...button, type, card, decor };
   // Only a button is drawn as another control; its zones go with it.
   const actions = button.type === "button" && button.control ? [] : button.actions;
   // A card has no press of its own: only its zones send keys or game actions.
-  return { ...button, type, card, decor, control: null, actions, gameAction: type === "card" ? null : button.gameAction ?? null };
+  return { ...button, type, card, decor, control: null, actions, gameAction: type === "card" ? null : button.gameAction ?? null, tile: button.tile };
 }
 
 /**

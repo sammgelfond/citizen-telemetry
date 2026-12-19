@@ -1,6 +1,6 @@
 <script lang="ts">
   import "./themes.css";
-  import { buttonState, lookCss, lookStateFor, TEXT_SCALE, type CockpitButton, type Light } from "./cockpit";
+  import { buttonState, lookCss, lookStateFor, TEXT_SCALE, zonesOnly, type CockpitButton, type Light } from "./cockpit";
   import ButtonFace from "./widgets/ButtonFace.svelte";
   import CardFace from "./widgets/CardFace.svelte";
   import DecorFace from "./widgets/DecorFace.svelte";
@@ -11,7 +11,9 @@
   import RockerFace from "./widgets/RockerFace.svelte";
   import RotaryFace from "./widgets/RotaryFace.svelte";
   import SelectorFace from "./widgets/SelectorFace.svelte";
+  import TileFace from "./widgets/TileFace.svelte";
   import ToggleFace from "./widgets/ToggleFace.svelte";
+  import { tileDetail } from "./tiles";
 
   /**
    * One cockpit widget, wherever it is shown: the panel list, the phone pages and the layout editor.
@@ -30,6 +32,7 @@
     selected = false,
     pressing = false,
     running = false,
+    step = 0,
     flash = null,
     disabled = false,
     remote = false,
@@ -46,6 +49,8 @@
     selected?: boolean;
     pressing?: boolean;
     running?: boolean;
+    /** The step of its sequence under way, from 1 (a tile lists them); 0 when none runs. */
+    step?: number;
     flash?: "sent" | "failed" | null;
     /** The key cannot be pressed now (no key, or another press is running). */
     disabled?: boolean;
@@ -65,6 +70,9 @@
   const lookState = $derived(lookStateFor(button, status.light));
   const look = $derived(lookCss(button.look, lookState));
   const label = $derived(look.text ?? button.label);
+  const detail = $derived(tileDetail(button.tile, values, format));
+  /** A tile whose own face stays, under a strip with its name: a card, or a control with several keys. */
+  const strips = $derived(!!button.tile && (button.type === "card" || zonesOnly(button)));
   const styleVars = $derived(
     [
       button.style.accent ? `--widget-accent:${button.style.accent}` : "",
@@ -88,6 +96,9 @@
     `widget type-${button.type} light-${status.light} shape-${button.style.shape}`,
     button.type === "decor" ? `kind-${button.decor ?? "plate"}` : "",
     button.type === "button" && button.control ? `control-${button.control}` : "",
+    button.tile ? "tile" : "",
+    strips ? "zones" : "",
+    button.tile && (strips || button.type === "guarded" || button.control === "hold-ring" || button.press === "sequence") ? "titled" : "",
     ...look.classes
   ].join(" ")}
   class:editing
@@ -108,12 +119,14 @@
     <DisplayFace {button} {label} {values} {format} />
   {:else if button.type === "card"}
     <CardFace {button} {label} {values} {format} {editing} busy={!editing && disabled} {press} />
+  {:else if button.tile && (button.type === "toggle" || (button.type === "button" && !button.control))}
+    <TileFace {button} {label} {status} {detail} {keyLabel} {step} {editing} disabled={!editing && disabled} {press} />
   {:else if button.type === "toggle"}
     <ToggleFace {button} {label} {status} {keyLabel} {editing} disabled={!editing && disabled} {press} />
   {:else if button.type === "guarded"}
     <GuardedFace {button} {label} {status} {keyLabel} {editing} {remote} {visible} disabled={!editing && disabled} {press} />
   {:else if button.control === "hold-ring"}
-    <HoldRingFace {button} {label} {status} {keyLabel} {editing} {visible} {running} disabled={!editing && disabled} {press} />
+    <HoldRingFace {button} {label} {status} {detail} {keyLabel} {editing} {visible} {running} disabled={!editing && disabled} {press} />
   {:else if button.control === "rocker"}
     <RockerFace {button} {label} {status} {editing} busy={!editing && disabled} {press} />
   {:else if button.control === "rotary"}
@@ -213,6 +226,83 @@
       color-mix(in srgb, var(--widget-light) 16%, var(--top)),
       color-mix(in srgb, var(--widget-light) 9%, var(--bottom))
     );
+  }
+
+  /* Tiles (tiles.ts): a raised key, lit more strongly than the classic look. */
+  .widget.tile {
+    box-shadow: var(--w-bevel, inset 0 1px 0 #ffffff14, 0 2px 0 #0a0a09), 0 5px 12px #0005;
+  }
+
+  .widget.tile.light-on {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--widget-light) 26%, var(--top)),
+      color-mix(in srgb, var(--widget-light) 12%, var(--bottom))
+    );
+  }
+
+  .widget.tile.light-moving {
+    border-color: color-mix(in srgb, var(--warning) 50%, var(--w-border, #45443b));
+  }
+
+  .widget.tile.type-guarded {
+    border-color: color-mix(in srgb, var(--error) 50%, var(--w-border, #45443b));
+  }
+
+  /* No screws where the strip is. */
+  .widget.titled .decor {
+    background: var(--w-texture, none);
+  }
+
+  /* The strip with the name, as on the dashboard's cards. */
+  .widget :global(.strip),
+  .widget.tile.zones :global(.face > .label) {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6em;
+    width: 100%;
+    height: clamp(20px, 15cqmin, 34px);
+    padding: 0 max(6px, var(--pad) * 0.8);
+    border-bottom: 1px solid #0a0a09;
+    background: linear-gradient(90deg, #ffffff12, #0000001a);
+  }
+
+  .widget :global(.strip .label),
+  .widget.tile.zones :global(.face > .label) {
+    color: color-mix(in srgb, var(--widget-accent) 75%, #fff);
+    font-size: min(
+      calc(clamp(10.5px, 9cqmin, 18px) * var(--text-scale, 1)),
+      calc((100cqw - 14px) / (var(--label-word, 1) * 0.7))
+    );
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .widget :global(.strip > :not(.label)) {
+    flex: none;
+    color: var(--w-muted, var(--muted));
+    font: 700 calc(clamp(8px, 6.5cqmin, 12px) * var(--text-scale, 1)) "Cascadia Code", Consolas, monospace;
+  }
+
+  @container (max-width: 130px) {
+    .widget :global(.strip > :not(.label)) {
+      display: none;
+    }
+  }
+
+  .widget.light-on :global(.strip > .state) {
+    color: var(--widget-light);
+  }
+
+  /* Cards and controls with several keys: the strip goes edge to edge over their usual parts. */
+  .widget.tile.zones :global(.face > .label) {
+    width: calc(100% + 2 * var(--pad));
+    max-width: none;
+    margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;
+    line-height: clamp(19px, 15cqmin, 33px);
+    display: block;
   }
 
   /* Parts of a widget's own look (see lookCss in cockpit.ts). */

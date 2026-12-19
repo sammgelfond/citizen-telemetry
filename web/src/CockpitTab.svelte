@@ -25,6 +25,8 @@
   import { CARD_DATA, CARD_ZONE_LIST, NO_CARD_DATA, type CardData } from "./cards";
   import CockpitPager from "./CockpitPager.svelte";
   import PanelCanvas from "./PanelCanvas.svelte";
+  import TileIcon from "./widgets/TileIcon.svelte";
+  import { canBeTile, guessTile, TILE_ICONS, TILE_READINGS, withTiles } from "./tiles";
   import type { GameAction, GameBind } from "./cockpit";
   import { DEFAULT_PROFILE, parseProfileInfo, profileLabel, type ProfileInfo, type ShipProfileState } from "./profiles";
   import {
@@ -746,7 +748,7 @@
   function addButton(panelId: string) {
     const panel = controls.panels.find((item) => item.id === panelId);
     if (!panel) return;
-    const button = newButton(allButtonIds(controls));
+    const button: CockpitButton = { ...newButton(allButtonIds(controls)), tile: { icon: null, detail: null } };
     panel.buttons.push(button);
     selected = { panelId, buttonId: button.id };
     capturing = false;
@@ -1086,12 +1088,46 @@
     { control: "keypad", label: "KEYPAD", hint: "Twelve keys, each with its own key. One tap sends one key." }
   ];
 
+  function setIcon(icon: string | null) {
+    if (selectedButton?.tile) selectedButton.tile.icon = icon;
+  }
+
   function setControl(control: ControlKind | null) {
     if (!selectedPanel || !selectedButton) return;
     const index = selectedPanel.buttons.findIndex((button) => button.id === selectedButton.id);
     selectedPanel.buttons[index] = withControl(selectedButton, control);
     capturing = false;
   }
+
+  /** TILE or CLASSIC for the widget picked. */
+  function setTile(tile: boolean) {
+    if (selectedButton) selectedButton.tile = tile ? guessTile(selectedButton, TEMPLATES) : null;
+  }
+
+  /** MAKE TILES: every classic button of the panel, in one step that UNDO takes back. */
+  function makeTiles(panel: CockpitPanel) {
+    const index = controls.panels.findIndex((item) => item.id === panel.id);
+    if (index < 0) return;
+    controls.panels[index].buttons = withTiles(panel.buttons, TEMPLATES);
+    say(`${panel.title}: its buttons are tiles. UNDO brings the classic look back.`);
+  }
+
+  /** A tile's second reading: the ones with words of their own first, then every value of the game. */
+  const readingGroups = $derived.by((): SearchGroup[] => {
+    const current = selectedButton?.tile?.detail ?? null;
+    const top: SearchOption[] = [{ value: "", label: "None" }, ...TILE_READINGS.map(({ field, label }) => ({ value: field, label }))];
+    const known = new Set(top.map((option) => option.value));
+    if (current && !known.has(current) && !fields.some((field) => field.path === current)) top.push({ value: current, label: current });
+    return [
+      { label: "", options: top },
+      ...fieldGroups.map((group) => ({
+        label: group.label,
+        options: group.fields.filter((field) => !known.has(field.path)).map((field) => ({ value: field.path, label: field.label, search: field.path }))
+      }))
+    ];
+  });
+
+  const PLAY_NOTE = "Each button brings Star Citizen to the front and presses the key bound in the game. Its light is the game's real state.";
 
   function setDecor(kind: DecorKind) {
     if (selectedButton) selectedButton.decor = kind;
@@ -1164,6 +1200,7 @@
     {messageTone}
     {pressing}
     runningId={macro?.buttonId ?? null}
+    runningStep={macro?.step ?? 0}
     {flash}
     {pressDisabled}
     keyLabel={(button) => pressText(button, macro)}
@@ -1241,13 +1278,39 @@
           </div>
 {/snippet}
 
+<!-- In play: the buttons and the status line, beside the panel and page tabs on the PC (one row, so the page is bigger). -->
+{#snippet playTools()}
+  {#if loaded && hasRules}
+    {#if remote}
+      {#if autoSwitch}<span class="profile-chip" title="Panels with a SHOW WHEN rule turn up by themselves">AUTO</span>{/if}
+    {:else}
+      <label class="ship-images-toggle" title="Turn to a panel by itself when you stand up, man a turret or switch NAV / SCM (its SHOW WHEN rule)">
+        <input type="checkbox" checked={autoSwitch} onchange={(event) => onautoswitch(event.currentTarget.checked)} />
+        AUTO
+      </label>
+    {/if}
+  {/if}
+  {#if info.ships.length > 0}
+    <span class="profile-chip" title="Panels in use for this ship">{profileLabel(info.profile)}</span>
+  {/if}
+  <p class={`cockpit-message tone-${messageTone}`} class:idle={!message && !remote} role="status" title={message || (remote ? "" : PLAY_NOTE)}>{message || (remote ? "" : PLAY_NOTE)}</p>
+  {#if !remote}
+    {#if exported}
+      <button class="button" onclick={showExportedFile} title="Open the folder of the file just exported">SHOW FILE</button>
+    {/if}
+    <button class="button accent-button" onclick={startEditing} disabled={!loaded}>EDIT PANELS</button>
+  {/if}
+  {#if loaded && controls.panels.length > 0}
+    <button class="button accent-button" onclick={() => (fullscreen = true)} title="The panels alone on the whole screen; Esc leaves (F11: the whole app)">FULL SCREEN</button>
+  {/if}
+{/snippet}
+
 <section class="cockpit" class:editing class:remote
   style={editing ? `--gallery-width:${galleryFolded ? "34px" : "210px"};--settings-width:${settingsFolded ? "34px" : "290px"}` : undefined}
   aria-label="Cockpit control panels">
+  {#if editing}
   <div class="cockpit-bar">
-    {#if !remote}
     <div class="cockpit-actions">
-      {#if editing}
         <button class="button edit-done" onclick={save} disabled={saving}>{saving ? "SAVING…" : "DONE"}</button>
         <button class="button" onclick={cancelEdit} disabled={saving}>CANCEL</button>
         <button class="button" onclick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">↶ UNDO</button>
@@ -1297,32 +1360,15 @@
             {/if}
           </div>
         </div>
-      {:else}
-        <button class="button accent-button" onclick={startEditing} disabled={!loaded}>EDIT PANELS</button>
-      {/if}
     </div>
-    {/if}
-    {#if !editing && loaded && controls.panels.length > 0}
-      <button class="button accent-button" onclick={() => (fullscreen = true)} title="One page per panel; swipe to change page">FULL SCREEN</button>
-    {/if}
-    {#if !editing && loaded && hasRules}
-      {#if remote}
-        {#if autoSwitch}<span class="profile-chip" title="Panels with a SHOW WHEN rule turn up by themselves">AUTO</span>{/if}
-      {:else}
-        <label class="ship-images-toggle" title="Turn to a panel by itself when you stand up, man a turret or switch NAV / SCM (its SHOW WHEN rule)">
-          <input type="checkbox" checked={autoSwitch} onchange={(event) => onautoswitch(event.currentTarget.checked)} />
-          AUTO
-        </label>
-      {/if}
-    {/if}
-    {#if !editing && info.ships.length > 0}
-      <span class="profile-chip" title="Panels in use for this ship">{profileLabel(info.profile)}</span>
-    {/if}
     <p class={`cockpit-message tone-${messageTone}`} role="status">{message}</p>
     {#if exported}
       <button class="button" onclick={showExportedFile} title="Open the folder of the file just exported">SHOW FILE</button>
     {/if}
   </div>
+  {:else if remote || controls.panels.length === 0}
+  <div class="cockpit-bar">{@render playTools()}</div>
+  {/if}
 
   {#if editing}
     <ProfileBar
@@ -1341,7 +1387,7 @@
   <p class="cockpit-note">
     Buttons only work while <b>Star Citizen is the active window</b> on the PC. Edit panels on the PC.
   </p>
-  {:else}
+  {:else if editing || controls.panels.length === 0}
   <p class="cockpit-note">
     Each button brings Star Citizen to the front and presses the key you bound in the game
     (<b>Options → Keybindings</b>). The light shows the real state reported by the game.
@@ -1385,6 +1431,7 @@
       <div class="play-pages">
         <CockpitPager
           embedded
+          tools={remote ? undefined : playTools}
           panels={controls.panels}
           {values}
           {format}
@@ -1393,6 +1440,7 @@
           {messageTone}
           {pressing}
           runningId={macro?.buttonId ?? null}
+          runningStep={macro?.step ?? 0}
           {flash}
           {pressDisabled}
           keyLabel={(button) => pressText(button, macro)}
@@ -1418,6 +1466,10 @@
                 {#each THEMES as theme (theme)}<option value={theme}>{theme.toUpperCase()}</option>{/each}
               </select>
               <div class="panel-tools">
+                {#if panel.buttons.some((button) => canBeTile(button) && !button.tile)}
+                  <button class="button" onclick={() => makeTiles(panel)}
+                    title="Draw every classic button of this panel as a tile: an icon, a big name and a light bar. UNDO takes it back.">MAKE TILES</button>
+                {/if}
                 <button class="button export-panel" disabled={panelBusy} onclick={() => exportPanel(panel)}
                   title="Write this panel, with its pictures, in a file to share it">EXPORT</button>
                 <button class="icon-button" title="Move panel up" aria-label="Move panel up" disabled={panelIndex === 0} onclick={() => movePanel(panelIndex, -1)}>↑</button>
@@ -1691,6 +1743,32 @@
 
           <div class="editor-field">
             <span>STYLE</span>
+            {#if canBeTile(selectedButton)}
+              <div class="segmented" role="group" aria-label="Button style">
+                <button class:active={!!selectedButton.tile} aria-pressed={!!selectedButton.tile} onclick={() => setTile(true)}>TILE</button>
+                <button class:active={!selectedButton.tile} aria-pressed={!selectedButton.tile} onclick={() => setTile(false)}>CLASSIC</button>
+              </div>
+              {#if selectedButton.tile && selectedButton.type !== "card" && (selectedButton.type !== "button" || (!selectedButton.control && selectedButton.press !== "sequence"))}
+                <div class="icon-choices" role="group" aria-label="Icon">
+                  <button class:active={!selectedButton.tile.icon} aria-pressed={!selectedButton.tile.icon} title="No icon" aria-label="No icon" onclick={() => setIcon(null)}>—</button>
+                  {#each Object.keys(TILE_ICONS) as icon (icon)}
+                    <button class:active={selectedButton.tile.icon === icon} aria-pressed={selectedButton.tile.icon === icon} title={icon} aria-label={`Icon: ${icon}`} onclick={() => setIcon(icon)}>
+                      <TileIcon name={icon} />
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+              {#if selectedButton.tile && selectedButton.type !== "guarded" && selectedButton.press !== "sequence" && !zonesOnly(selectedButton)}
+                <small>SECOND READING: another value of the game, beside the state.</small>
+                <SearchSelect
+                  groups={readingGroups}
+                  value={selectedButton.tile.detail ?? ""}
+                  onchange={(field) => selectedButton?.tile && (selectedButton.tile.detail = field || null)}
+                  label="Second reading"
+                  placeholder="Search values…"
+                />
+              {/if}
+            {/if}
             <div class="colour-row">
               <label class="colour">
                 <input type="color" aria-label="Accent colour" value={selectedButton.style.accent ?? "#d3b77f"}
@@ -1867,6 +1945,11 @@
     font: 600 0.72rem var(--font-mono);
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* Nothing to say: what the buttons do, in one quiet line, whole in its tooltip. */
+  .cockpit-message.idle {
+    font: 400 0.82rem var(--font-ui);
   }
 
   .profile-chip {
@@ -2463,6 +2546,39 @@
     color: var(--muted);
     cursor: pointer;
     font: 700 0.66rem var(--font-mono);
+  }
+
+  .icon-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(32px, 1fr));
+    gap: 3px;
+  }
+
+  .icon-choices button {
+    display: grid;
+    place-items: center;
+    height: 32px;
+    padding: 0;
+    border: 1px solid var(--edge);
+    border-radius: calc(4px * var(--round));
+    background: var(--panel-deep);
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .icon-choices button :global(svg) {
+    width: 19px;
+    height: 19px;
+  }
+
+  .icon-choices button:hover,
+  .icon-choices button.active {
+    border-color: var(--accent);
+    color: var(--accent-bright);
+  }
+
+  .icon-choices button.active {
+    background: color-mix(in srgb, var(--accent) 20%, var(--background));
   }
 
   .segmented button.active {

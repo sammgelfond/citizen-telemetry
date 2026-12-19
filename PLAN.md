@@ -101,8 +101,10 @@ work, no new default over a layout the player saved.
       STANDARD is the default for a player without a saved layout; CLASSIC is the old default.
 - [x] D. (2026-12-19) Text size, in SETTINGS → APPEARANCE: NORMAL, LARGE, LARGER. No smaller one: the smallest texts are
       9 px already.
-- [ ] E. COCKPIT, the "Riche" mockup: smaller buttons with an icon, a big name and a light bar, among rich cards. Saved panels
-      keep their look.
+- [x] E. (2026-12-19; to see in game and on a real phone) COCKPIT, the "Riche" mockup: tiles (an icon, a big name, the state
+      with a second reading, a light bar), strips with the name on cards and controls, a red cover, the steps of a sequence.
+      A field of the widget (`tile`): saved panels keep their look, MAKE TILES changes a whole panel. The ready-made panels
+      are denser; FLIGHT is the first cockpit of a new player. One row above the pages instead of three.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

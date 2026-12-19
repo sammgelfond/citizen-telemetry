@@ -29,6 +29,8 @@ const CARDS: [&str; 15] = [
 /// A "button" drawn as another control; all but "hold-ring" have no key of their own, only zones.
 const CONTROL_KINDS: [&str; 5] = ["hold-ring", "rocker", "rotary", "selector", "keypad"];
 const ZONE_ONLY_CONTROLS: [&str; 4] = ["rocker", "rotary", "selector", "keypad"];
+/// The types that can be drawn as a tile: what presses, and a dashboard card (its name in a strip).
+const TILE_TYPES: [&str; 4] = ["button", "toggle", "guarded", "card"];
 const DECOR_KINDS: [&str; 6] = ["frame", "divider", "text", "stripe", "plate", "image"];
 const DISPLAY_STYLES: [&str; 4] = ["number", "bar", "gauge", "lamp"];
 const MAX_UNIT: usize = 8;
@@ -510,6 +512,22 @@ fn validate_look(look: &Value) -> Checked {
 
 // --- widgets and panels -------------------------------------------------------------------------------------
 
+/// A button drawn as a tile (since 2.1): an icon, and a second reading beside its state. The icon's name is not
+/// checked against a list, so a newer version's panel still opens here, without that drawing.
+fn validate_tile(tile: &Value) -> Checked {
+    if !tile.is_object() {
+        return Err("Button tile is invalid.".into());
+    }
+    let (icon, detail) = (&tile["icon"], &tile["detail"]);
+    if !icon.is_null() && !icon.as_str().is_some_and(|icon| plain(icon, 24, "-")) {
+        return Err("Button icon is invalid.".into());
+    }
+    if !detail.is_null() && !detail.as_str().is_some_and(|field| plain(field, 160, "_.")) {
+        return Err("Button reading is invalid.".into());
+    }
+    Ok(json!({"icon": icon, "detail": detail}))
+}
+
 pub fn validate_button(button: &Value) -> Checked {
     if !button.is_object() {
         return Err("Panel contains an invalid button.".into());
@@ -553,7 +571,9 @@ pub fn validate_button(button: &Value) -> Checked {
         }
         control = name.into();
     }
-    Ok(json!({
+    let tile = &button["tile"];
+    let tile = if tile.is_null() || !TILE_TYPES.contains(&kind.as_str()) { None } else { Some(validate_tile(tile)?) };
+    let mut cleaned = json!({
         "id": identifier(&button["id"], "Button")?,
         // A divider, a stripe or a plate may have no text.
         "label": text(&button["label"], "Button name", kind == "decor")?,
@@ -575,7 +595,12 @@ pub fn validate_button(button: &Value) -> Checked {
         "locked": flag_or(button, "locked", "Locked must be true or false.")?,
         "type": kind,
         "press": press,
-    }))
+    });
+    // Written only when there is one: the classic look is a widget without it, as the Python app saves them.
+    if let Some(tile) = tile {
+        cleaned["tile"] = tile;
+    }
+    Ok(cleaned)
 }
 
 /// A panel's SHOW WHEN rules, one per page, without the empty ones at the end.
@@ -630,22 +655,62 @@ pub fn validate_controls(data: &Value) -> Checked {
     Ok(json!({"version": 1, "panels": cleaned}))
 }
 
-/// Star Citizen's default keys for landing gear, VTOL and lights; the player changes them in the editor.
+/// The cockpit of a player who never saved one: the ready-made FLIGHT panel, with the game's default keys. The file is
+/// written from `web/src/presets.ts` by `web/test/presets.test.mjs`, which also checks that it is up to date.
 pub fn default_controls() -> Value {
-    let button = |id: &str, label: &str, code: &str, key: &str, field: &str| {
-        json!({"id": id, "label": label, "key": {"code": code, "label": key}, "state": {"field": field}})
-    };
-    let buttons = [
-        button("gear", "LANDING GEAR", "KeyN", "N", "vehicle.state.flight.state.gear"),
-        button("vtol", "VTOL", "KeyK", "K", "vehicle.state.flight.state.vtol"),
-        button("lights", "LIGHTS", "KeyL", "L", "vehicle.state.lights_enabled"),
-    ];
-    validate_controls(&json!({"panels": [{"id": "landing", "title": "LANDING", "buttons": buttons}]})).expect("the default is valid")
+    let panel: Value = serde_json::from_str(include_str!("default-cockpit.json")).expect("the default is JSON");
+    validate_controls(&json!({"panels": [panel]})).expect("the default is valid")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_cockpit_is_the_flight_panel_as_it_is() {
+        let file: Value = serde_json::from_str(include_str!("default-cockpit.json")).unwrap();
+        let panel = &default_controls()["panels"][0];
+        assert_eq!(panel["title"], "FLIGHT");
+        // The check drops nothing of what the web side wrote.
+        assert_eq!((&panel["grid"], &panel["theme"]), (&file["grid"], &file["theme"]));
+        let (kept, written) = (panel["buttons"].as_array().unwrap(), file["buttons"].as_array().unwrap());
+        assert_eq!(kept.len(), written.len());
+        for (kept, written) in kept.iter().zip(written) {
+            for field in ["id", "label", "type", "card", "control", "pos", "tile", "state", "press", "display"] {
+                assert_eq!(kept[field], written[field], "{field}");
+            }
+            assert_eq!(kept["key"]["code"], written["key"]["code"]);
+        }
+    }
+
+    #[test]
+    fn tiles() {
+        let check = |changes: Value| {
+            let mut button = json!({"id": "b", "label": "GEAR"});
+            button.as_object_mut().unwrap().extend(changes.as_object().unwrap().clone());
+            validate_button(&button)
+        };
+        // Without one, nothing is added: the panels saved before 2.1 stay what they were.
+        assert!(check(json!({})).unwrap().get("tile").is_none());
+        assert!(check(json!({"tile": null})).unwrap().get("tile").is_none());
+        let tile = json!({"icon": "gear", "detail": "vehicle.state.flight.state.is_landed"});
+        for kind in ["button", "toggle", "guarded"] {
+            assert_eq!(check(json!({"type": kind, "tile": tile})).unwrap()["tile"], tile);
+        }
+        assert_eq!(check(json!({"control": "rocker", "tile": {}})).unwrap()["tile"], json!({"icon": null, "detail": null}));
+        // An icon of a newer version is kept; only a name that is not one is refused.
+        assert_eq!(check(json!({"tile": {"icon": "not-drawn-yet"}})).unwrap()["tile"]["icon"], "not-drawn-yet");
+        for (tile, problem) in [
+            (json!(1), "Button tile is invalid."),
+            (json!({"icon": "a b"}), "Button icon is invalid."),
+            (json!({"icon": 3}), "Button icon is invalid."),
+            (json!({"detail": "a b"}), "Button reading is invalid."),
+        ] {
+            assert_eq!(check(json!({"tile": tile})).unwrap_err(), problem);
+        }
+        // A decoration is never one.
+        assert!(check(json!({"type": "decor", "decor": "plate", "tile": tile})).unwrap().get("tile").is_none());
+    }
 
     /// Made-up cockpits, good and bad, with what the Python app's validate_controls() answered.
     #[test]
@@ -660,7 +725,6 @@ mod tests {
             };
             assert_eq!(answer, case["answer"], "{}", case["name"]);
         }
-        assert_eq!(default_controls(), data["default"]);
         let keys = data["scanCodes"].as_object().unwrap();
         assert_eq!(keys.len(), SCAN_CODES.len());
         for (code, expected) in keys {

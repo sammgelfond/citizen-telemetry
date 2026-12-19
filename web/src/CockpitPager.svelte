@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, untrack } from "svelte";
+  import { onDestroy, onMount, untrack, type Snippet } from "svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
   import { gridOf, pageLayout, pageRule, panelRules, PANEL_SHOW_NAMES, PANEL_SHOW_TAGS, type CockpitButton, type CockpitPanel } from "./cockpit";
   import { openFullView } from "./fullView";
@@ -19,12 +19,14 @@
     messageTone,
     pressing,
     runningId,
+    runningStep = 0,
     flash,
     pressDisabled,
     keyLabel,
     onpress,
     onclose = () => {},
     embedded = false,
+    tools,
     goToPanel = null,
     auto = false
   }: {
@@ -36,6 +38,8 @@
     messageTone: "muted" | "good" | "error";
     pressing: string | null;
     runningId: string | null;
+    /** The step of that sequence under way, from 1. */
+    runningStep?: number;
     flash: { buttonId: string; ok: boolean } | null;
     pressDisabled: (button: CockpitButton) => boolean;
     keyLabel: (button: CockpitButton) => string;
@@ -44,6 +48,8 @@
     onclose?: () => void;
     /** Shown inside the COCKPIT tab instead of full screen. */
     embedded?: boolean;
+    /** What the tab puts at the end of the row of tabs (embedded only). */
+    tools?: Snippet;
     /** SHOW WHEN: the page the player's context turned to; a new seq turns to it again. */
     goToPanel?: { panelId: string; page: number; seq: number } | null;
     /** AUTO is on: the tabs of panels and pages with a rule show it. */
@@ -172,6 +178,7 @@
         {/each}
       </div>
     {/if}
+    {#if tools}<div class="tools">{@render tools()}</div>{/if}
   </div>
   {:else}
   <header>
@@ -208,6 +215,7 @@
               visible={index === current}
               pressing={pressing === button.id}
               running={runningId === button.id}
+              step={runningId === button.id ? runningStep : 0}
               flash={flash?.buttonId === button.id ? (flash.ok ? "sent" : "failed") : null}
               disabled={pressDisabled(button)}
               keyLabel={keyLabel(button)}
@@ -245,7 +253,7 @@
   }
 
   /*
-   * Inside the COCKPIT tab: the page keeps the shape of the layout editor's phone (2.2:1), as large as the tab allows
+   * Inside the COCKPIT tab: the page keeps the shape of the layout editor's phone (about 2.2:1), as large as the tab allows
    * (its width, and the window's height under the bars above it: --room), between two arrows.
    */
   .pager.embedded {
@@ -258,6 +266,10 @@
     background: transparent;
   }
 
+  .embedded {
+    container-type: inline-size;
+  }
+
   .embedded .stage {
     display: flex;
     align-items: center;
@@ -266,9 +278,10 @@
   }
 
   .embedded .pages {
-    width: min(calc(100% - 100px), calc(var(--room, 70dvh) * 2.2));
-    min-width: 280px;
-    aspect-ratio: 2.2;
+    /* The editor's shape, 2.2:1; a window with height left over gives the page some of it, down to 1.85:1. */
+    --page-width: max(280px, min(100cqw - 100px, var(--room, 70dvh) * 2.2));
+    width: var(--page-width);
+    height: min(var(--room, 70dvh), var(--page-width) / 1.85);
     border: 1px solid var(--edge);
     border-radius: 14px;
     background: var(--background);
@@ -279,7 +292,8 @@
   @media (max-width: 700px), (max-height: 500px) {
     .embedded .pages {
       width: min(100%, calc((100dvh - 20px) * 2.2));
-      min-width: 0;
+      height: auto;
+      aspect-ratio: 2.2;
     }
 
     .embedded .arrow {
@@ -292,6 +306,24 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 20px;
+  }
+
+  .tools {
+    flex: 1 1 300px;
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .tools > :global(*) {
+    flex: none;
+  }
+
+  .tools > :global([role="status"]) {
+    flex: 0 1 auto;
+    min-width: 0;
   }
 
   .tab-group {

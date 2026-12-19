@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import type { ButtonState, CockpitButton } from "../cockpit";
+  import TileIcon from "./TileIcon.svelte";
 
   /**
    * Guarded switch: the first press lifts the cover and sends nothing; the second press sends the key.
@@ -56,6 +57,27 @@
   }
 </script>
 
+{#if button.tile}
+  <button
+    class="face strip-face"
+    class:open
+    {disabled}
+    tabindex={editing ? -1 : undefined}
+    title={open ? `Press ${keyLabel} in Star Citizen` : button.key || button.gameAction ? "Lift the guard first" : "No key bound"}
+    onclick={click}
+  >
+    <span class="strip">
+      <span class="label">{label}</span>
+      {#if status.light !== "none"}<span class="state">{status.text}</span>{/if}
+    </span>
+    <span class="under">
+      <TileIcon name={button.tile.icon} />
+      <span class="confirm">{button.press === "sequence" ? "START" : "CONFIRM"}</span>
+      <span class="keycap">{keyLabel}</span>
+      <span class="lid" aria-hidden="true"><span class="slot"></span><span>LIFT COVER</span></span>
+    </span>
+  </button>
+{:else}
 <button
   class="face"
   class:open
@@ -73,9 +95,88 @@
     <span class="cover"><em>LIFT</em></span>
   </span>
 </button>
+{/if}
 
 <style>
-  .face {
+  /* As a tile: the red cover fills the widget, under its name. Doubled class: see CockpitWidget. */
+  button.face.strip-face {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .under {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(3px, 4cqmin, 12px);
+    min-height: 0;
+    width: 100%;
+    perspective: 600px;
+  }
+
+  .under > :global(.tile-icon) {
+    width: clamp(18px, 26cqmin, 52px);
+    height: clamp(18px, 26cqmin, 52px);
+    color: var(--error);
+  }
+
+  .confirm {
+    color: #ffb9ba;
+    font: 700 calc(clamp(11px, 13cqmin, 26px) * var(--text-scale, 1)) "Bahnschrift", "Segoe UI", sans-serif;
+  }
+
+  .strip-face .keycap {
+    margin: 0;
+  }
+
+  .lid {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(3px, 5cqmin, 12px);
+    background:
+      repeating-linear-gradient(-55deg, var(--error) 0 9px, #2a1415 9px 18px) top / 100% clamp(5px, 7cqmin, 12px) no-repeat,
+      repeating-linear-gradient(-55deg, var(--error) 0 9px, #2a1415 9px 18px) bottom / 100% clamp(5px, 7cqmin, 12px) no-repeat,
+      linear-gradient(#6d2f31, #4a1f21);
+    box-shadow: inset 0 1px #ffffff2b, inset 0 -3px #0007;
+    color: #ffd9d9;
+    font: 700 min(calc(clamp(11px, 15cqmin, 26px) * var(--text-scale, 1)), 13cqw) "Bahnschrift", "Segoe UI", sans-serif;
+    transform-origin: top;
+    transition: transform 200ms ease, opacity 200ms ease;
+    white-space: nowrap;
+  }
+
+  .slot {
+    width: 34%;
+    height: clamp(4px, 6cqmin, 10px);
+    border-radius: 9px;
+    background: #2a1112;
+    box-shadow: inset 0 2px 3px #000, 0 1px #ffffff2b;
+  }
+
+  .open .lid {
+    transform: rotateX(88deg);
+    opacity: 0;
+  }
+
+  @container (max-height: 90px) {
+    .under > :global(.tile-icon),
+    .slot {
+      display: none;
+    }
+  }
+
+  .face:not(.strip-face) {
     --switch: clamp(26px, 36cqmin, 90px);
     --pad-right: calc(var(--pad) + var(--switch) + 4px);
   }
@@ -161,7 +262,7 @@
     filter: brightness(0.55);
   }
 
-  .open .state {
+  .face:not(.strip-face).open .state {
     color: var(--error);
     animation: blink 0.8s steps(2, jump-none) infinite;
   }
@@ -175,10 +276,11 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .open .state {
+    .face:not(.strip-face).open .state {
       animation: none;
     }
 
+    .lid,
     .cover {
       transition: none;
     }

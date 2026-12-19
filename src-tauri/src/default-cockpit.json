@@ -1,0 +1,1692 @@
+{
+ "id": "flight",
+ "title": "FLIGHT",
+ "grid": "16x10",
+ "theme": "standard",
+ "pageShow": [],
+ "buttons": [
+  {
+   "id": "flight-1",
+   "label": "SHIP & SHIELDS",
+   "key": null,
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "card",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 0,
+    "y": 0,
+    "w": 4,
+    "h": 5
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": "ship-shields",
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": null,
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-2",
+   "label": "FLIGHT",
+   "key": null,
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "card",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 0,
+    "y": 5,
+    "w": 4,
+    "h": 5
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": "flight",
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": null,
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-3",
+   "label": "LANDING GEAR",
+   "key": {
+    "code": "KeyN",
+    "label": "N",
+    "ctrl": false,
+    "shift": false,
+    "alt": false
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.flight.state.gear",
+    "activeValue": null
+   },
+   "type": "toggle",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 4,
+    "y": 0,
+    "w": 3,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "gear",
+    "detail": "vehicle.state.flight.state.is_landed"
+   }
+  },
+  {
+   "id": "flight-4",
+   "label": "VTOL",
+   "key": {
+    "code": "KeyK",
+    "label": "K",
+    "ctrl": false,
+    "shift": false,
+    "alt": false
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.flight.state.vtol",
+    "activeValue": null
+   },
+   "type": "toggle",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 7,
+    "y": 0,
+    "w": 3,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "vtol",
+    "detail": "vehicle.state.flight.instruments.radar_altitude"
+   }
+  },
+  {
+   "id": "flight-5",
+   "label": "LIGHTS",
+   "key": {
+    "code": "KeyL",
+    "label": "L",
+    "ctrl": false,
+    "shift": false,
+    "alt": false
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.lights_enabled",
+    "activeValue": null
+   },
+   "type": "toggle",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 10,
+    "y": 0,
+    "w": 3,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "lights",
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-6",
+   "label": "COUPLED",
+   "key": {
+    "code": "KeyC",
+    "label": "C",
+    "ctrl": false,
+    "shift": false,
+    "alt": false
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.flight.settings.ifcs_coupled.enabled",
+    "activeValue": null
+   },
+   "type": "toggle",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 13,
+    "y": 0,
+    "w": 3,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "link",
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-7",
+   "label": "FLIGHT READY",
+   "key": {
+    "code": "KeyR",
+    "label": "R",
+    "ctrl": false,
+    "shift": false,
+    "alt": true,
+    "rightAlt": true
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "button",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 4,
+    "y": 2,
+    "w": 3,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "bolt",
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-8",
+   "label": "REQUEST LANDING",
+   "key": {
+    "code": "KeyN",
+    "label": "N",
+    "ctrl": false,
+    "shift": false,
+    "alt": true
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "button",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 7,
+    "y": 2,
+    "w": 3,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "landing",
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-9",
+   "label": "NAV / SCM",
+   "key": {
+    "code": "KeyB",
+    "label": "B",
+    "ctrl": false,
+    "shift": false,
+    "alt": false
+   },
+   "press": "hold",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.master_mode.mode",
+    "activeValue": "VEHICLE_MASTER_MODE_NAVIGATION"
+   },
+   "type": "button",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 10,
+    "y": 2,
+    "w": 3,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "quantum",
+    "detail": "vehicle.state.flight.instruments.quantum_fuel"
+   }
+  },
+  {
+   "id": "flight-10",
+   "label": "SPACEBRAKE",
+   "key": {
+    "code": "KeyX",
+    "label": "X",
+    "ctrl": false,
+    "shift": false,
+    "alt": false
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "button",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 13,
+    "y": 2,
+    "w": 3,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "brake",
+    "detail": "vehicle.state.flight.instruments.speed"
+   }
+  },
+  {
+   "id": "flight-11",
+   "label": "SHIP SYSTEMS",
+   "key": null,
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "card",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 4,
+    "y": 4,
+    "w": 8,
+    "h": 4
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [
+    {
+     "id": "pwr",
+     "label": "POWER",
+     "key": {
+      "code": "KeyU",
+      "label": "U",
+      "ctrl": false,
+      "shift": false,
+      "alt": false
+     },
+     "press": "tap",
+     "holdMs": 500
+    },
+    {
+     "id": "wpn",
+     "label": "WEAPONS",
+     "key": {
+      "code": "KeyP",
+      "label": "P",
+      "ctrl": false,
+      "shift": false,
+      "alt": false
+     },
+     "press": "tap",
+     "holdMs": 500
+    },
+    {
+     "id": "thr",
+     "label": "THRUST",
+     "key": {
+      "code": "KeyI",
+      "label": "I",
+      "ctrl": false,
+      "shift": false,
+      "alt": false
+     },
+     "press": "tap",
+     "holdMs": 500
+    },
+    {
+     "id": "shld",
+     "label": "SHIELDS",
+     "key": {
+      "code": "KeyO",
+      "label": "O",
+      "ctrl": false,
+      "shift": false,
+      "alt": false
+     },
+     "press": "tap",
+     "holdMs": 500
+    },
+    {
+     "id": "qdrv",
+     "label": "QUANTUM",
+     "key": {
+      "code": "KeyB",
+      "label": "B",
+      "ctrl": false,
+      "shift": false,
+      "alt": false
+     },
+     "press": "hold",
+     "holdMs": 500
+    }
+   ],
+   "card": "ship-systems",
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": null,
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-12",
+   "label": "POWER",
+   "key": {
+    "code": "KeyU",
+    "label": "U",
+    "ctrl": false,
+    "shift": false,
+    "alt": false
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.power.powerplants",
+    "activeValue": null
+   },
+   "type": "guarded",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 12,
+    "y": 4,
+    "w": 4,
+    "h": 4
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "power",
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-13",
+   "label": "STAR MAP",
+   "key": {
+    "code": "F2",
+    "label": "F2",
+    "ctrl": false,
+    "shift": false,
+    "alt": false
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "button",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 4,
+    "y": 8,
+    "w": 3,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "map",
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-14",
+   "label": "PORT LOCKS",
+   "key": {
+    "code": "KeyK",
+    "label": "K",
+    "ctrl": false,
+    "shift": false,
+    "alt": true,
+    "rightAlt": true
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "button",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 7,
+    "y": 8,
+    "w": 3,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "lock",
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-15",
+   "label": "NIGHT VISION",
+   "key": {
+    "code": "KeyL",
+    "label": "L",
+    "ctrl": false,
+    "shift": false,
+    "alt": true,
+    "rightAlt": true
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "toggle",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 10,
+    "y": 8,
+    "w": 3,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "night",
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-16",
+   "label": "WIPE VISOR",
+   "key": {
+    "code": "KeyX",
+    "label": "X",
+    "ctrl": false,
+    "shift": false,
+    "alt": true
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "button",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 0,
+    "x": 13,
+    "y": 8,
+    "w": 3,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "wiper",
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-17",
+   "label": "FLIGHT SETTINGS",
+   "key": null,
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "card",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 0,
+    "y": 0,
+    "w": 7,
+    "h": 4
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [
+    {
+     "id": "coupled",
+     "label": "FLIGHT MODE",
+     "key": {
+      "code": "KeyC",
+      "label": "C",
+      "ctrl": false,
+      "shift": false,
+      "alt": false
+     },
+     "press": "tap",
+     "holdMs": 500
+    },
+    {
+     "id": "g-safe",
+     "label": "G-SAFE",
+     "key": null,
+     "press": "tap",
+     "holdMs": 500
+    },
+    {
+     "id": "cruise",
+     "label": "CRUISE",
+     "key": {
+      "code": "KeyC",
+      "label": "C",
+      "ctrl": false,
+      "shift": false,
+      "alt": true
+     },
+     "press": "tap",
+     "holdMs": 500
+    }
+   ],
+   "card": "flight-settings",
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": null,
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-18",
+   "label": "FUEL",
+   "key": null,
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "card",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 7,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": "fuel",
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": null,
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-19",
+   "label": "NAV / SCM",
+   "key": {
+    "code": "KeyB",
+    "label": "B",
+    "ctrl": false,
+    "shift": false,
+    "alt": false
+   },
+   "press": "hold",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.master_mode.mode",
+    "activeValue": "VEHICLE_MASTER_MODE_NAVIGATION"
+   },
+   "type": "button",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 11,
+    "y": 0,
+    "w": 5,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "quantum",
+    "detail": "vehicle.state.flight.instruments.quantum_fuel"
+   }
+  },
+  {
+   "id": "flight-20",
+   "label": "CRUISE",
+   "key": {
+    "code": "KeyC",
+    "label": "C",
+    "ctrl": false,
+    "shift": false,
+    "alt": true
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.flight.settings.ifcs_cruise_mode.enabled",
+    "activeValue": null
+   },
+   "type": "toggle",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 11,
+    "y": 2,
+    "w": 5,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "speed",
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-21",
+   "label": "MISSIONS",
+   "key": null,
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "card",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 0,
+    "y": 4,
+    "w": 4,
+    "h": 4
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": "missions",
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": null,
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-22",
+   "label": "SPEED",
+   "key": null,
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.flight.instruments.speed",
+    "activeValue": null
+   },
+   "type": "display",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "m/s",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 4,
+    "y": 4,
+    "w": 4,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false
+  },
+  {
+   "id": "flight-23",
+   "label": "ALTITUDE",
+   "key": null,
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.flight.instruments.altitude",
+    "activeValue": null
+   },
+   "type": "display",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "m",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 8,
+    "y": 4,
+    "w": 4,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false
+  },
+  {
+   "id": "flight-24",
+   "label": "HEADING",
+   "key": null,
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.flight.instruments.heading",
+    "activeValue": null
+   },
+   "type": "display",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "°",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 12,
+    "y": 4,
+    "w": 4,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false
+  },
+  {
+   "id": "flight-25",
+   "label": "V/S",
+   "key": null,
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.flight.instruments.vertical_speed_indicator",
+    "activeValue": null
+   },
+   "type": "display",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "m/s",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 4,
+    "y": 6,
+    "w": 4,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false
+  },
+  {
+   "id": "flight-26",
+   "label": "GROUND",
+   "key": null,
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.flight.instruments.radar_altitude",
+    "activeValue": null
+   },
+   "type": "display",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "m",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 8,
+    "y": 6,
+    "w": 4,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false
+  },
+  {
+   "id": "flight-27",
+   "label": "AIR DENSITY",
+   "key": null,
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.flight.instruments.atmospheric_density",
+    "activeValue": null
+   },
+   "type": "display",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 12,
+    "y": 6,
+    "w": 4,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false
+  },
+  {
+   "id": "flight-28",
+   "label": "MODE READY",
+   "key": null,
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.master_mode.spooled",
+    "activeValue": null
+   },
+   "type": "display",
+   "display": {
+    "style": "lamp",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 0,
+    "y": 8,
+    "w": 2,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false
+  },
+  {
+   "id": "flight-29",
+   "label": "BOOST",
+   "key": null,
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": "vehicle.state.flight.instruments.boost.engaged",
+    "activeValue": null
+   },
+   "type": "display",
+   "display": {
+    "style": "lamp",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 2,
+    "y": 8,
+    "w": 2,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false
+  },
+  {
+   "id": "flight-30",
+   "label": "SPACEBRAKE",
+   "key": {
+    "code": "KeyX",
+    "label": "X",
+    "ctrl": false,
+    "shift": false,
+    "alt": false
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "button",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 4,
+    "y": 8,
+    "w": 4,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "brake",
+    "detail": "vehicle.state.flight.instruments.speed"
+   }
+  },
+  {
+   "id": "flight-31",
+   "label": "STAR MAP",
+   "key": {
+    "code": "F2",
+    "label": "F2",
+    "ctrl": false,
+    "shift": false,
+    "alt": false
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "button",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 8,
+    "y": 8,
+    "w": 4,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "map",
+    "detail": null
+   }
+  },
+  {
+   "id": "flight-32",
+   "label": "WIPE VISOR",
+   "key": {
+    "code": "KeyX",
+    "label": "X",
+    "ctrl": false,
+    "shift": false,
+    "alt": true
+   },
+   "press": "tap",
+   "holdMs": 500,
+   "gameAction": null,
+   "steps": [],
+   "state": {
+    "field": null,
+    "activeValue": null
+   },
+   "type": "button",
+   "display": {
+    "style": "number",
+    "min": null,
+    "max": null,
+    "unit": "",
+    "thresholds": [],
+    "status": false,
+    "segments": null
+   },
+   "pos": {
+    "page": 1,
+    "x": 12,
+    "y": 8,
+    "w": 4,
+    "h": 2
+   },
+   "style": {
+    "accent": null,
+    "backlight": null,
+    "textSize": "normal",
+    "shape": "rounded"
+   },
+   "look": null,
+   "actions": [],
+   "card": null,
+   "decor": null,
+   "control": null,
+   "hidden": false,
+   "locked": false,
+   "tile": {
+    "icon": "wiper",
+    "detail": null
+   }
+  }
+ ]
+}

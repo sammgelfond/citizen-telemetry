@@ -31,6 +31,17 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   saved does not change. Version 2.0.0 and older cannot open a dashboard with a new card.
 - **Cards that call you:** the frame of a card turns orange, then red, when something on it needs a look (low
   hull, shields, fuel or boost, a system alert, few decoys, a vital sign).
+- **New cockpit buttons: tiles.** An icon (42 to choose from), a big name, the state the game reports, a light bar, and
+  a **second reading** if you want one: the landing gear also says ON GROUND, the decoy button how many are left.
+  Guarded buttons get a red cover, sequences list their steps and light the one under way, and dashboard cards and
+  controls with several keys have their name in a strip. In the five panel themes, on the PC and the phone.
+  - Your saved panels do not change. **EDIT PANELS → MAKE TILES** turns a whole panel into tiles, and **UNDO** takes it
+    back; for one button, **STYLE → TILE | CLASSIC**.
+  - The ready-made panels (**+ PANEL**) are denser, with your ship in its shields. FLIGHT is now the cockpit of a player
+    who never changed theirs.
+  - The panel tabs, EDIT PANELS and FULL SCREEN are on one row: the panels are bigger. In the cockpit, FULL SCREEN now
+    shows the panels alone; F11 still fills the screen with the whole app.
+  - Version 2.0.0 and older open these panels with the classic buttons, and lose the tiles if they save them.
 - **Text size:** NORMAL, LARGE or LARGER, in **⚙ SETTINGS → APPEARANCE**, for the app's windows on this PC. Cockpit
   panels and HUDs keep the SIZE chosen in their editor.
 - **Less empty space:** tall FLIGHT, FUEL, POWER, PILOT STATUS and ENVIRONMENT cards spread over their height.

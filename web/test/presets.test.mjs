@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
 import test from "node:test";
 
 import { PRESETS } from "../src/presets.ts";
@@ -45,6 +46,19 @@ test("ready-made panels: every button presses a game key (no NO KEY to fix first
       else for (const part of controlParts(button, button.control)) assert.ok(part.key, `${name} ${part.label} has no key`);
     }
   }
+});
+
+test("the first cockpit of a new player is the FLIGHT panel (UPDATE=1 writes it again)", () => {
+  const file = new URL("../../src-tauri/src/default-cockpit.json", import.meta.url);
+  const panel = JSON.parse(JSON.stringify(panelFromPreset(PRESETS[0], TEMPLATES, [])));
+  // Ids are random: here they are counted. No tile is a missing one, as the app saves it.
+  panel.id = "flight";
+  panel.buttons.forEach((button, index) => {
+    button.id = `flight-${index + 1}`;
+    if (!button.tile) delete button.tile;
+  });
+  if (process.env.UPDATE) writeFileSync(file, `${JSON.stringify(panel, null, 1)}\n`);
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), panel);
 });
 
 test("ready-made panels: FLIGHT, COMBAT, SYSTEMS, SALVAGE and MINING", () => {

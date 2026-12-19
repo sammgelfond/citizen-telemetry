@@ -2536,7 +2536,8 @@
         <button class="button" onclick={openDashboardFull} disabled={shownGrid.length === 0} aria-label="Full screen" title="The dashboard alone on the whole screen; Esc leaves (F11: the whole app)">⛶<span class="wide-only">&nbsp;FULL SCREEN</span></button>
       {/if}
     {/if}
-    {#if windowsAvailable && (windowFullscreen || activeTab !== "dashboard" || shownTabDetached)}
+    <!-- The COCKPIT has its own FULL SCREEN, beside EDIT PANELS: only its page. F11 still does the whole app. -->
+    {#if windowsAvailable && (windowFullscreen || (activeTab !== "dashboard" && !cockpitShown) || shownTabDetached)}
       <button
         class="button"
         class:accent-button={windowFullscreen}
