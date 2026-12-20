@@ -9,6 +9,10 @@ import { countermeasureAmount, recordsAt } from "./weapons.ts";
 
 const ring = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 
+/** A chip with room for its number, and the corners of a sight with room for a tool. */
+const CHIP = "M6 6h12v12H6ZM10 3v3M14 3v3M10 18v3M14 18v3M3 10h3M3 14h3M18 10h3M18 14h3";
+const CORNERS = "M3 7V3h4M17 3h4v4M21 17v4h-4M7 21H3v-4";
+
 /** Line drawings on a 24×24 square, by name: the name is what a panel keeps. */
 export const TILE_ICONS: Readonly<Record<string, readonly string[]>> = {
   gear: ["M4 3h16M12 3v12M6 3l6 7M8 18h8", ring(6, 18, 3), ring(18, 18, 3)],
@@ -32,20 +36,29 @@ export const TILE_ICONS: Readonly<Record<string, readonly string[]>> = {
   quantum: ["M3.6 16.5C2.2 14 4.9 9.6 9.6 7.1s9.4-2.1 10.8.4-1.3 6.9-6 9.4-9.4 2.1-10.8-.4Z", ring(12, 12, 2)],
   map: ["m9 4-6 2.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5ZM9 4v13.5M15 6.5V20"],
   radio: ["M12 13v8M8.5 9.5a5 5 0 0 1 7 0M5.5 6.5a9.2 9.2 0 0 1 13 0", ring(12, 13, 1)],
-  scan: ["M12 12 18.5 5.5M18.4 8.4A7.5 7.5 0 1 1 12 4.5M15.2 10.8A3.5 3.5 0 1 1 12 8.5", ring(12, 12, 1)],
+  scan: [ring(12, 12, 9), ring(12, 12, 4.5), "M12 12 18.3 5.7", ring(8, 15.5, 0.6)],
+  ping: [ring(5, 12, 1.6), "M9.5 8a6 6 0 0 1 0 8M13.2 5a10.5 10.5 0 0 1 0 14M17 2.5a15 15 0 0 1 0 19"],
   shield: ["M12 2.8 19.2 5.8V11c0 4.9-3.1 8.4-7.2 10.2C7.9 19.4 4.8 15.9 4.8 11V5.8Z"],
   crosshair: [ring(12, 12, 6.5), "M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"],
   target: ["M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4", ring(12, 12, 3)],
   missile: ["M20.5 3.5c-3.4.2-6.4 1.7-8.6 4L6 13.4l4.6 4.6 5.9-5.9c2.3-2.2 3.8-5.2 4-8.6ZM8.2 15.8 4.5 19.5"],
-  decoy: [ring(12, 12, 2.5), "M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.9 2.9M15.5 15.5l2.9 2.9M18.4 5.6l-2.9 2.9M8.5 15.5l-2.9 2.9"],
-  noise: ["M2 12h3l2-6 3 13 3-16 3 14 2-5h4"],
+  decoy: ["M12 2.5 15.5 9.5 12 8 8.5 9.5Z", "M12 11.5v5M8.8 12 6 16.2M15.2 12 18 16.2", ring(12, 19.3, 1.4), ring(4.8, 18.4, 1.4), ring(19.2, 18.4, 1.4)],
+  noise: ["M12 8.5v0M9.3 11v0M14.7 10.8v0M12 13v0M9.5 15v0M14.5 15.2v0M12 5.2v0M12 18.6v0", "M7 7.8a8 8 0 0 0 0 8.4M17 7.8a8 8 0 0 1 0 8.4M4.6 5a12 12 0 0 0 0 14M19.4 5a12 12 0 0 1 0 14"],
   eject: ["m12 4 8 10H4ZM4 19h16"],
   danger: ["M12 3.5 22 20.5H2ZM12 10v5M12 17.5v.5"],
   mining: ["M4 8c5-4.5 11-4.5 16 0M12 5v3M9.5 8h5L14 21h-4Z"],
   salvage: ["m4 20 9-9M11 9l4 4M13 4l7 7-3 2-6-6ZM17 17v4M15 19h4"],
   cargo: ["M12 2.8 20.5 7.3v9.4L12 21.2l-8.5-4.5V7.3ZM3.5 7.3 12 12l8.5-4.7M12 12v9.2"],
   module: ["M7 7h10v10H7ZM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"],
+  "module-1": [CHIP, "m10.5 10.2 1.8-1.4v6.6"],
+  "module-2": [CHIP, "M10 10.4a2 2 0 0 1 4 0c0 1.8-4 2.7-4 4.9h4.2"],
+  "module-3": [CHIP, "M10 8.8h4l-2.3 2.5a2.1 2.1 0 1 1-1.9 3"],
   beam: ["M3 12h10M16.5 8.5 20 5M17.5 12H22M16.5 15.5 20 19", ring(14.5, 12, 1.5)],
+  "laser-swap": [ring(4, 6, 1.5), ring(4, 18, 1.5), "M7.5 6H14M7.5 18H14", "M18.5 5v14M15.8 7.8l2.7-2.8 2.7 2.8M15.8 16.2l2.7 2.8 2.7-2.8"],
+  fracture: ["M10 4H4v16h5l2-5-3-3 3-4Z", "M14 4h6v16h-7l2-5-3-3 3-4Z"],
+  disintegrate: ["M3.5 9.5h6v4.5h4.5v6.5H3.5Z", "M12.5 8h3v3h-3ZM17.8 12h2.7v2.7h-2.7ZM18 4h2.5v2.5H18ZM11.5 3h2v2h-2Z"],
+  "focus-fracture": [CORNERS, "M11 7.5H7v9h3.5l1-3-2-1.5 2-2ZM13.5 7.5H17v9h-4l1-3-2-1.5 2-2Z"],
+  "focus-disintegrate": [CORNERS, "M7 10h3.5v3.5H14V17H7ZM14 7h3v3h-3Z"],
   wiper: ["M3 16C5.5 8.5 18.5 8.5 21 16M12 19 7 10", ring(12, 19, 1.5)],
   fuel: ["M12 3s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 10 12 3 12 3Z"],
   cooling: ["M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"],

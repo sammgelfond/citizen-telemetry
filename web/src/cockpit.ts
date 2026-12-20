@@ -950,12 +950,13 @@ export function panelFromPreset(
   const panel: CockpitPanel = { ...newPanel(used), title: preset.title, theme: preset.theme, grid: preset.grid ?? "8x5" };
   used.add(panel.id);
   preset.pages.forEach((widgets, page) => {
-    for (const { template, x, y, w, h } of widgets) {
+    for (const { template, x, y, w, h, accent } of widgets) {
       const found = templates.find((item) => item.id === template);
       if (!found) continue;
       const button = fromTemplate(found.widget, used);
       used.add(button.id);
       button.pos = { page, x, y, w, h };
+      if (accent) button.style = { ...button.style, accent };
       panel.buttons.push(button);
     }
   });

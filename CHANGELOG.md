@@ -37,8 +37,14 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   controls with several keys have their name in a strip. In the five panel themes, on the PC and the phone.
   - Your saved panels do not change. **EDIT PANELS → MAKE TILES** turns a whole panel into tiles, and **UNDO** takes it
     back; for one button, **STYLE → TILE | CLASSIC**.
-  - The ready-made panels (**+ PANEL**) are denser, with your ship in its shields. FLIGHT is now the cockpit of a player
-    who never changed theirs.
+  - Ready-made panels (**+ PANEL**) redone. **COMPLETE** is the whole ship in two pages, fly, then fight and survive. It
+    replaces FLIGHT, COMBAT and SYSTEMS, and is the cockpit of a player who never changed theirs. **SALVAGE** is now in
+    the order of the work: heads, beams, module, then fracture and disintegrate. **MINING**
+    has the scan and its angle, the laser, the modules, and **JETTISON CARGO** under a red cover.
+  - In **INSERT**, **DOORS** and the new **DOOR LOCKS**, **BEAMS**, **CHANGE MODULE**, **FOCUS DISINTEGRATE**,
+    **SWITCH LASER** and **SCAN ANGLE** work without a key of yours: they ask the game (its Game Telemetry Actions must be on).
+  - Clearer icons for DECOY, NOISE, SCAN, PING, the mining laser and modules, and the salvage tools: no two of these
+    commands look alike.
   - The panel tabs, EDIT PANELS and FULL SCREEN are on one row: the panels are bigger. In the cockpit, FULL SCREEN now
     shows the panels alone; F11 still fills the screen with the whole app.
   - FULL SCREEN opens on the page you are looking at, not on the first one, and the names of a keypad's keys are no

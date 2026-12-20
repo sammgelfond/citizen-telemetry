@@ -36,31 +36,46 @@ test("ready-made panels: known templates, inside the page, no overlap, never bel
   }
 });
 
-test("ready-made panels: every button presses a game key (no NO KEY to fix first)", () => {
+test("ready-made panels: every button presses a game key or asks the game (no NO KEY to fix first)", () => {
   for (const preset of PRESETS) {
     const panel = panelFromPreset(preset, TEMPLATES, []);
     for (const button of panel.buttons) {
       const name = `${preset.id}: ${button.label}`;
       if (button.type === "card" || button.type === "display" || isDecor(button)) continue;
-      if (hasOwnKey(button)) assert.ok(button.key, `${name} has no key`);
-      else for (const part of controlParts(button, button.control)) assert.ok(part.key, `${name} ${part.label} has no key`);
+      if (hasOwnKey(button)) assert.ok(button.key || button.gameAction, `${name} has no key`);
+      else for (const part of controlParts(button, button.control)) assert.ok(part.key || button.actions.find((action) => action.id === part.id)?.gameAction, `${name} ${part.label} has no key`);
     }
   }
 });
 
-test("the first cockpit of a new player is the FLIGHT panel (UPDATE=1 writes it again)", () => {
+test("the first cockpit of a new player is the COMPLETE panel (UPDATE=1 writes it again)", () => {
   const file = new URL("../../src-tauri/src/default-cockpit.json", import.meta.url);
   const panel = JSON.parse(JSON.stringify(panelFromPreset(PRESETS[0], TEMPLATES, [])));
   // Ids are random: here they are counted. No tile is a missing one, as the app saves it.
-  panel.id = "flight";
+  panel.id = "complete";
   panel.buttons.forEach((button, index) => {
-    button.id = `flight-${index + 1}`;
+    button.id = `complete-${index + 1}`;
     if (!button.tile) delete button.tile;
   });
   if (process.env.UPDATE) writeFileSync(file, `${JSON.stringify(panel, null, 1)}\n`);
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), panel);
 });
 
-test("ready-made panels: FLIGHT, COMBAT, SYSTEMS, SALVAGE and MINING", () => {
-  assert.deepEqual(PRESETS.map((preset) => preset.id), ["flight", "combat", "systems", "salvage", "mining"]);
+test("ready-made panels: COMPLETE, SALVAGE and MINING", () => {
+  assert.deepEqual(PRESETS.map((preset) => preset.id), ["complete", "salvage", "mining"]);
+});
+
+test("Ready-made panels: no command twice on a page", () => {
+  for (const preset of PRESETS) {
+    const panel = panelFromPreset(preset, TEMPLATES, []);
+    preset.pages.forEach((_, page) => {
+      const keys = panel.buttons
+        .filter((button) => button.pos.page === page)
+        .flatMap((button) => [button.key, ...button.actions.map((action) => action.key)])
+        .filter(Boolean)
+        .map((key) => [key.code, key.ctrl, key.shift, key.alt, key.rightAlt ?? false].join());
+      const twice = keys.filter((key, index) => keys.indexOf(key) !== index);
+      assert.deepEqual(twice, [], `${preset.id}, page ${page + 1}`);
+    });
+  }
 });

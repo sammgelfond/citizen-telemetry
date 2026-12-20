@@ -75,6 +75,8 @@ const RADIATION = [band(0, GREEN, "NONE"), band(0.001, AMBER, "EXPOSED")];
 type Key = ReturnType<typeof key>;
 /** A zone of a card: one part, one key (null: the player picks it). */
 const zone = (id: string, label: string, zoneKey: Key | null) => ({ id, label, key: zoneKey, press: "tap" as const, holdMs: 500 });
+/** A zone the game has no default key for: it asks the game itself (5.0). */
+const gameZone = (id: string, label: string, gameAction: string) => ({ ...zone(id, label, null), gameAction });
 /** A dashboard card: no key of its own, only its zones press. */
 const card = (name: CardName, label: string, actions: ReturnType<typeof zone>[] = []) => ({
   label,
@@ -107,7 +109,8 @@ const TILES: Readonly<Record<string, readonly [icon: string, detail?: string]>> 
   gear: ["gear", `${FLIGHT}.state.is_landed`],
   vtol: ["vtol", `${INSTRUMENTS}.radar_altitude`],
   lights: ["lights"],
-  doors: ["doors", "vehicle.state.doors.lock_state"],
+  doors: ["doors"],
+  "door-locks": ["lock"],
   coupled: ["link"],
   power: ["power"],
   "target-cycle": ["target"],
@@ -115,7 +118,7 @@ const TILES: Readonly<Record<string, readonly [icon: string, detail?: string]>> 
   "missile-launch": ["missile"],
   "missile-next": ["missile"],
   "missile-mode": ["missile"],
-  "scan-ping": ["scan"],
+  "scan-ping": ["ping"],
   "scan-mode": ["scan"],
   "doors-open-all": ["doors"],
   esp: ["crosshair"],
@@ -137,20 +140,24 @@ const TILES: Readonly<Record<string, readonly [icon: string, detail?: string]>> 
   hail: ["radio"],
   "aim-mode": ["crosshair"],
   "power-reset": ["reset"],
-  "module-1": ["module"],
-  "module-2": ["module"],
-  "module-3": ["module"],
-  "focus-fracture": ["beam"],
+  "module-1": ["module-1"],
+  "module-2": ["module-2"],
+  "module-3": ["module-3"],
+  "focus-fracture": ["focus-fracture"],
+  "focus-disintegrate": ["focus-disintegrate"],
+  "salvage-module": ["module"],
   "salvage-gimbal": ["target"],
   "salvage-gimbal-reset": ["reset"],
   "night-vision": ["night"],
   "emergency-exit": ["exit"],
   "gimbal-lock": ["target"],
   "mining-beam": ["beam"],
+  "laser-type": ["laser-swap"],
+  jettison: ["cargo"],
   "salvage-left": ["salvage"],
   "salvage-right": ["salvage"],
-  "salvage-fracture": ["beam"],
-  "salvage-disintegrate": ["beam"]
+  "salvage-fracture": ["fracture"],
+  "salvage-disintegrate": ["disintegrate"]
 };
 
 /** Everything inserted that presses, and every dashboard card, is a tile; the player can put the classic look back (STYLE). */
@@ -191,8 +198,9 @@ const ALL_TEMPLATES: readonly WidgetTemplate[] = [
   { id: "gear", tab: "switches", name: "Landing gear", size: { w: 2, h: 1 }, widget: { label: "LANDING GEAR", type: "toggle", key: key("KeyN", "N"), state: watch(`${FLIGHT}.state.gear`) } },
   { id: "vtol", tab: "switches", name: "VTOL", size: { w: 2, h: 1 }, widget: { label: "VTOL", type: "toggle", key: key("KeyK", "K"), state: watch(`${FLIGHT}.state.vtol`) } },
   { id: "lights", tab: "switches", name: "Lights", size: { w: 2, h: 1 }, widget: { label: "LIGHTS", type: "toggle", key: key("KeyL", "L"), state: watch("vehicle.state.lights_enabled") } },
-  // The game has no default key for the doors: pick yours with FROM GAME.
-  { id: "doors", tab: "switches", name: "Doors", size: { w: 2, h: 1 }, widget: { label: "DOORS", type: "toggle", key: null, state: watch("vehicle.state.doors.open_state", "DOOR_OPEN_STATE_OPENED") } },
+  // The game has no default key for the doors: the button asks the game itself (a game action, 5.0).
+  { id: "doors", tab: "switches", name: "Doors", size: { w: 2, h: 1 }, widget: { label: "DOORS", type: "toggle", key: null, gameAction: "v_toggle_all_doors", state: watch("vehicle.state.doors.open_state", "DOOR_OPEN_STATE_OPENED") } },
+  { id: "door-locks", tab: "switches", name: "Door locks", size: { w: 2, h: 1 }, widget: { label: "DOOR LOCKS", type: "toggle", key: null, gameAction: "v_toggle_all_doorlocks", state: watch("vehicle.state.doors.lock_state", "DOOR_LOCK_STATE_LOCKED") } },
   { id: "coupled", tab: "switches", name: "Coupled mode", size: { w: 2, h: 1 }, widget: { label: "COUPLED", type: "toggle", key: key("KeyC", "C"), state: watch(`${FLIGHT}.settings.ifcs_coupled.enabled`) } },
   { id: "power-hold", tab: "switches", name: "Main power (hold)", size: { w: 2, h: 2 }, widget: { label: "POWER", control: "hold-ring", key: key("KeyU", "U"), state: watch("vehicle.state.power.powerplants") } },
   { id: "power", tab: "switches", name: "Main power", size: { w: 2, h: 2 }, widget: { label: "POWER", type: "guarded", key: key("KeyU", "U"), state: watch("vehicle.state.power.powerplants") } },
@@ -298,10 +306,10 @@ const ALL_TEMPLATES: readonly WidgetTemplate[] = [
   { id: "shields-power", tab: "switches", name: "Shields power", size: { w: 2, h: 1 }, widget: { label: "SHIELDS", type: "toggle", key: key("KeyO", "O"), state: watch("vehicle.state.power.shield_generators") } },
   { id: "weapons-power", tab: "switches", name: "Weapons power", size: { w: 2, h: 1 }, widget: { label: "WEAPONS", type: "toggle", key: key("KeyP", "P"), state: watch("vehicle.state.power.weapons") } },
   // The game does not report these modes: the switch has no state light.
-  { id: "mining-mode", tab: "switches", name: "Industrial modes", size: { w: 2, h: 1 }, widget: { label: "INDUSTRIAL", type: "toggle", key: key("KeyM", "M") } },
+  { id: "mining-mode", tab: "switches", name: "Mining mode", size: { w: 2, h: 1 }, widget: { label: "MINING MODE", type: "toggle", key: key("KeyM", "M") } },
   { id: "scan-mode", tab: "switches", name: "Scanning mode", size: { w: 2, h: 1 }, widget: { label: "SCAN", type: "toggle", key: key("KeyV", "V") } },
   { id: "missile-mode", tab: "switches", name: "Missile mode", size: { w: 2, h: 1 }, widget: { label: "MISSILES", type: "toggle", key: null } },
-  { id: "salvage-mode", tab: "switches", name: "Salvage mode", size: { w: 2, h: 1 }, widget: { label: "SALVAGE", type: "toggle", key: null } },
+  { id: "salvage-mode", tab: "switches", name: "Salvage mode", size: { w: 2, h: 1 }, widget: { label: "SALVAGE MODE", type: "toggle", key: key("KeyM", "M") } },
   { id: "eject", tab: "switches", name: "Eject (guarded)", size: { w: 2, h: 2 }, widget: { label: "EJECT", type: "guarded", key: key("KeyY", "Y", { rightAlt: true }) } },
   // The game wants Backspace held 0.75 s: the ring's own hold, then a long press.
   { id: "self-destruct", tab: "switches", name: "Self-destruct (hold)", size: { w: 2, h: 2 }, widget: { label: "SELF-DESTRUCT", control: "hold-ring", key: key("Backspace", "BKSP"), press: "hold", holdMs: 1000 } },
@@ -348,6 +356,14 @@ const ALL_TEMPLATES: readonly WidgetTemplate[] = [
   { id: "salvage-fracture", tab: "switches", name: "Fracture tool", size: { w: 2, h: 1 }, widget: { label: "FRACTURE", type: "toggle", key: key("KeyW", "W", { rightAlt: true }) } },
   { id: "salvage-disintegrate", tab: "switches", name: "Disintegrate tool", size: { w: 2, h: 1 }, widget: { label: "DISINTEGRATE", type: "toggle", key: key("KeyS", "S", { rightAlt: true }) } },
   { id: "salvage-gimbal", tab: "switches", name: "Salvage gimbal", size: { w: 2, h: 1 }, widget: { label: "SALVAGE GIMBAL", type: "toggle", key: key("KeyG", "G") } },
+  // No default key in the game: these ask the game itself (5.0).
+  { id: "focus-disintegrate", tab: "buttons", name: "Focus disintegrate tool", size: { w: 2, h: 1 }, widget: { label: "FOCUS DISINTEGRATE", key: null, gameAction: "v_salvage_focus_disintegrate" } },
+  { id: "salvage-module", tab: "buttons", name: "Change salvage module", size: { w: 2, h: 1 }, widget: { label: "CHANGE MODULE", key: null, gameAction: "v_salvage_cycle_modifiers_focused" } },
+  { id: "beam-spacing", tab: "switches", name: "Salvage beam spacing", size: { w: 1, h: 2 }, widget: { label: "BEAMS", control: "rocker", key: null, actions: [gameZone("up", "WIDER", "v_salvage_increase_beam_spacing"), gameZone("down", "CLOSER", "v_salvage_decrease_beam_spacing")] } },
+  { id: "laser-type", tab: "buttons", name: "Switch mining laser", size: { w: 2, h: 1 }, widget: { label: "SWITCH LASER", key: null, gameAction: "v_toggle_mining_laser_type" } },
+  { id: "scan-angle", tab: "switches", name: "Scan angle", size: { w: 1, h: 2 }, widget: { label: "SCAN ANGLE", control: "rocker", key: null, actions: [gameZone("up", "WIDER", "v_inc_scan_focus_level"), gameZone("down", "CLOSER", "v_dec_scan_focus_level")] } },
+  // The volatile ore explodes: out of the ship in one press, under a cover.
+  { id: "jettison", tab: "switches", name: "Jettison cargo (guarded)", size: { w: 2, h: 2 }, widget: { label: "JETTISON CARGO", type: "guarded", key: key("KeyJ", "J", { alt: true }) } },
   // Controls whose parts each press one game key.
   {
     id: "target-pad",

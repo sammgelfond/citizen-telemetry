@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { keyText, sequenceDurationMs, type ButtonState, type CockpitButton } from "../cockpit";
+  import { gameActionLabel, keyText, sequenceDurationMs, type ButtonState, type CockpitButton } from "../cockpit";
   import TileIcon from "./TileIcon.svelte";
 
   /**
@@ -33,6 +33,8 @@
   } = $props();
 
   const sequence = $derived(button.press === "sequence" && button.steps.length > 0);
+  // An action without a key: its full name is too long for the key's place (the tooltip has it).
+  const cap = $derived(!button.key && button.gameAction ? keyLabel.replace(gameActionLabel(button.gameAction), "GAME") : keyLabel);
   const total = $derived((sequenceDurationMs(button.steps) / 1000).toFixed(1));
   const seconds = (ms: number) => `${Number((ms / 1000).toFixed(2))} S`;
 </script>
@@ -40,7 +42,7 @@
 <button
   class="face tile-face"
   class:steps-face={sequence}
-  class:long-key={keyLabel.length > 5}
+  class:long-key={cap.length > 5}
   {disabled}
   tabindex={editing ? -1 : undefined}
   aria-pressed={button.type === "toggle" ? status.light === "on" : undefined}
@@ -64,12 +66,12 @@
     </span>
   {:else}
     <TileIcon name={button.tile?.icon ?? null} />
-    <span class="keycap">{keyLabel}</span>
+    <span class="keycap">{cap}</span>
     <span class="words">
       <span class="label">{label}</span>
       {#if status.light !== "none" || detail}
         <span class="line">
-          {#if status.light !== "none"}<span class="state">{status.text}</span>{/if}
+          {#if status.light !== "none"}<span class="state">{status.text.toUpperCase()}</span>{/if}
           {#if detail}<span class="detail">{detail}</span>{/if}
         </span>
       {/if}

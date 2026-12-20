@@ -655,7 +655,7 @@ pub fn validate_controls(data: &Value) -> Checked {
     Ok(json!({"version": 1, "panels": cleaned}))
 }
 
-/// The cockpit of a player who never saved one: the ready-made FLIGHT panel, with the game's default keys. The file is
+/// The cockpit of a player who never saved one: the ready-made COMPLETE panel, with the game's default keys. The file is
 /// written from `web/src/presets.ts` by `web/test/presets.test.mjs`, which also checks that it is up to date.
 pub fn default_controls() -> Value {
     let panel: Value = serde_json::from_str(include_str!("default-cockpit.json")).expect("the default is JSON");
@@ -667,10 +667,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_first_cockpit_is_the_flight_panel_as_it_is() {
+    fn the_first_cockpit_is_the_complete_panel_as_it_is() {
         let file: Value = serde_json::from_str(include_str!("default-cockpit.json")).unwrap();
         let panel = &default_controls()["panels"][0];
-        assert_eq!(panel["title"], "FLIGHT");
+        assert_eq!(panel["title"], "COMPLETE");
         // The check drops nothing of what the web side wrote.
         assert_eq!((&panel["grid"], &panel["theme"]), (&file["grid"], &file["theme"]));
         let (kept, written) = (panel["buttons"].as_array().unwrap(), file["buttons"].as_array().unwrap());

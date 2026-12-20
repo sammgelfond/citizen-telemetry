@@ -44,7 +44,7 @@
       >
         <span class="arrow" aria-hidden="true">{half.id === "up" ? "▲" : "▼"}</span>
         <span class="part">{half.label}</span>
-        <span class="key">{half.chip ? half.chip : "NO KEY"}</span>
+        <span class="key">{half.key ? half.chip : half.chip ? "GAME" : "NO KEY"}</span>
       </button>
     {/each}
   </span>

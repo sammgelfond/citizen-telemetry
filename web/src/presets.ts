@@ -5,8 +5,8 @@
  */
 import type { GridName, ThemeName } from "./cockpit";
 
-/** One widget: the template's id and its place, in the cells of the panel's grid. */
-export type PresetWidget = { template: string; x: number; y: number; w: number; h: number };
+/** One widget: the template's id and its place, in the cells of the panel's grid; `accent` colours it by its role. */
+export type PresetWidget = { template: string; x: number; y: number; w: number; h: number; accent?: string };
 
 export type PanelPreset = {
   id: string;
@@ -20,171 +20,113 @@ export type PanelPreset = {
   pages: readonly (readonly PresetWidget[])[];
 };
 
-const at = (template: string, x: number, y: number, w: number, h: number): PresetWidget => ({ template, x, y, w, h });
+const at = (template: string, x: number, y: number, w: number, h: number, accent?: string): PresetWidget => ({
+  template,
+  x,
+  y,
+  w,
+  h,
+  ...(accent ? { accent } : {})
+});
+
+/** What attacks, and what protects. */
+const ATTACK = "#ff5a4a";
+const DEFENCE = "#5dd39e";
 
 export const PRESETS: readonly PanelPreset[] = [
   {
-    id: "flight",
-    title: "FLIGHT",
-    description: "Page 1, depart and land: your ship, gear, VTOL, flight modes, systems. Page 2, cruise: quantum, fuel, your missions and instruments.",
+    id: "complete",
+    title: "COMPLETE",
+    description: "The whole ship in two pages. Page 1, fly: depart, travel, land, systems. Page 2, fight and survive: targets, missiles, countermeasures, power, eject.",
     theme: "standard",
     grid: "16x10",
     pages: [
       [
         // What you watch on the left, what you press on the right. Also the first cockpit of a new player
         // (src-tauri/src/default-cockpit.json, written from here by `UPDATE=1 node --test` on presets.test.mjs).
-        at("card-ship-shields", 0, 0, 4, 5),
-        at("card-flight", 0, 5, 4, 5),
-        at("gear", 4, 0, 3, 2),
-        at("vtol", 7, 0, 3, 2),
-        at("lights", 10, 0, 3, 2),
-        at("coupled", 13, 0, 3, 2),
-        at("flight-ready", 4, 2, 3, 2),
-        at("atc", 7, 2, 3, 2),
-        at("quantum", 10, 2, 3, 2),
-        at("spacebrake", 13, 2, 3, 2),
-        at("ship-systems", 4, 4, 8, 4),
-        at("power", 12, 4, 4, 4),
-        at("star-map", 4, 8, 3, 2),
-        at("port-locks", 7, 8, 3, 2),
-        at("night-vision", 10, 8, 3, 2),
-        at("visor-wipe", 13, 8, 3, 2)
+        // POWER and NAV / SCM are parts of SHIP SYSTEMS: no button of their own here.
+        at("card-flight", 0, 0, 7, 4),
+        at("card-ship-shields", 0, 4, 4, 6),
+        at("star-map", 4, 4, 3, 2),
+        at("night-vision", 4, 6, 3, 2),
+        at("hydrogen-bar", 4, 8, 3, 1),
+        at("quantum-bar", 4, 9, 3, 1),
+        at("flight-ready", 7, 0, 3, 2),
+        at("atc", 10, 0, 3, 2),
+        at("gear", 13, 0, 3, 2),
+        at("vtol", 7, 2, 3, 2),
+        at("doors", 10, 2, 3, 2),
+        at("door-locks", 13, 2, 3, 2),
+        at("lights", 7, 4, 3, 2),
+        at("coupled", 10, 4, 3, 2),
+        at("cruise", 13, 4, 3, 2),
+        at("ship-systems", 7, 6, 9, 4)
       ],
       [
-        at("card-flight-settings", 0, 0, 7, 4),
-        at("card-fuel", 7, 0, 4, 4),
-        at("quantum", 11, 0, 5, 2),
-        at("cruise", 11, 2, 5, 2),
-        at("card-missions", 0, 4, 4, 4),
-        at("speed", 4, 4, 4, 2),
-        at("altitude", 8, 4, 4, 2),
-        at("heading", 12, 4, 4, 2),
-        at("vertical-speed", 4, 6, 4, 2),
-        at("radar-altitude", 8, 6, 4, 2),
-        at("air-density", 12, 6, 4, 2),
-        at("quantum-spooled", 0, 8, 2, 2),
-        at("boost", 2, 8, 2, 2),
-        at("spacebrake", 4, 8, 4, 2),
-        at("star-map", 8, 8, 4, 2),
-        at("visor-wipe", 12, 8, 4, 2)
-      ]
-    ]
-  },
-  {
-    id: "combat",
-    title: "COMBAT",
-    description: "Page 1, fight: weapons, shields, the targeting keypad, missiles and countermeasures. Page 2, power: the weapons, engines and shields levels.",
-    theme: "military",
-    grid: "16x10",
-    pages: [
-      [
-        at("card-ship-shields", 0, 0, 5, 5),
-        at("card-weapons", 0, 5, 6, 5),
-        at("missiles-arm", 5, 0, 2, 5),
-        at("decoy-burst", 7, 0, 2, 5),
-        at("target-pad", 9, 0, 7, 5),
-        at("decoy", 6, 5, 3, 3),
-        at("noise", 9, 5, 3, 3),
-        at("gimbal-lock", 12, 5, 4, 2),
-        at("aim-mode", 12, 7, 4, 2),
-        at("scan-ping", 6, 8, 3, 2),
-        at("hail", 9, 8, 3, 2),
-        at("hydrogen-bar", 12, 9, 4, 1)
-      ],
-      [
-        at("card-power", 0, 0, 6, 4),
-        at("weapons-level", 6, 0, 2, 4),
-        at("engines-level", 8, 0, 2, 4),
-        at("shields-level", 10, 0, 2, 4),
-        at("power", 12, 0, 4, 4),
-        at("weapons-power", 0, 4, 3, 2),
-        at("engines-power", 3, 4, 3, 2),
-        at("shields-power", 6, 4, 3, 2),
-        at("power-reset", 9, 4, 3, 2),
-        at("card-vitals", 12, 4, 4, 4),
-        at("card-fuel", 0, 6, 4, 4),
-        at("card-shields", 4, 6, 4, 4),
-        at("hull-bar", 8, 6, 4, 2),
-        at("speed", 8, 8, 4, 2),
-        at("star-map", 12, 8, 4, 2)
-      ]
-    ]
-  },
-  {
-    id: "systems",
-    title: "SYSTEMS",
-    description: "Page 1, the ship: power and systems, gear, fuel, lights and work modes. Page 2, safety: the pilot, the outside, eject and self-destruct.",
-    theme: "industrial",
-    pages: [
-      [
-        at("ship-systems", 0, 0, 4, 3),
-        at("gear-vtol", 4, 0, 2, 3),
-        at("card-fuel", 6, 0, 2, 3),
-        at("lights", 0, 3, 2, 1),
-        at("night-vision", 2, 3, 2, 1),
-        at("scan-mode", 4, 3, 2, 1),
-        at("mining-mode", 6, 3, 2, 1),
-        at("flight-ready", 0, 4, 2, 1),
-        at("port-locks", 2, 4, 2, 1),
-        at("landed", 4, 4, 1, 1),
-        at("quantum-spooled", 5, 4, 1, 1),
-        at("star-map", 6, 4, 2, 1)
-      ],
-      [
-        at("card-vitals", 0, 0, 3, 2),
-        at("card-environment", 3, 0, 2, 2),
-        at("card-events", 5, 0, 3, 2),
-        at("eject", 0, 2, 2, 3),
-        at("self-destruct", 2, 2, 2, 3),
-        at("emergency-exit", 4, 2, 2, 3),
-        at("visor-wipe", 6, 2, 2, 1),
-        at("power", 6, 3, 2, 2)
+        // Attack on the left, the ship with its power levels under it in the middle, defence on the right.
+        at("target-pad", 0, 0, 5, 6, ATTACK),
+        at("card-ship-shields", 5, 0, 6, 6),
+        at("decoy", 11, 0, 3, 4, DEFENCE),
+        at("decoy-burst", 14, 0, 2, 4, DEFENCE),
+        at("noise", 11, 4, 5, 2, DEFENCE),
+        at("missiles-arm", 0, 6, 2, 4, ATTACK),
+        at("quantum", 2, 6, 3, 2),
+        at("power-reset", 2, 8, 3, 2),
+        at("weapons-level", 5, 6, 2, 4),
+        at("engines-level", 7, 6, 2, 4),
+        at("shields-level", 9, 6, 2, 4),
+        at("eject", 11, 6, 3, 4),
+        at("emergency-exit", 14, 6, 2, 4)
       ]
     ]
   },
   {
     id: "salvage",
     title: "SALVAGE",
-    description: "Salvage: the heads and tools, head focus, gimbal, your ship, fuel, cargo loading.",
+    description: "Salvage on one page: aim the heads, space the beams, change module, then fracture and disintegrate.",
     theme: "industrial",
+    grid: "16x10",
     pages: [
       [
-        at("salvage-left", 0, 0, 2, 1),
-        at("salvage-right", 2, 0, 2, 1),
-        at("salvage-fracture", 4, 0, 2, 1),
-        at("salvage-disintegrate", 6, 0, 2, 1),
-        at("card-ship-shields", 0, 1, 4, 3),
-        at("head-focus", 4, 1, 2, 2),
-        at("card-fuel", 6, 1, 2, 2),
-        at("focus-fracture", 4, 3, 2, 1),
-        at("salvage-gimbal-reset", 6, 3, 2, 1),
-        at("salvage-gimbal", 0, 4, 2, 1),
-        at("mining-mode", 2, 4, 2, 1),
-        at("spacebrake", 4, 4, 2, 1),
-        at("cargo-loading", 6, 4, 2, 1)
+        // Your ship on the left, the beams in the middle, the hull to break on the right: pick the tool, then fire it.
+        at("card-ship-shields", 0, 0, 5, 6),
+        at("head-focus", 5, 0, 5, 6),
+        at("focus-fracture", 10, 0, 3, 3),
+        at("salvage-fracture", 13, 0, 3, 3, ATTACK),
+        at("focus-disintegrate", 10, 3, 3, 3),
+        at("salvage-disintegrate", 13, 3, 3, 3, ATTACK),
+        at("salvage-mode", 0, 6, 5, 2),
+        at("cargo-loading", 0, 8, 5, 2),
+        at("beam-spacing", 5, 6, 2, 4),
+        at("salvage-module", 7, 6, 3, 4),
+        at("salvage-gimbal", 10, 6, 6, 2),
+        at("salvage-gimbal-reset", 10, 8, 6, 2)
       ]
     ]
   },
   {
     id: "mining",
     title: "MINING",
-    description: "Mining: industrial and scan modes, ping, the beam and the three modules, your ship and fuel.",
+    description: "Mining on one page: scan, pick the laser, use the modules, then bring the ore home, or jettison it before it explodes.",
     theme: "industrial",
+    grid: "16x10",
     pages: [
       [
-        at("mining-mode", 0, 0, 2, 1),
-        at("scan-mode", 2, 0, 2, 1),
-        at("scan-ping", 4, 0, 2, 1),
-        at("mining-beam", 6, 0, 2, 1),
-        at("module-1", 0, 1, 2, 1),
-        at("module-2", 2, 1, 2, 1),
-        at("module-3", 4, 1, 2, 1),
-        at("spacebrake", 6, 1, 2, 1),
-        at("card-ship-shields", 0, 2, 3, 3),
-        at("card-fuel", 3, 2, 3, 3),
-        at("cargo-loading", 6, 2, 2, 1),
-        at("atc", 6, 3, 2, 1),
-        at("star-map", 6, 4, 2, 1)
+        // Same places as SALVAGE. Your ship on the left, finding the rock in the middle, breaking it on the right.
+        at("card-ship-shields", 0, 0, 5, 6),
+        at("scan-mode", 5, 0, 5, 2),
+        at("scan-ping", 5, 2, 3, 4),
+        at("scan-angle", 8, 2, 2, 4),
+        at("mining-beam", 10, 0, 6, 2),
+        at("laser-type", 13, 4, 3, 2),
+        at("module-1", 10, 2, 3, 2),
+        at("module-2", 13, 2, 3, 2),
+        at("module-3", 10, 4, 3, 2),
+        at("mining-mode", 0, 6, 5, 2),
+        at("cargo-loading", 0, 8, 5, 2),
+        at("star-map", 5, 6, 5, 2),
+        at("atc", 5, 8, 5, 2),
+        at("jettison", 10, 6, 6, 4)
       ]
     ]
   }

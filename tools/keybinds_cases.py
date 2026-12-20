@@ -80,6 +80,13 @@ cases = [
     case("an encrypted profile", encrypted_archive, None),
     case("no readable names", nameless_archive, None),
 ]
+# Since 2.1.0 the table also has JETTISON CARGO, after the decoy burst: the Python app's does not.
+for item in cases:
+    actions = item["answer"]["actions"]
+    at = next((i for i, action in enumerate(actions) if action["action"] == "v_weapon_countermeasure_decoy_burst_decrease"), None)
+    if at is not None:
+        key = {**actions[at]["key"], "code": "KeyJ", "label": "J"}
+        actions.insert(at + 1, {**actions[at], "action": "v_jettison_volatile_cargo", "label": "Jettison cargo", "key": key})
 path = ROOT / "src-tauri" / "tests" / "data" / "keybinds.json"
 path.write_text(json.dumps({"cases": cases}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="\n")
 for item in cases:

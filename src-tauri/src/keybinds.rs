@@ -70,6 +70,7 @@ const DEFAULT_BINDS: &[(&str, &str, &str, &str)] = &[
     ("v_weapon_reset_max_missiles", "Reset armed missiles", "lalt+g", "tap"),
     ("v_weapon_countermeasure_decoy_burst_increase", "Decoy burst bigger", "ralt+h", "tap"),
     ("v_weapon_countermeasure_decoy_burst_decrease", "Decoy burst smaller", "lalt+h", "tap"),
+    ("v_jettison_volatile_cargo", "Jettison cargo", "lalt+j", "tap"),
     ("v_engineering_assignment_weapons_increase", "Weapons power up", "f5", "tap"),
     ("v_engineering_assignment_weapons_decrease", "Weapons power down", "lalt+f5", "tap"),
     ("v_engineering_assignment_engine_increase", "Engines power up", "f6", "tap"),
