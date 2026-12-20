@@ -105,6 +105,8 @@ work, no new default over a layout the player saved.
       with a second reading, a light bar), strips with the name on cards and controls, a red cover, the steps of a sequence.
       A field of the widget (`tile`): saved panels keep their look, MAKE TILES changes a whole panel. The ready-made panels
       are denser; FLIGHT is the first cockpit of a new player. One row above the pages instead of three.
+- [x] WHAT'S NEW (2026-12-20): the recap after an update, and the old ready-made panels replaced or kept. Tried in the real app
+      on made-up 2.0.0 settings (hidden desktop), not yet through a real update.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

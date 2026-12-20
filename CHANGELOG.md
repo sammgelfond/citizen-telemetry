@@ -67,6 +67,10 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 - **No more false "shields low" in NAV mode.** NAV turns the shields off, and the low-shield alerts took it for damage.
   They now stay quiet in NAV, then back in SCM until the shields have charged past the alert's level. A hit while they
   charge still sounds.
+- **WHAT'S NEW after an update.** The first start of a new version shows a short recap, once. If your cockpit still has the old
+  ready-made panels (FLIGHT, COMBAT, SYSTEMS, SALVAGE, MINING), it offers to replace them with the new ones, or to add the new
+  ones beside them. REPLACE saves the old ones as files first, and your own panels do not change. **⚙ SETTINGS → UPDATES → SHOW
+  WHAT'S NEW** opens it again.
 - **Less empty space:** tall FLIGHT, FUEL, POWER, PILOT STATUS and ENVIRONMENT cards spread over their height.
 
 ## 2.0.0 (2026-12-19)

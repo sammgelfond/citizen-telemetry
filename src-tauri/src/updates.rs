@@ -71,10 +71,10 @@ const DETACHED: u32 = 0x8 | 0x200;
 // --- versions and releases ------------------------------------------------------------------------------------
 
 /// Numbers, then a release above its pre-releases, then each part of the suffix: numbers (rc.9 < rc.10) below words.
-type Version = ([u64; 3], bool, Vec<(bool, u64, String)>);
+pub type Version = ([u64; 3], bool, Vec<(bool, u64, String)>);
 
 /// "0.1.12-alpha" or "v0.1.12-alpha", in a form that sorts.
-fn parse_version(text: &str) -> Option<Version> {
+pub fn parse_version(text: &str) -> Option<Version> {
     let text = text.trim();
     let text = text.strip_prefix('v').unwrap_or(text);
     let (numbers, suffix) = text.split_once('-').map_or((text, None), |(numbers, suffix)| (numbers, Some(suffix)));

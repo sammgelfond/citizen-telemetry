@@ -1,4 +1,4 @@
-//! SETTINGS: the small choices (theme, animations, AUTO views, WELCOME), the game folder, the passphrase.
+//! SETTINGS: the small choices (theme, animations, AUTO views, WELCOME, WHAT'S NEW), the game folder, the passphrase.
 //! Each has its own file, as in the Python app.
 
 use std::{
@@ -20,6 +20,7 @@ use crate::{
     game,
     server::{Body, Shared, error, read_error},
     settings,
+    updates::parse_version,
 };
 
 /// Keep in step with APP_THEMES in web/src/appThemes.ts (a test checks it).
@@ -34,6 +35,7 @@ const ANIMATIONS: &str = "animations.json";
 const THEME: &str = "app-theme.json";
 const TEXT_SIZE: &str = "text-size.json";
 const WELCOME: &str = "welcome.json";
+const NEWS: &str = "whats-new.json";
 
 pub struct Preferences {
     pub dashboard_auto: bool,
@@ -42,6 +44,8 @@ pub struct Preferences {
     pub theme: &'static str,
     pub text_size: &'static str,
     pub welcome: bool,
+    /// The version of the last WHAT'S NEW seen; None: the player comes from a version without it.
+    pub news_seen: Option<String>,
 }
 
 impl Preferences {
@@ -49,13 +53,16 @@ impl Preferences {
     pub fn load(folder: &Path) -> Self {
         let saved = |file: &str| settings::read(&folder.join(file)).ok().flatten().unwrap_or_default();
         let on = |file: &str, key: &str| saved(file)[key] != false;
+        // First: what follows writes files for a new player.
+        let new_player = is_new_player(folder);
         Self {
             dashboard_auto: on(DASHBOARD_AUTO, "autoSwitch"),
             cockpit_auto: on(COCKPIT_AUTO, "autoSwitch"),
             animations: on(ANIMATIONS, "enabled"),
             theme: saved(THEME)["theme"].as_str().and_then(theme).unwrap_or(THEMES[0]),
             text_size: saved(TEXT_SIZE)["size"].as_str().and_then(text_size).unwrap_or(TEXT_SIZES[0]),
-            welcome: load_welcome(folder),
+            welcome: load_welcome(folder, new_player),
+            news_seen: load_news(folder, new_player),
         }
     }
 }
@@ -68,16 +75,34 @@ fn text_size(name: &str) -> Option<&'static str> {
     TEXT_SIZES.into_iter().find(|known| *known == name)
 }
 
+/// No settings here yet.
+fn is_new_player(folder: &Path) -> bool {
+    let is_settings = |entry: fs::DirEntry| entry.path().extension().is_some_and(|extension| extension == "json");
+    !fs::read_dir(folder).into_iter().flatten().flatten().any(is_settings)
+}
+
+/// WHAT'S NEW is for an update: a new player has seen this version's, and that is written at once.
+fn load_news(folder: &Path, new_player: bool) -> Option<String> {
+    let path = folder.join(NEWS);
+    if new_player {
+        let version = crate::app_log::version();
+        if let Err(problem) = settings::write(&path, &json!({"seen": version})) {
+            crate::app_log::say!("Could not save the WHAT'S NEW setting: {problem}");
+        }
+        return Some(version.into());
+    }
+    let saved = settings::read(&path).ok().flatten()?;
+    saved["seen"].as_str().filter(|seen| parse_version(seen).is_some()).map(str::to_owned)
+}
+
 /// WELCOME shows to a new player until closed: not to one who already has settings here. Its file is
 /// written at once, before this run adds settings that would make it look like an older install.
-fn load_welcome(folder: &Path) -> bool {
+fn load_welcome(folder: &Path, new_player: bool) -> bool {
     let path = folder.join(WELCOME);
     match settings::read(&path) {
         Ok(Some(data)) => data["done"] == false,
         Err(_) => false,
         Ok(None) => {
-            let is_settings = |entry: fs::DirEntry| entry.path().extension().is_some_and(|extension| extension == "json");
-            let new_player = !fs::read_dir(folder).into_iter().flatten().flatten().any(is_settings);
             if new_player && let Err(problem) = settings::write(&path, &json!({"done": false})) {
                 crate::app_log::say!("Could not save the welcome screen setting: {problem}");
             }
@@ -94,6 +119,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/app-theme", post(set_theme))
         .route("/api/text-size", post(set_text_size))
         .route("/api/welcome", post(set_welcome))
+        .route("/api/whats-new", post(set_news_seen))
         .route("/api/game-folder", get(get_game_folder).post(set_game_folder))
         .route("/api/game-folder/browse", post(browse_game_folder))
         .route("/api/telemetry-passphrase", get(get_passphrase).post(set_passphrase))
@@ -126,6 +152,17 @@ async fn set_animations(State(app): State<Shared>, Body(body): Body) -> Response
 
 async fn set_welcome(State(app): State<Shared>, Body(body): Body) -> Response {
     set_flag(&app, &body, WELCOME, "done", |preferences, done| preferences.welcome = !done)
+}
+
+async fn set_news_seen(State(app): State<Shared>, Body(body): Body) -> Response {
+    let Some(seen) = body["seen"].as_str().filter(|seen| seen.len() <= 40 && parse_version(seen).is_some()) else {
+        return error(StatusCode::BAD_REQUEST, "'seen' must be a version.");
+    };
+    if let Err(problem) = settings::write(&app.folder.join(NEWS), &json!({"seen": seen})) {
+        return read_error(format!("Could not save the setting: {problem}"));
+    }
+    app.update(|live| live.preferences.news_seen = Some(seen.into()));
+    Json(json!({"seen": seen})).into_response()
 }
 
 async fn set_text_size(State(app): State<Shared>, Body(body): Body) -> Response {
@@ -260,6 +297,22 @@ mod tests {
         fs::remove_file(folder.join(WELCOME)).unwrap();
         assert!(!Preferences::load(&folder).welcome, "an older install");
         assert!(!folder.join(WELCOME).exists());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn whats_new_is_for_an_update_not_for_a_new_player() {
+        let folder = settings::test_folder();
+        let seen = || Preferences::load(&folder).news_seen;
+        assert_eq!(seen().as_deref(), Some(crate::app_log::version()));
+        assert_eq!(seen().as_deref(), Some(crate::app_log::version()), "still, at the next start");
+        // Settings from a version without WHAT'S NEW, WELCOME closed.
+        fs::remove_file(folder.join(NEWS)).unwrap();
+        assert_eq!(seen(), None);
+        for (saved, expected) in [(json!({"seen": "2.1.0"}), Some("2.1.0")), (json!({"seen": "soon"}), None), (json!([]), None)] {
+            settings::write(&folder.join(NEWS), &saved).unwrap();
+            assert_eq!(seen().as_deref(), expected);
+        }
         fs::remove_dir_all(folder).unwrap();
     }
 

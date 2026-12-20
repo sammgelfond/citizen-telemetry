@@ -179,6 +179,7 @@ impl Live {
             "appTheme": self.preferences.theme,
             "textSize": self.preferences.text_size,
             "welcome": self.preferences.welcome,
+            "whatsNewSeen": self.preferences.news_seen,
             "animations": self.preferences.animations,
             "missions": *missions::with_tracked_contract(&self.missions, &self.values),
             "injuries": injuries::view(&self.injuries, &self.injuries_cleared),

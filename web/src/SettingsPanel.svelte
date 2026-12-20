@@ -34,6 +34,7 @@
     logAvailable,
     ontogglelog,
     onwelcome,
+    onnews,
     textSizeId,
     ontextsize,
     animations,
@@ -69,6 +70,8 @@
     ontogglelog: () => void;
     /** Opens the WELCOME screen (first-start checks) again. */
     onwelcome: () => void;
+    /** Opens WHAT'S NEW, the recap of the last version, again. */
+    onnews: () => void;
     textSizeId: TextSizeId;
     ontextsize: (id: TextSizeId) => void;
     /** ANIMATIONS: panels, tabs, the cards powering up and flashing on game events. */
@@ -611,6 +614,14 @@
                 <a class="button" href={update.page} target="_blank" rel="noreferrer">RELEASE PAGE</a>
               {/if}
             </div>
+          </div>
+
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-name">What's new</span>
+              <span class="setting-hint">What the last big version changed, and its new ready-made cockpit panels if you still have the old ones.</span>
+            </div>
+            <button class="button" onclick={onnews}>SHOW WHAT'S NEW</button>
           </div>
 
           <label class="setting">

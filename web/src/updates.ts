@@ -15,7 +15,7 @@ export type UpdateState = {
 };
 
 const STATUSES: UpdateStatus[] = ["idle", "checking", "up-to-date", "downloading", "ready", "available", "error"];
-const RELEASES = "https://github.com/sammgelfond/citizen-telemetry/releases";
+export const RELEASES = "https://github.com/sammgelfond/citizen-telemetry/releases";
 
 export function parseUpdate(raw: unknown): UpdateState | null {
   if (typeof raw !== "object" || raw === null) return null;

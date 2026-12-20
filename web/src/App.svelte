@@ -67,6 +67,8 @@
   import SettingsPanel from "./SettingsPanel.svelte";
   import type { SettingsSectionId } from "./settingsSections";
   import WelcomeScreen from "./WelcomeScreen.svelte";
+  import { RECAPS, unseenRecaps, type Recap } from "./whatsNew";
+  import WhatsNewScreen from "./WhatsNewScreen.svelte";
   import { applyAppTheme, appTheme, DEFAULT_APP_THEME } from "./appThemes";
   import { applyTextSize, textSize, type TextSizeId } from "./textSize";
   import { cardFlashes, motionMode, type CardFlash, type FlashTone } from "./motion";
@@ -513,6 +515,9 @@
   /** WELCOME: the first-start screen (the state's `welcome`), PC main window only. */
   let welcome = false;
   let welcomeSaving = 0;
+  /** WHAT'S NEW: the recaps shown (none: closed), PC main window only. The state says once which version was seen last. */
+  let news: readonly Recap[] = [];
+  let newsKnown = false;
   let shipProfile: ShipProfileState = parseShipProfile(null);
   let runningMacro: RunningMacro | null = null;
   /** Missions from the game's Game.log (server side), for the MISSIONS card. */
@@ -747,7 +752,7 @@
     if (clientMode !== "pc" || !windowsAvailable) return;
     // An Esc that closes a menu, a drag or the full dashboard does only that.
     const usedElsewhere =
-      event.defaultPrevented || (event.key === "Escape" && (dashboardFull || showAddMenu || showSettings || welcome || gridInteraction !== null || document.querySelector(":popover-open") !== null));
+      event.defaultPrevented || (event.key === "Escape" && (dashboardFull || showAddMenu || showSettings || welcome || news.length > 0 || gridInteraction !== null || document.querySelector(":popover-open") !== null));
     const want = fullscreenKey(event.key, usedElsewhere, windowFullscreen);
     if (want === null) return;
     event.preventDefault();
@@ -1057,6 +1062,10 @@
         dashboardAutoSwitch = message.dashboardAutoSwitch !== false;
         if (cockpitAutoSaving === 0) cockpitAutoSwitch = message.cockpitAutoSwitch !== false;
         if (welcomeSaving === 0) welcome = message.welcome === true;
+        if (!newsKnown && message.whatsNewSeen !== undefined) {
+          newsKnown = true;
+          news = unseenRecaps(typeof message.whatsNewSeen === "string" ? message.whatsNewSeen : null);
+        }
         if (animationsSaving === 0 && typeof message.animations === "boolean" && message.animations !== animationsEnabled) showAnimations(message.animations);
         if (!isPhone && textSizeSaving === 0 && textSize(message.textSize) !== textSizeId) showTextSize(textSize(message.textSize));
         if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
@@ -2139,6 +2148,21 @@
     }
   }
 
+  /** CLOSE: these recaps are not shown again unasked. */
+  async function closeNews(): Promise<void> {
+    news = [];
+    try {
+      const response = await fetch("/api/whats-new", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seen: RECAPS[0].version })
+      });
+      if (!response.ok) console.warn(`Could not save that WHAT'S NEW was seen (HTTP ${response.status}).`);
+    } catch (problem) {
+      console.warn("Could not save that WHAT'S NEW was seen.", problem);
+    }
+  }
+
   function disconnectTelemetry(): void {
     send("disconnect");
   }
@@ -2408,6 +2432,7 @@
     logAvailable={socketConnected}
     ontogglelog={toggleLog}
     onwelcome={() => { showSettings = false; void setWelcome(true); }}
+    onnews={() => { showSettings = false; news = RECAPS.slice(0, 1); }}
     {textSizeId}
     ontextsize={(id) => void setTextSize(id)}
     animations={animationsEnabled}
@@ -2427,6 +2452,8 @@
     onphone={() => (showPhonePanel = true)}
     onclose={() => void setWelcome(false)}
   />
+{:else if news.length > 0 && clientMode === "pc" && !detachedView && !showPhonePanel && !showSettings}
+  <WhatsNewScreen recaps={news} cockpitBusy={cockpitDirty} onclose={() => void closeNews()} />
 {/if}
 
 {#snippet viewSwitch()}
