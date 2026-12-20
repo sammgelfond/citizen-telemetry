@@ -364,6 +364,8 @@ impl MissionTracker {
                 };
                 self.mission(&found["id"]).end(state, time);
             }
+        } else if body.contains("<MED BED HEAL>") {
+            self.injuries.surgery(body);
         } else if body.contains("<SystemQuit>") {
             self.closed = true;
         }
@@ -582,5 +584,23 @@ mod tests {
         for line in ["", "<", "2030", "<2030-01-01T10:00:00>", "<2030-01-01TZ>", "<2030-01-0éT10Z>", "<2030-01-01 10:00Z>", "<EM4>x"] {
             assert_eq!(timestamp(line), None, "{line}");
         }
+    }
+
+    #[test]
+    fn a_medical_bed_surgery_treats_the_injuries_of_the_log() {
+        let mut tracker = MissionTracker::default();
+        let zero = "MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]";
+        for (time, part) in [("10:00:01", "Torso"), ("10:00:02", "Left arm")] {
+            let text = format!("Minor Injury Detected - {part} - Tier 3 Treatment Required: ");
+            tracker.feed(&format!("<2030-01-01T{time}.000Z> [Notice] {NOTIFICATION_START}{text}\" [7] to queue. New queue size: 1, {zero}"));
+        }
+        assert_eq!(tracker.injuries.snapshot().len(), 2);
+        tracker.feed(
+            "<2030-01-01T10:00:09.000Z> [Notice] <MED BED HEAL> Actor: TestPilot (Non-Authoritative CLIENT: TestPilot) | \
+             [CEntityComponentMedBed::HandleComponentEvent:1101] | -> Perform surgery event Success, med bed name: Bed_Test, \
+             vehicle name: @vehicle_Test, head: false torso: true leftArm: true rightArm: false leftLeg: false rightLeg: false \
+             [Team_ActorFeatures][Actor]",
+        );
+        assert!(tracker.injuries.snapshot().is_empty());
     }
 }

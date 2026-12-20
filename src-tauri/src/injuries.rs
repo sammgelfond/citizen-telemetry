@@ -1,8 +1,8 @@
 //! Injuries the game announces in Game.log, for the ON FOOT STATUS card.
 //!
-//! The log says when an injury starts, not when it is treated: this is the last one announced for each part
-//! of the body. A death or a respawn (telemetry events) starts a new body, a new log starts with none, and
-//! the player can clear one by hand. The texts are in the game's language: only English is read.
+//! The log says when an injury starts, and a medical bed's surgery says which parts it treated (a medgun or a
+//! medpen says nothing): this is the last one announced for each part of the body, until treated. A death or a
+//! respawn (telemetry events) starts a new body, a new log starts with none, and the player can clear one by hand. The texts are in the game's language: only English is read.
 
 use std::{collections::HashMap, sync::LazyLock};
 
@@ -14,6 +14,14 @@ use crate::{
     frame::Values,
     server::{Body, Failure, Shared},
 };
+
+/// "<MED BED HEAL> Actor: NAME (Non-Authoritative CLIENT: NAME) | … Perform surgery event Success, …, head: false
+/// torso: true leftArm: true …": the parts, in the order of BODY_PARTS.
+static SURGERY: LazyLock<Regex> = LazyLock::new(|| {
+    let parts = ["head", "torso", "leftArm", "rightArm", "leftLeg", "rightLeg"].map(|part| format!(r"\b{part}: (true|false)\b"));
+    let pattern = format!(r"Actor: (\S+) \(Non-Authoritative CLIENT: (\S+)\).*\bPerform surgery event Success\b.*?{}", parts.join(r"\s*"));
+    Regex::new(&pattern).expect("a valid pattern")
+});
 
 /// Keep in step with PART_NAMES in web/src/injuries.ts.
 pub const BODY_PARTS: [&str; 6] = ["head", "torso", "left-arm", "right-arm", "left-leg", "right-leg"];
@@ -58,6 +66,16 @@ impl InjuryTracker {
             Some(known) => *known = injury,
             None => self.0.push(injury),
         }
+    }
+
+    /// A `<MED BED HEAL>` line: the parts its surgery treated, when the patient is this PC's player.
+    pub fn surgery(&mut self, line: &str) {
+        let Some(found) = SURGERY.captures(line) else { return };
+        if found[1] != found[2] {
+            return;
+        }
+        let treated: Vec<_> = BODY_PARTS.into_iter().zip(3..).filter(|(_, group)| &found[*group] == "true").map(|(part, _)| part).collect();
+        self.0.retain(|injury| !treated.contains(&injury.part));
     }
 
     /// Newest first.
@@ -154,6 +172,29 @@ mod tests {
         assert_eq!(parts(&tracker), [("left-arm", 1)]);
         tracker.notification("No Injury Detected", None);
         assert!(parts(&tracker).is_empty());
+    }
+
+    #[test]
+    fn a_medical_bed_treats_the_parts_it_names_for_this_player_only() {
+        let surgery = |actor: &str, client: &str, torso: bool, left_arm: bool| {
+            format!(
+                "<MED BED HEAL> Actor: {actor} (Non-Authoritative CLIENT: {client}) | [CEntityComponentMedBed::HandleComponentEvent:1101] | \
+                 -> Perform surgery event Success, med bed name: Bed_Test, vehicle name: @vehicle_Test, head: false torso: {torso} \
+                 leftArm: {left_arm} rightArm: false leftLeg: false rightLeg: false [Team_ActorFeatures][Actor]"
+            )
+        };
+        let mut tracker = InjuryTracker::default();
+        tracker.notification("Minor Injury Detected - Torso - Tier 3", Some("1"));
+        tracker.notification("Minor Injury Detected - Left arm - Tier 3", Some("2"));
+        tracker.notification("Severe Injury Detected - Head - Tier 1", Some("3"));
+        tracker.surgery(&surgery("Someone", "TestPilot", true, true));
+        assert_eq!(parts(&tracker).len(), 3, "another patient");
+        tracker.surgery(&surgery("TestPilot", "TestPilot", true, false));
+        assert_eq!(parts(&tracker), [("head", 1), ("left-arm", 3)]);
+        tracker.surgery(&surgery("TestPilot", "TestPilot", false, true).replace("Success", "Failure"));
+        assert_eq!(parts(&tracker), [("head", 1), ("left-arm", 3)]);
+        tracker.surgery(&surgery("TestPilot", "TestPilot", false, true));
+        assert_eq!(parts(&tracker), [("head", 1)]);
     }
 
     #[test]
