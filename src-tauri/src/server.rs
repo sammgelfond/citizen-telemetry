@@ -370,9 +370,14 @@ impl App {
         });
     }
 
+    /// The branch whose Game.log is followed.
+    pub fn followed_branch(&self) -> Option<PathBuf> {
+        self.live().branch.clone()
+    }
+
     /// What the followed branch's files say, once read.
     pub fn branch_tables(&self) -> Option<Arc<Tables>> {
-        let branch = self.live().branch.clone()?;
+        let branch = self.followed_branch()?;
         self.tables.get(&branch)
     }
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import BlueprintsView from "./BlueprintsView.svelte";
   import { copyText } from "./clipboard";
   import {
     amountText,
@@ -107,7 +108,8 @@
   const sessions = $derived(filterSessions(all, filter, shipName));
   const totals = $derived(logbookTotals(sessions));
   const blueprints = $derived(blueprintsOf(sessions));
-  let blueprintsOpen = $state(false);
+  /** SESSIONS, or BLUEPRINTS: those received and those still to get. */
+  let page = $state<"sessions" | "blueprints">("sessions");
   const visible = $derived(sessions.slice(0, shown));
   const months = $derived(monthGroups(visible));
 
@@ -201,9 +203,15 @@
       <p>EVERY SESSION · READ FROM THE GAME'S LOGS</p>
       <h2>LOGBOOK</h2>
     </div>
-    {#if totals.first && totals.last}
-      <span>{shortDate.format(new Date(totals.first))} → {shortDate.format(new Date(totals.last))}</span>
-    {/if}
+    <div class="heading-end">
+      {#if page === "sessions" && totals.first && totals.last}
+        <span>{shortDate.format(new Date(totals.first))} → {shortDate.format(new Date(totals.last))}</span>
+      {/if}
+      <div class="branch-switch page-switch" role="tablist" aria-label="Logbook page">
+        <button role="tab" aria-selected={page === "sessions"} class:active={page === "sessions"} onclick={() => (page = "sessions")}>SESSIONS</button>
+        <button role="tab" aria-selected={page === "blueprints"} class:active={page === "blueprints"} onclick={() => (page = "blueprints")}>BLUEPRINTS</button>
+      </div>
+    </div>
   </header>
 
   {#if status?.importing}
@@ -214,6 +222,9 @@
   {/if}
   {#if loadError}<p class="logbook-error" role="alert">{loadError}</p>{/if}
 
+  {#if page === "blueprints"}
+    <BlueprintsView sessions={all} />
+  {:else}
   {#if all.length > 0}
     <div class="logbook-filters" role="group" aria-label="Sessions shown">
       {#if branches.length > 1}
@@ -257,11 +268,9 @@
       <div><b>{totals.missions.failed} · {totals.missions.abandoned}</b><span>FAILED · ABANDONED</span></div>
       <button
         class="blueprints-tile"
-        title="Received in these sessions, each counted once. Click for the list"
-        aria-expanded={blueprintsOpen && blueprints.length > 0}
-        disabled={blueprints.length === 0}
-        onclick={() => (blueprintsOpen = !blueprintsOpen)}
-      ><b>{blueprints.length}</b><span>BLUEPRINTS{blueprints.length ? (blueprintsOpen ? " ▴" : " ▾") : ""}</span></button>
+        title="Received in these sessions, each counted once. Click for those received and those still to get"
+        onclick={() => (page = "blueprints")}
+      ><b>{blueprints.length}</b><span>BLUEPRINTS ›</span></button>
       <div><b>{totals.quantum}</b><span>QUANTUM JUMPS</span></div>
       <div><b>{totals.lost}</b><span>SHIPS LOST</span></div>
       <div class="wide" title="Purchases and sales asked at the terminals: one the game refused still counts"><b>{amountText(totals.spent)} · {amountText(totals.sold)}</b><span>aUEC SPENT · SOLD</span></div>
@@ -276,17 +285,6 @@
           </div>
       {/if}
     </section>
-
-    {#if blueprintsOpen && blueprints.length}
-      <section class="blueprint-list session-detail" aria-label="Blueprints received">
-        <h3>BLUEPRINTS RECEIVED</h3>
-        <ul>
-          {#each blueprints as blueprint (blueprint.name)}
-            <li><span>{blueprint.name}</span><small class="from">{blueprint.mission ? `${blueprint.mission} · ` : ""}{shortDate.format(new Date(blueprint.at))}</small></li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
 
     {#each months as month (month.key)}
       <section class="logbook-month" aria-label={monthLabel(month.key)}>
@@ -422,6 +420,7 @@
   {:else if !loadError}
     <p class="logbook-progress">LOADING…</p>
   {/if}
+  {/if}
 </div>
 
 <style>
@@ -441,9 +440,17 @@
     border-bottom: 1px solid var(--edge-soft);
   }
 
-  .logbook-heading div {
+  .logbook-heading > div:first-child {
     display: grid;
     gap: 5px;
+  }
+
+  .heading-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: end;
+    gap: 8px 14px;
   }
 
   .logbook-heading p,
@@ -599,12 +606,11 @@
     text-align: left;
   }
 
-  .blueprints-tile:enabled {
+  .blueprints-tile {
     cursor: pointer;
   }
 
-  .blueprints-tile:enabled:hover,
-  .blueprints-tile[aria-expanded="true"] {
+  .blueprints-tile:hover {
     border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
   }
 
@@ -832,18 +838,6 @@
     color: var(--accent);
     font: 600 0.62rem var(--font-mono);
     letter-spacing: 0.1em;
-  }
-
-  .blueprint-list {
-    padding-top: 0;
-    border: 1px solid var(--edge-soft);
-    border-radius: calc(5px * var(--round));
-    background: color-mix(in srgb, var(--background) 30%, var(--panel));
-  }
-
-  .blueprint-list ul {
-    max-height: 340px;
-    overflow: auto;
   }
 
   .detail-top {

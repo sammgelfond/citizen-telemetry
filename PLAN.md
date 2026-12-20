@@ -116,6 +116,8 @@ work, no new default over a layout the player saved.
       default. Its export could be imported too (not asked for yet).
 - [x] (2026-12-20, after 2.1.0) Double taps: one press of a button sends the two taps of a bind that is a double tap in the
       game. Tried in game by the player (LIVE 5.0).
+- [x] (2026-12-20, after 2.1.0) LOGBOOK → BLUEPRINTS: received, and still to get (what missions give, read from the game's
+      database). Tried in the real app with the player's game files (read only); to see: a blueprint received while it is open.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

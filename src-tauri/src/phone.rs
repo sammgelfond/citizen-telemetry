@@ -31,7 +31,7 @@ use tokio::{
 };
 
 use crate::{
-    cockpit, logbook, packs, press,
+    cockpit, game_tables, logbook, packs, press,
     server::{self, Body, Failure, Shared, error},
     settings, ship_images,
 };
@@ -393,6 +393,7 @@ fn router(app: Shared) -> Router {
         .route("/api/ship-image/{name}", get(ship_images::get_picture))
         .route("/api/cockpit-images/{name}", get(packs::get_picture))
         .route("/api/logbook", get(logbook::get_logbook))
+        .route("/api/blueprints", get(game_tables::get_blueprints))
         .route_layer(middleware::from_fn_with_state(app.clone(), paired_only))
         // What follows is open to a phone not paired yet.
         .route("/api/remote/whoami", get(who_am_i))
@@ -838,7 +839,7 @@ mod tests {
     /// Every route of the sources is tried: a new one is closed to phones unless it is listed here.
     #[tokio::test]
     async fn a_phone_reaches_nothing_else() {
-        const OPEN: [(&str, &str); 9] = [
+        const OPEN: [(&str, &str); 10] = [
             ("GET", "/ws"),
             ("GET", "/api/grid"),
             ("GET", "/api/controls"),
@@ -846,6 +847,7 @@ mod tests {
             ("GET", "/api/ship-image/{name}"),
             ("GET", "/api/cockpit-images/{name}"),
             ("GET", "/api/logbook"),
+            ("GET", "/api/blueprints"),
             ("GET", "/api/remote/whoami"),
             ("POST", "/api/remote/pair"),
         ];

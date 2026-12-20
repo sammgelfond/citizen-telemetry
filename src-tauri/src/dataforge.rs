@@ -63,7 +63,7 @@ struct Class<'a> {
 }
 
 /// An instance: its class and where it is.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Instance {
     pub class: u32,
     at: usize,
