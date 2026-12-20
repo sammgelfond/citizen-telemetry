@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import { copyText } from "./clipboard";
   import {
     amountText,
     branchTone,
@@ -7,6 +8,7 @@
     durationText,
     endText,
     filterSessions,
+    gainText,
     isEmpty,
     LOGBOOK_PAGE,
     logbookBranches,
@@ -130,23 +132,6 @@
   async function copySession(session: LogbookSession, style: TextStyle) {
     const done = await copyText(sessionText(session, style, shipName));
     copied = { id: session.id, text: done ? "COPIED: PASTE IT WITH CTRL+V" : "COULD NOT COPY", failed: !done };
-  }
-
-  async function copyText(text: string): Promise<boolean> {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // The phone's page has no clipboard: a browser only gives it to a secure address.
-      const area = document.createElement("textarea");
-      area.value = text;
-      area.style.cssText = "position: fixed; opacity: 0;";
-      document.body.append(area);
-      area.select();
-      const done = document.execCommand("copy");
-      area.remove();
-      return done;
-    }
   }
 
   const dayFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric" });
@@ -324,7 +309,7 @@
               {#if open}
                 <div class="session-detail">
                   <div class="detail-top">
-                    <p class="end">{endText(session)}{session.universe ? "" : " · NEVER JOINED THE UNIVERSE"}</p>
+                    <p class="end">{endText(session)}{session.universe ? "" : " · NEVER JOINED THE UNIVERSE"}{#if session.gain !== null}<span title="Your balance at the end of the session, less the one at its start">{` · ${gainText(session.gain)} aUEC`}</span>{/if}</p>
                     {#if copied?.id === session.id}<span class={`note-message tone-${copied.failed ? "error" : "good"}`} role="status">{copied.text}</span>{/if}
                     <button class="button" title="With Discord's bold, lists and emoji" onclick={() => copySession(session, "discord")}>COPY FOR DISCORD</button>
                     <button class="button" title="Plain text, for anywhere else" onclick={() => copySession(session, "plain")}>COPY AS TEXT</button>
@@ -402,7 +387,7 @@
     {#if shown < sessions.length}
       <button class="button more" onclick={() => (shown += LOGBOOK_PAGE)}>SHOW {Math.min(LOGBOOK_PAGE, sessions.length - shown)} OLDER SESSIONS</button>
     {/if}
-    <p class="logbook-footnote">Ships, missions, jumps and shop requests as the game logs them. Mission rewards in aUEC are not in the logs. Nothing leaves this PC.</p>
+    <p class="logbook-footnote">Ships, missions, jumps and shop requests as the game logs them. aUEC won or spent: from the game's telemetry, for the sessions played with this app open. Nothing leaves this PC.</p>
   {:else if !loadError}
     <p class="logbook-progress">LOADING…</p>
   {/if}

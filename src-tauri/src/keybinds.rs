@@ -176,7 +176,9 @@ fn parse_input(text: &str) -> Result<Value, String> {
     if names.iter().any(|name| name.starts_with("mouse")) {
         return Err("Mouse button: cannot be sent.".into());
     }
-    let main = names.pop().unwrap_or_default();
+    // The game writes the modifier on either side: "lalt+f4", but also "f5+lalt".
+    let place = names.iter().rposition(|name| modifier(name).is_none()).unwrap_or(names.len() - 1);
+    let main = names.remove(place);
     let mut key = json!({"ctrl": false, "shift": false, "alt": false});
     for name in names {
         let (both, right) = modifier(name).ok_or_else(|| format!("Unknown key '{name}'."))?;
@@ -413,6 +415,16 @@ mod tests {
                 assert_eq!(answer, case["answer"], "{} ({time})", case["name"]);
             }
             fs::remove_dir_all(root).unwrap();
+        }
+    }
+
+    #[test]
+    fn the_modifier_comes_first_or_last() {
+        for (before, after) in [("kb1_lalt+f5", "kb1_f5+lalt"), ("kb1_lshift+u", "kb1_u+lshift"), ("kb1_ralt+k", "kb1_ralt+K")] {
+            assert_eq!(parse_input(before).unwrap(), parse_input(after).unwrap());
+        }
+        for bad in ["kb1_lalt", "kb1_lalt+lshift", "kb1_a+b", "kb1_mouse1+lalt", "kb1_ "] {
+            assert!(parse_input(bad).is_err(), "{bad}");
         }
     }
 

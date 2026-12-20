@@ -39,6 +39,8 @@ export type LogbookSession = {
   purchases: { shop: string; item: string; quantity: number; price: number }[];
   sales: { shop: string; quantity: number; amount: number }[];
   note: string;
+  /** aUEC won or spent, from the telemetry; null when the app did not receive it. */
+  gain: number | null;
   /** Time in the universe, without the gaps between two starts. */
   playedMs: number;
   /** Oldest first: several when the player came straight back after a crash or Alt+F4. */
@@ -46,7 +48,7 @@ export type LogbookSession = {
 };
 
 /** The session of the log followed now, for MY SESSION. `missions`: the completed ones. */
-export type SessionSummary = { started: string; ended: string; quantum: number; missions: number };
+export type SessionSummary = { started: string; ended: string; quantum: number; missions: number; gain: number | null };
 
 export type LogbookStatus = {
   revision: number;
@@ -65,6 +67,7 @@ const MISSION_ENDS: readonly MissionEnd[] = ["active", "completed", "failed", "a
 
 const text = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
 const count = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0);
+const signed = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const record = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -123,6 +126,7 @@ function parseSession(raw: unknown): LogbookSession | null {
       return { shop: text(sale.shop) ?? "", quantity: count(sale.quantity), amount: count(sale.amount) };
     }),
     note,
+    gain: signed(entry.gain),
     playedMs,
     starts: [{ id, ...inside, playedMs, end, note }]
   };
@@ -157,6 +161,7 @@ function joinTwo(before: LogbookSession, after: LogbookSession): LogbookSession 
     purchases: [...before.purchases, ...after.purchases],
     sales: [...before.sales, ...after.sales],
     note: [before.note, after.note].filter(Boolean).join("\n\n"),
+    gain: before.gain === null ? after.gain : before.gain + (after.gain ?? 0),
     playedMs: before.playedMs + after.playedMs,
     starts: [...before.starts, ...after.starts]
   };
@@ -208,7 +213,7 @@ export function parseLogbookStatus(raw: unknown): LogbookStatus | null {
     revision: data.revision,
     sessions: count(data.sessions),
     importing: typeof importing.total === "number" ? { done: count(importing.done), total: count(importing.total) } : null,
-    session: started && ended ? { started, ended, quantum: count(session.quantum), missions: count(session.missions) } : null
+    session: started && ended ? { started, ended, quantum: count(session.quantum), missions: count(session.missions), gain: signed(session.gain) } : null
   };
 }
 
@@ -231,6 +236,11 @@ export function amountText(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)} M`;
   if (value >= 10_000) return `${(value / 1_000).toFixed(1)} K`;
   return Math.round(value).toLocaleString("en-US");
+}
+
+/** 125000 -> "+125,000", -4000 -> "−4,000", 0 -> "0". */
+export function gainText(gain: number): string {
+  return `${gain > 0 ? "+" : gain < 0 ? "−" : ""}${Math.abs(gain).toLocaleString("en-US")}`;
 }
 
 export type MissionCounts = Record<MissionEnd, number>;
@@ -343,6 +353,14 @@ export function isEmpty(session: LogbookSession): boolean {
   return session.quantum === 0 && [ships, lost, missions, purchases, sales].every((list) => list.length === 0);
 }
 
+/** Long enough to look back at, even with nothing in the log. */
+const TOLD_MS = 10 * 60 * 1000;
+
+/** The summary when the game quits: not for the menus, nor a short visit where nothing happened. */
+export function worthTelling(session: LogbookSession): boolean {
+  return session.universe && (session.playedMs >= TOLD_MS || !isEmpty({ ...session, live: false }));
+}
+
 /** The branches in the logbook, LIVE first, then by name. */
 export function logbookBranches(sessions: readonly LogbookSession[]): string[] {
   const branches = [...new Set(sessions.map((session) => session.branch).filter(Boolean))];
@@ -431,6 +449,7 @@ export function sessionText(session: LogbookSession, style: TextStyle, nameOf: (
   const sold = session.sales.reduce((sum, sale) => sum + sale.amount, 0);
   if (spent) tail.push(`${bold("Spent:")} ${amountText(spent)} aUEC`);
   if (sold) tail.push(`${bold("Sold:")} ${amountText(sold)} aUEC`);
+  if (session.gain) tail.push(`${bold("Balance:")} ${gainText(session.gain)} aUEC`);
 
   // The same contract done several times takes one line.
   const missions = new Map<string, number>();

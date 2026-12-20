@@ -1,5 +1,5 @@
 //! The LOGBOOK: one entry per game session, read from Star Citizen's Game.log files (read only), and the
-//! player's notes, in `logbook.json`.
+//! player's notes, in `logbook.json`. The log says nothing of the mission rewards: the balance comes from the telemetry.
 //!
 //! The game keeps each session's log in `logbackups`, so past sessions fill in too. Only technical lines are
 //! read, never the localized texts, except the mission titles. The log also holds the player's name, ids,
@@ -313,6 +313,8 @@ pub fn past_logs(folders: &[PathBuf]) -> Vec<(&'static str, PathBuf)> {
 struct Book {
     sessions: BTreeMap<String, Value>,
     notes: BTreeMap<String, String>,
+    /// aUEC, by session: the first balance the game sent, and the last.
+    balances: BTreeMap<String, (i64, i64)>,
     revision: u64,
     /// (done, total) while the history is read.
     importing: Option<(usize, usize)>,
@@ -360,11 +362,18 @@ impl Book {
         };
         let sessions = data["sessions"].as_array().into_iter().flatten();
         let notes = data["notes"].as_object().into_iter().flatten();
+        let balances = data["balances"].as_object().into_iter().flatten();
         Self {
             sessions: sessions.filter_map(|entry| Some((entry["id"].as_str()?.to_owned(), entry.clone()))).collect(),
             notes: notes.filter_map(|(id, note)| Some((id.clone(), note.as_str()?.to_owned()))).collect(),
+            balances: balances.filter_map(|(id, pair)| Some((id.clone(), (pair[0].as_i64()?, pair[1].as_i64()?)))).collect(),
             ..Self::default()
         }
+    }
+
+    /// What the player won or spent in this session; None when the app was not receiving the telemetry.
+    fn gain(&self, id: &str) -> Option<i64> {
+        self.balances.get(id).map(|(first, last)| last.saturating_sub(*first))
     }
 
     fn by_start(&self) -> Vec<(&String, &Value)> {
@@ -416,6 +425,9 @@ impl Book {
             let mut texts: Vec<String> = self.notes.remove(keep).into_iter().collect();
             for other in others {
                 self.sessions.remove(other);
+                if let Some(balance) = self.balances.remove(other) {
+                    self.balances.entry(keep.clone()).or_insert(balance);
+                }
                 texts.extend(self.notes.remove(other).filter(|text| !texts.contains(text)));
             }
             if !texts.is_empty() {
@@ -460,7 +472,7 @@ impl Logbook {
             let mut book = self.book();
             book.changed = false;
             let sessions: Vec<_> = book.by_start().into_iter().map(|(_, entry)| entry).collect();
-            json!({"format": FORMAT, "version": 1, "sessions": sessions, "notes": book.notes}).to_string()
+            json!({"format": FORMAT, "version": 1, "sessions": sessions, "notes": book.notes, "balances": book.balances}).to_string()
         };
         settings::write_bytes(&self.path, text.as_bytes()).inspect_err(|_| self.book().changed = true)
     }
@@ -494,6 +506,26 @@ impl Logbook {
         if save {
             let _ = self.save(); // tried again at the next change
         }
+    }
+
+    /// The player's aUEC in a frame: 64 bits, so protobuf's JSON writes it as text. Saved with the live session.
+    pub fn follow_balance(&self, balance: Option<&Value>) {
+        let balance = balance.and_then(|balance| balance.as_i64().or_else(|| balance.as_str()?.parse().ok()));
+        // 0 is also what the game sends before it knows.
+        let Some(balance) = balance.filter(|balance| *balance > 0) else { return };
+        self.change(|book| {
+            let Some(id) = book.live.clone() else { return false };
+            // Not the menus, nor a log the game has finished with.
+            if !book.sessions.get(&id).is_some_and(|entry| is_live(entry) && entry["universe"] == true && entry["quit"] != true) {
+                return false;
+            }
+            let (first, last) = book.balances.get(&id).copied().unwrap_or((balance, 0));
+            if last == balance {
+                return false;
+            }
+            book.balances.insert(id, (first, balance));
+            true
+        });
     }
 
     /// Read the past sessions that are not in the logbook yet, or were read by an older reader or while they
@@ -538,12 +570,13 @@ impl Logbook {
     pub fn status(&self) -> Value {
         let book = self.book();
         // MY SESSION on the dashboard: the log followed now.
-        let session = book.live.as_ref().and_then(|id| book.sessions.get(id)).map(|entry| {
+        let session = book.live.as_ref().and_then(|id| Some((id, book.sessions.get(id)?))).map(|(id, entry)| {
             let missions = entry["missions"].as_array().map_or(0, |missions| {
                 missions.iter().filter(|mission| mission["state"] == "completed").count()
             });
             json!({
                 "started": entry["started"], "ended": entry["ended"], "quantum": entry["quantum"], "missions": missions,
+                "gain": book.gain(id),
             })
         });
         json!({
@@ -562,6 +595,7 @@ impl Logbook {
             entry["unclosed"] = (is_live(&entry) && !followed).into();
             entry["live"] = (is_live(&entry) && followed).into();
             entry["note"] = json!(book.notes.get(id).map_or("", String::as_str));
+            entry["gain"] = json!(book.gain(id));
             entry
         });
         let sessions: Vec<_> = sessions.collect();
@@ -816,6 +850,37 @@ mod tests {
         assert_eq!(flags(&logbook), [(false, false), (false, true)], "the finished entry stays");
         assert_eq!(ids(&logbook).len(), 2);
         fs::remove_dir_all(game).unwrap();
+    }
+
+    #[test]
+    fn the_balance_of_the_session_being_played() {
+        let folder = settings::test_folder();
+        let path = folder.join("logbook.json");
+        let logbook = book(&path);
+        let gain = |logbook: &Logbook| logbook.status()["session"]["gain"].clone();
+        logbook.follow_balance(Some(&json!("5")));
+        assert!(logbook.book().balances.is_empty(), "no session");
+        let mut entry = live(DAYS[0], 1);
+        logbook.update_live(entry.clone());
+        logbook.follow_balance(Some(&json!("5")));
+        assert_eq!(gain(&logbook), Value::Null, "in the menus");
+        entry["universe"] = true.into();
+        logbook.update_live(entry.clone());
+        for (balance, expected) in [(json!("0"), Value::Null), (json!("125000"), json!(0)), (json!("?"), json!(0)), (json!(95000), json!(-30000)), (json!("150000"), json!(25000))] {
+            logbook.follow_balance(Some(&balance));
+            assert_eq!(gain(&logbook), expected, "{balance}");
+        }
+        logbook.follow_balance(None);
+        let revision = logbook.book().revision;
+        logbook.follow_balance(Some(&json!("150000")));
+        assert_eq!(logbook.book().revision, revision, "the same: nothing to send again");
+        entry["quit"] = true.into();
+        logbook.update_live(entry);
+        logbook.follow_balance(Some(&json!("1")));
+        assert_eq!(logbook.view()["sessions"][0]["gain"], 25000, "the game has quit");
+        logbook.close();
+        assert_eq!(book(&path).view()["sessions"][0]["gain"], 25000);
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

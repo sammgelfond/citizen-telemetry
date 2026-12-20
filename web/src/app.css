@@ -300,6 +300,15 @@ button {
   text-decoration: none;
 }
 
+.tip-strip strong {
+  flex: 0 0 auto;
+}
+
+.tip-strip span {
+  flex: 1 1 300px;
+  font-size: 0.85rem;
+}
+
 /* NEW TELEMETRY: what a game patch added, in the accent's colour rather than the update's. */
 .telemetry-strip {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));

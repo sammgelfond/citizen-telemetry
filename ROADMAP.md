@@ -59,7 +59,6 @@ The app rewritten in Rust, with everything the Python one did, and ready for Sta
 | **LOGBOOK stats** | Hours played per week, the ships you fly most, missions completed and failed by type. |
 | **Phone vibration** | A short buzz when you press a cockpit button on the phone, with a switch to turn it off. |
 | **Flight charts** | Curves of a recorded flight (speed, fuel, quantum jumps), read from RECORD TELEMETRY files. |
-| **Gains per session** | The aUEC you gained or lost in each LOGBOOK session. |
 | **Checklists** | A checklist card (take-off, landing…) whose lines tick themselves from the telemetry. |
 | **After-combat report** | A short summary once a fight is over: shields, hull, decoys and noise used. |
 | **Mission ending alert** | A sound when the time left on the mission you track runs out. |

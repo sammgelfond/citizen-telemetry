@@ -67,6 +67,16 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 - **No more false "shields low" in NAV mode.** NAV turns the shields off, and the low-shield alerts took it for damage.
   They now stay quiet in NAV, then back in SCM until the shields have charged past the alert's level. A hit while they
   charge still sounds.
+- **Cockpit buttons that use your own keys.** If you changed a key in Star Citizen, a ready-made button still pressed the
+  game's default one. COCKPIT now lists these buttons, and **USE MY KEYS** puts yours in one click; **LEAVE** keeps them as
+  they are. Only buttons still as INSERT made them are looked at, never a key you chose.
+- **A summary when you quit the game:** time played, missions, jumps, ships lost and aUEC, in a corner of the app, with **COPY
+  FOR DISCORD**. Turn it off in **⚙ SETTINGS → GAME**. A crash does not show it.
+- **LOGBOOK: aUEC won or spent** in each session, from the balance the game sends, for the sessions played with the app open.
+- **Tips for new players:** one line the first time COCKPIT, HUDS and LOGBOOK are opened. **⚙ SETTINGS → HELP → SHOW THE TIPS
+  AGAIN** brings them back.
+- **FROM GAME** takes the default keys the game writes backwards, such as Shift + U (EMERGENCY EXIT) and Alt + F5 to F7: it
+  said they could not be sent.
 - **WHAT'S NEW after an update.** The first start of a new version shows a short recap, once. If your cockpit still has the old
   ready-made panels (FLIGHT, COMBAT, SYSTEMS, SALVAGE, MINING), it offers to replace them with the new ones, or to add the new
   ones beside them. REPLACE saves the old ones as files first, and your own panels do not change. **⚙ SETTINGS → UPDATES → SHOW

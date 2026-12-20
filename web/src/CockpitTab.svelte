@@ -5,6 +5,7 @@
   import SearchSelect, { type SearchGroup, type SearchOption } from "./SearchSelect.svelte";
   import ProfileBar from "./ProfileBar.svelte";
   import GameBindPicker from "./GameBindPicker.svelte";
+  import KeyCheck from "./KeyCheck.svelte";
   import GameActionPicker from "./GameActionPicker.svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
   import LookEditor from "./LookEditor.svelte";
@@ -321,6 +322,13 @@
     } finally {
       saving = false;
     }
+  }
+
+  /** USE MY KEYS (KeyCheck): saved at once, outside the editor. */
+  async function useMyKeys(fixed: CockpitControls): Promise<boolean> {
+    const done = await saveProfile(info.profile, fixed);
+    if (done) say("These buttons now press your own keys.", "good");
+    return done;
   }
 
   async function createShipProfile(ship: string) {
@@ -1383,6 +1391,10 @@
   </div>
   {:else if remote || controls.panels.length === 0}
   <div class="cockpit-bar">{@render playTools()}</div>
+  {/if}
+
+  {#if loaded && !remote && !editing}
+    <KeyCheck controls={saved} {active} {saving} onfix={useMyKeys} />
   {/if}
 
   {#if remote}

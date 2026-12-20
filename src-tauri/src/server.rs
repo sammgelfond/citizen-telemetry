@@ -180,6 +180,8 @@ impl Live {
             "textSize": self.preferences.text_size,
             "welcome": self.preferences.welcome,
             "whatsNewSeen": self.preferences.news_seen,
+            "sessionEnd": self.preferences.session_end,
+            "tips": self.preferences.tips,
             "animations": self.preferences.animations,
             "missions": *missions::with_tracked_contract(&self.missions, &self.values),
             "injuries": injuries::view(&self.injuries, &self.injuries_cleared),
@@ -495,6 +497,11 @@ impl App {
                     app.update(|live| live.warn(NO_FRAMES_STATUS));
                 }
             });
+        }
+        if let News::Frame(values) = &news
+            && self.live().connection_number == number
+        {
+            self.logbook.follow_balance(values.get("actor.state.uec_balance"));
         }
         self.update(|live| {
             if live.connection_number != number {

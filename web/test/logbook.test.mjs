@@ -6,6 +6,7 @@ import {
   branchTone,
   durationText,
   endText,
+  gainText,
   logbookTotals,
   isEmpty,
   missionCounts,
@@ -15,7 +16,8 @@ import {
   parseLogbookStatus,
   placeName,
   playingNow,
-  sessionText
+  sessionText,
+  worthTelling
 } from "../src/logbook.ts";
 
 // Made-up sessions, shaped like GET /api/logbook.
@@ -106,6 +108,29 @@ test("words and numbers", () => {
   assert.deepEqual(missionCounts(first.missions), { active: 0, completed: 1, failed: 0, abandoned: 0, interrupted: 1, ended: 1 });
 });
 
+test("aUEC won or spent: in the copied text, and added up over restarts", () => {
+  assert.deepEqual([125000, -4000, 0].map(gainText), ["+125,000", "−4,000", "0"]);
+  const at = (minute) => new Date(Date.UTC(2026, 10, 1, 10, minute)).toISOString();
+  const start = (id, from, to, more) => ({ id, branch: "LIVE", started: at(from), ended: at(to), universe: true, ...more });
+  const read = (...sessions) => parseLogbook({ sessions }).sessions[0];
+  const gains = (first, second) => read(start("a", 0, 10, first), start("b", 12, 30, second)).gain;
+  assert.equal(gains({ gain: 1000 }, { gain: -300 }), 700);
+  assert.equal(gains({}, { gain: 5 }), 5);
+  assert.equal(gains({ gain: 5 }, { gain: "x" }), 5);
+  assert.equal(gains({}, {}), null);
+  assert.match(sessionText(read(start("a", 0, 10, { gain: 1000 })), "discord"), /\*\*Balance:\*\* \+1,000 aUEC/);
+  assert.doesNotMatch(sessionText(read(start("a", 0, 10, {})), "discord"), /Balance/);
+});
+
+test("the summary when the game quits: not for a short visit where nothing happened", () => {
+  const at = (minute) => new Date(Date.UTC(2026, 10, 1, 10, minute)).toISOString();
+  const session = (minutes, more = {}) => parseLogbook({ sessions: [{ id: "a", started: at(0), ended: at(minutes), universe: true, live: true, quit: true, ...more }] }).sessions[0];
+  assert.ok(!worthTelling(session(4)));
+  assert.ok(worthTelling(session(4, { quantum: 1 })));
+  assert.ok(worthTelling(session(25)));
+  assert.ok(!worthTelling({ ...session(25), universe: false }));
+});
+
 test("the state's logbook status", () => {
   assert.deepEqual(parseLogbookStatus({ revision: 4, sessions: 410, importing: { done: 3, total: 10 } }), {
     revision: 4,
@@ -114,7 +139,8 @@ test("the state's logbook status", () => {
     session: null
   });
   const session = { started: "2026-11-01T10:00:00.000Z", ended: "2026-11-01T11:24:00.000Z", quantum: 6, missions: 2 };
-  assert.deepEqual(parseLogbookStatus({ revision: 1, sessions: 2, importing: null, session }), { revision: 1, sessions: 2, importing: null, session });
+  assert.deepEqual(parseLogbookStatus({ revision: 1, sessions: 2, importing: null, session }), { revision: 1, sessions: 2, importing: null, session: { ...session, gain: null } });
+  assert.equal(parseLogbookStatus({ revision: 1, session: { ...session, gain: -4000 } }).session.gain, -4000);
   assert.equal(parseLogbookStatus(undefined), null);
 });
 

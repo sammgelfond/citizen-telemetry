@@ -107,6 +107,8 @@ work, no new default over a layout the player saved.
       are denser; FLIGHT is the first cockpit of a new player. One row above the pages instead of three.
 - [x] WHAT'S NEW (2026-12-20): the recap after an update, and the old ready-made panels replaced or kept. Tried in the real app
       on made-up 2.0.0 settings (hidden desktop), not yet through a real update.
+- [x] (2026-12-20) The key check in COCKPIT, the summary when the game quits with the aUEC of each session, tips for a new
+      player. Tried in the real app with a made-up game; to see in game: the balance the game sends, and a real quit.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

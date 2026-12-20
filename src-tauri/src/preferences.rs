@@ -36,6 +36,15 @@ const THEME: &str = "app-theme.json";
 const TEXT_SIZE: &str = "text-size.json";
 const WELCOME: &str = "welcome.json";
 const NEWS: &str = "whats-new.json";
+const SESSION_END: &str = "session-end.json";
+const TIPS_LEFT: &str = "tips.json";
+const KEY_CHECK: &str = "key-check.json";
+
+/// The tabs with a tip for their first opening. Keep in step with TIPS in web/src/tips.ts (a test checks it).
+const TIPS: [&str; 3] = ["cockpit", "huds", "logbook"];
+
+const MAX_LEFT: usize = 200;
+const MAX_LEFT_LENGTH: usize = 160;
 
 pub struct Preferences {
     pub dashboard_auto: bool,
@@ -46,6 +55,10 @@ pub struct Preferences {
     pub welcome: bool,
     /// The version of the last WHAT'S NEW seen; None: the player comes from a version without it.
     pub news_seen: Option<String>,
+    /// The summary when the game quits.
+    pub session_end: bool,
+    /// The tips not closed yet.
+    pub tips: Vec<&'static str>,
 }
 
 impl Preferences {
@@ -63,6 +76,8 @@ impl Preferences {
             text_size: saved(TEXT_SIZE)["size"].as_str().and_then(text_size).unwrap_or(TEXT_SIZES[0]),
             welcome: load_welcome(folder, new_player),
             news_seen: load_news(folder, new_player),
+            session_end: on(SESSION_END, "enabled"),
+            tips: load_tips(folder, new_player),
         }
     }
 }
@@ -95,6 +110,22 @@ fn load_news(folder: &Path, new_player: bool) -> Option<String> {
     saved["seen"].as_str().filter(|seen| parse_version(seen).is_some()).map(str::to_owned)
 }
 
+/// Tips are for a new player: whoever has settings already knows the tabs.
+fn load_tips(folder: &Path, new_player: bool) -> Vec<&'static str> {
+    let path = folder.join(TIPS_LEFT);
+    if new_player {
+        if let Err(problem) = settings::write(&path, &json!({"tips": TIPS})) {
+            crate::app_log::say!("Could not save the tips: {problem}");
+        }
+        return TIPS.into();
+    }
+    known_tips(&settings::read(&path).ok().flatten().unwrap_or_default()["tips"])
+}
+
+fn known_tips(tips: &Value) -> Vec<&'static str> {
+    TIPS.into_iter().filter(|tip| tips.as_array().is_some_and(|tips| tips.iter().any(|known| known == tip))).collect()
+}
+
 /// WELCOME shows to a new player until closed: not to one who already has settings here. Its file is
 /// written at once, before this run adds settings that would make it look like an older install.
 fn load_welcome(folder: &Path, new_player: bool) -> bool {
@@ -120,6 +151,9 @@ pub fn routes() -> Router<Shared> {
         .route("/api/text-size", post(set_text_size))
         .route("/api/welcome", post(set_welcome))
         .route("/api/whats-new", post(set_news_seen))
+        .route("/api/session-end", post(set_session_end))
+        .route("/api/tips", post(set_tips))
+        .route("/api/key-check", get(get_key_check).post(set_key_check))
         .route("/api/game-folder", get(get_game_folder).post(set_game_folder))
         .route("/api/game-folder/browse", post(browse_game_folder))
         .route("/api/telemetry-passphrase", get(get_passphrase).post(set_passphrase))
@@ -163,6 +197,46 @@ async fn set_news_seen(State(app): State<Shared>, Body(body): Body) -> Response 
     }
     app.update(|live| live.preferences.news_seen = Some(seen.into()));
     Json(json!({"seen": seen})).into_response()
+}
+
+async fn set_session_end(State(app): State<Shared>, Body(body): Body) -> Response {
+    set_flag(&app, &body, SESSION_END, "enabled", |preferences, on| preferences.session_end = on)
+}
+
+/// The tips still to show.
+async fn set_tips(State(app): State<Shared>, Body(body): Body) -> Response {
+    if !body["tips"].is_array() {
+        return error(StatusCode::BAD_REQUEST, "'tips' must be a list.");
+    }
+    let tips = known_tips(&body["tips"]);
+    let data = json!({"tips": tips});
+    if let Err(problem) = settings::write(&app.folder.join(TIPS_LEFT), &data) {
+        return read_error(format!("Could not save the setting: {problem}"));
+    }
+    app.update(|live| live.preferences.tips = tips);
+    Json(data).into_response()
+}
+
+/// The cockpit keys that differ from the game's and that the player left as they are (web/src/keyCheck.ts).
+async fn get_key_check(State(app): State<Shared>) -> Response {
+    let saved = settings::read(&app.folder.join(KEY_CHECK)).ok().flatten().unwrap_or_default();
+    Json(json!({"left": left_keys(&saved["left"]).unwrap_or_default()})).into_response()
+}
+
+async fn set_key_check(State(app): State<Shared>, Body(body): Body) -> Response {
+    let Some(left) = left_keys(&body["left"]) else {
+        return error(StatusCode::BAD_REQUEST, "'left' must be a list of keys.");
+    };
+    let data = json!({"left": left});
+    match settings::write(&app.folder.join(KEY_CHECK), &data) {
+        Ok(()) => Json(data).into_response(),
+        Err(problem) => read_error(format!("Could not save the setting: {problem}")),
+    }
+}
+
+fn left_keys(left: &Value) -> Option<Vec<&str>> {
+    let left = left.as_array().filter(|left| left.len() <= MAX_LEFT)?;
+    left.iter().map(|key| key.as_str().filter(|key| key.len() <= MAX_LEFT_LENGTH)).collect()
 }
 
 async fn set_text_size(State(app): State<Shared>, Body(body): Body) -> Response {
@@ -314,6 +388,28 @@ mod tests {
             assert_eq!(seen().as_deref(), expected);
         }
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn the_tips_are_for_a_new_player() {
+        let source = include_str!("../../web/src/tips.ts");
+        assert!(TIPS.iter().all(|tip| source.contains(&format!("  {tip}: \""))));
+        let folder = settings::test_folder();
+        assert_eq!(Preferences::load(&folder).tips, TIPS);
+        assert_eq!(Preferences::load(&folder).tips, TIPS, "until they are closed");
+        settings::write(&folder.join(TIPS_LEFT), &json!({"tips": ["logbook", "nope", 3]})).unwrap();
+        assert_eq!(Preferences::load(&folder).tips, ["logbook"]);
+        fs::remove_file(folder.join(TIPS_LEFT)).unwrap();
+        assert!(Preferences::load(&folder).tips.is_empty(), "an older install");
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn the_keys_left_as_they_are() {
+        assert_eq!(left_keys(&json!(["v_lights=G"])), Some(vec!["v_lights=G"]));
+        for bad in [json!(null), json!([3]), json!(["x".repeat(MAX_LEFT_LENGTH + 1)]), json!(vec!["x"; MAX_LEFT + 1])] {
+            assert_eq!(left_keys(&bad), None);
+        }
     }
 
     #[test]

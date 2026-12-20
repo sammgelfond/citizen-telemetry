@@ -1,6 +1,6 @@
 <script lang="ts">
   import { balanceText } from "./instruments";
-  import { durationText, sessionMs, type SessionSummary } from "./logbook";
+  import { durationText, gainText, sessionMs, type SessionSummary } from "./logbook";
 
   /** MY SESSION: the session being played, from Game.log, and the balance the game sends. */
   let {
@@ -14,17 +14,18 @@
     balance: unknown;
   } = $props();
 
+  const gain = $derived(session?.gain ?? null);
   const rows = $derived([
     { name: "PLAYED", text: session ? durationText(sessionMs(session)) : "—" },
     { name: "JUMPS", text: session ? String(session.quantum) : "—" },
     { name: "MISSIONS DONE", text: session ? String(session.missions) : "—" },
-    { name: "aUEC", text: balanceText(balance) ?? "—" }
+    { name: "aUEC", text: balanceText(balance) ?? "—", title: gain === null ? undefined : `${gainText(gain)} in this session` }
   ]);
 </script>
 
 <div class="session" title={session && closed ? "The last session: the game is closed" : undefined}>
   {#each rows as row (row.name)}
-    <div><span>{row.name}</span><strong>{row.text}</strong></div>
+    <div title={row.title}><span>{row.name}</span><strong>{row.text}</strong></div>
   {/each}
 </div>
 

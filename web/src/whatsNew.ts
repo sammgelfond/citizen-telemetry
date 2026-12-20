@@ -12,12 +12,12 @@ export const RECAPS: readonly Recap[] = [
   {
     version: "2.1.0",
     items: [
-      { name: "A DASHBOARD YOU CAN SHAPE", text: "EDIT LAYOUT has ready-made layouts, UNDO, FIT TO WINDOW, new cards, and another look for a card (⋯). A layout you saved does not change." },
-      { name: "SHIP & SHIELDS", text: "A big card: your ship inside its four shields. It turns orange, then red, with the hull." },
+      { name: "A DASHBOARD YOU CAN SHAPE", text: "EDIT LAYOUT has ready-made layouts, UNDO, FIT TO WINDOW, other looks (⋯) and new cards, such as a big SHIP & SHIELDS. A layout you saved does not change." },
       { name: "COCKPIT TILES", text: "Buttons with an icon, the state of the game and a second reading. EDIT PANELS → MAKE TILES turns a panel you already have into tiles." },
       { name: "READY-MADE PANELS REDONE", text: "COMPLETE is the whole ship in two pages. SALVAGE and MINING follow the order of the work. They are in EDIT PANELS → + PANEL." },
+      { name: "YOUR OWN KEYS", text: "COCKPIT tells you when a button still has the game's default key and you changed it in Star Citizen: USE MY KEYS puts yours." },
       { name: "ONE BAR AT THE TOP", text: "Tabs, LIVE light and buttons on one line. The address and CONNECT are in SETTINGS → TELEMETRY: click LIVE." },
-      { name: "A BETTER LOGBOOK", text: "Restarts joined, real playing time, a search, and COPY FOR DISCORD." },
+      { name: "A BETTER LOGBOOK", text: "Restarts joined, real playing time, aUEC won or spent, a search, COPY FOR DISCORD, and a short summary when you quit the game." },
       { name: "TEXT SIZE", text: "NORMAL, LARGE or LARGER, in SETTINGS → APPEARANCE." },
       { name: "QUIETER SHIELD ALERTS", text: "No more false “shields low” in NAV mode." }
     ]

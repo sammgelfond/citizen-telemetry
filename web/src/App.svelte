@@ -66,6 +66,8 @@
   import PhoneAccessPanel from "./PhoneAccessPanel.svelte";
   import SettingsPanel from "./SettingsPanel.svelte";
   import type { SettingsSectionId } from "./settingsSections";
+  import SessionEndCard from "./SessionEndCard.svelte";
+  import { parseTips, TIP_IDS, TIPS, type TipId } from "./tips";
   import WelcomeScreen from "./WelcomeScreen.svelte";
   import { RECAPS, unseenRecaps, type Recap } from "./whatsNew";
   import WhatsNewScreen from "./WhatsNewScreen.svelte";
@@ -518,6 +520,15 @@
   /** WHAT'S NEW: the recaps shown (none: closed), PC main window only. The state says once which version was seen last. */
   let news: readonly Recap[] = [];
   let newsKnown = false;
+  /** TIPS: the tabs whose tip was not closed yet. */
+  let tips: TipId[] = [];
+  let tipsSaving = 0;
+  /** The summary when the game quits (SETTINGS → GAME), and whether it shows now. */
+  let sessionEndEnabled = true;
+  let sessionEndSaving = 0;
+  let sessionEndShown = false;
+  /** The game was running since this window opened: only then can it quit. */
+  let gameSeen = false;
   let shipProfile: ShipProfileState = parseShipProfile(null);
   let runningMacro: RunningMacro | null = null;
   /** Missions from the game's Game.log (server side), for the MISSIONS card. */
@@ -941,6 +952,7 @@
   }
 
   $: updateNotice = clientMode === "pc" && !detachedView ? updateBanner(update, updateDismissed) : null;
+  $: tip = clientMode === "pc" && !shownTabDetached ? (tips.find((id) => id === activeTab) ?? null) : null;
   $: telemetryNotice = clientMode === "pc" && !detachedView ? newTelemetryNotice(telemetrySchema) : null;
 
   /** OK on NEW TELEMETRY: saved on the PC, so it shows again only for values newer still. */
@@ -1066,6 +1078,9 @@
           newsKnown = true;
           news = unseenRecaps(typeof message.whatsNewSeen === "string" ? message.whatsNewSeen : null);
         }
+        if (sessionEndSaving === 0) sessionEndEnabled = message.sessionEnd !== false;
+        const nextTips = parseTips(message.tips);
+        if (tipsSaving === 0 && differs(tips, nextTips)) tips = nextTips;
         if (animationsSaving === 0 && typeof message.animations === "boolean" && message.animations !== animationsEnabled) showAnimations(message.animations);
         if (!isPhone && textSizeSaving === 0 && textSize(message.textSize) !== textSizeId) showTextSize(textSize(message.textSize));
         if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
@@ -1081,6 +1096,14 @@
         const flashes = cardFlashes(previousValues, nextValues, missions.missions, missionsChanged ? nextMissions.missions : []);
         if (flashes.length) showFlashes(flashes);
         if (missionsChanged) missions = nextMissions;
+        if (!missions.available) gameSeen = false;
+        else if (!missions.gameClosed) {
+          gameSeen = true;
+          sessionEndShown = false; // back in the game
+        } else if (gameSeen) {
+          gameSeen = false;
+          sessionEndShown = sessionEndEnabled;
+        }
         const nextInjuries = parseInjuries(message.injuries);
         if (differs(injuries, nextInjuries)) injuries = nextInjuries;
         const nextItemNames = parseItemNames(message.itemNames);
@@ -2148,6 +2171,29 @@
     }
   }
 
+  async function saveChoice(path: string, body: unknown): Promise<void> {
+    try {
+      const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (problem) {
+      console.warn(`Could not save a setting (${path}).`, problem);
+    }
+  }
+
+  async function setTips(next: TipId[]): Promise<void> {
+    tips = next;
+    tipsSaving += 1;
+    await saveChoice("/api/tips", { tips: next });
+    tipsSaving -= 1;
+  }
+
+  async function setSessionEnd(enabled: boolean): Promise<void> {
+    sessionEndEnabled = enabled;
+    sessionEndSaving += 1;
+    await saveChoice("/api/session-end", { enabled });
+    sessionEndSaving -= 1;
+  }
+
   /** CLOSE: these recaps are not shown again unasked. */
   async function closeNews(): Promise<void> {
     news = [];
@@ -2435,6 +2481,9 @@
     onnews={() => { showSettings = false; news = RECAPS.slice(0, 1); }}
     {textSizeId}
     ontextsize={(id) => void setTextSize(id)}
+    sessionEnd={sessionEndEnabled}
+    onsessionend={(enabled) => void setSessionEnd(enabled)}
+    ontips={() => void setTips([...TIP_IDS])}
     animations={animationsEnabled}
     onanimations={(enabled) => void setAnimations(enabled)}
     onclose={() => (showSettings = false)}
@@ -2454,6 +2503,10 @@
   />
 {:else if news.length > 0 && clientMode === "pc" && !detachedView && !showPhonePanel && !showSettings}
   <WhatsNewScreen recaps={news} cockpitBusy={cockpitDirty} onclose={() => void closeNews()} />
+{/if}
+
+{#if sessionEndShown && clientMode === "pc" && !detachedView}
+  <SessionEndCard onlogbook={() => { sessionEndShown = false; activeTab = "logbook"; }} onclose={() => (sessionEndShown = false)} />
 {/if}
 
 {#snippet viewSwitch()}
@@ -2695,6 +2748,14 @@
     <section class="update-strip problem-strip" aria-live="polite">
       <strong>{windowError || notice}</strong>
       <button class="button" onclick={() => { windowError = ""; notice = ""; }}>OK</button>
+    </section>
+  {/if}
+
+  {#if tip}
+    <section class="update-strip tip-strip">
+      <strong>TIP</strong>
+      <span>{TIPS[tip]}</span>
+      <button class="button" onclick={() => void setTips(tips.filter((id) => id !== tip))}>GOT IT</button>
     </section>
   {/if}
 

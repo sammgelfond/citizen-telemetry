@@ -39,6 +39,9 @@
     ontextsize,
     animations,
     onanimations,
+    sessionEnd,
+    onsessionend,
+    ontips,
     onclose
   }: {
     /** Opens on this category instead of the last one shown (HELP while recording telemetry). */
@@ -77,6 +80,11 @@
     /** ANIMATIONS: panels, tabs, the cards powering up and flashing on game events. */
     animations: boolean;
     onanimations: (enabled: boolean) => void;
+    /** The summary when the game quits. */
+    sessionEnd: boolean;
+    onsessionend: (enabled: boolean) => void;
+    /** Shows the tips of the tabs again. */
+    ontips: () => void;
     onclose: () => void;
   } = $props();
 
@@ -533,6 +541,14 @@
             </div>
             <p class="note">Use it when a mission brief, a name or a default key looks wrong (up to half a minute). Nothing is downloaded, and your settings are not touched.</p>
           </div>
+
+          <label class="setting">
+            <span class="setting-text">
+              <span class="setting-name">Session summary</span>
+              <span class="setting-hint">When you quit the game: time played, missions, jumps and aUEC, in a corner of the app. Never over the game.</span>
+            </span>
+            <input class="switch" type="checkbox" checked={sessionEnd} onchange={(event) => onsessionend(event.currentTarget.checked)} />
+          </label>
         {:else if section === "telemetry"}
           <div class="setting block">
             <div class="setting-text">
@@ -645,6 +661,14 @@
               <span class="setting-hint">The first-start checks: game found, telemetry answering, phone pairing.</span>
             </div>
             <button class="button" onclick={onwelcome}>SHOW WELCOME SCREEN</button>
+          </div>
+
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-name">Tips</span>
+              <span class="setting-hint">One line the first time you open COCKPIT, HUDS and LOGBOOK.</span>
+            </div>
+            <button class="button" onclick={ontips}>SHOW THE TIPS AGAIN</button>
           </div>
 
           <div class="setting">
