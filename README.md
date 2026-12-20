@@ -18,11 +18,11 @@ The screenshots show illustrative preview data.
 
 | Live dashboard | Layout editing |
 | --- | --- |
-| ![Telemetry dashboard with the ship image, gear and VTOL panel, and fuel gauges](screenshots/dashboard.png) | ![Dashboard layout editing on a 12-column grid](screenshots/dashboard-edit.png) |
+| ![The dashboard: the ship inside its four shields, flight instruments, fuel, power, weapons, missions and the session](screenshots/dashboard.png) | ![Dashboard layout editing, with the ready-made layouts and the cards on a 12-column grid](screenshots/dashboard-edit.png) |
 
 | Cockpit button panels | Sequences and ship profiles |
 | --- | --- |
-| ![Cockpit panels for the ship flown, with keybind buttons and state lights](screenshots/cockpit.png) | ![Sequence button editor with steps, and the per-ship profile picker](screenshots/cockpit-sequence.png) |
+| ![The ready-made COMPLETE panel: tiles with their key and the state of the game, beside dashboard cards](screenshots/cockpit.png) | ![Sequence button editor with steps, and the per-ship profile picker](screenshots/cockpit-sequence.png) |
 
 | Sound alerts | Alert rule |
 | --- | --- |
@@ -30,26 +30,28 @@ The screenshots show illustrative preview data.
 
 | HUDs over the game | Logbook |
 | --- | --- |
-| ![The HUDS tab: a see-through FLIGHT HUD, the HUD key and the ready-made HUDs](screenshots/huds.png) | ![The LOGBOOK: every session read from the game's logs, with totals](screenshots/logbook.png) |
+| ![The HUDS tab: four see-through HUDs shown over the game](screenshots/huds.png) | ![The LOGBOOK: every session read from the game's logs, with totals, and one open with its missions and blueprints](screenshots/logbook.png) |
 
 ## What you can do
 
 - Monitor ship status, flight data, shields, landing gear, weapons, and other telemetry.
-- Click **EDIT LAYOUT** to place cards anywhere on a 12-column grid, resize them freely, add or remove them; your layout is saved on your computer.
+- Click **EDIT LAYOUT** to shape the dashboard: start from **STANDARD**, **COMBAT**, **MINIMAL** or **CLASSIC**, place cards anywhere on a 12-column grid, resize them, add or remove them, and pick another look with **⋯** (a dial or a number, rings or bars…). **UNDO** takes back any change, **FIT TO WINDOW** shares the height so nothing scrolls, and **SAVE AS MINE** keeps your own.
+- See at a glance what needs a look: the frame of a card turns orange, then red, on low hull, shields, fuel or boost, a system alert or a vital sign.
 - Switch the DASHBOARD between **SHIP** and **ON FOOT**. ON FOOT shows only what matters out of a seat (your health, oxygen, food and water, the environment, missions and recent activity) with its own layout. With **AUTO** on, it switches by itself when you stand up or sit down. You can also swipe sideways on a touch screen.
 - Click **⛶ FULL SCREEN** to show the dashboard alone on the whole screen, like the COCKPIT pages.
-- Press **F11** (or click **⛶ F11** at the top right) to put any window of the app full screen, with no title bar; **F11** or **Esc** brings it back. Each window opens again where you left it, full screen if it was.
+- Press **F11** to put any window of the app full screen, with no title bar; **F11** or **Esc** brings it back. Each window opens again where you left it, full screen if it was.
 - Create sound alerts for telemetry values and game events, with repeat intervals and per-alert volume. Type in the list's search box to find a value fast.
 - Make an alert speak instead of beeping: pick one of 49 ready-made lines ("Shields down", "Fuel low", "Gear down"…) in three voices, plain, after a cockpit chime or over the radio. Need another line? Make it with **[Citizen Telemetry Voices](https://github.com/sammgelfond/citizen-telemetry-voices)**, a free companion tool with the same voices: one click and it shows up under **MY LINES**.
 - Save and load named sound profiles.
-- Click **⧉ OPEN … IN NEW WINDOW** to move any tab to its own window, for example the COCKPIT on a second screen. Only the main window opens at launch; a detached window reopens where you last left it.
+- Click **⧉** beside the tabs to move the open tab to its own window, for example the COCKPIT on a second screen. Only the main window opens at launch; a detached window reopens where you last left it.
 - Build your own button panels in the **COCKPIT** tab: each button presses one of your Star Citizen keybinds (tap or hold, with Ctrl/Shift/Alt) and lights up from the real game state, for example LANDING GEAR glows when the gear is down and blinks while it moves.
-- Pick a button's key **FROM GAME KEYBINDS** instead of pressing it: the app reads the binds you changed in Star Citizen (`actionmaps.xml`, LIVE or PTU, read only) and fills in the game's own default keys, read from its `Data.p4k`. Check them in **Options → Keybindings** if a key seems wrong. Binds the app cannot send (mouse buttons, double taps) are listed but greyed out.
+- Pick a button's key **FROM GAME** instead of pressing it: the app reads the binds you changed in Star Citizen (`actionmaps.xml`, LIVE or PTU, read only) and fills in the game's own default keys, read from its `Data.p4k`. Check them in **Options → Keybindings** if a key seems wrong. Binds the app cannot send (mouse buttons, double taps) are listed but greyed out. If a ready-made button still has the game's default key and you changed it, COCKPIT says so: **USE MY KEYS** puts yours.
 - Make a COCKPIT button press several keys in a row: choose **SEQUENCE** in its settings and add up to 10 steps, each with a key, tap or hold, and a wait before the next one (10 seconds at most in total). The first key brings Star Citizen to the front (from the phone, the game must already be in front); if you switch to another window during the sequence, it stops instead of typing there. Press the button again to stop it. Sending several keys from one press may fall under CIG's rules on automation; use it at your own discretion.
 - Let a COCKPIT button ask the game itself (Star Citizen 5.0): set **SEND** to **GAME ACTION** and pick one the game allows (landing gear, VTOL, doors, power…). One press, one action; if the game cannot do it, the key is pressed instead. The game has no such action for firing, missiles or countermeasures.
 - Let COCKPIT pages turn up by themselves: **SHOW WHEN** shows a page ON FOOT, IN A SHIP, IN A TURRET, in NAV or in SCM mode.
 - Give a ship its own COCKPIT panels: in the editor, pick **+ MARAUDER ONLY** (with your ship's name) while flying it. The app switches to that ship's panels whenever you fly it and uses the **ALL SHIPS** panels for every other ship.
 - Design COCKPIT panels in the editor, laid out the same on the PC and the phone:
+  - tiles: an icon, a big name, the state the game reports and a second reading; **MAKE TILES** turns a panel you already have into tiles;
   - any DASHBOARD card, at the size you want;
   - controls: switches, guarded buttons, hold rings, rockers, rotary knobs, 3-position selectors and keypads;
   - screens that show a game value as a number, a bar, a gauge or a lamp, coloured by thresholds you set;
@@ -57,11 +59,11 @@ The screenshots show illustrative preview data.
   - up to 6 pages per panel, with themes and your own colours.
   Start from a ready-made panel (COMPLETE, SALVAGE, MINING) or the **INSERT** gallery: drag a widget onto the grid, and drag it back onto INSERT to delete it. Save your own widgets as templates, and share a whole panel as a file with **EXPORT** and **+ PANEL → IMPORT FROM FILE**.
 - Read in the FUEL card how long your hydrogen lasts at the current burn rate, and how many quantum jumps like your last one the tank still allows.
-- See your actual ship from above in the SHIELDS and SHIP & SYSTEMS cards, tinted to match the app; in SHIELDS it turns green, amber or red with your shield level. Images come from [FleetYards.net](https://fleetyards.net). If a ship shows the wrong picture or none, click **⚙ SETTINGS → CLEAR CACHE**.
-- Look back at every session in the **LOGBOOK** tab: when and how long you played, the ships you flew and lost, your missions and how they ended, quantum jumps, and what you bought and sold at the terminals, with totals on top and a note of your own on each session. Find a ship or a mission, and copy a session to paste in Discord. The app reads them from the game's own logs (`Game.log` and `logbackups`, read only), past sessions included, so it fills in from the first start. Filter by branch (LIVE, PTU…); starting the game again within 10 minutes carries on with the same session, Arena Commander is left out, and sessions where nothing happened are hidden unless you ask for them. Mission rewards in aUEC are not in the game's logs.
+- See your actual ship from above in the SHIP & SHIELDS, SHIELDS and SHIP & SYSTEMS cards, tinted to match the app; with its shields around it, it turns orange, then red, with your hull. Images come from [FleetYards.net](https://fleetyards.net). If a ship shows the wrong picture or none, click **⚙ SETTINGS → CLEAR CACHE**.
+- Look back at every session in the **LOGBOOK** tab: when and how long you played, the ships you flew and lost, your missions and how they ended, the blueprints you received, quantum jumps, the aUEC won or spent with the app open, and what you bought and sold at the terminals, with totals on top and a note of your own on each session. Find a ship or a mission, and copy a session to paste in Discord. The app reads them from the game's own logs (`Game.log` and `logbackups`, read only), past sessions included, so it fills in from the first start. Filter by branch (LIVE, PTU…); starting the game again within 10 minutes carries on with the same session, Arena Commander is left out, and sessions where nothing happened are hidden unless you ask for them. Blueprints need the game in English. When you quit the game, a short summary of the session shows in a corner of the app.
 - Follow your missions in the MISSIONS card: the app reads the game's `Game.log` (read only) and shows the mission you are most likely tracking, with its objectives and the game's brief, then your other active missions.
 - See the real names of your ship and weapons, and your ship's specs (career and role, crew, size, speeds, fuel tank sizes) in the SHIP, FLIGHT, FUEL and WEAPONS cards. The app reads them from the game's `Data.p4k` on your PC; after a patch, **⚙ SETTINGS → RELOAD GAME DATA** reads them again.
-- Pick a look for the whole app in **⚙ SETTINGS → THEME**: BRASS (the default), five other dark themes and two light ones. The phone follows the PC.
+- Pick a look for the whole app in **⚙ SETTINGS → THEME**: BRASS (the default), five other dark themes and two light ones. The phone follows the PC. **TEXT SIZE**, beside it, makes the app's text larger.
 - Optionally record telemetry changes to timestamped JSONL log files.
 - Use an Android phone on the same Wi-Fi as a second screen: click **PHONE**, turn access on, and scan the QR code. The phone shows the dashboard, your COCKPIT buttons and the LOGBOOK. See [Phone access](#phone-access).
 
@@ -126,7 +128,7 @@ The app connects to `127.0.0.1:2942` by default. You can enter another server ad
 
 ## Phone access
 
-1. In the app, click **PHONE** (top right), then **TURN ON**.
+1. In the app, click **PHONE** at the top, then **TURN ON**.
 2. Click **PAIR A PHONE** and scan the QR code with the phone's camera, or open the address shown in Chrome on the phone and type the 6-digit code.
 3. The phone stays paired. Remove it at any time from the same panel.
 

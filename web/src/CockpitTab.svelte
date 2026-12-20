@@ -2686,19 +2686,15 @@
     grid-template-columns: 14px auto auto minmax(0, 1fr) auto;
   }
 
-  .sequence-step .step-hold {
-    grid-column: 4;
-    grid-row: 1;
-  }
-
   .sequence-step .step-tools {
     grid-column: 5;
     grid-row: 1;
   }
 
+  /* Each on its own line, under the key: beside it, the hold time had no room left. */
+  .sequence-step .step-hold,
   .sequence-step .step-wait {
     grid-column: 2 / -1;
-    grid-row: 2;
   }
 
   .step-number {

@@ -49,7 +49,8 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
     shows the panels alone; F11 still fills the screen with the whole app.
   - FULL SCREEN opens on the page you are looking at, not on the first one, and the names of a keypad's keys are no
     longer cut on a phone.
-  - EDIT PANELS: the profile is beside the buttons, so the grid starts higher.
+  - EDIT PANELS: the profile is beside the buttons, so the grid starts higher, and the hold time of a sequence's step can be
+    read again: its box was too narrow.
   - Version 2.0.0 and older open these panels with the classic buttons, and lose the tiles if they save them.
 - **Text size:** NORMAL, LARGE or LARGER, in **⚙ SETTINGS → APPEARANCE**, for the app's windows on this PC. Cockpit
   panels and HUDs keep the SIZE chosen in their editor.

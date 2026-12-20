@@ -13,9 +13,9 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.0.0, rewritten in Rust<br/><br/>Star Citizen 5.0<br/>Cockpit pages that follow you<br/>ON FOOT STATUS card"]
-    NEXT["🎯 <b>NEXT</b><br/>2.0.x<br/><br/>Fixes from your reports"]
-    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export and stats<br/>Checklists<br/>Stream Deck, OBS, RGB lights<br/>Party by code, online backup"]
+    NOW["🧪 <b>NOW</b><br/>2.1.0, the new interface<br/><br/>A dashboard you can shape<br/>Cockpit tiles, ready-made panels<br/>Blueprints in the LOGBOOK"]
+    NEXT["🎯 <b>NEXT</b><br/>2.2.0<br/><br/>Party by code<br/>Fixes from your reports"]
+    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export and stats<br/>Checklists<br/>Stream Deck, OBS, RGB lights<br/>Online backup and gallery"]
 
     NOW --> NEXT --> LATER
 
@@ -34,28 +34,32 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.0.0
+## 🧪 Now: 2.1.0
 
-The app rewritten in Rust, with everything the Python one did, and ready for Star Citizen 5.0. Your reports count most on these parts:
+A new interface, with a dashboard and a cockpit you can shape ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
-- [ ] **The update from 1.0.0** (INSTALL & RESTART, or the installer): your settings, panels, HUDs and alerts still there.
+- [ ] **The new top bar and dashboard**: the ready-made layouts, FIT TO WINDOW on your screen, and the frames that turn orange or red.
+- [ ] **Cockpit tiles** on the PC and the phone, MAKE TILES on your own panels, and USE MY KEYS.
+- [ ] **The ready-made panels**: COMPLETE, SALVAGE and MINING in real play.
+- [ ] **The update from an older version** (INSTALL & RESTART, or the installer): your settings, panels, HUDs and alerts still there.
 - [ ] **What Star Citizen 5.0 sends**: quantum travel, location, the tracked contract, ping and server; and shields, hull and NAV / SCM mode on your ship.
 - [ ] **Cockpit buttons that ask the game itself** (SEND: GAME ACTION).
 - [ ] **Cockpit pages that follow you** ([#6](../../issues/6)): IN A TURRET, NAV and SCM above all.
 - [ ] **ON FOOT STATUS card**: your injuries, read from the game's log.
 - [ ] **HUDs over the game** with Star Citizen in **Borderless** window mode: on top (also after Alt+Tab), clicks reaching the game, the HUD key, two screens with different scales.
 - [ ] **Voice alerts** in real play, and your own lines from [Citizen Telemetry Voices](https://github.com/sammgelfond/citizen-telemetry-voices) under MY LINES.
-- [ ] **LOGBOOK** with your own past sessions, LIVE and PTU told apart, on the PC and the phone.
+- [ ] **LOGBOOK** with your own past sessions: restarts joined, the blueprints you received, aUEC won or spent, and the summary when you quit the game.
 
-## 🎯 Next: 2.0.x
+## 🎯 Next: 2.2.0
 
-- [ ] Fix what the 2.0.0 testing turns up.
+- [ ] **Party by code**: join friends with a code and see their ship, where they are and their mission. Off until you use it.
+- [ ] Fix what the 2.1.0 testing turns up.
 
 ## 💡 Later
 
 | Idea | What it does |
 | --- | --- |
-| **LOGBOOK export** | Save your sessions to a file, or copy a session summary ready to paste on Discord (no handle, no ids). |
+| **LOGBOOK export** | Save all your sessions to a file. Copying one session for Discord is in 2.1.0. |
 | **LOGBOOK stats** | Hours played per week, the ships you fly most, missions completed and failed by type. |
 | **Phone vibration** | A short buzz when you press a cockpit button on the phone, with a switch to turn it off. |
 | **Flight charts** | Curves of a recorded flight (speed, fuel, quantum jumps), read from RECORD TELEMETRY files. |
@@ -66,7 +70,6 @@ The app rewritten in Rust, with everything the Python one did, and ready for Sta
 | **OBS overlay** | A source to show a HUD in your streams. |
 | **RGB lights** | Lighting (iCUE, VIRPIL…) that reacts to your alert rules. |
 | **App website** | A simple page for the app, with the download button. |
-| **Party by code** | Join friends with a code and see their ship, where they are and their mission. |
 | **Online backup and gallery** | Back up your panels, HUDs and alerts online, and share panels with other players. |
 
 ## 🚫 Not planned
