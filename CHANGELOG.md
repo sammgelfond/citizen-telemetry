@@ -3,7 +3,7 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
-## 2.1.0 (not released yet)
+## 2.1.0 (2026-12-20)
 
 - **One copy of the app at a time.** Started twice, the app ran twice, and the last copy to save could
   undo the settings of the other. Starting it again now shows the window already open.

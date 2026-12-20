@@ -74,9 +74,9 @@ The Python app stays the one players get until the Rust one does everything it d
         `list_game_actions.py`. `tools/*_cases.py` and `tools/perf/measure_app.py` read `../citizen_telemetry`: keep it.
   - [x] The release (2026-12-19): the Python app on the branch `python`, this code on `main`, `v2.0.0` with the zip and
         the setup. No testers before it (the user's choice).
-- [ ] 13. 2.1.0: the improved interface (BRASS), with the fixes below. No 2.0.1 (the user's choice, 2026-12-19).
-  - Prepared (2026-12-20): version 2.1.0, the READMEs, the roadmap, the pictures (`tools/screenshots/shoot.py`, which runs
-    the real app). Left: the user's word to publish; then the date in `CHANGELOG.md`.
+- [x] 13. 2.1.0: the improved interface (BRASS), with the fixes below. No 2.0.1 (the user's choice, 2026-12-19).
+  - Released (2026-12-20): version 2.1.0, the READMEs, the roadmap, the pictures (`tools/screenshots/shoot.py`, which runs
+    the real app). The update from 2.0.0 tried with `tools/try_update.py`.
   - Links to web pages open in the browser (`open_link` in `windows.rs`); left to try: a real click, up to the browser.
   - One copy of the app at a time (`one_copy.rs`).
   - A Windows mutex named after the settings folder, taken before the log and the settings. The second start asks the
