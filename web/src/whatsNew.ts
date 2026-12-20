@@ -1,14 +1,23 @@
 // WHAT'S NEW (after an update, PC only): the recap of each version. Data and rules only, for the tests.
 
 export type Recap = {
-  /** "X.Y.0", also a heading of CHANGELOG.md (a test checks). */
+  /** "X.Y.Z", also a heading of CHANGELOG.md (a test checks). */
   version: string;
   /** What a player notices, the biggest first: a name, then one line. */
   items: readonly { name: string; text: string }[];
 };
 
-/** The newest first. Each version with something to show gets one before its release. */
+/** The newest first. Each X.Y.0 gets one before its release, and so does a fix version with something to show. */
 export const RECAPS: readonly Recap[] = [
+  {
+    version: "2.1.1",
+    items: [
+      { name: "DOUBLE TAPS IN THE COCKPIT", text: "A bind that is a double tap in Star Citizen works from one press: the app sends both taps. FROM GAME sets it (×2), or PRESS → DOUBLE TAP." },
+      { name: "BLUEPRINTS STILL TO GET", text: "LOGBOOK → BLUEPRINTS: the ones you received, and beside them those missions can give that you still have to get, by kind." },
+      { name: "GROUND VEHICLES", text: "In an Ursa the game sends no vehicle data: the app finds it from your seat, with its name, picture and cockpit profile." },
+      { name: "MEDICAL BED", text: "ON FOOT STATUS: a surgery in a medical bed clears the injuries it treats." }
+    ]
+  },
   {
     version: "2.1.0",
     items: [

@@ -3,6 +3,20 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## 2.1.1 (2026-12-20)
+
+- **Double taps in the cockpit.** A bind that is a double tap in Star Citizen now works from one press of a
+  cockpit button: the app sends both taps. **FROM GAME** sets it by itself (the key shows **×2**), **PRESS → DOUBLE
+  TAP** in the editor sets it by hand, and the key check finds a button that lacks it (**USE MY KEYS** fixes it).
+  Version 2.1.0 and older tap once.
+- **LOGBOOK → BLUEPRINTS:** the blueprints you received, and beside them the ones missions can give that you still
+  have to get, by kind. The list is read from the game's own files, LIVE or PTU. On the phone too.
+- **Ground vehicles get their name.** In an Ursa rover the game sends no vehicle data at all: the app now finds the
+  vehicle from your seat, so its name, picture, specs and cockpit profile show. Speed, fuel and the rest stay N/A:
+  the game sends none.
+- **ON FOOT STATUS: a medical bed's surgery clears the injuries it treats,** read from the game's log, the parts it
+  names only.
+
 ## 2.1.0 (2026-12-20)
 
 - **One copy of the app at a time.** Started twice, the app ran twice, and the last copy to save could

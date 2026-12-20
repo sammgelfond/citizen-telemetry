@@ -83,6 +83,9 @@ The Python app stays the one players get until the Rust one does everything it d
     first to show its window, then ends; when the first is closing, it waits and takes its place.
   - Tried with the real app on a hidden desktop: three starts at the same moment, a minimized window, a start while the
     first closes, a start after a crash. Not tried: the setup over a running app.
+- [x] 14. 2.1.1: double taps, LOGBOOK → BLUEPRINTS, a vehicle found from its seat, a medical bed's surgery (the user's
+      choice, 2026-12-20). Released (2026-12-20): version 2.1.1, `CHANGELOG.md`, the roadmap, a WHAT'S NEW recap. The
+      update from 2.1.0 tried with `tools/try_update.py`. README pictures not redone.
 
 ## The interface of 2.1.0
 

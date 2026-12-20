@@ -13,7 +13,7 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.1.0, the new interface<br/><br/>A dashboard you can shape<br/>Cockpit tiles, ready-made panels<br/>Blueprints in the LOGBOOK"]
+    NOW["🧪 <b>NOW</b><br/>2.1.1, the new interface<br/><br/>A dashboard you can shape<br/>Cockpit tiles, ready-made panels<br/>Blueprints in the LOGBOOK"]
     NEXT["🎯 <b>NEXT</b><br/>2.2.0<br/><br/>Party by code<br/>Fixes from your reports"]
     LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export and stats<br/>Checklists<br/>Stream Deck, OBS, RGB lights<br/>Online backup and gallery"]
 
@@ -34,9 +34,9 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.1.0
+## 🧪 Now: 2.1.1
 
-A new interface, with a dashboard and a cockpit you can shape ([what changed](CHANGELOG.md)). Your reports count most on these parts:
+A new interface, with a dashboard and a cockpit you can shape ([what changed](CHANGELOG.md)). 2.1.1 adds double taps in the cockpit and the blueprints still to get in the LOGBOOK. Your reports count most on these parts:
 
 - [ ] **The new top bar and dashboard**: the ready-made layouts, FIT TO WINDOW on your screen, and the frames that turn orange or red.
 - [ ] **Cockpit tiles** on the PC and the phone, MAKE TILES on your own panels, and USE MY KEYS.
@@ -48,12 +48,13 @@ A new interface, with a dashboard and a cockpit you can shape ([what changed](CH
 - [ ] **ON FOOT STATUS card**: your injuries, read from the game's log.
 - [ ] **HUDs over the game** with Star Citizen in **Borderless** window mode: on top (also after Alt+Tab), clicks reaching the game, the HUD key, two screens with different scales.
 - [ ] **Voice alerts** in real play, and your own lines from [Citizen Telemetry Voices](https://github.com/sammgelfond/citizen-telemetry-voices) under MY LINES.
-- [ ] **LOGBOOK** with your own past sessions: restarts joined, the blueprints you received, aUEC won or spent, and the summary when you quit the game.
+- [ ] **LOGBOOK** with your own past sessions: restarts joined, the blueprints you received and those still to get, aUEC won or spent, and the summary when you quit the game.
+- [ ] **Cockpit buttons on a double-tap bind**, and **ground vehicles** such as the Ursa.
 
 ## 🎯 Next: 2.2.0
 
 - [ ] **Party by code**: join friends with a code and see their ship, where they are and their mission. Off until you use it.
-- [ ] Fix what the 2.1.0 testing turns up.
+- [ ] Fix what the 2.1 testing turns up.
 
 ## 💡 Later
 
