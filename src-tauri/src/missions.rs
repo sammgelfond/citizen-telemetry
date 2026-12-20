@@ -117,6 +117,13 @@ fn clean_text(text: &str) -> String {
     one_line(text).trim_end_matches([':', ' ']).to_owned()
 }
 
+/// 'Received Blueprint: ParaMed Refill: ' → 'ParaMed Refill'. In the game's language: only English is read.
+fn blueprint_name(text: &str) -> Option<String> {
+    let (label, name) = text.split_once(':')?;
+    let name = clean_text(name);
+    (one_line(label).eq_ignore_ascii_case("received blueprint") && !name.is_empty()).then_some(name)
+}
+
 /// The log's own objective text, unless it is a template ('Go to ~mission(Location)') or a label for a
 /// value the log never gives ('Ship Health:').
 fn plain_objective_text(text: &str) -> Option<String> {
@@ -225,7 +232,13 @@ struct Pending {
 /// The game's own texts, by contract id.
 pub type Briefs = HashMap<String, Brief>;
 
-/// Builds the missions (and the injuries) from Game.log lines, fed in order.
+/// A blueprint the game says the player received. The line names no mission.
+pub struct Blueprint {
+    pub name: String,
+    pub at: String,
+}
+
+/// Builds the missions (and the injuries and blueprints) from Game.log lines, fed in order.
 #[derive(Default)]
 pub struct MissionTracker {
     /// In the order they came.
@@ -236,6 +249,8 @@ pub struct MissionTracker {
     /// The game quit at the end of this log.
     pub closed: bool,
     pub injuries: InjuryTracker,
+    /// In the order they came.
+    pub blueprints: Vec<Blueprint>,
     pending: Option<Pending>,
 }
 
@@ -376,6 +391,10 @@ impl MissionTracker {
     fn notification(&mut self, text: &str, time: Option<&str>) -> bool {
         let Some(found) = NOTIFICATION.captures(text) else { return false };
         let (id, text) = (&found["id"], &found["text"]);
+        if let Some(name) = blueprint_name(text) {
+            self.blueprints.push(Blueprint { name, at: time.unwrap_or_default().into() });
+            return true;
+        }
         if id == ZERO_GUID {
             self.injuries.notification(text, time);
             return true;

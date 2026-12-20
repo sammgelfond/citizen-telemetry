@@ -2,7 +2,7 @@
 //! player's notes, in `logbook.json`. The log says nothing of the mission rewards: the balance comes from the telemetry.
 //!
 //! The game keeps each session's log in `logbackups`, so past sessions fill in too. Only technical lines are
-//! read, never the localized texts, except the mission titles. The log also holds the player's name, ids,
+//! read, never the localized texts, except the mission titles and the blueprints received. The log also holds the player's name, ids,
 //! addresses and hardware: none of it is kept. The player's id is used while reading a log, to tell their own
 //! ships apart, and forgotten afterwards.
 
@@ -20,6 +20,7 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
+use chrono::{DateTime, TimeDelta};
 use regex_lite::Regex;
 use serde_json::{Map, Value, json};
 use tokio::sync::Notify;
@@ -34,7 +35,7 @@ use crate::{
 };
 
 /// Bump when the reader learns something new: sessions still in logbackups are read again.
-const READER_VERSION: u64 = 3;
+const READER_VERSION: u64 = 4;
 /// Same file as the Python app's.
 const FORMAT: &str = "citizen-telemetry-logbook";
 const MAX_NOTE: usize = 2000;
@@ -46,6 +47,8 @@ const LIVE_SAVE: Duration = Duration::from_secs(30);
 const HEADER_LINES: usize = 200;
 /// A vehicle at this level is gone for good (1 is crippled, still there).
 const DESTROYED_LEVEL: u64 = 2;
+/// A blueprint comes about a second after the mission that gives it ends (or is accepted, for some).
+const BLUEPRINT_DELAY: TimeDelta = TimeDelta::seconds(5);
 
 macro_rules! patterns {
     ($($name:ident = $pattern:expr;)*) => {$(
@@ -239,6 +242,18 @@ impl SessionReader {
         lost.map(|ship| json!({"ship": ship.ship, "reason": ship.reason})).collect()
     }
 
+    /// The title of the mission that ended, or was accepted, just before.
+    fn mission_before(&self, at: &str) -> Option<String> {
+        let at = DateTime::parse_from_rfc3339(at).ok()?;
+        let delay = |time: &Option<String>| {
+            let delay = at - DateTime::parse_from_rfc3339(time.as_deref()?).ok()?;
+            (TimeDelta::zero()..=BLUEPRINT_DELAY).contains(&delay).then_some(delay)
+        };
+        let missions = self.missions.missions.iter();
+        let near = missions.filter_map(|mission| Some((delay(&mission.ended_at).into_iter().chain(delay(&mission.accepted_at)).min()?, mission)));
+        near.min_by_key(|(delay, _)| *delay)?.1.title.as_deref().and_then(plain_title)
+    }
+
     /// None for a log without a single timed line. `finished`: the log is over (in logbackups), so a mission
     /// still going was cut short; else the game may still be writing it, and the entry is marked live.
     pub fn entry(&self, folder_branch: &str, name: Option<&str>, finished: bool) -> Option<Value> {
@@ -261,6 +276,10 @@ impl SessionReader {
                 })
             })
             .collect();
+        let blueprints = self.missions.blueprints.iter().filter_map(|blueprint| {
+            Some(json!({"name": plain_title(&blueprint.name)?, "at": blueprint.at, "mission": self.mission_before(&blueprint.at)}))
+        });
+        let blueprints: Vec<_> = blueprints.collect();
         let visits: Vec<_> = self.visits.iter().map(|(from, to)| [from, to.as_ref().unwrap_or(&self.last)]).collect();
         Some(json!({
             "id": format!("{branch}/{name}"),
@@ -277,6 +296,7 @@ impl SessionReader {
             "lost": self.lost(),
             "quantum": self.quantum,
             "missions": missions,
+            "blueprints": blueprints,
             "purchases": self.purchases,
             "sales": self.sales,
             "reader": READER_VERSION,
@@ -679,7 +699,7 @@ mod tests {
     /// An entry without what the Python app's do not have.
     fn as_python(entry: Option<Value>) -> Value {
         let Some(mut entry) = entry else { return Value::Null };
-        for added in ["closed", "visits"] {
+        for added in ["closed", "visits", "blueprints"] {
             entry.as_object_mut().unwrap().remove(added).unwrap();
         }
         entry["reader"] = PYTHON_READER.into();
@@ -735,6 +755,36 @@ mod tests {
         assert_eq!([&entry(&lines)["quit"], &entry(&lines)["closed"]], [true, false]);
         *lines.last_mut().unwrap() = at(22, "<SystemQuit> CSystem::Quit invoked with - cause=30016, reason=User closed the application, exitCode=0");
         assert_eq!([&entry(&lines)["quit"], &entry(&lines)["closed"]], [true, true]);
+    }
+
+    #[test]
+    fn the_blueprints_and_the_mission_each_came_from() {
+        const OTHER: &str = "22222222-2222-3333-4444-555555555555";
+        const NONE: &str = "00000000-0000-0000-0000-000000000000";
+        let at = |time: &str, text: &str| format!("<2030-01-01T10:{time}Z> [Notice] {text}");
+        let notice = |time, text: &str, mission| {
+            at(time, &format!("<SHUDEvent_OnNotification> Added notification \"{text}\" [7] to queue. New queue size: 1, MissionId: [{mission}], ObjectiveId: [] [Team]"))
+        };
+        let end = |time, mission| at(time, &format!("<EndMission> Ending mission for player. MissionId[{mission}] Player[x] CompletionType[Complete] Reason[Mission Ended] [Team]"));
+        let lines = [
+            notice("00:00.000", "Contract Accepted:  Find Mason <EM4>[BP]</EM4>: ", MISSION),
+            notice("00:01.000", "Contract Accepted:  Craft it: ", OTHER),
+            notice("00:02.000", "Received Blueprint: Given At Once: ", NONE),
+            end("20:00.000", MISSION),
+            notice("20:01.100", "Received Blueprint: Test Arms \"Rusty: Old\": ", NONE),
+            at("20:01.100", "   \"Received Blueprint: Test Arms \"Rusty: Old\": \" [7]"),
+            at("20:09.000", "<UpdateNotificationItem> Notification \"Received Blueprint: Test Arms \"Rusty: Old\": \" [7], Action: Next [Team]"),
+            notice("30:00.000", "Received Blueprint: From Nowhere: ", NONE),
+            notice("30:01.000", "Received Blueprint: : ", NONE),
+        ];
+        let mut reader = SessionReader::default();
+        lines.iter().for_each(|line| reader.feed(line));
+        let time = |time: &str| format!("2030-01-01T10:{time}Z");
+        assert_eq!(reader.entry("LIVE", None, true).unwrap()["blueprints"], json!([
+            {"name": "Given At Once", "at": time("00:02.000"), "mission": "Craft it"},
+            {"name": "Test Arms \"Rusty: Old\"", "at": time("20:01.100"), "mission": "Find Mason"},
+            {"name": "From Nowhere", "at": time("30:00.000"), "mission": null},
+        ]));
     }
 
     fn book(path: &Path) -> Logbook {

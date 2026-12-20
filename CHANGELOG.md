@@ -72,6 +72,9 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   they are. Only buttons still as INSERT made them are looked at, never a key you chose.
 - **A summary when you quit the game:** time played, missions, jumps, ships lost and aUEC, in a corner of the app, with **COPY
   FOR DISCORD**. Turn it off in **⚙ SETTINGS → GAME**. A crash does not show it.
+- **LOGBOOK: the blueprints you received,** with the mission that gave each one. They are in each session, in the search and in
+  the copied summary, and **BLUEPRINTS** in the totals opens the whole list. Only with the game in English, and for the sessions
+  whose log the game still has.
 - **LOGBOOK: aUEC won or spent** in each session, from the balance the game sends, for the sessions played with the app open.
 - **Tips for new players:** one line the first time COCKPIT, HUDS and LOGBOOK are opened. **⚙ SETTINGS → HELP → SHOW THE TIPS
   AGAIN** brings them back.

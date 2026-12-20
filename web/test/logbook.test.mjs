@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   amountText,
+  blueprintsOf,
   branchTone,
   durationText,
   endText,
@@ -213,6 +214,7 @@ test("a session on foot where nothing happened is empty", () => {
     { quantum: 1 },
     { lost: [{ ship: "ANVL_Gladiator", reason: "Combat" }] },
     { missions: [{ title: "Run", state: "abandoned" }] },
+    { blueprints: [{ name: "Test Rifle", at: "2026-12-15T12:01:00.000Z" }] },
     { purchases: [{ shop: "x", item: "vial", quantity: 1, price: 5 }] },
     { sales: [{ shop: "x", quantity: 1, amount: 5 }] }
   ]) assert.equal(empty(more), false, JSON.stringify(more));
@@ -287,6 +289,26 @@ test("only the time in the universe counts, when the log says it", () => {
   assert.deepEqual([joined.started, joined.ended, joined.playedMs], [at("12:54"), at("15:00"), 66 * 60_000]);
   assert.deepEqual(joined.starts.map((one) => [one.playedMs, one.end]), [[46 * 60_000, "closed"], [20 * 60_000, "quit"]]);
   assert.equal(old.playedMs, 60 * 60_000, "read before, its log gone: as it was");
+});
+
+test("blueprints: joined over restarts, found, copied, and each one once in the list", async () => {
+  const { filterSessions, DEFAULT_LOGBOOK_FILTER } = await import("../src/logbook.ts");
+  const at = (time) => `2026-12-15T${time}:00.000Z`;
+  const blueprint = (name, time, mission = null) => ({ name, at: at(time), mission });
+  const start = (id, from, to, blueprints) => ({ id, branch: "LIVE", started: at(from), ended: at(to), universe: true, blueprints });
+  const { sessions } = parseLogbook({
+    sessions: [
+      start("c", "18:00", "19:00", [blueprint("Test Rifle", "18:10", "Again"), blueprint("Old_Vest", "18:20")]),
+      start("b", "12:35", "13:00", [blueprint("Helmet", "12:40"), { name: "No time" }, { at: at("12:41") }, "odd"]),
+      start("a", "12:00", "12:30", [blueprint("Test Rifle", "12:10", "Find Mason")]),
+      start("before", "08:00", "09:00", undefined)
+    ]
+  });
+  assert.deepEqual(sessions.map((session) => session.blueprints.map((one) => one.name)), [["Test Rifle", "Old_Vest"], ["Test Rifle", "Helmet"], []]);
+  assert.deepEqual(blueprintsOf(sessions), [blueprint("Old_Vest", "18:20"), blueprint("Helmet", "12:40"), blueprint("Test Rifle", "12:10", "Find Mason")]);
+  assert.deepEqual(filterSessions(sessions, { ...DEFAULT_LOGBOOK_FILTER, words: "helmet" }).map((session) => session.id), ["a"]);
+  assert.match(sessionText(sessions[0], "discord"), /^\*\*Blueprints:\*\* Test Rifle, Old\\_Vest$/m);
+  assert.doesNotMatch(sessionText(sessions[2], "plain"), /Blueprints/);
 });
 
 test("finding a ship, a mission, an item or a note", async () => {

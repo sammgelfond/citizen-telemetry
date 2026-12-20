@@ -29,6 +29,7 @@
     return [
       { name: "PLAYED", text: durationText(session.playedMs) },
       { name: "MISSIONS DONE", text: `${missions.completed}${dropped ? ` · ${dropped} not finished` : ""}` },
+      ...(session.blueprints.length ? [{ name: "BLUEPRINTS", text: String(session.blueprints.length) }] : []),
       { name: "QUANTUM JUMPS", text: String(session.quantum) },
       ...(session.lost.length ? [{ name: "SHIPS LOST", text: String(session.lost.length) }] : []),
       ...(session.gain === null ? [] : [{ name: "aUEC", text: gainText(session.gain) }])

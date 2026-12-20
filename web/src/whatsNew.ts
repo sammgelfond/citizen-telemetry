@@ -17,7 +17,7 @@ export const RECAPS: readonly Recap[] = [
       { name: "READY-MADE PANELS REDONE", text: "COMPLETE is the whole ship in two pages. SALVAGE and MINING follow the order of the work. They are in EDIT PANELS → + PANEL." },
       { name: "YOUR OWN KEYS", text: "COCKPIT tells you when a button still has the game's default key and you changed it in Star Citizen: USE MY KEYS puts yours." },
       { name: "ONE BAR AT THE TOP", text: "Tabs, LIVE light and buttons on one line. The address and CONNECT are in SETTINGS → TELEMETRY: click LIVE." },
-      { name: "A BETTER LOGBOOK", text: "Restarts joined, real playing time, aUEC won or spent, a search, COPY FOR DISCORD, and a short summary when you quit the game." },
+      { name: "A BETTER LOGBOOK", text: "Restarts joined, real playing time, the blueprints you received, aUEC won or spent, a search, COPY FOR DISCORD, and a short summary when you quit the game." },
       { name: "TEXT SIZE", text: "NORMAL, LARGE or LARGER, in SETTINGS → APPEARANCE." },
       { name: "QUIETER SHIELD ALERTS", text: "No more false “shields low” in NAV mode." }
     ]

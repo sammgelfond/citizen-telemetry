@@ -3,6 +3,7 @@
   import { copyText } from "./clipboard";
   import {
     amountText,
+    blueprintsOf,
     branchTone,
     DEFAULT_LOGBOOK_FILTER,
     durationText,
@@ -105,6 +106,8 @@
   const empty = $derived(all.filter((session) => isEmpty(session) && (filter.branch === null || session.branch === filter.branch)).length);
   const sessions = $derived(filterSessions(all, filter, shipName));
   const totals = $derived(logbookTotals(sessions));
+  const blueprints = $derived(blueprintsOf(sessions));
+  let blueprintsOpen = $state(false);
   const visible = $derived(sessions.slice(0, shown));
   const months = $derived(monthGroups(visible));
 
@@ -234,7 +237,7 @@
       <input
         class="find"
         type="search"
-        aria-label="Find a ship, a mission, an item or a note"
+        aria-label="Find a ship, a mission, a blueprint, an item or a note"
         placeholder="FIND A SHIP, A MISSION…"
         value={filter.words}
         oninput={(event) => setFilter({ words: event.currentTarget.value })}
@@ -252,6 +255,13 @@
       <div><b>{totals.ms >= 36_000_000 ? `${Math.round(totals.ms / 3_600_000)} h` : durationText(totals.ms)}</b><span>PLAYED</span></div>
       <div><b>{totals.missions.completed}</b><span>MISSIONS DONE</span></div>
       <div><b>{totals.missions.failed} · {totals.missions.abandoned}</b><span>FAILED · ABANDONED</span></div>
+      <button
+        class="blueprints-tile"
+        title="Received in these sessions, each counted once. Click for the list"
+        aria-expanded={blueprintsOpen && blueprints.length > 0}
+        disabled={blueprints.length === 0}
+        onclick={() => (blueprintsOpen = !blueprintsOpen)}
+      ><b>{blueprints.length}</b><span>BLUEPRINTS{blueprints.length ? (blueprintsOpen ? " ▴" : " ▾") : ""}</span></button>
       <div><b>{totals.quantum}</b><span>QUANTUM JUMPS</span></div>
       <div><b>{totals.lost}</b><span>SHIPS LOST</span></div>
       <div class="wide" title="Purchases and sales asked at the terminals: one the game refused still counts"><b>{amountText(totals.spent)} · {amountText(totals.sold)}</b><span>aUEC SPENT · SOLD</span></div>
@@ -266,6 +276,17 @@
           </div>
       {/if}
     </section>
+
+    {#if blueprintsOpen && blueprints.length}
+      <section class="blueprint-list session-detail" aria-label="Blueprints received">
+        <h3>BLUEPRINTS RECEIVED</h3>
+        <ul>
+          {#each blueprints as blueprint (blueprint.name)}
+            <li><span>{blueprint.name}</span><small class="from">{blueprint.mission ? `${blueprint.mission} · ` : ""}{shortDate.format(new Date(blueprint.at))}</small></li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
 
     {#each months as month (month.key)}
       <section class="logbook-month" aria-label={monthLabel(month.key)}>
@@ -290,6 +311,7 @@
                   <i class="count done" title="Missions completed">{counts.completed ? `✓ ${counts.completed}` : ""}</i>
                   <i class="count failed" title="Missions failed">{counts.failed ? `✕ ${counts.failed}` : ""}</i>
                   <i class="count dropped" title="Missions abandoned or cut short">{counts.abandoned + counts.interrupted ? `⊘ ${counts.abandoned + counts.interrupted}` : ""}</i>
+                  <i class="count" title="Blueprints received">{session.blueprints.length ? `BP ${session.blueprints.length}` : ""}</i>
                   <i class="count" title="Quantum jumps">{session.quantum ? `QT ${session.quantum}` : ""}</i>
                   <i class="count lost" title="Ships lost">{session.lost.length ? `LOST ${session.lost.length}` : ""}</i>
                 </span>
@@ -335,6 +357,15 @@
                           <span>{mission.title ?? "Untitled contract"}</span>
                           <small>{MISSION_END_NAMES[mission.state]}</small>
                         </li>
+                      {/each}
+                    </ul>
+                  {/if}
+
+                  {#if session.blueprints.length}
+                    <h3>BLUEPRINTS</h3>
+                    <ul>
+                      {#each session.blueprints as blueprint, index (index)}
+                        <li><span>{blueprint.name}</span><small class="from">{blueprint.mission ? `${blueprint.mission} · ` : ""}{timeFormat.format(new Date(blueprint.at))}</small></li>
                       {/each}
                     </ul>
                   {/if}
@@ -387,7 +418,7 @@
     {#if shown < sessions.length}
       <button class="button more" onclick={() => (shown += LOGBOOK_PAGE)}>SHOW {Math.min(LOGBOOK_PAGE, sessions.length - shown)} OLDER SESSIONS</button>
     {/if}
-    <p class="logbook-footnote">Ships, missions, jumps and shop requests as the game logs them. aUEC won or spent: from the game's telemetry, for the sessions played with this app open. Nothing leaves this PC.</p>
+    <p class="logbook-footnote">Ships, missions, jumps and shop requests as the game logs them; blueprints with the game in English only. aUEC won or spent: from the game's telemetry, for the sessions played with this app open. Nothing leaves this PC.</p>
   {:else if !loadError}
     <p class="logbook-progress">LOADING…</p>
   {/if}
@@ -534,7 +565,8 @@
     gap: 8px;
   }
 
-  .logbook-totals div {
+  .logbook-totals div,
+  .blueprints-tile {
     display: grid;
     gap: 3px;
     padding: 10px 12px;
@@ -560,6 +592,20 @@
     color: var(--muted);
     font: 600 0.56rem var(--font-mono);
     letter-spacing: 0.08em;
+  }
+
+  .blueprints-tile {
+    color: inherit;
+    text-align: left;
+  }
+
+  .blueprints-tile:enabled {
+    cursor: pointer;
+  }
+
+  .blueprints-tile:enabled:hover,
+  .blueprints-tile[aria-expanded="true"] {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
   }
 
   .favourites button {
@@ -696,7 +742,7 @@
   /* Missions, jumps and losses in columns, so they line up from row to row. */
   .session-row > .counters {
     display: grid;
-    grid-template-columns: repeat(3, 36px) 48px 58px;
+    grid-template-columns: repeat(3, 36px) 44px 48px 58px;
     gap: 6px;
   }
 
@@ -788,6 +834,18 @@
     letter-spacing: 0.1em;
   }
 
+  .blueprint-list {
+    padding-top: 0;
+    border: 1px solid var(--edge-soft);
+    border-radius: calc(5px * var(--round));
+    background: color-mix(in srgb, var(--background) 30%, var(--panel));
+  }
+
+  .blueprint-list ul {
+    max-height: 340px;
+    overflow: auto;
+  }
+
   .detail-top {
     display: flex;
     flex-wrap: wrap;
@@ -823,6 +881,13 @@
     flex: none;
     color: var(--muted);
     font: 0.7rem var(--font-mono);
+  }
+
+  /* A mission's name may be long: it wraps on a phone. */
+  .session-detail li .from {
+    flex: 0 1 auto;
+    min-width: 0;
+    text-align: right;
   }
 
   .mission.completed small { color: var(--signal); }

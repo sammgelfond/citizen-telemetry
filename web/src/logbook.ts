@@ -9,6 +9,9 @@ export type LogbookMission = {
   state: MissionEnd;
 };
 
+/** `mission`: the one that gave it, when the log lets it be told. */
+export type LogbookBlueprint = { name: string; at: string; mission: string | null };
+
 /** How the game's log ends. "quit" too when an older reader saw a quit line without its reason. */
 export type LogEnd = "quit" | "closed" | "none";
 
@@ -36,6 +39,8 @@ export type LogbookSession = {
   lost: { ship: string; reason: string }[];
   quantum: number;
   missions: LogbookMission[];
+  /** Received, in order. None for a session read by an older version whose log is gone. */
+  blueprints: LogbookBlueprint[];
   purchases: { shop: string; item: string; quantity: number; price: number }[];
   sales: { shop: string; quantity: number; amount: number }[];
   note: string;
@@ -116,6 +121,12 @@ function parseSession(raw: unknown): LogbookSession | null {
     }),
     quantum: count(entry.quantum),
     missions: list(entry.missions).map(parseMission),
+    blueprints: list(entry.blueprints).flatMap((item) => {
+      const blueprint = record(item);
+      const name = text(blueprint.name);
+      const at = text(blueprint.at);
+      return name && at && !Number.isNaN(Date.parse(at)) ? [{ name, at, mission: text(blueprint.mission) }] : [];
+    }),
     purchases: list(entry.purchases).flatMap((item) => {
       const buy = record(item);
       const name = text(buy.item);
@@ -158,6 +169,7 @@ function joinTwo(before: LogbookSession, after: LogbookSession): LogbookSession 
     lost: [...before.lost, ...after.lost],
     quantum: before.quantum + after.quantum,
     missions: joinMissions(before.missions, after.missions),
+    blueprints: [...before.blueprints, ...after.blueprints],
     purchases: [...before.purchases, ...after.purchases],
     sales: [...before.sales, ...after.sales],
     note: [before.note, after.note].filter(Boolean).join("\n\n"),
@@ -251,6 +263,13 @@ export function missionCounts(missions: readonly LogbookMission[]): MissionCount
   return counts;
 }
 
+/** Each blueprint received, once, with the first time it was. The newest first. */
+export function blueprintsOf(sessions: readonly LogbookSession[]): LogbookBlueprint[] {
+  const newest = sessions.flatMap((session) => session.blueprints).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const first = new Map(newest.map((blueprint) => [blueprint.name, blueprint]));
+  return newest.filter((blueprint) => first.get(blueprint.name) === blueprint);
+}
+
 export type LogbookTotals = {
   sessions: number;
   ms: number;
@@ -327,7 +346,7 @@ export type LogbookFilter = {
   branch: string | null;
   /** Show the sessions with nothing to tell too: see `isEmpty()`. */
   empty: boolean;
-  /** Words to find, all of them, in the ships, missions, purchases and note. */
+  /** Words to find, all of them, in the ships, missions, blueprints, purchases and note. */
   words: string;
 };
 
@@ -337,20 +356,20 @@ export const DEFAULT_LOGBOOK_FILTER: LogbookFilter = { branch: null, empty: fals
 const plain = (value: string): string => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 function hasWords(session: LogbookSession, words: readonly string[], nameOf: (item: string) => string): boolean {
-  const { ships, lost, purchases, missions, note } = session;
+  const { ships, lost, purchases, missions, blueprints, note } = session;
   const classes = [...ships, ...lost.map((one) => one.ship), ...purchases.map((one) => one.item)];
-  const all = plain([...classes.map(nameOf), ...missions.map((mission) => mission.title ?? ""), note].join("\n"));
+  const all = plain([...classes.map(nameOf), ...missions.map((mission) => mission.title ?? ""), ...blueprints.map((one) => one.name), note].join("\n"));
   return words.every((word) => all.includes(word));
 }
 
 /**
- * Nothing to look back at: on foot with no mission, jump, purchase, sale or loss. Not the session being played, nor
+ * Nothing to look back at: on foot with no mission, blueprint, jump, purchase, sale or loss. Not the session being played, nor
  * one with a note.
  */
 export function isEmpty(session: LogbookSession): boolean {
   if (session.live || session.note) return false;
-  const { ships, lost, missions, purchases, sales } = session;
-  return session.quantum === 0 && [ships, lost, missions, purchases, sales].every((list) => list.length === 0);
+  const { ships, lost, missions, blueprints, purchases, sales } = session;
+  return session.quantum === 0 && [ships, lost, missions, blueprints, purchases, sales].every((list) => list.length === 0);
 }
 
 /** Long enough to look back at, even with nothing in the log. */
@@ -443,6 +462,7 @@ export function sessionText(session: LogbookSession, style: TextStyle, nameOf: (
   if (session.ships.length) head.push(`${bold("Ships:")} ${safe(session.ships.map(nameOf).join(", "))}`);
 
   const tail: string[] = [];
+  if (session.blueprints.length) tail.push(`${bold("Blueprints:")} ${safe(session.blueprints.map((one) => one.name).join(", "))}`);
   if (session.quantum) tail.push(`${bold("Quantum jumps:")} ${session.quantum}`);
   if (session.lost.length) tail.push(`${bold("Ships lost:")} ${safe(session.lost.map((lost) => nameOf(lost.ship)).join(", "))}`);
   const spent = session.purchases.reduce((sum, buy) => sum + buy.price, 0);

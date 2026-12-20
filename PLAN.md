@@ -109,6 +109,9 @@ work, no new default over a layout the player saved.
       on made-up 2.0.0 settings (hidden desktop), not yet through a real update.
 - [x] (2026-12-20) The key check in COCKPIT, the summary when the game quits with the aUEC of each session, tips for a new
       player. Tried in the real app with a made-up game; to see in game: the balance the game sends, and a real quit.
+- [x] (2026-12-20) Blueprints received, in the LOGBOOK. Tried in the real app with a made-up game; to see in game: one received
+      while the app is open. Waiting for SCMDB's author (e-mail of 2026-12-20): speaking its Log Watcher protocol, off by
+      default. Its export could be imported too (not asked for yet).
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.
