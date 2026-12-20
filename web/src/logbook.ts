@@ -1,4 +1,4 @@
-/** LOGBOOK: one entry per game session, from the game's Game.log files (logbook.py). Data only. */
+/** LOGBOOK: the game sessions, from the game's Game.log files (logbook.rs). Data only. */
 
 export type MissionEnd = "active" | "completed" | "failed" | "abandoned" | "interrupted" | "ended";
 
@@ -9,14 +9,23 @@ export type LogbookMission = {
   state: MissionEnd;
 };
 
+/** How the game's log ends. "quit" too when an older reader saw a quit line without its reason. */
+export type LogEnd = "quit" | "closed" | "none";
+
+/** One start of the game: its own Game.log. `started` and `ended`: in the universe, when the log says it. */
+export type GameStart = { id: string; started: string; ended: string; playedMs: number; end: LogEnd; note: string };
+
 export type LogbookSession = {
+  /** The first start's. */
   id: string;
   branch: string;
   version: string | null;
+  /** In the universe, when the log says it; else the log's own times. */
   started: string;
   ended: string;
-  /** The game wrote its quit line; else it crashed, was closed with Alt+F4 or ended unseen. */
-  quit: boolean;
+  /** The log's own times, menus and Arena Commander included: how long the game was off between two starts. */
+  log: { from: string; to: string };
+  end: LogEnd;
   /** The player joined the persistent universe (not only the menus or Arena Commander). */
   universe: boolean;
   /** The Game.log followed now (the game may still write it): complete once in logbackups. */
@@ -30,6 +39,10 @@ export type LogbookSession = {
   purchases: { shop: string; item: string; quantity: number; price: number }[];
   sales: { shop: string; quantity: number; amount: number }[];
   note: string;
+  /** Time in the universe, without the gaps between two starts. */
+  playedMs: number;
+  /** Oldest first: several when the player came straight back after a crash or Alt+F4. */
+  starts: GameStart[];
 };
 
 /** The session of the log followed now, for MY SESSION. `missions`: the completed ones. */
@@ -62,19 +75,33 @@ function parseMission(raw: unknown): LogbookMission {
   return { title: text(entry.title), type: text(entry.type), organization: text(entry.organization), state };
 }
 
+/** [[from, to], …] in the universe; none for a session read by an older version whose log is gone. */
+function parseVisits(raw: unknown): { started: string; ended: string }[] {
+  return list(raw).flatMap((visit) => {
+    const [started, ended] = list(visit).map(text);
+    return started && ended && !Number.isNaN(Date.parse(started)) && !Number.isNaN(Date.parse(ended)) ? [{ started, ended }] : [];
+  });
+}
+
 function parseSession(raw: unknown): LogbookSession | null {
   const entry = record(raw);
   const id = text(entry.id);
   const started = text(entry.started);
   if (!id || !started || Number.isNaN(Date.parse(started))) return null;
-  const ended = text(entry.ended) ?? started;
+  const lastLine = text(entry.ended) ?? started;
+  const log = { from: started, to: Number.isNaN(Date.parse(lastLine)) ? started : lastLine };
+  const visits = parseVisits(entry.visits);
+  const inside = visits.length ? { started: visits[0].started, ended: visits[visits.length - 1].ended } : { started: log.from, ended: log.to };
+  const playedMs = (visits.length ? visits : [inside]).reduce((sum, visit) => sum + sessionMs(visit), 0);
+  const end: LogEnd = entry.closed === true ? "closed" : entry.quit === true ? "quit" : "none";
+  const note = typeof entry.note === "string" ? entry.note : "";
   return {
     id,
     branch: text(entry.branch) ?? "",
     version: text(entry.version),
-    started,
-    ended: Number.isNaN(Date.parse(ended)) ? started : ended,
-    quit: entry.quit === true,
+    ...inside,
+    log,
+    end,
     universe: entry.universe === true,
     live: entry.live === true,
     unclosed: entry.unclosed === true && entry.live !== true,
@@ -95,20 +122,78 @@ function parseSession(raw: unknown): LogbookSession | null {
       const sale = record(item);
       return { shop: text(sale.shop) ?? "", quantity: count(sale.quantity), amount: count(sale.amount) };
     }),
-    note: typeof entry.note === "string" ? entry.note : ""
+    note,
+    playedMs,
+    starts: [{ id, ...inside, playedMs, end, note }]
   };
 }
 
-/** GET /api/logbook: the sessions, newest first, and the ship names the game gives. */
+/** Back in the same branch within this long: the same session, whether the game crashed, was closed or quit. */
+export const RESTART_GAP_MS = 10 * 60 * 1000;
+
+/** The game gives the missions back after a restart: one cut short, then seen again, counts once. */
+function joinMissions(before: readonly LogbookMission[], after: readonly LogbookMission[]): LogbookMission[] {
+  const again = after.map((mission) => mission.title);
+  const kept = before.filter((mission) => {
+    const index = mission.state === "interrupted" && mission.title ? again.indexOf(mission.title) : -1;
+    if (index >= 0) again.splice(index, 1);
+    return index < 0;
+  });
+  return [...kept, ...after];
+}
+
+function joinTwo(before: LogbookSession, after: LogbookSession): LogbookSession {
+  return {
+    ...after,
+    id: before.id,
+    version: after.version ?? before.version,
+    started: before.started,
+    log: { from: before.log.from, to: after.log.to },
+    universe: before.universe || after.universe,
+    ships: [...new Set([...before.ships, ...after.ships])],
+    lost: [...before.lost, ...after.lost],
+    quantum: before.quantum + after.quantum,
+    missions: joinMissions(before.missions, after.missions),
+    purchases: [...before.purchases, ...after.purchases],
+    sales: [...before.sales, ...after.sales],
+    note: [before.note, after.note].filter(Boolean).join("\n\n"),
+    playedMs: before.playedMs + after.playedMs,
+    starts: [...before.starts, ...after.starts]
+  };
+}
+
+/** One session for the starts of the game that follow each other closely. Newest first, in and out. */
+export function joinRestarts(sessions: readonly LogbookSession[]): LogbookSession[] {
+  const joined: LogbookSession[] = [];
+  // From the newest: each older start goes before the session it led to.
+  for (const session of sessions) {
+    const next = joined[joined.length - 1];
+    if (next && next.branch === session.branch && Date.parse(next.log.from) - Date.parse(session.log.to) <= RESTART_GAP_MS) {
+      joined[joined.length - 1] = joinTwo(session, next);
+    } else joined.push(session);
+  }
+  return joined;
+}
+
+/** What to save so that a session keeps one note, on its first start: the others' go, once it is saved. */
+export function noteChanges(session: LogbookSession, note: string): { id: string; text: string }[] {
+  const others = session.starts.filter((start) => start.id !== session.id && start.note);
+  return [{ id: session.id, text: note }, ...others.map((start) => ({ id: start.id, text: "" }))];
+}
+
+/**
+ * GET /api/logbook: the sessions, newest first, and the ship names the game gives. A start that never joined the
+ * universe (Arena Commander, the menus) is left out, unless it has a note.
+ */
 export function parseLogbook(raw: unknown): Logbook {
   const data = record(raw);
   const sessions = list(data.sessions)
     .map(parseSession)
-    .filter((session): session is LogbookSession => session !== null)
+    .filter((session): session is LogbookSession => session !== null && (session.universe || session.note !== ""))
     .sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
   const names: Record<string, string> = {};
   for (const [key, value] of Object.entries(record(data.names))) if (typeof value === "string" && value) names[key] = value;
-  return { sessions, names };
+  return { sessions: joinRestarts(sessions), names };
 }
 
 /** The state message's `logbook`: when to fetch it again, and how far the history is read. */
@@ -187,7 +272,7 @@ export function logbookTotals(sessions: readonly LogbookSession[]): LogbookTotal
     ships: []
   };
   for (const session of sessions) {
-    totals.ms += sessionMs(session);
+    totals.ms += session.playedMs;
     totals.universe += session.universe ? 1 : 0;
     totals.quantum += session.quantum;
     totals.lost += session.lost.length;
@@ -207,11 +292,12 @@ export function placeName(shop: string): string {
   return name || "Unknown shop";
 }
 
-/** How a session ended: the quit line, else nobody knows (crash, Alt+F4 or a close not logged). */
+/** No quit line: the game stopped at once. */
+export const LOG_END_NAMES: Record<LogEnd, string> = { quit: "QUIT", closed: "WINDOW CLOSED", none: "CRASHED OR KILLED" };
+
 export function endText(session: LogbookSession): string {
-  if (session.live) return "IN PROGRESS";
-  if (session.unclosed) return "LOG NOT CLOSED";
-  return session.quit ? "QUIT NORMALLY" : "END UNKNOWN";
+  if (session.live && session.end === "none") return "IN PROGRESS";
+  return session.unclosed ? "LOG NOT CLOSED" : LOG_END_NAMES[session.end];
 }
 
 export const MISSION_END_NAMES: Record<MissionEnd, string> = {
@@ -229,11 +315,33 @@ export const LOGBOOK_PAGE = 40;
 export type LogbookFilter = {
   /** One branch (LIVE, PTU…) or null for all. */
   branch: string | null;
-  /** Show the sessions that never joined the universe (menus, Arena Commander, a quick restart). */
-  menus: boolean;
+  /** Show the sessions with nothing to tell too: see `isEmpty()`. */
+  empty: boolean;
+  /** Words to find, all of them, in the ships, missions, purchases and note. */
+  words: string;
 };
 
-export const DEFAULT_LOGBOOK_FILTER: LogbookFilter = { branch: null, menus: false };
+export const DEFAULT_LOGBOOK_FILTER: LogbookFilter = { branch: null, empty: false, words: "" };
+
+/** Without capitals or accents: "Yéla" is found with "yela". */
+const plain = (value: string): string => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+function hasWords(session: LogbookSession, words: readonly string[], nameOf: (item: string) => string): boolean {
+  const { ships, lost, purchases, missions, note } = session;
+  const classes = [...ships, ...lost.map((one) => one.ship), ...purchases.map((one) => one.item)];
+  const all = plain([...classes.map(nameOf), ...missions.map((mission) => mission.title ?? ""), note].join("\n"));
+  return words.every((word) => all.includes(word));
+}
+
+/**
+ * Nothing to look back at: on foot with no mission, jump, purchase, sale or loss. Not the session being played, nor
+ * one with a note.
+ */
+export function isEmpty(session: LogbookSession): boolean {
+  if (session.live || session.note) return false;
+  const { ships, lost, missions, purchases, sales } = session;
+  return session.quantum === 0 && [ships, lost, missions, purchases, sales].every((list) => list.length === 0);
+}
 
 /** The branches in the logbook, LIVE first, then by name. */
 export function logbookBranches(sessions: readonly LogbookSession[]): string[] {
@@ -241,11 +349,18 @@ export function logbookBranches(sessions: readonly LogbookSession[]): string[] {
   return branches.sort((a, b) => (a === "LIVE" ? -1 : b === "LIVE" ? 1 : a.localeCompare(b)));
 }
 
-/** The sessions shown; the one being played always is, even before it joins the universe. */
-export function filterSessions(sessions: readonly LogbookSession[], filter: LogbookFilter): LogbookSession[] {
+/** The sessions shown. `nameOf`: the name shown for a ship or item class. */
+export function filterSessions(
+  sessions: readonly LogbookSession[],
+  filter: LogbookFilter,
+  nameOf: (item: string) => string = (item) => item
+): LogbookSession[] {
+  const words = plain(filter.words).split(/\s+/).filter(Boolean);
   return sessions.filter(
     (session) =>
-      (filter.branch === null || session.branch === filter.branch) && (filter.menus || session.universe || session.live)
+      (filter.branch === null || session.branch === filter.branch) &&
+      (filter.empty || !isEmpty(session)) &&
+      (words.length === 0 || hasWords(session, words, nameOf))
   );
 }
 
@@ -259,7 +374,7 @@ export const PLAYING_GAP_MS = 15 * 60 * 1000;
 
 /** PLAYING NOW: the log followed now, not quit, with a line written lately. */
 export function playingNow(session: LogbookSession, now: number): boolean {
-  return session.live && !session.quit && now - Date.parse(session.ended) < PLAYING_GAP_MS;
+  return session.live && session.end === "none" && now - Date.parse(session.ended) < PLAYING_GAP_MS;
 }
 
 export type MonthGroup = { key: string; sessions: LogbookSession[] };
@@ -275,4 +390,68 @@ export function monthGroups(sessions: readonly LogbookSession[]): MonthGroup[] {
     else groups.push({ key, sessions: [session] });
   }
   return groups;
+}
+
+export type TextStyle = "discord" | "plain";
+
+/** Discord refuses a longer message. */
+export const DISCORD_LIMIT = 2000;
+
+const MISSION_MARKS: Record<MissionEnd, string> = {
+  active: "▶️",
+  completed: "✅",
+  failed: "❌",
+  abandoned: "🚫",
+  interrupted: "⏸️",
+  ended: "▫️"
+};
+
+const dayText = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const clockText = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+/** A session to paste elsewhere: in Discord's Markdown, or as plain text. */
+export function sessionText(session: LogbookSession, style: TextStyle, nameOf: (item: string) => string = (item) => item): string {
+  const discord = style === "discord";
+  const bold = (value: string) => (discord ? `**${value}**` : value);
+  const safe = (value: string) => (discord ? value.replace(/[\\*_~`|]/g, "\\$&") : value);
+  const clock = (time: string) => clockText.format(new Date(time));
+
+  const title = `Star Citizen · ${dayText.format(new Date(session.started))}`;
+  const game = [session.branch, session.version].filter(Boolean).join(" ");
+  const head = [
+    discord ? `## ${title}` : title,
+    [bold(durationText(session.playedMs)), `${clock(session.started)} → ${clock(session.ended)}`, game].filter(Boolean).join(" · ")
+  ];
+  if (session.ships.length) head.push(`${bold("Ships:")} ${safe(session.ships.map(nameOf).join(", "))}`);
+
+  const tail: string[] = [];
+  if (session.quantum) tail.push(`${bold("Quantum jumps:")} ${session.quantum}`);
+  if (session.lost.length) tail.push(`${bold("Ships lost:")} ${safe(session.lost.map((lost) => nameOf(lost.ship)).join(", "))}`);
+  const spent = session.purchases.reduce((sum, buy) => sum + buy.price, 0);
+  const sold = session.sales.reduce((sum, sale) => sum + sale.amount, 0);
+  if (spent) tail.push(`${bold("Spent:")} ${amountText(spent)} aUEC`);
+  if (sold) tail.push(`${bold("Sold:")} ${amountText(sold)} aUEC`);
+
+  // The same contract done several times takes one line.
+  const missions = new Map<string, number>();
+  for (const { title: name, state } of session.missions) {
+    const mission = safe(name ?? "Untitled contract");
+    const line = discord ? `- ${MISSION_MARKS[state]} ${mission}` : `- ${mission} (${MISSION_END_NAMES[state].toLowerCase()})`;
+    missions.set(line, (missions.get(line) ?? 0) + 1);
+  }
+  const lines = [...missions].map(([line, times]) => (times > 1 ? `${line} ×${times}` : line));
+
+  const write = (shown: number, note: string) => {
+    const left = lines.length - shown;
+    const list = lines.length ? [bold(`Missions: ${session.missions.length}`), ...lines.slice(0, shown), ...(left ? [`- … and ${left} more`] : [])] : [];
+    const quoted = note ? note.split("\n").map((line) => (discord ? `> ${line}` : line)) : [];
+    return [...head, ...list, ...tail, ...(quoted.length && !discord ? [""] : []), ...quoted].join("\n");
+  };
+  if (!discord) return write(lines.length, session.note);
+  // Too long for a message: fewer missions first, then a shorter note.
+  for (let shown = lines.length; shown >= 0; shown--) {
+    const message = write(shown, session.note);
+    if (message.length <= DISCORD_LIMIT) return message;
+  }
+  return `${write(0, session.note).slice(0, DISCORD_LIMIT - 1)}…`;
 }

@@ -7,20 +7,24 @@
     durationText,
     endText,
     filterSessions,
+    isEmpty,
     LOGBOOK_PAGE,
     logbookBranches,
     logbookTotals,
+    LOG_END_NAMES,
     MISSION_END_NAMES,
     missionCounts,
     monthGroups,
+    noteChanges,
     parseLogbook,
     placeName,
     playingNow,
-    sessionMs,
+    sessionText,
     type Logbook,
     type LogbookFilter,
     type LogbookSession,
-    type LogbookStatus
+    type LogbookStatus,
+    type TextStyle
   } from "./logbook";
   import { shipDisplayName } from "./visuals";
 
@@ -96,10 +100,8 @@
 
   const all = $derived(logbook?.sessions ?? []);
   const branches = $derived(logbookBranches(all));
-  const menusOnly = $derived(
-    all.filter((session) => !session.universe && !session.live && (filter.branch === null || session.branch === filter.branch)).length
-  );
-  const sessions = $derived(filterSessions(all, filter));
+  const empty = $derived(all.filter((session) => isEmpty(session) && (filter.branch === null || session.branch === filter.branch)).length);
+  const sessions = $derived(filterSessions(all, filter, shipName));
   const totals = $derived(logbookTotals(sessions));
   const visible = $derived(sessions.slice(0, shown));
   const months = $derived(monthGroups(visible));
@@ -117,6 +119,36 @@
     return logbook?.names[item] ?? item;
   }
 
+  /** A click on a ship shows its sessions, another one shows them all again. */
+  function findShip(ship: string) {
+    const name = shipName(ship);
+    setFilter({ words: filter.words === name ? "" : name });
+  }
+
+  let copied = $state<{ id: string; text: string; failed: boolean } | null>(null);
+
+  async function copySession(session: LogbookSession, style: TextStyle) {
+    const done = await copyText(sessionText(session, style, shipName));
+    copied = { id: session.id, text: done ? "COPIED: PASTE IT WITH CTRL+V" : "COULD NOT COPY", failed: !done };
+  }
+
+  async function copyText(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // The phone's page has no clipboard: a browser only gives it to a secure address.
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.cssText = "position: fixed; opacity: 0;";
+      document.body.append(area);
+      area.select();
+      const done = document.execCommand("copy");
+      area.remove();
+      return done;
+    }
+  }
+
   const dayFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric" });
   const monthFormat = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
 
@@ -126,7 +158,7 @@
   }
 
   function monthHours(list: readonly LogbookSession[]): string {
-    return durationText(list.reduce((sum, session) => sum + sessionMs(session), 0));
+    return durationText(list.reduce((sum, session) => sum + session.playedMs, 0));
   }
   const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
   const shortDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -139,19 +171,23 @@
     openId = session.id;
     draft = session.note;
     noteMessage = "";
+    copied = null;
   }
 
   async function saveNote(session: LogbookSession) {
     noteBusy = true;
     noteMessage = "";
     try {
-      const response = await fetch("/api/logbook/note", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: session.id, text: draft })
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : `Request failed (${response.status}).`);
+      // In order: a note leaves the other starts only once it is saved on the first.
+      for (const change of noteChanges(session, draft)) {
+        const response = await fetch("/api/logbook/note", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(change)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : `Request failed (${response.status}).`);
+      }
       noteMessage = draft.trim() ? "NOTE SAVED" : "NOTE REMOVED";
       noteTone = "good";
       await load();
@@ -190,7 +226,7 @@
   {/if}
   {#if loadError}<p class="logbook-error" role="alert">{loadError}</p>{/if}
 
-  {#if all.length > 0 && (branches.length > 1 || menusOnly > 0)}
+  {#if all.length > 0}
     <div class="logbook-filters" role="group" aria-label="Sessions shown">
       {#if branches.length > 1}
         <div class="branch-switch" role="radiogroup" aria-label="Game branch">
@@ -204,12 +240,20 @@
           {/each}
         </div>
       {/if}
-      {#if menusOnly > 0}
-        <label class="menus-toggle" title="Sessions that never joined the universe: menus only, Arena Commander, a quick restart">
-          <input type="checkbox" checked={filter.menus} onchange={(event) => setFilter({ menus: event.currentTarget.checked })} />
-          <span>SHOW {menusOnly} {menusOnly === 1 ? "SESSION" : "SESSIONS"} WITHOUT THE UNIVERSE</span>
+      {#if empty > 0}
+        <label class="empty-toggle" title="On foot, with no mission, jump, purchase or sale">
+          <input type="checkbox" checked={filter.empty} onchange={(event) => setFilter({ empty: event.currentTarget.checked })} />
+          <span>SHOW {empty} EMPTY {empty === 1 ? "SESSION" : "SESSIONS"}</span>
         </label>
       {/if}
+      <input
+        class="find"
+        type="search"
+        aria-label="Find a ship, a mission, an item or a note"
+        placeholder="FIND A SHIP, A MISSION…"
+        value={filter.words}
+        oninput={(event) => setFilter({ words: event.currentTarget.value })}
+      />
     </div>
   {/if}
 
@@ -227,7 +271,14 @@
       <div><b>{totals.lost}</b><span>SHIPS LOST</span></div>
       <div class="wide" title="Purchases and sales asked at the terminals: one the game refused still counts"><b>{amountText(totals.spent)} · {amountText(totals.sold)}</b><span>aUEC SPENT · SOLD</span></div>
       {#if totals.ships.length}
-        <div class="favourites"><b>{totals.ships.slice(0, 3).map((entry) => shipName(entry.ship)).join(" · ")}</b><span>MOST FLOWN</span></div>
+        <div class="favourites">
+            <b>
+              {#each totals.ships.slice(0, 3) as entry, index (entry.ship)}
+                {index ? " · " : ""}<button title={`${shipName(entry.ship)}: ${entry.sessions} ${entry.sessions === 1 ? "session" : "sessions"}`} aria-pressed={filter.words === shipName(entry.ship)} onclick={() => findShip(entry.ship)}>{shipName(entry.ship)}</button>
+              {/each}
+            </b>
+            <span>MOST FLOWN</span>
+          </div>
       {/if}
     </section>
 
@@ -245,7 +296,7 @@
                   <b>{dayFormat.format(new Date(session.started))}</b>
                   <small>{timeFormat.format(new Date(session.started))}</small>
                 </span>
-                <span class="length">{durationText(sessionMs(session))}</span>
+                <span class="length">{durationText(session.playedMs)}</span>
                 <span class="what">
                   <b>{session.ships.length ? session.ships.map(shipName).join(" · ") : session.universe ? "On foot" : "Menus only"}</b>
                   <small>{missionTitles(session)}</small>
@@ -259,6 +310,9 @@
                 </span>
                 <span class="tags">
                   {#if playing}<em class="playing-tag"><i aria-hidden="true"></i>PLAYING NOW</em>{/if}
+                  {#if session.starts.length > 1}
+                    <small class="restart-mark" title={`The game was started ${session.starts.length} times`}>↻ {session.starts.length - 1}</small>
+                  {/if}
                   {#if session.note}<small class="note-mark" title="Has a note">✎</small>{/if}
                   <span class="branch-chip" title={`${session.branch || "Unknown branch"}${session.version ? ` · version ${session.version}` : ""}`}>
                     <b>{session.branch || "?"}</b>
@@ -269,7 +323,24 @@
 
               {#if open}
                 <div class="session-detail">
-                  <p class="end">{endText(session)}{session.universe ? "" : " · NEVER JOINED THE UNIVERSE"}</p>
+                  <div class="detail-top">
+                    <p class="end">{endText(session)}{session.universe ? "" : " · NEVER JOINED THE UNIVERSE"}</p>
+                    {#if copied?.id === session.id}<span class={`note-message tone-${copied.failed ? "error" : "good"}`} role="status">{copied.text}</span>{/if}
+                    <button class="button" title="With Discord's bold, lists and emoji" onclick={() => copySession(session, "discord")}>COPY FOR DISCORD</button>
+                    <button class="button" title="Plain text, for anywhere else" onclick={() => copySession(session, "plain")}>COPY AS TEXT</button>
+                  </div>
+
+                  {#if session.starts.length > 1}
+                    <h3>GAME STARTED {session.starts.length} TIMES</h3>
+                    <ul>
+                      {#each session.starts as start, index (start.id)}
+                        <li>
+                          <span>{timeFormat.format(new Date(start.started))} → {timeFormat.format(new Date(start.ended))}</span>
+                          <small>{durationText(start.playedMs)} · {index < session.starts.length - 1 ? LOG_END_NAMES[start.end] : endText(session)}</small>
+                        </li>
+                      {/each}
+                    </ul>
+                  {/if}
 
                   {#if session.missions.length}
                     <h3>MISSIONS</h3>
@@ -446,7 +517,7 @@
     color: var(--accent-bright);
   }
 
-  .menus-toggle {
+  .empty-toggle {
     display: flex;
     align-items: center;
     gap: 7px;
@@ -456,8 +527,20 @@
     cursor: pointer;
   }
 
-  .menus-toggle input {
+  .empty-toggle input {
     accent-color: var(--accent);
+  }
+
+  .find {
+    flex: 0 1 260px;
+    min-width: 0;
+    margin-left: auto;
+    padding: 5px 10px;
+    border: 1px solid var(--edge);
+    border-radius: calc(4px * var(--round));
+    background: var(--panel-deep);
+    color: var(--text);
+    font: 600 0.68rem var(--font-mono);
   }
 
   .logbook-totals {
@@ -492,6 +575,21 @@
     color: var(--muted);
     font: 600 0.56rem var(--font-mono);
     letter-spacing: 0.08em;
+  }
+
+  .favourites button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .favourites button:hover,
+  .favourites button[aria-pressed="true"] {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   /* Each branch's colour: LIVE green, PTU blue, the others warm. Fixed inks, so they stay apart in
@@ -661,6 +759,10 @@
     font-size: 0.8rem;
   }
 
+  .session-row .restart-mark {
+    font-weight: 600;
+  }
+
   .playing-tag {
     display: inline-flex;
     align-items: center;
@@ -701,8 +803,17 @@
     letter-spacing: 0.1em;
   }
 
+  .detail-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-top: 6px;
+  }
+
   .session-detail .end {
-    margin: 6px 0 0;
+    flex: 1;
+    margin: 0;
     color: var(--muted);
     font: 600 0.62rem var(--font-mono);
     letter-spacing: 0.08em;

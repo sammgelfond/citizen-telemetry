@@ -34,7 +34,7 @@ use crate::{
 };
 
 /// Bump when the reader learns something new: sessions still in logbackups are read again.
-const READER_VERSION: u64 = 2;
+const READER_VERSION: u64 = 3;
 /// Same file as the Python app's.
 const FORMAT: &str = "citizen-telemetry-logbook";
 const MAX_NOTE: usize = 2000;
@@ -74,6 +74,8 @@ patterns! {
         r"<CEntityComponentCommodityUIProvider::SendCommoditySellRequest> .*?shopName\[(?P<shop>[^\]]*)\] ",
         r".*?amount\[(?P<amount>[\d.]+)\].*?quantity\[(?P<quantity>\d+)\]",
     );
+    // What the game loads: SC_Frontend (the menus), SC_Default (the universe) or EA_… (Arena Commander).
+    GAME_RULES = r#"gamerules="(\w+)"#;
     MARKUP = r"(?s)<EM\d>.*?</EM\d>|</?EM\d>";
 }
 
@@ -116,7 +118,13 @@ pub struct SessionReader {
     started: Option<String>,
     last: String,
     quit: bool,
+    /// The quit line says the window was closed (Alt+F4 too), not the game's own menu.
+    closed: bool,
     universe: bool,
+    /// In the universe: from, and to once it is left.
+    visits: Vec<(String, Option<String>)>,
+    /// In Arena Commander now: the ships flown there are not the player's.
+    arena: bool,
     quantum: u64,
     /// Classes flown, in order.
     ships: Vec<String>,
@@ -160,9 +168,23 @@ impl SessionReader {
         }
     }
 
+    /// Joining again (another server) goes on with the same visit.
+    fn enter(&mut self) {
+        self.arena = false;
+        if self.visits.last().is_none_or(|(_, to)| to.is_some()) {
+            self.visits.push((self.last.clone(), None));
+        }
+    }
+
+    fn leave(&mut self) {
+        if let Some((_, to @ None)) = self.visits.last_mut() {
+            *to = Some(self.last.clone());
+        }
+    }
+
     fn event(&mut self, line: &str) {
         if line.contains("<Vehicle Control Flow>") {
-            if let Some(found) = RELEASE.captures(line) {
+            if let Some(found) = RELEASE.captures(line).filter(|_| !self.arena) {
                 let class = ship_class(&found[1]);
                 if !self.ships.iter().any(|ship| ship == class) {
                     self.ships.push(class.into());
@@ -172,7 +194,7 @@ impl SessionReader {
         } else if line.contains("<Quantum Drive Arrived - Arrived at Final Destination>") {
             self.quantum += 1;
         } else if line.contains("<Vehicle Destroyed>") {
-            let found = DESTROYED.captures(line);
+            let found = DESTROYED.captures(line).filter(|_| !self.arena);
             if let Some(found) = found.filter(|found| found["level"].parse::<u64>().is_ok_and(|level| level >= DESTROYED_LEVEL)) {
                 let get = |name: &str| found[name].to_owned();
                 self.destroyed.push(Destroyed { entity: get("entity"), owner: get("owner"), ship: get("ship"), reason: get("reason") });
@@ -193,8 +215,19 @@ impl SessionReader {
             }
         } else if line.contains("<Join PU>") {
             self.universe = true;
+            self.enter();
         } else if line.contains("<SystemQuit>") {
             self.quit = true;
+            self.closed = line.contains("reason=User closed the application");
+        } else if let Some(found) = line.contains("gamerules=").then(|| GAME_RULES.captures(line)).flatten() {
+            match &found[1] {
+                "SC_Default" if self.universe => self.enter(),
+                "SC_Default" => {}
+                rules => {
+                    self.arena = rules.starts_with("EA_");
+                    self.leave();
+                }
+            }
         }
     }
 
@@ -228,6 +261,7 @@ impl SessionReader {
                 })
             })
             .collect();
+        let visits: Vec<_> = self.visits.iter().map(|(from, to)| [from, to.as_ref().unwrap_or(&self.last)]).collect();
         Some(json!({
             "id": format!("{branch}/{name}"),
             "branch": branch,
@@ -236,7 +270,9 @@ impl SessionReader {
             "started": started,
             "ended": self.last,
             "quit": self.quit,
+            "closed": self.closed,
             "universe": self.universe,
+            "visits": visits,
             "ships": self.ships,
             "lost": self.lost(),
             "quantum": self.quantum,
@@ -606,6 +642,18 @@ mod tests {
         serde_json::from_str(include_str!("../tests/data/game_log.json")).unwrap()
     }
 
+    /// An entry without what the Python app's do not have.
+    fn as_python(entry: Option<Value>) -> Value {
+        let Some(mut entry) = entry else { return Value::Null };
+        for added in ["closed", "visits"] {
+            entry.as_object_mut().unwrap().remove(added).unwrap();
+        }
+        entry["reader"] = PYTHON_READER.into();
+        entry
+    }
+
+    const PYTHON_READER: u64 = 2;
+
     #[test]
     fn the_entries_are_the_python_apps() {
         for case in cases()["logs"].as_array().unwrap() {
@@ -613,9 +661,46 @@ mod tests {
             for line in case["lines"].as_array().unwrap() {
                 reader.feed(line.as_str().unwrap());
             }
-            assert_eq!(json!(reader.entry("PTU", None, true)), case["entry"], "{}", case["name"]);
-            assert_eq!(json!(reader.entry("LIVE", Some("x"), false)), case["live"], "{}", case["name"]);
+            assert_eq!(as_python(reader.entry("PTU", None, true)), case["entry"], "{}", case["name"]);
+            assert_eq!(as_python(reader.entry("LIVE", Some("x"), false)), case["live"], "{}", case["name"]);
         }
+    }
+
+    #[test]
+    fn only_the_universe_counts_not_arena_commander() {
+        let at = |minute: u8, text: &str| format!("<2030-01-01T10:{minute:02}:00.000Z> [Notice] {text}");
+        let rules = |minute, rules| at(minute, &format!("<ContextEstablisherTaskFinished> map=\"megamap\" gamerules=\"{rules}\" x"));
+        let flown = |minute, ship, id| {
+            at(minute, &format!("<Vehicle Control Flow> ClearDriver: node [7] releasing control token for '{ship}_{id}' [{id}] [Team]"))
+        };
+        let lost = |minute, ship, id| {
+            let start = format!("<Vehicle Destroyed> Vehicle '{ship}_{id}' [{id}] class '{ship}' (owner player [0], driver [0]) ");
+            at(minute, &format!("{start}destroyed: reason [Combat] level [1] -> [2]"))
+        };
+        let join = |minute| at(minute, "<Join PU> address[10.0.0.1] port[1] shard[pub_test_1]");
+        let mut lines = vec![
+            rules(0, "SC_Frontend"), rules(1, "EA_FreeFlight"), flown(2, "AEGS_Gladius", 111), lost(3, "AEGS_Gladius", 111),
+            rules(4, "SC_Frontend"), join(5), rules(5, "SC_Default"), flown(6, "ANVL_Gladiator", 222), join(8), rules(8, "SC_Default"),
+            lost(9, "ANVL_Gladiator", 222), rules(10, "SC_Frontend"), rules(11, "EA_FPSGunGame"), join(20), flown(21, "DRAK_Cutter", 333),
+        ];
+        let entry = |lines: &[String]| {
+            let mut reader = SessionReader::default();
+            lines.iter().for_each(|line| reader.feed(line));
+            reader.entry("LIVE", None, true).unwrap()
+        };
+        let time = |minute: u8| format!("2030-01-01T10:{minute:02}:00.000Z");
+        let read = entry(&lines);
+        assert_eq!(read["visits"], json!([[time(5), time(10)], [time(20), time(21)]]));
+        assert_eq!(read["ships"], json!(["ANVL_Gladiator", "DRAK_Cutter"]));
+        assert_eq!(read["lost"], json!([{"ship": "ANVL_Gladiator", "reason": "Combat"}]));
+        assert_eq!([&read["started"], &read["ended"]], [&time(0), &time(21)], "the log's own times stay");
+        assert_eq!([&read["quit"], &read["closed"]], [false, false]);
+        assert_eq!(entry(&lines[..5])["visits"], json!([]));
+
+        lines.push(at(22, "<SystemQuit> CSystem::Quit invoked with - cause=30016, reason=Quit via console command, exitCode=0"));
+        assert_eq!([&entry(&lines)["quit"], &entry(&lines)["closed"]], [true, false]);
+        *lines.last_mut().unwrap() = at(22, "<SystemQuit> CSystem::Quit invoked with - cause=30016, reason=User closed the application, exitCode=0");
+        assert_eq!([&entry(&lines)["quit"], &entry(&lines)["closed"]], [true, true]);
     }
 
     fn book(path: &Path) -> Logbook {
@@ -631,7 +716,11 @@ mod tests {
         let folder = settings::test_folder();
         let path = folder.join("logbook.json");
         for case in cases()["merges"].as_array().unwrap() {
-            settings::write(&path, &case["before"]).unwrap();
+            let mut before = case["before"].clone();
+            for entry in before["sessions"].as_array_mut().unwrap().iter_mut().filter(|entry| entry["reader"] == PYTHON_READER) {
+                entry["reader"] = READER_VERSION.into(); // read by the current reader, there as here
+            }
+            settings::write(&path, &before).unwrap();
             assert_eq!(book(&path).import(&[]), 0);
             let after = settings::read(&path).unwrap().unwrap();
             assert_eq!(after["notes"], case["after"]["notes"]);

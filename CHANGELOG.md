@@ -47,6 +47,17 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   - Version 2.0.0 and older open these panels with the classic buttons, and lose the tiles if they save them.
 - **Text size:** NORMAL, LARGE or LARGER, in **⚙ SETTINGS → APPEARANCE**, for the app's windows on this PC. Cockpit
   panels and HUDs keep the SIZE chosen in their editor.
+- **LOGBOOK: a restart is the same session.** Back in the game within 10 minutes, after a crash or Alt+F4, you carry on
+  with the same session: **↻** counts the restarts, the time away is not counted, and a mission the game gives you back
+  counts once. Your past sessions are joined too.
+- **LOGBOOK: only what is worth a look.** Arena Commander and the menus are left out, and sessions on foot with no
+  mission, jump, purchase or sale are hidden: **SHOW … EMPTY SESSIONS** brings these back. A session with a note
+  always shows.
+- **LOGBOOK: real playing time.** A session starts when you enter the universe, and time in the menus or Arena Commander
+  no longer counts, nor do the ships flown there. Each start says how it ended: QUIT, WINDOW CLOSED (Alt+F4) or CRASHED
+  OR KILLED. The sessions whose log the game no longer keeps stay as they were read.
+- **LOGBOOK: find and share.** Type a ship, a mission, an item or a word of your notes, or click a ship in MOST FLOWN. In
+  a session, **COPY FOR DISCORD** and **COPY AS TEXT** copy its summary, your note included, ready to paste.
 - **Less empty space:** tall FLIGHT, FUEL, POWER, PILOT STATUS and ENVIRONMENT cards spread over their height.
 
 ## 2.0.0 (2026-12-19)

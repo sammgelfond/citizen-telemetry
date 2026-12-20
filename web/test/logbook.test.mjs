@@ -7,12 +7,15 @@ import {
   durationText,
   endText,
   logbookTotals,
+  isEmpty,
   missionCounts,
   monthGroups,
+  noteChanges,
   parseLogbook,
   parseLogbookStatus,
   placeName,
-  playingNow
+  playingNow,
+  sessionText
 } from "../src/logbook.ts";
 
 // Made-up sessions, shaped like GET /api/logbook.
@@ -47,7 +50,7 @@ const raw = {
       started: "2026-11-03T10:00:00.000Z",
       ended: "2026-11-03T10:04:00.000Z",
       quit: false,
-      universe: false,
+      universe: true,
       live: true,
       ships: ["ANVL_Gladiator"],
       missions: [{ title: "Run", state: "failed" }]
@@ -73,7 +76,7 @@ test("totals over every session", () => {
   const totals = logbookTotals(parseLogbook(raw).sessions);
   assert.equal(totals.sessions, 2);
   assert.equal(totals.ms, 99 * 60_000);
-  assert.equal(totals.universe, 1);
+  assert.equal(totals.universe, 2);
   assert.deepEqual([totals.missions.completed, totals.missions.failed, totals.missions.interrupted], [1, 1, 1]);
   assert.equal(totals.quantum, 3);
   assert.equal(totals.lost, 1);
@@ -96,9 +99,10 @@ test("words and numbers", () => {
   assert.equal(placeName("SCShop_Centermass_Area18"), "Centermass Area18");
   assert.equal(placeName(""), "Unknown shop");
   const [live, first] = parseLogbook(raw).sessions;
-  assert.equal(endText(first), "QUIT NORMALLY");
+  assert.equal(endText(first), "QUIT");
   assert.equal(endText(live), "IN PROGRESS");
-  assert.equal(endText({ ...live, live: false }), "END UNKNOWN");
+  assert.equal(endText({ ...live, live: false }), "CRASHED OR KILLED");
+  assert.equal(endText({ ...live, end: "closed" }), "WINDOW CLOSED", "the game is gone, its log still followed");
   assert.deepEqual(missionCounts(first.missions), { active: 0, completed: 1, failed: 0, abandoned: 0, interrupted: 1, ended: 1 });
 });
 
@@ -114,22 +118,21 @@ test("the state's logbook status", () => {
   assert.equal(parseLogbookStatus(undefined), null);
 });
 
-test("filters: branch, and sessions that never joined the universe", async () => {
+test("filters: branch, and sessions with nothing to tell", async () => {
   const { filterSessions, logbookBranches, DEFAULT_LOGBOOK_FILTER } = await import("../src/logbook.ts");
   const base = parseLogbook(raw).sessions;
   const sessions = [
     ...base,
     { ...base[1], id: "PTU/a", branch: "PTU", live: false, universe: true },
-    { ...base[1], id: "EPTU/b", branch: "EPTU", live: false, universe: false }
+    { ...base[1], id: "EPTU/b", branch: "EPTU", live: false, ships: [], lost: [], quantum: 0, missions: [], purchases: [], sales: [], note: "" }
   ];
   assert.deepEqual(logbookBranches(sessions), ["LIVE", "EPTU", "PTU"]);
-  const ids = (filter) => filterSessions(sessions, filter).map((session) => session.id);
-  // The live session never joined the universe yet: still shown.
+  const ids = (filter) => filterSessions(sessions, { ...DEFAULT_LOGBOOK_FILTER, ...filter }).map((session) => session.id);
   assert.deepEqual(ids(DEFAULT_LOGBOOK_FILTER), ["LIVE/Build(1) 03 Nov 26 (11 00 00)", "LIVE/Build(1) 01 Nov 26 (11 00 00)", "PTU/a"]);
-  assert.deepEqual(ids({ branch: null, menus: true }).length, 4);
-  assert.deepEqual(ids({ branch: "PTU", menus: false }), ["PTU/a"]);
-  assert.deepEqual(ids({ branch: "EPTU", menus: false }), []);
-  assert.deepEqual(ids({ branch: "EPTU", menus: true }), ["EPTU/b"]);
+  assert.deepEqual(ids({ branch: null, empty: true }).length, 4);
+  assert.deepEqual(ids({ branch: "PTU", empty: false }), ["PTU/a"]);
+  assert.deepEqual(ids({ branch: "EPTU", empty: false }), []);
+  assert.deepEqual(ids({ branch: "EPTU", empty: true }), ["EPTU/b"]);
 });
 
 test("each branch has its own colour family", () => {
@@ -143,9 +146,9 @@ test("each branch has its own colour family", () => {
 test("PLAYING NOW only while the followed log is still written", () => {
   const { sessions } = parseLogbook({
     sessions: [
-      { id: "PTU/a", branch: "PTU", started: "2026-12-18T14:00:00.000Z", ended: "2026-12-18T15:00:00.000Z", live: true },
-      { id: "PTU/b", branch: "PTU", started: "2026-12-17T14:00:00.000Z", ended: "2026-12-17T15:00:00.000Z", live: true, quit: true },
-      { id: "LIVE/c", branch: "LIVE", started: "2026-12-16T14:00:00.000Z", ended: "2026-12-16T15:00:00.000Z", unclosed: true }
+      { id: "PTU/a", branch: "PTU", started: "2026-12-18T14:00:00.000Z", universe: true, ended: "2026-12-18T15:00:00.000Z", live: true },
+      { id: "PTU/b", branch: "PTU", started: "2026-12-17T14:00:00.000Z", universe: true, ended: "2026-12-17T15:00:00.000Z", live: true, quit: true },
+      { id: "LIVE/c", branch: "LIVE", started: "2026-12-16T14:00:00.000Z", universe: true, ended: "2026-12-16T15:00:00.000Z", unclosed: true }
     ]
   });
   const [current, quit, unclosed] = sessions;
@@ -162,13 +165,151 @@ test("PLAYING NOW only while the followed log is still written", () => {
 test("sessions grouped by month, in the order given", () => {
   const { sessions } = parseLogbook({
     sessions: [
-      { id: "LIVE/a", branch: "LIVE", started: "2026-12-15T12:00:00.000Z" },
-      { id: "LIVE/b", branch: "LIVE", started: "2026-12-10T12:00:00.000Z" },
-      { id: "PTU/c", branch: "PTU", started: "2026-11-15T12:00:00.000Z" }
+      { id: "LIVE/a", branch: "LIVE", started: "2026-12-15T12:00:00.000Z", universe: true },
+      { id: "LIVE/b", branch: "LIVE", started: "2026-12-10T12:00:00.000Z", universe: true },
+      { id: "PTU/c", branch: "PTU", started: "2026-11-15T12:00:00.000Z", universe: true }
     ]
   });
   const groups = monthGroups(sessions);
   assert.deepEqual(groups.map((group) => group.key), ["2026-12", "2026-11"]);
   assert.deepEqual(groups.map((group) => group.sessions.map((session) => session.id)), [["LIVE/a", "LIVE/b"], ["PTU/c"]]);
   assert.deepEqual(monthGroups([]), []);
+});
+
+test("a session on foot where nothing happened is empty", () => {
+  const onFoot = { id: "LIVE/a", branch: "LIVE", started: "2026-12-15T12:00:00.000Z", ended: "2026-12-15T12:04:00.000Z", universe: true };
+  const empty = (more) => isEmpty(parseLogbook({ sessions: [{ ...onFoot, ...more }] }).sessions[0]);
+  assert.equal(empty({}), true);
+  assert.equal(empty({ live: true }), false, "being played");
+  assert.equal(empty({ note: "Met friends." }), false);
+  for (const more of [
+    { ships: ["ANVL_Gladiator"] },
+    { quantum: 1 },
+    { lost: [{ ship: "ANVL_Gladiator", reason: "Combat" }] },
+    { missions: [{ title: "Run", state: "abandoned" }] },
+    { purchases: [{ shop: "x", item: "vial", quantity: 1, price: 5 }] },
+    { sales: [{ shop: "x", quantity: 1, amount: 5 }] }
+  ]) assert.equal(empty(more), false, JSON.stringify(more));
+});
+
+test("coming straight back after a crash is the same session", () => {
+  const start = (id, from, to, more = {}) => ({
+    id: `LIVE/${id}`, branch: "LIVE", started: `2026-12-15T${from}:00.000Z`, ended: `2026-12-15T${to}:00.000Z`, universe: true, ...more
+  });
+  const mission = (title, state) => ({ title, state });
+  const { sessions } = parseLogbook({
+    sessions: [
+      start("later", "14:00", "15:00"),
+      start("b", "12:31", "12:33", { note: "Two." }),
+      start("a", "12:00", "12:30", {
+        ships: ["ANVL_Gladiator"], quantum: 2, note: "One.",
+        missions: [mission("Run", "completed"), mission("Hunt", "interrupted"), mission("Hunt", "interrupted"), mission("Lost", "interrupted"), mission(null, "interrupted")]
+      }),
+      start("c", "12:43", "13:00", {
+        live: true, ships: ["DRAK_Cutlass_Black", "ANVL_Gladiator"], quantum: 1, missions: [mission("Hunt", "active"), mission("Run", "completed")]
+      }),
+      { ...start("ptu", "13:01", "13:02"), branch: "PTU" },
+      start("other", "13:03", "13:04")
+    ]
+  });
+  assert.deepEqual(sessions.map((session) => session.id), ["LIVE/later", "LIVE/other", "LIVE/ptu", "LIVE/a"]);
+  const joined = sessions[3];
+  assert.deepEqual(joined.starts.map((one) => one.id), ["LIVE/a", "LIVE/b", "LIVE/c"], "10 minutes apart at most, each from the one before");
+  assert.equal(joined.started, "2026-12-15T12:00:00.000Z");
+  assert.equal(joined.ended, "2026-12-15T13:00:00.000Z");
+  assert.equal(joined.playedMs, 49 * 60_000, "without the gaps");
+  assert.equal(logbookTotals([joined]).ms, 49 * 60_000);
+  assert.deepEqual([joined.live, joined.universe, joined.quantum], [true, true, 3]);
+  assert.deepEqual(joined.ships, ["ANVL_Gladiator", "DRAK_Cutlass_Black"]);
+  assert.deepEqual(
+    joined.missions.map((one) => [one.title, one.state]),
+    [["Run", "completed"], ["Hunt", "interrupted"], ["Lost", "interrupted"], [null, "interrupted"], ["Hunt", "active"], ["Run", "completed"]],
+    "a mission taken up again counts once, two of the same name are two"
+  );
+  assert.equal(joined.note, "One.\n\nTwo.");
+  assert.deepEqual(noteChanges(joined, "Both."), [{ id: "LIVE/a", text: "Both." }, { id: "LIVE/b", text: "" }]);
+  assert.deepEqual(noteChanges(sessions[0], "x"), [{ id: "LIVE/later", text: "x" }]);
+});
+
+test("Arena Commander and the menus are left out", () => {
+  const start = (id, from, to, more) => ({ id, branch: "LIVE", started: `2026-12-15T${from}:00.000Z`, ended: `2026-12-15T${to}:00.000Z`, ...more });
+  const { sessions } = parseLogbook({
+    sessions: [
+      start("pu", "12:00", "12:30", { universe: true, quantum: 1 }),
+      start("arena", "12:31", "13:30", { ships: ["ANVL_Gladiator"], live: true }),
+      start("noted", "15:00", "15:30", { note: "Won the race." })
+    ]
+  });
+  assert.deepEqual(sessions.map((session) => session.id), ["noted", "pu"], "a note is never out of reach");
+  assert.deepEqual([sessions[1].playedMs, sessions[1].ships, sessions[1].starts.length], [30 * 60_000, [], 1]);
+});
+
+test("only the time in the universe counts, when the log says it", () => {
+  const at = (time) => `2026-12-15T${time}:00.000Z`;
+  const start = (id, from, to, visits, more) => ({
+    id, branch: "LIVE", universe: true, quit: true, started: at(from), ended: at(to), visits: visits.map((visit) => visit.map(at)), ...more
+  });
+  const { sessions } = parseLogbook({
+    sessions: [
+      start("a", "12:00", "14:00", [["12:54", "13:10"], ["13:30", "14:00"]], { closed: true }),
+      // Started at once, but a long time in the menus: still the same session.
+      start("b", "14:01", "15:00", [["14:40", "15:00"]]),
+      { ...start("old", "08:00", "09:00", []), visits: undefined }
+    ]
+  });
+  const [joined, old] = sessions;
+  assert.deepEqual([joined.started, joined.ended, joined.playedMs], [at("12:54"), at("15:00"), 66 * 60_000]);
+  assert.deepEqual(joined.starts.map((one) => [one.playedMs, one.end]), [[46 * 60_000, "closed"], [20 * 60_000, "quit"]]);
+  assert.equal(old.playedMs, 60 * 60_000, "read before, its log gone: as it was");
+});
+
+test("finding a ship, a mission, an item or a note", async () => {
+  const { filterSessions, DEFAULT_LOGBOOK_FILTER } = await import("../src/logbook.ts");
+  const { sessions } = parseLogbook(raw);
+  const found = (words) => filterSessions(sessions, { ...DEFAULT_LOGBOOK_FILTER, words }, (item) => ({ DRAK_Cutlass_Black: "Drake Cutlass Black", vial: "Médical Vial" })[item] ?? item).length;
+  assert.equal(found("  "), 2);
+  assert.equal(found("cutlass drake"), 1, "the name shown, in any order");
+  assert.equal(found("clear site"), 1);
+  assert.equal(found("medical"), 1, "without accents");
+  assert.equal(found("good run"), 1, "the note");
+  assert.equal(found("run"), 2);
+  assert.equal(found("cutlass nothing"), 0);
+});
+
+test("a session to paste in Discord, or as plain text", () => {
+  const read = (more) =>
+    parseLogbook({
+      sessions: [{
+        id: "a", branch: "LIVE", version: "5.0.205", universe: true, started: "2026-12-15T12:00:00.000Z", ended: "2026-12-15T13:35:00.000Z",
+        ships: ["DRAK_Cutlass_Black"], quantum: 2, lost: [{ ship: "DRAK_Cutlass_Black", reason: "Combat" }],
+        missions: [{ title: "Bounty: A_B | *High*", state: "completed" }, { title: "Run", state: "failed" }, { title: "Run", state: "failed" }],
+        purchases: [{ shop: "x", item: "vial", quantity: 1, price: 750 }], note: "Good run.\nAgain.", ...more
+      }]
+    }).sessions[0];
+  const name = (item) => (item === "DRAK_Cutlass_Black" ? "Drake Cutlass Black" : item);
+  const lines = sessionText(read(), "discord", name).split("\n");
+  assert.match(lines[0], /^## Star Citizen · Tuesday,? 15 December 2026$/);
+  assert.match(lines[1], /^\*\*1 h 35\*\* · \d\d:\d\d → \d\d:\d\d · LIVE 5\.0\.205$/);
+  assert.deepEqual(lines.slice(2), [
+    "**Ships:** Drake Cutlass Black",
+    "**Missions: 3**",
+    "- ✅ Bounty: A\\_B \\| \\*High\\*",
+    "- ❌ Run ×2",
+    "**Quantum jumps:** 2",
+    "**Ships lost:** Drake Cutlass Black",
+    "**Spent:** 750 aUEC",
+    "> Good run.",
+    "> Again."
+  ]);
+  const plain = sessionText(read(), "plain", name);
+  assert.ok(plain.includes("- Bounty: A_B | *High* (completed)\n- Run (failed) ×2\n"));
+  assert.ok(plain.endsWith("\n\nGood run.\nAgain."));
+  assert.doesNotMatch(plain, /\*\*|##|^> /m);
+
+  const many = Array.from({ length: 200 }, (_, index) => ({ title: `Made-up contract ${index}`, state: "completed" }));
+  const long = sessionText(read({ missions: many }), "discord", name);
+  assert.ok(long.length <= 2000 && long.length > 1900);
+  assert.match(long, /- … and \d+ more\n/);
+  assert.ok(long.endsWith("> Again."), "the note stays");
+  assert.equal(sessionText(read({ note: "x".repeat(2000) }), "discord").length, 2000);
 });
