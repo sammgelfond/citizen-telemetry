@@ -57,6 +57,22 @@ test("the game's defaults come by group, after the player's own binds, with thei
   assert.equal(parseGameBinds({ actions: [] }).defaultsSource, "table");
 });
 
+test("a double tap stays on its key, whatever the editor changes", async () => {
+  const { pressKind, sequenceDurationMs, withPress } = await import("../src/cockpit.ts");
+  const binds = parseGameBinds({
+    actions: [{ action: "v_demo_mode", label: "Demo Mode", key: { code: "KeyC", label: "C", alt: true, doubleTap: true }, press: "tap", source: "yours" }]
+  });
+  const { key } = binds.actions[0];
+  assert.equal(bindOption(binds.actions[0]), "Demo Mode · ALT + C ×2");
+  assert.equal(pressKind({ key, press: "tap" }), "double");
+  const tap = withPress(key, "tap");
+  assert.deepEqual([tap.press, tap.key.doubleTap, tap.key.code], ["tap", undefined, "KeyC"]);
+  assert.equal(pressKind(withPress(tap.key, "double")), "double");
+  assert.deepEqual(withPress(key, "hold"), { key: tap.key, press: "hold" });
+  assert.deepEqual(withPress(null, "double"), { key: null, press: "tap" });
+  assert.equal(sequenceDurationMs([{ key, press: "tap", holdMs: 500, delayMs: 0 }]), 240);
+});
+
 test("a game bind on Right Alt keeps it, and a right flag without its modifier is dropped", () => {
   const binds = parseGameBinds({
     actions: [

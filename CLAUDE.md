@@ -29,7 +29,8 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 - **The game's files are read only** (`actionmaps.xml`, `attributes.xml`, `Game.log`, `logbackups`, `Data.p4k`,
   `StarCitizen.exe`). Tests use made-up files, never the player's.
 - **No key-press automations**: one player press, one key or one action (RSI's Terms of Service). Cockpit sequences,
-  each started by a press, and sound alerts stay.
+  each started by a press, and sound alerts stay. A bind that is a double tap in the game is one action: one press
+  sends its two taps.
 - **Two settings folders.** A build for players (the Cargo feature `players`, set only by `tools/build_app.sh`) uses
   `%LOCALAPPDATA%\CitizenTelemetry`, the Python app's, and installs updates. Any other build uses
   `%LOCALAPPDATA%\CitizenTelemetryRust` and only links to a new version. Never run a players' build, nor its setup, on

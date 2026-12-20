@@ -54,6 +54,14 @@ test("a key changed in the game is found everywhere, and put right", () => {
   assert.equal(count(fixed), 2, "nothing else moves");
 });
 
+test("a double tap in the game is put on the button", () => {
+  const changed = binds({ v_ifcs_vector_decoupling_toggle: { key: key("KeyC", { doubleTap: true }) } });
+  assert.deepEqual(wrongKeys(complete(), changed, TEMPLATES).map(wrongKeyText), ["COUPLED C → C ×2"]);
+  const fixed = withMyKeys(complete(), changed, TEMPLATES);
+  assert.equal(fixed.panels.flatMap((panel) => panel.buttons).find((button) => button.label === "COUPLED").key.doubleTap, true);
+  assert.deepEqual(wrongKeys(fixed, changed, TEMPLATES), []);
+});
+
 test("a key the app cannot send is told, not replaced", () => {
   const changed = binds({ v_eject: { key: null, problem: "Unbound in the game." } });
   const wrong = wrongKeys(complete(), changed, TEMPLATES);

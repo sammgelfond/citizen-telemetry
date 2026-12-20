@@ -303,9 +303,13 @@ fn table_defaults() -> Vec<Default> {
 /// default, even one that takes the key away.
 fn list(mut rebinds: BTreeMap<String, Rebind>, defaults: Vec<Default>) -> Vec<Value> {
     let entry = |default: &Default, input: &str, taps: Option<&str>, source: &str| {
-        let many = !matches!(taps, None | Some("" | "1"));
-        let key = parse_input(input).and_then(|key| {
-            if many { Err("Double tap: cannot be sent as one press.".into()) } else { Ok(key) }
+        let key = parse_input(input).and_then(|mut key| match taps {
+            None | Some("" | "1") => Ok(key),
+            Some("2") if default.hold_ms.is_none() => {
+                key["doubleTap"] = true.into();
+                Ok(key)
+            }
+            Some(_) => Err("More than a double tap: cannot be sent.".into()),
         });
         json!({
             "action": default.action,
@@ -426,6 +430,17 @@ mod tests {
         for bad in ["kb1_lalt", "kb1_lalt+lshift", "kb1_a+b", "kb1_mouse1+lalt", "kb1_ "] {
             assert!(parse_input(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_double_tap_comes_with_its_key() {
+        let pick = |taps: &str| {
+            let rebind = Rebind { input: "kb1_c".into(), taps: Some(taps.into()) };
+            list(BTreeMap::from([("v_made_up".to_owned(), rebind)]), Vec::new())[0]["key"].clone()
+        };
+        assert_eq!((&pick("2")["code"], &pick("2")["doubleTap"]), (&json!("KeyC"), &json!(true)));
+        assert!(pick("1").get("doubleTap").is_none());
+        assert!(pick("3").is_null());
     }
 
     #[test]

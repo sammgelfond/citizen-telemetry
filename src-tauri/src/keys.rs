@@ -25,7 +25,7 @@ use windows_sys::Win32::{
 };
 
 use crate::{
-    controls::{MAX_HOLD_MS, MIN_HOLD_MS, TAP_MS, scan_code},
+    controls::{DOUBLE_TAP_GAP_MS, MAX_HOLD_MS, MIN_HOLD_MS, TAP_MS, scan_code},
     game,
 };
 
@@ -94,7 +94,7 @@ impl Sender {
         Self { keyboard, pressing: Mutex::new(()), closing: AtomicBool::new(false) }
     }
 
-    /// Presses a saved key in the game, for a tap or `hold_ms`. `only_in_front`: not if the player uses
+    /// Presses a saved key in the game, for a tap, the two quick taps of a `doubleTap` key, or `hold_ms`. `only_in_front`: not if the player uses
     /// another window. Blocks until the key is up again.
     pub fn press(&self, key: &Value, hold_ms: Option<i64>, only_in_front: bool) -> Result<(), Problem> {
         let _pressing = match self.pressing.try_lock() {
@@ -132,6 +132,9 @@ impl Sender {
         }
         if result.is_ok() {
             self.hold(Duration::from_millis(hold_ms.map_or(TAP_MS, |ms| ms.clamp(MIN_HOLD_MS, MAX_HOLD_MS)) as u64));
+            if key["doubleTap"] == true && hold_ms.is_none() {
+                result = self.tap_again(&mut down);
+            }
         }
         // Whatever went down goes up again, even after a failure.
         for (scan, extended) in down.into_iter().rev() {
@@ -139,6 +142,23 @@ impl Sender {
             thread::sleep(MODIFIER_GAP);
         }
         result
+    }
+
+    /// The second tap of a double tap: the modifiers stay down, as under a player's fingers.
+    fn tap_again(&self, down: &mut Vec<(u16, bool)>) -> Result<(), Problem> {
+        let Some(&(scan, extended)) = down.last() else { return Ok(()) };
+        self.keyboard.send(scan, extended, true);
+        down.pop();
+        self.hold(Duration::from_millis(DOUBLE_TAP_GAP_MS as u64));
+        if self.closing.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        if !self.keyboard.send(scan, extended, false) {
+            return Err(Problem::Blocked);
+        }
+        down.push((scan, extended));
+        self.hold(Duration::from_millis(TAP_MS as u64));
+        Ok(())
     }
 
     /// Cut short when the app closes.
@@ -341,6 +361,20 @@ pub mod tests {
         sender.press(&key, None, false).unwrap();
         let expected = [(0x1D, false, false), (0x38, true, false), (0x31, false, false), (0x31, false, true), (0x38, true, true), (0x1D, false, true)];
         assert_eq!(*fake.events.lock().unwrap(), expected);
+    }
+
+    #[test]
+    fn a_double_tap_is_two_quick_taps_under_the_same_modifiers() {
+        let (fake, sender) = sender(Fake::default());
+        let key = json!({"code": "KeyN", "alt": true, "doubleTap": true});
+        let start = Instant::now();
+        sender.press(&key, None, false).unwrap();
+        assert!(start.elapsed() < Duration::from_millis(500), "quick enough for the game");
+        let (down, up) = ((0x31, false, false), (0x31, false, true));
+        assert_eq!(*fake.events.lock().unwrap(), [(0x38, false, false), down, up, down, up, (0x38, false, true)]);
+        fake.events.lock().unwrap().clear();
+        sender.press(&json!({"code": "KeyN", "doubleTap": true}), Some(50), false).unwrap();
+        assert_eq!(*fake.events.lock().unwrap(), [down, up], "a long press is one press");
     }
 
     #[test]

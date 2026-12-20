@@ -15,6 +15,8 @@ pub const MIN_HOLD_MS: i64 = 50;
 pub const MAX_HOLD_MS: i64 = 3000;
 /// How long a plain tap keeps the key down.
 pub const TAP_MS: i64 = 80;
+/// Between the two taps of a double tap.
+pub const DOUBLE_TAP_GAP_MS: i64 = 80;
 const MAX_STEPS: usize = 10;
 const MAX_STEP_DELAY_MS: i64 = 5000;
 const MAX_SEQUENCE_MS: i64 = 10_000;
@@ -189,6 +191,10 @@ pub fn validate_key(key: &Value) -> Checked {
             cleaned[side] = true.into();
         }
     }
+    // The game waits for two quick taps of this key: kept only when set.
+    if flag_or(key, "doubleTap", "Double tap must be true or false.")? {
+        cleaned["doubleTap"] = true.into();
+    }
     cleaned["label"] = text(or(key, "label", &code.into()), "Key label", false)?.into();
     Ok(cleaned)
 }
@@ -233,7 +239,11 @@ fn validate_steps(steps: &Value) -> Checked {
     }
     let cleaned: Vec<Value> = steps.iter().zip(1..).map(|(step, number)| validate_step(step, number)).collect::<Checked<_>>()?;
     // Keys held and waits included; nothing waits after the last step.
-    let held = |step: &Value| if step["press"] == "hold" { step["holdMs"].as_i64().unwrap_or(0) } else { TAP_MS };
+    let held = |step: &Value| match () {
+        _ if step["press"] == "hold" => step["holdMs"].as_i64().unwrap_or(0),
+        _ if step["key"]["doubleTap"] == true => 2 * TAP_MS + DOUBLE_TAP_GAP_MS,
+        _ => TAP_MS,
+    };
     let waits = cleaned[..cleaned.len() - 1].iter().map(|step| step["delayMs"].as_i64().unwrap_or(0));
     if cleaned.iter().map(held).sum::<i64>() + waits.sum::<i64>() > MAX_SEQUENCE_MS {
         return Err(format!("A sequence can last at most {} seconds.", MAX_SEQUENCE_MS / 1000));
@@ -681,6 +691,14 @@ mod tests {
             }
             assert_eq!(kept["key"]["code"], written["key"]["code"]);
         }
+    }
+
+    #[test]
+    fn a_double_tap_is_kept_on_the_key() {
+        let key = validate_key(&json!({"code": "KeyC", "doubleTap": true})).unwrap();
+        assert_eq!(key["doubleTap"], true);
+        assert!(validate_key(&json!({"code": "KeyC", "doubleTap": false})).unwrap().get("doubleTap").is_none());
+        assert!(validate_key(&json!({"code": "KeyC", "doubleTap": 2})).is_err());
     }
 
     #[test]

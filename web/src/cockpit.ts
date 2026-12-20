@@ -12,6 +12,8 @@ export type BoundKey = {
   rightCtrl?: boolean;
   rightShift?: boolean;
   rightAlt?: boolean;
+  /** One press sends two quick taps: the game's bind is a double tap. Only when true; a long press ignores it. */
+  doubleTap?: boolean;
 };
 export type StateSource = { field: string | null; activeValue: string | null };
 /** One key of a sequence, then a wait before the next one. */
@@ -625,6 +627,7 @@ export function isInheritedLook(look: WidgetLook | null): boolean {
   );
 }
 const TAP_MS = 80;
+const DOUBLE_TAP_GAP_MS = 80;
 
 /** Must match SCAN_CODES in game_input.py (checked by the tests). */
 export const SUPPORTED_KEY_CODES: ReadonlySet<string> = new Set([
@@ -722,7 +725,19 @@ export function keyText(key: BoundKey | null): string {
     key.label
   ]
     .filter(Boolean)
-    .join(" + ");
+    .join(" + ") + (key.doubleTap ? " ×2" : "");
+}
+
+/** How a key is pressed, as the editor shows it: a double tap is kept on the key itself. */
+export type PressKind = "tap" | "double" | "hold";
+
+export const pressKind = (target: { key: BoundKey | null; press: string }): PressKind =>
+  target.press === "hold" ? "hold" : target.key?.doubleTap ? "double" : "tap";
+
+/** The key and press for what the player picked in the editor. */
+export function withPress(key: BoundKey | null, kind: string): { key: BoundKey | null; press: "tap" | "hold" } {
+  const { doubleTap: _, ...plain } = key ?? { doubleTap: false };
+  return { key: key && { ...(plain as BoundKey), ...(kind === "double" ? { doubleTap: true } : {}) }, press: kind === "hold" ? "hold" : "tap" };
 }
 
 const DEPLOYMENT_PREFIX = "VEHICLE_COMPONENT_DEPLOYMENT_STATE_";
@@ -1145,7 +1160,7 @@ export function newStep(): MacroStep {
 export function sequenceDurationMs(steps: MacroStep[]): number {
   return steps.reduce(
     (total, step, index) =>
-      total + (step.press === "hold" ? step.holdMs : TAP_MS) + (index < steps.length - 1 ? step.delayMs : 0),
+      total + (step.press === "hold" ? step.holdMs : step.key?.doubleTap ? 2 * TAP_MS + DOUBLE_TAP_GAP_MS : TAP_MS) + (index < steps.length - 1 ? step.delayMs : 0),
     0
   );
 }
@@ -1238,7 +1253,7 @@ export type GameBind = {
   group: string | null;
   /** "yours": changed in the game; "default": the game's default (or the app's own list). */
   source: "yours" | "default";
-  /** Why the bind cannot be sent (mouse, double tap, unbound…), or null. */
+  /** Why the bind cannot be sent (mouse, unbound…), or null. */
   problem: string | null;
 };
 
@@ -1261,6 +1276,7 @@ function parseKey(raw: unknown): BoundKey | null {
   if (bound.ctrl && key.rightCtrl === true) bound.rightCtrl = true;
   if (bound.shift && key.rightShift === true) bound.rightShift = true;
   if (bound.alt && key.rightAlt === true) bound.rightAlt = true;
+  if (key.doubleTap === true) bound.doubleTap = true;
   return bound;
 }
 

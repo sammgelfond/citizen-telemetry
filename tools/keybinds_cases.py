@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ORIGINAL = ROOT.parent / "citizen_telemetry"
 sys.path[:0] = [str(ORIGINAL / "app"), str(ORIGINAL / "tests")]
 
-from sc_keybinds import PROFILE_PATH, load_keybinds  # noqa: E402
+from sc_keybinds import PROFILE_PATH, load_keybinds, parse_input  # noqa: E402
 from test_game_data import GLOBAL_INI, INI_NAME, PROFILE, PROFILE_NAME, cryxml, demo_p4k, packed, write_p4k  # noqa: E402
 
 KEYS = ["", " ", "lalt+x", "rctrl+rshift+f12", "np_5", "np_add", "lctrl+lalt+lshift+pgup", "mouse1", "lalt+mwheel_up", "ralt", "f13", "nope+a",
@@ -87,6 +87,14 @@ for item in cases:
     if at is not None:
         key = {**actions[at]["key"], "code": "KeyJ", "label": "J"}
         actions.insert(at + 1, {**actions[at], "action": "v_jettison_volatile_cargo", "label": "Jettison cargo", "key": key})
+# Since 2.2.0 the app sends double taps, marked on their key: the Python app refuses them.
+DEFAULTS = {"v_demo_throttle": "kb1_f9", "v_demo_roll": "kb1_q"}
+YOURS = {"v_demo_throttle": "kb1_f10", "v_eject": "kb1_y"}
+for item in cases:
+    for action in item["answer"]["actions"]:
+        if (action["problem"] or "").startswith("Double tap"):
+            text = (YOURS if action["source"] == "yours" else DEFAULTS)[action["action"]]
+            action.update(key={**parse_input(text)[0], "doubleTap": True}, problem=None)
 path = ROOT / "src-tauri" / "tests" / "data" / "keybinds.json"
 path.write_text(json.dumps({"cases": cases}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="\n")
 for item in cases:

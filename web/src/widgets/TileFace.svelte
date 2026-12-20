@@ -59,7 +59,7 @@
         <span class="step" class:done={index + 1 < step} class:now={index + 1 === step}>
           <span>{index + 1}</span>
           <span class="cap">{keyText(item.key)}</span>
-          <span>{item.press === "hold" ? `HOLD ${seconds(item.holdMs)}` : "TAP"}</span>
+          <span>{item.press === "hold" ? `HOLD ${seconds(item.holdMs)}` : item.key?.doubleTap ? "DOUBLE" : "TAP"}</span>
           {#if item.delayMs > 0 && index < button.steps.length - 1}<span class="wait">{seconds(item.delayMs)}</span>{/if}
         </span>
       {/each}

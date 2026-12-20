@@ -114,6 +114,8 @@ work, no new default over a layout the player saved.
 - [x] (2026-12-20) Blueprints received, in the LOGBOOK. Tried in the real app with a made-up game; to see in game: one received
       while the app is open. Waiting for SCMDB's author (e-mail of 2026-12-20): speaking its Log Watcher protocol, off by
       default. Its export could be imported too (not asked for yet).
+- [x] (2026-12-20, after 2.1.0) Double taps: one press of a button sends the two taps of a bind that is a double tap in the
+      game. Tried in game by the player (LIVE 5.0).
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

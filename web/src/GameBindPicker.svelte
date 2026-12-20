@@ -8,7 +8,7 @@
   let binds = $state<GameBinds | null>(null);
   let loading = $state(false);
   let failed = $state("");
-  /** Why the bind just picked cannot be used (mouse, Right Alt, double tap…). */
+  /** Why the bind just picked cannot be used (mouse, unbound…). */
   let refused = $state("");
 
   // A searchable list: the first line is the prompt, then the player's binds, then the game's
@@ -21,7 +21,7 @@
           options: group.binds.map((bind) => ({
             value: bind.action,
             label: bindOption(bind),
-            search: `${bind.action} ${bind.group ?? ""} ${bind.key ? keyText(bind.key) : ""}`
+            search: `${bind.action} ${bind.group ?? ""} ${bind.key ? keyText(bind.key) : ""} ${bind.key?.doubleTap ? "double tap" : ""}`
           }))
         }))
       : [])

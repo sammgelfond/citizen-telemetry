@@ -1,7 +1,8 @@
 //! A press on a cockpit button: its in-game action, else its key, or its sequence of keys.
 //!
 //! Only what is saved in the cockpit can be sent, never what a request names. One press of a button or
-//! of a zone sends one action or one key; only a sequence, made by the player, sends several.
+//! of a zone sends one action or one key (two quick taps of it when the game's bind is a double tap); only a
+//! sequence, made by the player, sends several.
 
 use std::{
     sync::Arc,

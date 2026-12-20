@@ -28,7 +28,7 @@
   import PanelCanvas from "./PanelCanvas.svelte";
   import TileIcon from "./widgets/TileIcon.svelte";
   import { canBeTile, guessTile, TILE_ICONS, TILE_READINGS, withTiles } from "./tiles";
-  import type { GameAction, GameBind } from "./cockpit";
+  import type { BoundKey, GameAction, GameBind, PressKind } from "./cockpit";
   import { DEFAULT_PROFILE, parseProfileInfo, profileLabel, type ProfileInfo, type ShipProfileState } from "./profiles";
   import {
     allButtonIds,
@@ -65,6 +65,8 @@
     MAX_STEPS,
     newStep,
     pressText,
+    pressKind,
+    withPress,
     sequenceDurationMs,
     type RunningMacro,
     MAX_HOLD_MS,
@@ -931,13 +933,15 @@
       return;
     }
     const target = captureTarget;
+    // Another key is pressed the way the one before was: a double tap stays one.
+    const like = (before: { key: BoundKey | null } | undefined) => (before?.key?.doubleTap ? { ...result.key, doubleTap: true } : result.key);
     if (target.kind === "step") {
       const step = selectedButton.steps[target.index];
-      if (step) step.key = result.key;
+      if (step) step.key = like(step);
     } else if (target.kind === "zone") {
-      setZone(selectedButton, target.id, { key: result.key }, zoneLabel(target.id));
+      setZone(selectedButton, target.id, { key: like(zoneOf(target.id)) }, zoneLabel(target.id));
     } else if (hasOwnKey(selectedButton)) {
-      selectedButton.key = result.key;
+      selectedButton.key = like(selectedButton);
     }
     capturing = false;
   }
@@ -1047,6 +1051,10 @@
     step.press = bind.press;
     step.holdMs = pickedHold(bind, step.holdMs);
     capturing = false;
+  }
+
+  function setPress(kind: PressKind) {
+    if (selectedButton) Object.assign(selectedButton, withPress(selectedButton.key, kind));
   }
 
   function makeSequence(button: CockpitButton) {
@@ -1255,10 +1263,11 @@
                   {#if zone?.key || zone?.gameAction}
                     <select
                       aria-label={`${row.label} press`}
-                      value={zone.press}
-                      onchange={(event) => changeZone(row.id, { press: event.currentTarget.value === "hold" ? "hold" : "tap" })}
+                      value={pressKind(zone)}
+                      onchange={(event) => changeZone(row.id, withPress(zone.key, event.currentTarget.value))}
                     >
                       <option value="tap">TAP</option>
+                      {#if zone.key}<option value="double">DOUBLE TAP</option>{/if}
                       <option value="hold">HOLD</option>
                     </select>
                     {#if zone.press === "hold"}
@@ -1679,9 +1688,11 @@
           {#if hasOwnKey(selectedButton)}
           <div class="editor-field">
             <span>PRESS</span>
-            <div class="segmented">
-              <button class:active={selectedButton.press === "tap"} onclick={() => selectedButton && (selectedButton.press = "tap")}>TAP</button>
-              <button class:active={selectedButton.press === "hold"} onclick={() => selectedButton && (selectedButton.press = "hold")}>HOLD</button>
+            <div class="segmented press-kinds">
+              <button class:active={selectedButton.press !== "sequence" && pressKind(selectedButton) === "tap"} onclick={() => setPress("tap")}>TAP</button>
+              <button class:active={selectedButton.press !== "sequence" && pressKind(selectedButton) === "double"} disabled={!selectedButton.key}
+                title="One press of this button taps the key twice, quickly" onclick={() => setPress("double")}>DOUBLE TAP</button>
+              <button class:active={selectedButton.press === "hold"} onclick={() => setPress("hold")}>HOLD</button>
               <button class:active={selectedButton.press === "sequence"} onclick={() => selectedButton && makeSequence(selectedButton)}>SEQUENCE</button>
             </div>
             {#if selectedButton.press === "hold"}
@@ -1715,10 +1726,11 @@
                     </button>
                     <select
                       aria-label={`Step ${index + 1} press`}
-                      value={step.press}
-                      onchange={(event) => (step.press = event.currentTarget.value === "hold" ? "hold" : "tap")}
+                      value={pressKind(step)}
+                      onchange={(event) => Object.assign(step, withPress(step.key, event.currentTarget.value))}
                     >
                       <option value="tap">TAP</option>
+                      {#if step.key}<option value="double">DOUBLE TAP</option>{/if}
                       <option value="hold">HOLD</option>
                     </select>
                     {#if step.press === "hold"}
@@ -2582,6 +2594,12 @@
     color: var(--muted);
     cursor: pointer;
     font: 700 0.66rem var(--font-mono);
+  }
+
+  /* Four choices, one of them two words: as wide as they need, never wider than the panel. */
+  .segmented.press-kinds button {
+    min-width: 0;
+    padding: 0 8px;
   }
 
   .icon-choices {

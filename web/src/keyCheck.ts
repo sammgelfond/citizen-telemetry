@@ -93,7 +93,8 @@ const keyId = (key: BoundKey): string =>
     key.ctrl && (key.rightCtrl ? "rctrl" : "ctrl"),
     key.shift && (key.rightShift ? "rshift" : "shift"),
     key.alt && (key.rightAlt ? "ralt" : "alt"),
-    key.code
+    key.code,
+    key.doubleTap && "twice"
   ]
     .filter(Boolean)
     .join("+");
