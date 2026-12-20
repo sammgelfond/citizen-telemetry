@@ -568,7 +568,7 @@ function pilotHealthPercent(values: Readonly<Record<string, unknown>>): number |
   return normalizedPercent(current);
 }
 
-function numericValue(path: string, values: Readonly<Record<string, unknown>>): number | null {
+export function numericValue(path: string, values: Readonly<Record<string, unknown>>): number | null {
   if (path === "vehicle.state.shields.level" || path === "vehicle.state.health") {
     return normalizedPercent(values[path]);
   }

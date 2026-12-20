@@ -64,6 +64,9 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   OR KILLED. The sessions whose log the game no longer keeps stay as they were read.
 - **LOGBOOK: find and share.** Type a ship, a mission, an item or a word of your notes, or click a ship in MOST FLOWN. In
   a session, **COPY FOR DISCORD** and **COPY AS TEXT** copy its summary, your note included, ready to paste.
+- **No more false "shields low" in NAV mode.** NAV turns the shields off, and the low-shield alerts took it for damage.
+  They now stay quiet in NAV, then back in SCM until the shields have charged past the alert's level. A hit while they
+  charge still sounds.
 - **Less empty space:** tall FLIGHT, FUEL, POWER, PILOT STATUS and ENVIRONMENT cards spread over their height.
 
 ## 2.0.0 (2026-12-19)

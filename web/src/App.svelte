@@ -24,6 +24,7 @@
     type TelemetryValueKind,
     type ThresholdOperator
   } from "./soundAlerts";
+  import { createShieldWatch } from "./shieldWatch";
   import { createVoicePlayer } from "./voicePlayer";
   import VoicePicker from "./VoicePicker.svelte";
   import {
@@ -565,6 +566,8 @@
   const voicePlayer = createVoicePlayer((message) => setSoundStatus(`COULD NOT PLAY VOICE · ${message}`, true));
   const repeatTimers = new Map<SoundAlertId, number>();
   let activeRepeatAlertIds = new Set<SoundAlertId>();
+  // NAV mode turns the shields off: the low-shield alerts wait.
+  const shieldWatch = createShieldWatch();
 
   $: availableCards = cardsFor(dashboardView).filter((card) => !grid.some((item) => item.id === card));
   // AUTO follows the player only when what they do changes, so a manual switch holds until then.
@@ -1000,6 +1003,7 @@
         if (detachedView || isPhone) {
           // no alert playback here
         } else if (nextStatusTone === "good" && nextFrameCount > frameCount) {
+          shieldWatch.update(nextValues);
           if (!loadingSoundProfile) {
             const soundRules = Object.values(savedSounds);
             updateRepeatingAlerts(nextValues, soundRules);
@@ -1007,6 +1011,7 @@
               const sound = savedSounds[alertId];
               if (
                 sound?.enabled &&
+                !shieldWatch.quiet(sound) &&
                 !(sound.repeat && isSoundAlertConditionActive(nextValues, sound))
               ) playSound(alertId);
             }
@@ -1495,6 +1500,7 @@
         rule.repeat === true &&
         rule.enabled &&
         hasSound(rule) &&
+        !shieldWatch.quiet(rule) &&
         isSoundAlertConditionActive(currentValues, rule)
     );
     const activeIds = new Set(activeRules.map((rule) => rule.id));
@@ -3289,7 +3295,7 @@
         {/if}
       </div>
       <p class="sound-alerts-footnote">
-        Number fields can use threshold crossings; state fields can use changes or exact values. Your current alerts and sounds are saved on this PC and come back at every launch; named profiles are in the app's saves folder (SETTINGS → HELP → YOUR FILES).
+        Number fields can use threshold crossings; state fields can use changes or exact values. Low-shield alerts stay quiet in NAV mode, which turns the shields off, and while they charge again afterwards. Your current alerts and sounds are saved on this PC and come back at every launch; named profiles are in the app's saves folder (SETTINGS → HELP → YOUR FILES).
       </p>
     </div>
   {/if}
