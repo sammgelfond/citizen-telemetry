@@ -228,7 +228,9 @@ where
     let mut frames = client.server_streaming(request, path, DynamicCodec(schema.message)).await?.into_inner();
     while let Some(frame) = frames.message().await? {
         *streamed = true;
-        send(News::Frame(frame_values(&frame))).await;
+        let mut values = frame_values(&frame);
+        crate::frame::vehicle_from_seat(&mut values);
+        send(News::Frame(values)).await;
     }
     Ok(())
 }

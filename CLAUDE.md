@@ -24,8 +24,10 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 
 ## Rules
 
-- **Never send real keys or game actions in tests or tools**: use fakes. To run the app itself, always set
-  `CT_GAME_FOLDER` (a made-up game folder): keys are then printed, never sent.
+- **Never send real keys or game actions in tests or tools**: use fakes. A work build (not `players`) may run on the
+  real game folder, so the user can try it in game (the user's choice, 2026-12-20): its COCKPIT presses then reach the
+  game. With `CT_GAME_FOLDER` (a made-up game folder) keys are only printed, but the app finds no passphrase and LIVE
+  refuses it: use it only when nothing needs the game.
 - **The game's files are read only** (`actionmaps.xml`, `attributes.xml`, `Game.log`, `logbackups`, `Data.p4k`,
   `StarCitizen.exe`). Tests use made-up files, never the player's.
 - **No key-press automations**: one player press, one key or one action (RSI's Terms of Service). Cockpit sequences,

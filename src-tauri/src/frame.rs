@@ -18,6 +18,34 @@ pub fn frame_values(message: &DynamicMessage) -> Values {
     values
 }
 
+/// The game sends nothing of some vehicles (an Ursa rover: no `vehicle.*` at all), but the seat names them:
+/// "RSI_Ursa_Rover_SCItem_Seat_Pilot_1010064051706" → class "RSI_Ursa_Rover", for its name, picture and specs.
+/// Only when the game sends no class of its own; a seat outside a vehicle (a bar stool) names no maker.
+pub fn vehicle_from_seat(values: &mut Values) {
+    let sent = values.get(CLASS_PATH).and_then(Value::as_str).is_some_and(|class| !class.trim().is_empty());
+    if sent {
+        return;
+    }
+    if let Some(class) = values.get(SEAT_PATH).and_then(Value::as_str).and_then(seat_vehicle) {
+        values.insert(CLASS_PATH.into(), class.into());
+    }
+}
+
+const CLASS_PATH: &str = "vehicle.state.class_name";
+const SEAT_PATH: &str = "actor.state.seat_name";
+
+fn seat_vehicle(seat: &str) -> Option<String> {
+    let seat = seat.trim();
+    let lower = seat.to_ascii_lowercase();
+    let end = lower.find("_scitem_").or_else(|| lower.find("_seat"))?;
+    let class = &seat[..end];
+    let (maker, rest) = class.split_once('_')?;
+    let maker_fits = (2..=5).contains(&maker.len()) && maker.bytes().all(|byte| byte.is_ascii_uppercase());
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    let rest_fits = !rest.is_empty() && class.len() <= 80 && rest.bytes().all(plain);
+    (maker_fits && rest_fits).then(|| class.to_owned())
+}
+
 fn flatten(message: &DynamicMessage, path: &mut String, out: &mut Values) {
     for field in message.descriptor().fields() {
         if field.supports_presence() && !message.has_field(&field) {
@@ -143,5 +171,32 @@ mod tests {
         insert("header.frame", 1.into(), &mut out);
         insert("actor.state.location", 1.into(), &mut out);
         assert_eq!(out.keys().collect::<Vec<_>>(), ["actor.state.location"]);
+    }
+
+    fn after_seat(values: Value) -> Values {
+        let mut values = values.as_object().unwrap().clone();
+        vehicle_from_seat(&mut values);
+        values
+    }
+
+    #[test]
+    fn a_vehicle_the_game_does_not_name_is_found_from_its_seat() {
+        let found = after_seat(serde_json::json!({"actor.state.seat_name": "TEST_Rover_Six_SCItem_Seat_Pilot_200000305711"}));
+        assert_eq!(found[CLASS_PATH], "TEST_Rover_Six");
+        let found = after_seat(serde_json::json!({"actor.state.seat_name": "TEST_Buggy_Seat_Driver"}));
+        assert_eq!(found[CLASS_PATH], "TEST_Buggy");
+        let found = after_seat(serde_json::json!({"actor.state.seat_name": "TEST_Rover_SCItem_Seat", CLASS_PATH: ""}));
+        assert_eq!(found[CLASS_PATH], "TEST_Rover");
+    }
+
+    #[test]
+    fn the_class_the_game_sends_stays_and_other_seats_name_nothing() {
+        let sent = serde_json::json!({"actor.state.seat_name": "TEST_Rover_SCItem_Seat_Pilot", CLASS_PATH: "TEST_Hauler_12"});
+        assert_eq!(after_seat(sent)[CLASS_PATH], "TEST_Hauler_12");
+        for seat in ["Bar_Stool_Seat_01", "Seat_Generic", "test_rover_SCItem_Seat", "TEST__SCItem_Seat", "TEST_Rover", "TEST_Ro-ver_Seat", ""] {
+            let found = after_seat(serde_json::json!({"actor.state.seat_name": seat}));
+            assert!(!found.contains_key(CLASS_PATH), "{seat}");
+        }
+        assert!(!after_seat(serde_json::json!({})).contains_key(CLASS_PATH));
     }
 }
