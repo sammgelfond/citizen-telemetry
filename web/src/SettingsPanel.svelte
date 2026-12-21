@@ -291,6 +291,33 @@
     }
   }
 
+  // START WITH WINDOWS: Windows' own list is the setting, so it is asked each time SETTINGS opens.
+  let startWithWindows = $state<boolean | null>(null);
+  let startBusy = $state(false);
+  let startError = $state("");
+
+  async function loadStart() {
+    try {
+      startWithWindows = (await request("/api/start-with-windows", "GET")).enabled === true;
+    } catch (problem) {
+      startError = problem instanceof Error ? problem.message : String(problem);
+    }
+  }
+
+  async function saveStart(enabled: boolean) {
+    startBusy = true;
+    startError = "";
+    startWithWindows = enabled;
+    try {
+      await post("/api/start-with-windows", { enabled });
+    } catch (problem) {
+      startWithWindows = !enabled;
+      startError = problem instanceof Error ? problem.message : String(problem);
+    } finally {
+      startBusy = false;
+    }
+  }
+
   // TELEMETRY → PASSPHRASE (Star Citizen 5.0): read from the game's settings, or typed here. The server never
   // sends the passphrase back, only where it comes from.
   type PassphraseSource = { source: "typed" | "game" | null; branch: string | null };
@@ -397,6 +424,7 @@
     void loadGameData();
     void loadFolder();
     void loadPassphrase();
+    void loadStart();
   });
 </script>
 
@@ -551,6 +579,15 @@
               <span class="setting-hint">When you quit the game: time played, missions, jumps and aUEC, in a corner of the app. Never over the game.</span>
             </span>
             <input class="switch" type="checkbox" checked={sessionEnd} onchange={(event) => onsessionend(event.currentTarget.checked)} />
+          </label>
+
+          <label class="setting">
+            <span class="setting-text">
+              <span class="setting-name">Start with Windows</span>
+              <span class="setting-hint">Opens the app when you sign in to Windows. Closing its window still closes it: nothing stays in the background.</span>
+              {@render status(startError, "error")}
+            </span>
+            <input class="switch" type="checkbox" checked={startWithWindows ?? false} disabled={startWithWindows === null || startBusy} onchange={(event) => saveStart(event.currentTarget.checked)} />
           </label>
         {:else if section === "telemetry"}
           <div class="setting block">

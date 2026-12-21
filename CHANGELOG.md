@@ -18,6 +18,8 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   pick BUG or IDEA, write, read exactly what is sent, then SEND. Your message becomes a public page on the project's
   GitHub, with the app's and Windows' versions; names, e-mails and network addresses found in it are taken out. Nothing
   is sent before you press SEND.
+- **START WITH WINDOWS**, in **⚙ SETTINGS → GAME**, off by default: the app opens when you sign in to Windows. Closing its
+  window still closes it, and nothing runs in the background.
 
 ## 2.1.1 (2026-12-20)
 

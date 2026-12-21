@@ -64,6 +64,10 @@ Source: "{#AppDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cre
 Name: "{userprograms}\{#Name}"; Filename: "{app}\CitizenTelemetry.exe"; WorkingDir: "{app}"
 Name: "{userdesktop}\{#Name}"; Filename: "{app}\CitizenTelemetry.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
+[Registry]
+; SETTINGS -> GAME -> START WITH WINDOWS, which the app writes itself (autostart.rs): only removed, with the app.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "CitizenTelemetry"; Flags: uninsdeletevalue dontcreatekey
+
 [Run]
 Filename: "{app}\CitizenTelemetry.exe"; Description: "Start Citizen Telemetry"; Flags: nowait postinstall skipifsilent
 

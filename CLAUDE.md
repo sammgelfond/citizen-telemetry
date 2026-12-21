@@ -74,6 +74,7 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `party.rs`, `party_news.rs` | | the SOCIAL tab: a party by code, through the Worker in `party/` |
 | `worlds.rs` | | the SOCIAL map's planets, read in the player's `Data.p4k` |
 | `scmdb.rs` | | missions and blueprints for scmdb.net, on a port of its own, for that site only |
+| `autostart.rs` | | START WITH WINDOWS: the entry in Windows' own list |
 | `one_copy.rs` | | one copy of the app at a time for each settings folder |
 
 ## What differs from the Python app

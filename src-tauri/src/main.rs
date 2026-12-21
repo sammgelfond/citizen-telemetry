@@ -2,6 +2,7 @@
 
 mod actions;
 mod app_log;
+mod autostart;
 mod clipboard;
 mod cockpit;
 mod controls;

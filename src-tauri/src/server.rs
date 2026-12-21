@@ -825,6 +825,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/layout", get(get_layout).post(save_layout))
         .route("/api/grid", get(get_grid).post(save_grid))
         .merge(preferences::routes())
+        .merge(crate::autostart::routes())
         .merge(sounds::routes())
         .route("/api/telemetry-schema/seen", post(see_new_fields))
         .merge(cockpit::routes())
