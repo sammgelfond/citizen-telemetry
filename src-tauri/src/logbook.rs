@@ -91,7 +91,7 @@ pub fn ship_class(entity: &str) -> &str {
 }
 
 /// A mission title without the game's markup ('… <EM4>[25/50 Rep]</EM4>').
-fn plain_title(text: &str) -> Option<String> {
+pub fn plain_title(text: &str) -> Option<String> {
     Some(one_line(&MARKUP.replace_all(text, ""))).filter(|title| !title.is_empty())
 }
 
@@ -154,6 +154,11 @@ impl SessionReader {
         if line.contains('<') {
             self.event(line);
         }
+    }
+
+    /// Where the game ran, as the log says.
+    pub fn branch(&self) -> Option<&'static str> {
+        self.branch.or(self.environment)
     }
 
     fn header(&mut self, line: &str) {
@@ -258,7 +263,7 @@ impl SessionReader {
     /// still going was cut short; else the game may still be writing it, and the entry is marked live.
     pub fn entry(&self, folder_branch: &str, name: Option<&str>, finished: bool) -> Option<Value> {
         let started = self.started.as_deref()?;
-        let known = self.branch.or(self.environment);
+        let known = self.branch();
         let branch = known.unwrap_or(folder_branch);
         let name = self.name.as_deref().or(name).unwrap_or(started);
         // Not a mission only seen in passing.

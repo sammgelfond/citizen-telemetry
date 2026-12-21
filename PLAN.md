@@ -115,12 +115,14 @@ work, no new default over a layout the player saved.
 - [x] (2026-12-20) The key check in COCKPIT, the summary when the game quits with the aUEC of each session, tips for a new
       player. Tried in the real app with a made-up game; to see in game: the balance the game sends, and a real quit.
 - [x] (2026-12-20) Blueprints received, in the LOGBOOK. Tried in the real app with a made-up game; to see in game: one received
-      while the app is open. Waiting for SCMDB's author (e-mail of 2026-12-20): speaking its Log Watcher protocol, off by
-      default. Its export could be imported too (not asked for yet).
+      while the app is open. SCMDB: see below.
 - [x] (2026-12-20, after 2.1.0) Double taps: one press of a button sends the two taps of a bind that is a double tap in the
       game. Tried in game by the player (LIVE 5.0).
 - [x] (2026-12-20, after 2.1.0) LOGBOOK → BLUEPRINTS: received, and still to get (what missions give, read from the game's
       database). Tried in the real app with the player's game files (read only); to see: a blueprint received while it is open.
+- [x] (2026-12-21, after 2.1.1) SCMDB: scmdb.net follows the missions and blueprints through this app, off by default. Its
+      author agreed (Discord, 2026-12-21). Tried by the player: it works. Next, if the
+      author agrees too: exporting past sessions in the site's import format.
 - [x] (2026-12-21, after 2.1.1) FEEDBACK: the window, the button and the Worker (`feedback/`), online since that day. Tried
       by the player with a real message (issue #9). The Worker's GitHub token ends one day: replace the secret
       `GITHUB_TOKEN` in Cloudflare before, or every message fails (the app then offers GitHub).

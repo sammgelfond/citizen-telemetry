@@ -51,6 +51,7 @@ use crate::{
     preferences::{self, Preferences},
     press::{self, Running},
     schema,
+    scmdb::{self, Scmdb},
     settings::{self, View},
     ship_images::{self, ShipImages},
     sounds,
@@ -124,6 +125,7 @@ pub struct App {
     pub ship_images: ShipImages,
     pub phone: PhoneAccess,
     pub party: Party,
+    pub scmdb: Scmdb,
     pub updates: Arc<Updates>,
     /// The player picked another game folder: Game.log is looked for again.
     pub game_moved: AtomicBool,
@@ -151,7 +153,7 @@ impl Live {
         logbook: Value,
         (ship_images, images_cleared): (bool, i64),
         phone_access: Value,
-        (social, update): (Value, Value),
+        (social, scmdb, update): (Value, Value, Value),
     ) -> String {
         // The first reading takes a while: only once there is something to name.
         let named = game_tables::classes_on_screen(&self.values).next().is_some();
@@ -199,6 +201,7 @@ impl Live {
             "fullscreenWindows": windows["fullscreen"],
             "phoneAccess": phone_access,
             "social": social,
+            "scmdb": scmdb,
             "update": update,
         })
         .to_string()
@@ -240,7 +243,7 @@ impl App {
             "fullscreen": windows.map(Windows::fullscreen).unwrap_or_default(),
         });
         let (logbook, images, phone) = (self.logbook.status(), self.ship_images.status(), self.phone.state());
-        let news = (self.party.state(), self.updates.state());
+        let news = (self.party.state(), self.scmdb.state(), self.updates.state());
         self.live().message(&self.tables, (windows, hud_windows), logbook, images, phone, news)
     }
 
@@ -836,6 +839,7 @@ pub fn router(app: Shared) -> Router {
         .merge(diagnostics::routes())
         .merge(feedback::routes())
         .merge(party::routes())
+        .merge(scmdb::routes())
         .merge(updates::routes())
         .fallback(file)
         .layer(middleware::from_fn(guard))
@@ -876,6 +880,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         ship_images: ShipImages::new(&folder),
         phone: PhoneAccess::load(&folder, changed.clone()),
         party: Party::load(&folder, changed.clone()),
+        scmdb: Scmdb::load(&folder, changed.clone()),
         updates: Arc::new(Updates::load(&folder, changed.clone())),
         game_moved: AtomicBool::new(false),
         changed,
@@ -902,6 +907,7 @@ pub async fn start(address: String, folder: PathBuf) -> io::Result<(String, Shar
     let routes = router(app.clone());
     tokio::spawn(async move { axum::serve(listener, routes).await });
     phone::start(&app).await;
+    tokio::spawn(scmdb::run(app.clone()));
     Ok((url, app))
 }
 

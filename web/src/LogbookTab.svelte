@@ -30,17 +30,22 @@
     type LogbookStatus,
     type TextStyle
   } from "./logbook";
+  import type { ScmdbState } from "./scmdb";
+  import ScmdbPanel from "./ScmdbPanel.svelte";
   import { shipDisplayName } from "./visuals";
 
   /** LOGBOOK: every game session read from the game's logs, newest first; notes on the PC only. */
   let {
     status,
-    canEdit
+    canEdit,
+    scmdb
   }: {
     /** The state's `logbook`: its revision says when to fetch it again. */
     status: LogbookStatus | null;
     /** The PC writes notes; the phone only reads. */
     canEdit: boolean;
+    /** The connection to scmdb.net; null on the phone. */
+    scmdb: ScmdbState | null;
   } = $props();
 
   // Fetched again when the revision changes, at most this often (the live session changes a lot).
@@ -214,6 +219,7 @@
     </div>
   </header>
 
+  {#if scmdb}<ScmdbPanel state={scmdb} />{/if}
   {#if status?.importing}
     <p class="logbook-progress" role="status">
       READING PAST SESSIONS… {status.importing.done} / {status.importing.total}
@@ -416,7 +422,7 @@
     {#if shown < sessions.length}
       <button class="button more" onclick={() => (shown += LOGBOOK_PAGE)}>SHOW {Math.min(LOGBOOK_PAGE, sessions.length - shown)} OLDER SESSIONS</button>
     {/if}
-    <p class="logbook-footnote">Ships, missions, jumps and shop requests as the game logs them; blueprints with the game in English only. aUEC won or spent: from the game's telemetry, for the sessions played with this app open. Nothing leaves this PC.</p>
+    <p class="logbook-footnote">Ships, missions, jumps and shop requests as the game logs them; blueprints with the game in English only. aUEC won or spent: from the game's telemetry, for the sessions played with this app open. {scmdb?.enabled ? "Only SCMDB is told of your missions and blueprints." : "Nothing leaves this PC."}</p>
   {:else if !loadError}
     <p class="logbook-progress">LOADING…</p>
   {/if}

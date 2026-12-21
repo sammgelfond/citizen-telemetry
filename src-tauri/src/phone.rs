@@ -851,6 +851,8 @@ mod tests {
             ("GET", "/api/remote/whoami"),
             ("POST", "/api/remote/pair"),
         ];
+        // On SCMDB's port only (scmdb.rs): here they are unknown addresses, which show the interface.
+        const OTHER_PORT: [&str; 3] = ["/ping", "/state", "/events"];
         let home = Home::paired().await;
         let mut routes = Vec::new();
         for source in fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap() {
@@ -862,8 +864,9 @@ mod tests {
         for path in &routes {
             for method in ["GET", "POST"] {
                 if !OPEN.contains(&(method, path)) {
-                    let status = request(home.phone, method, path, &home.cookie, &json!({})).await.status;
-                    assert!(matches!(status, 404 | 405), "{method} {path}: {status}");
+                    let reply = request(home.phone, method, path, &home.cookie, &json!({})).await;
+                    let interface = OTHER_PORT.contains(&path.as_str()) && reply.head.contains("content-type: text/html");
+                    assert!(interface || matches!(reply.status, 404 | 405), "{method} {path}: {}", reply.status);
                 }
             }
         }

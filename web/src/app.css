@@ -519,6 +519,22 @@ button {
   font-size: 0.55rem;
 }
 
+/* SCMDB on: waiting for the site, connected, or its port taken. */
+.scmdb-mark {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.scmdb-mark.connected {
+  background: var(--signal);
+}
+
+.scmdb-mark.port {
+  background: var(--error);
+}
+
 .detached-mark {
   color: var(--accent);
 }

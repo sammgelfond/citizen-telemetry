@@ -72,6 +72,7 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `updates.rs`, `moving_in.rs` | `app_updates.py` | updates; the first start after the Python app |
 | `feedback.rs` | | the FEEDBACK window: what is sent, to the Worker in `feedback/` |
 | `party.rs`, `party_news.rs` | | the SOCIAL tab: a party by code, through the Worker in `party/` |
+| `scmdb.rs` | | missions and blueprints for scmdb.net, on a port of its own, for that site only |
 | `one_copy.rs` | | one copy of the app at a time for each settings folder |
 
 ## What differs from the Python app

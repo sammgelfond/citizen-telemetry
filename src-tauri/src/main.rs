@@ -30,6 +30,7 @@ mod phone;
 mod preferences;
 mod press;
 mod schema;
+mod scmdb;
 mod server;
 mod settings;
 mod ship_images;

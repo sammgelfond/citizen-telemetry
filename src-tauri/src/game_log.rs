@@ -211,6 +211,12 @@ impl<Scan: Fn() -> Vec<PathBuf>> Reader<Scan> {
         log.map(|log| log.tracker.injuries.snapshot()).unwrap_or_default()
     }
 
+    /// The branch and the missions, for SCMDB.
+    fn followed(&self) -> Option<(&str, &MissionTracker)> {
+        let log = self.log.as_ref().filter(|log| !log.branch.is_empty())?;
+        Some((log.session.branch().unwrap_or(log.branch), &log.tracker))
+    }
+
     /// The session being played, for the LOGBOOK.
     fn session(&self) -> Option<Value> {
         self.log.as_ref().and_then(|log| log.session.entry(log.branch, None, false))
@@ -241,6 +247,9 @@ pub fn start(app: &Shared) {
             let news = reader.poll();
             if news == News::Another {
                 let _ = wake.send(()); // the session before is in logbackups now
+            }
+            if news != News::Nothing {
+                app.scmdb.follow(reader.followed(), news == News::Another);
             }
             let revision = app.tables.revision.load(Ordering::Acquire);
             if news != News::Nothing || revision != tables_read {

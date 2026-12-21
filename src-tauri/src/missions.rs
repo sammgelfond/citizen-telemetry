@@ -40,7 +40,7 @@ macro_rules! patterns {
 patterns! {
     ACCEPT = r"SendCommsNotification (?P<tags>\S+) - \[[^\]]*\] - Mission: \[(?P<id>GUID)\]";
     MARKER = concat!(
-        r"<CLocalMissionPhaseMarker::CreateMarker> .*?missionId \[(?P<id>GUID)\], generator name \[[^\]]*\], ",
+        r"<CLocalMissionPhaseMarker::CreateMarker> .*?missionId \[(?P<id>GUID)\], generator name \[(?P<generator>[^\]]*)\], ",
         r"contract \[(?P<contract>[^\]]*)\], contractDefinitionId\[(?P<definition>GUID)\], objectiveId \[(?P<objective>[^\]]*)\]",
     );
     NOTIFICATION = concat!(
@@ -60,7 +60,7 @@ patterns! {
         r"flags=(?P<flags>\S*), hidden=\d, hiddenInUI=(?P<hidden>\d), .*?\[Text=(?P<text>.*?)\] \[Team_",
     );
     MISSION_ENDED = r"<MissionEnded> .*?mission_id (?P<id>GUID) - mission_state MISSION_STATE_(?P<state>[A-Z_]+)";
-    END_MISSION = r"<EndMission> .*?MissionId\[(?P<id>GUID)\] .*?CompletionType\[(?P<type>\w+)\] Reason\[[^\]]*\]";
+    END_MISSION = r"<EndMission> .*?MissionId\[(?P<id>GUID)\] .*?CompletionType\[(?P<type>\w+)\] Reason\[(?P<reason>[^\]]*)\]";
     DATABANK_ADD = r"<CObjectiveMarkerComponent::AddToPlayerDataBank> .*?missionId\[(?P<id>GUID)\]";
 }
 
@@ -86,7 +86,9 @@ struct Objective {
 pub struct Mission {
     pub id: String,
     pub title: Option<String>,
-    contract: Option<String>,
+    pub contract: Option<String>,
+    /// Who gives it, as the game names it (a contract board).
+    pub generator: Option<String>,
     pub definition_id: Option<String>,
     pub kind: Option<String>,
     pub organization: Option<String>,
@@ -96,6 +98,10 @@ pub struct Mission {
     pub ended_at: Option<String>,
     /// This log has its accept lines (else it began in the session before).
     pub accepted: bool,
+    /// 'Contract Accepted' was shown: the only sign of some missions. With the game in English.
+    pub announced: bool,
+    /// How the game says it ended, and why: 'Complete', 'Mission Ended'.
+    pub ending: Option<(String, String)>,
     objectives: Vec<Objective>,
 }
 
@@ -150,6 +156,7 @@ impl Mission {
             id: id.into(),
             title: None,
             contract: None,
+            generator: None,
             definition_id: None,
             kind: None,
             organization: None,
@@ -157,6 +164,8 @@ impl Mission {
             accepted_at: None,
             ended_at: None,
             accepted: false,
+            announced: false,
+            ending: None,
             objectives: Vec::new(),
         }
     }
@@ -177,6 +186,7 @@ impl Mission {
     pub fn complete_from(&mut self, old: &Self) {
         fill(&mut self.title, old.title.as_deref());
         fill(&mut self.contract, old.contract.as_deref());
+        fill(&mut self.generator, old.generator.as_deref());
         fill(&mut self.definition_id, old.definition_id.as_deref());
         fill(&mut self.kind, old.kind.as_deref());
         fill(&mut self.organization, old.organization.as_deref());
@@ -336,6 +346,7 @@ impl MissionTracker {
                 if !found["contract"].is_empty() {
                     mission.contract = Some(found["contract"].into());
                 }
+                fill(&mut mission.generator, Some(&found["generator"]).filter(|name| !name.is_empty()));
                 mission.definition_id = Some(found["definition"].to_lowercase());
                 fill(&mut mission.accepted_at, time);
                 mission.accepted = true;
@@ -362,7 +373,9 @@ impl MissionTracker {
                     "Abandon" => "abandoned",
                     _ => "ended",
                 };
-                self.mission(&found["id"]).end(state, time);
+                let mission = self.mission(&found["id"]);
+                mission.end(state, time);
+                mission.ending = Some((found["type"].into(), found["reason"].into()));
             }
         } else if body.contains("<MED BED HEAL>") {
             self.injuries.surgery(body);
@@ -407,6 +420,7 @@ impl MissionTracker {
         let objective = found["objective"].trim();
         if objective.is_empty() {
             let mission = self.mission(id);
+            mission.announced |= label == "contract accepted";
             if mission.title.is_none() && !content.is_empty() {
                 mission.title = Some(content);
             }

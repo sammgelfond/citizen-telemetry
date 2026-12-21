@@ -314,7 +314,7 @@ impl<B: Backend> Windows<B> {
 
 /// The sites the interface links to: nothing else is ever opened.
 fn may_open(url: &Url) -> bool {
-    url.scheme() == "https" && matches!(url.host_str(), Some("github.com" | "ko-fi.com"))
+    url.scheme() == "https" && matches!(url.host_str(), Some("github.com" | "ko-fi.com" | "scmdb.net"))
 }
 
 /// A link of the page (`target="_blank"`), in the player's browser.
@@ -619,6 +619,23 @@ mod tests {
         assert!(may("https://ko-fi.com/sammgelfond"));
         for url in ["http://github.com/", "https://github.com.example.org/", "file:///C:/Windows/notepad.exe", "ms-settings:"] {
             assert!(!may(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn every_link_of_the_interface_opens() {
+        let mut links = Vec::new();
+        for source in fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../web/src")).unwrap() {
+            let path = source.unwrap().path();
+            if path.extension().is_some_and(|kind| kind == "svelte" || kind == "ts") {
+                let text = fs::read_to_string(path).unwrap();
+                let found = text.split("https://").skip(1).filter_map(|rest| rest.split(['"', '`', '\'', '<', ' ', ')', '$']).next());
+                links.extend(found.map(|rest| format!("https://{rest}")));
+            }
+        }
+        assert!(links.len() > 6, "{links:?}");
+        for link in links {
+            assert!(may_open(&link.parse().unwrap()), "{link}");
         }
     }
 

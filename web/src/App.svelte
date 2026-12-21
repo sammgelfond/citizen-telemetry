@@ -120,6 +120,7 @@
   import SocialTab from "./SocialTab.svelte";
   import HudsTab from "./HudsTab.svelte";
   import { parseLogbookStatus, type LogbookStatus } from "./logbook";
+  import { parseScmdb, SCMDB_LABELS, type ScmdbState } from "./scmdb";
   import { parseSocialStatus, type SocialStatus } from "./social";
   import FuelPanel from "./FuelPanel.svelte";
   import PowerPanel from "./PowerPanel.svelte";
@@ -557,6 +558,7 @@
   let telemetrySchema: TelemetrySchemaState | null = null;
   // The LOGBOOK's revision and import progress: the tab fetches the sessions when it changes.
   let logbookStatus: LogbookStatus | null = null;
+  let scmdb: ScmdbState | null = null;
   let socialStatus: SocialStatus | null = null;
   let telemetrySeenSaving = false;
   let updateInstalling = false;
@@ -1074,6 +1076,8 @@
         if (differs(update, nextUpdate)) update = nextUpdate;
         const nextLogbookStatus = parseLogbookStatus(message.logbook);
         if (differs(logbookStatus, nextLogbookStatus)) logbookStatus = nextLogbookStatus;
+        const nextScmdb = parseScmdb(message.scmdb);
+        if (differs(scmdb, nextScmdb)) scmdb = nextScmdb;
         const nextSocialStatus = parseSocialStatus(message.social);
         if (differs(socialStatus, nextSocialStatus)) socialStatus = nextSocialStatus;
         const nextTelemetrySchema = parseTelemetrySchema(message.telemetrySchema);
@@ -2569,6 +2573,7 @@
   {#if tab === "alerts" && enabledSoundCount > 0}<span class="tab-count" title="Alerts turned on">{enabledSoundCount}</span>{/if}
   {#if tab === "huds" && hudWindows.open.length}<span class="tab-count" title="HUDs over the game">{hudWindows.open.length}</span>{/if}
   {#if tab === "logbook" && logbookStatus?.importing}<span class="tab-count" title="Reading past sessions">…</span>{/if}
+  {#if tab === "logbook" && scmdb?.enabled}<span class={`scmdb-mark ${scmdb.status}`} title={`SCMDB: ${SCMDB_LABELS[scmdb.status].toLowerCase()}`}></span>{/if}
   {#if tab === "social" && socialStatus?.members}<span class="tab-count" title="In your party">{socialStatus.members}</span>{/if}
   {#if detachedTabs.includes(tab)}<b class="detached-mark" title="Open in its own window">⧉</b>{/if}
 {/snippet}
@@ -3033,7 +3038,7 @@
     </div>
     </div>
   {:else if activeTab === "logbook"}
-    <LogbookTab status={logbookStatus} canEdit={!isPhone} />
+    <LogbookTab status={logbookStatus} canEdit={!isPhone} scmdb={isPhone ? null : scmdb} />
   {:else if activeTab === "social" && !isPhone}
     <SocialTab status={socialStatus} shipImages={shipImagesEnabled} {shipImagesCleared} />
   {:else if activeTab === "huds" && !isPhone}
