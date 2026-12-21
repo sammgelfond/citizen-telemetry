@@ -40,6 +40,10 @@ jobs:
         working-directory: feedback
         run: node --test
 
+      - name: Party server tests
+        working-directory: party
+        run: node --test
+
       # Before Rust: web/dist goes into the .exe, and is not committed.
       - name: Web build
         working-directory: web

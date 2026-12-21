@@ -5,6 +5,12 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **ON FOOT STATUS: a new body.** Each part takes a colour where you are hurt, yellow to red, and all of it when your health
+  is low. Your party sees it too.
+- **SOCIAL: a party by code.** Create a party, give the code to your friends (16 players at most, each with this version):
+  everyone sees the others' ship with its shields and hull, their health and injuries, a map of where they are, the mission they track
+  and the latest news. **WHAT I SHARE** turns off what you want to keep for yourself. Nothing is sent outside a party, and
+  the server keeps nothing.
 - **FEEDBACK, without a GitHub account.** The new button at the top (and **⚙ SETTINGS → HELP**) opens a small window:
   pick BUG or IDEA, write, read exactly what is sent, then SEND. Your message becomes a public page on the project's
   GitHub, with the app's and Windows' versions; names, e-mails and network addresses found in it are taken out. Nothing

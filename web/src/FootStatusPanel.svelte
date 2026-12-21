@@ -2,10 +2,11 @@
   import { injuryTime, PART_NAMES, type BodyPart, type Injury } from "./injuries";
   import { balanceText, bodyTemperatureTone, crewLine, gaugePercent, num, vitalTone, zeroG, type Tone } from "./instruments";
   import { locationView } from "./location";
+  import BodyFigure from "./visuals/BodyFigure.svelte";
 
   /**
-   * ON FOOT STATUS: the player at a glance, out of a seat. The body is drawn for this app and
-   * fills up with the health. It shows only what the game sends: no armour, gear or ammunition.
+   * ON FOOT STATUS: the player at a glance, out of a seat. The body is a flat, abstract one
+   * (figure.ts), coloured where it is hurt. It shows only what the game sends: no armour, gear or ammunition.
    */
   let {
     values,
@@ -41,30 +42,10 @@
   // Only from game versions that send the player's location (not LIVE today).
   const location = $derived(locationView(values));
 
+  const FIGURE_TONES = { good: "good", warn: "caution", bad: "danger", muted: "none" } as const;
+
   const percentText = (percent: number | null) => (percent === null ? "—" : `${Math.round(percent)}%`);
-
-  // The drawing's own box; the filled part starts from the feet (BOTTOM) up to the head (TOP).
-  const TOP = 2;
-  const BOTTOM = 126;
-  const fillHeight = $derived(((health ?? 0) / 100) * (BOTTOM - TOP));
-  const clip = $props.id();
-
-  // The body seen from behind: the player's left is on the left.
-  const PARTS: Record<Exclude<BodyPart, "head">, string> = {
-    torso: "M34 21 L35 25 L41 26.2 L40 42 L39 57 H21 L20 42 L19 26.2 L25 25 L26 21 Z",
-    "left-arm": "M19 26.2 C16 27.5 14.5 29.5 14 33 L10 54 L7 71 C6.5 75 12 76 13 72 L17 56 L20 42 Z",
-    "right-arm": "M41 26.2 C44 27.5 45.5 29.5 46 33 L50 54 L53 71 C53.5 75 48 76 47 72 L43 56 L40 42 Z",
-    "left-leg": "M21 57 L18.5 72 L19.5 97 L21.5 122 C22 127 27.5 127 27.5 122 L28.5 98 L29.5 78 L30 57 Z",
-    "right-leg": "M39 57 L41.5 72 L40.5 97 L38.5 122 C38 127 32.5 127 32.5 122 L31.5 98 L30.5 78 L30 57 Z"
-  };
 </script>
-
-{#snippet body()}
-  <ellipse cx="30" cy="11" rx="7" ry="8.6" />
-  <path
-    d="M34 21 L35 25 C41 26 45 28 46 33 L50 54 L53 71 C53.5 75 48 76 47 72 L43 56 L40 42 L39 57 L41.5 72 L40.5 97 L38.5 122 C38 127 32.5 127 32.5 122 L31.5 98 L30.5 78 H29.5 L28.5 98 L27.5 122 C27.5 127 22 127 21.5 122 L19.5 97 L18.5 72 L21 57 L20 42 L17 56 L13 72 C12 76 6.5 75 7 71 L10 54 L14 33 C15 28 19 26 25 25 L26 21 Z"
-  />
-{/snippet}
 
 <div class="foot-status">
   <div class="main">
@@ -108,16 +89,7 @@
     </div>
 
     <div class="body {healthTone}" role="img" aria-label={`Health ${health === null ? "unknown" : `${Math.round(health)} percent`}`}>
-      <svg viewBox="0 0 60 128" aria-hidden="true">
-        <clipPath id={clip}><rect x="0" y={BOTTOM - fillHeight} width="60" height={fillHeight} /></clipPath>
-        <g class="outline">{@render body()}</g>
-        <g class="fill" clip-path={`url(#${clip})`}>{@render body()}</g>
-        {#each injuries as injury (injury.part)}
-          <g class="injury tier-{injury.tier}">
-            {#if injury.part === "head"}<ellipse cx="30" cy="11" rx="7" ry="8.6" />{:else}<path d={PARTS[injury.part]} />{/if}
-          </g>
-        {/each}
-      </svg>
+      <div class="figure"><BodyFigure hurt={injuries} tone={FIGURE_TONES[healthTone]} floor={values["actor.state.locomotion"] !== "ACTOR_LOCOMOTION_STATE_EVA"} /></div>
       <small>HEALTH</small>
       <strong>{percentText(health)}</strong>
     </div>
@@ -312,24 +284,14 @@
     min-width: 72px;
   }
 
-  .body svg {
-    display: block;
-    height: 138px;
-    margin-bottom: 3px;
+  /* The picture has room above the head and under the feet. */
+  .figure {
+    height: 176px;
+    margin: -16px 0 -2px;
   }
 
   .body strong {
     font-size: 0.92rem;
-  }
-
-  .outline {
-    fill: color-mix(in srgb, var(--tone) 14%, transparent);
-    stroke: color-mix(in srgb, var(--tone) 70%, transparent);
-    stroke-width: 1;
-  }
-
-  .fill {
-    fill: color-mix(in srgb, var(--tone) 62%, transparent);
   }
 
   .tier-3 {
@@ -342,13 +304,6 @@
 
   .tier-1 {
     --injury: var(--error);
-  }
-
-  .injury {
-    fill: var(--injury);
-    stroke: var(--text);
-    stroke-width: 1;
-    stroke-linejoin: round;
   }
 
   .injuries {
@@ -404,7 +359,7 @@
   }
 
   /* A warning, not decoration: it flashes whatever ANIMATIONS says. */
-  .body.bad svg {
+  .body.bad .figure {
     animation: alarm 1s steps(2, jump-none) infinite;
   }
 

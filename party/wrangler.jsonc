@@ -1,0 +1,13 @@
+{
+  // https://party.citizen-telemetry.workers.dev: never rename it, installed copies of the app have this address.
+  "name": "party",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "PARTY", "class_name": "Party" }] },
+  "exports": { "Party": { "type": "durable-object", "storage": "sqlite" } },
+  "ratelimits": [{ "name": "JOINS", "namespace_id": "2201", "simple": { "limit": 20, "period": 60 } }],
+  // Our own lines only: Cloudflare's log of each request would hold the player's address and the party's code.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}

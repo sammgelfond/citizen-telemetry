@@ -5,7 +5,8 @@ use base64::Engine;
 use prost_reflect::{DynamicMessage, FieldDescriptor, Kind, MapKey, ReflectMessage, Value as Proto};
 use serde_json::{Map, Number, Value};
 
-/// Never kept, shown, logged or sent to the phone: the player's own name.
+/// Never among the values, which are shown, logged and sent to the phone: the player's own name. Only their party
+/// gets it (`player_name`).
 const PRIVATE_PATHS: [&str; 1] = ["actor.state.player_name"];
 /// The frame's number and clock: they change every frame and show nothing.
 const SKIPPED_PREFIXES: [&str; 1] = ["header."];
@@ -16,6 +17,14 @@ pub fn frame_values(message: &DynamicMessage) -> Values {
     let mut values = Values::new();
     flatten(message, &mut String::new(), &mut values);
     values
+}
+
+/// The player's name in the game, when it says it.
+pub fn player_name(message: &DynamicMessage) -> Option<String> {
+    let actor = message.get_field_by_name("actor")?;
+    let state = actor.as_message()?.get_field_by_name("state")?;
+    let name = state.as_message()?.get_field_by_name("player_name")?.as_str()?.trim().to_owned();
+    (!name.is_empty()).then_some(name)
 }
 
 /// The game sends nothing of some vehicles (an Ursa rover: no `vehicle.*` at all), but the seat names them:
@@ -171,6 +180,19 @@ mod tests {
         insert("header.frame", 1.into(), &mut out);
         insert("actor.state.location", 1.into(), &mut out);
         assert_eq!(out.keys().collect::<Vec<_>>(), ["actor.state.location"]);
+    }
+
+    #[test]
+    fn the_player_name_is_read_apart() {
+        let read = |json: &str| {
+            let mut json = serde_json::Deserializer::from_str(json);
+            let message = DynamicMessage::deserialize(crate::schema::app_schema().message, &mut json).unwrap();
+            assert!(frame_values(&message).values().all(|value| value != "Kestrel"));
+            player_name(&message)
+        };
+        assert_eq!(read(r#"{"actor": {"state": {"playerName": " Kestrel ", "seatName": "x"}}}"#).as_deref(), Some("Kestrel"));
+        assert_eq!(read(r#"{"actor": {"state": {"seatName": "x"}}}"#), None);
+        assert_eq!(read("{}"), None);
     }
 
     fn after_seat(values: Value) -> Values {

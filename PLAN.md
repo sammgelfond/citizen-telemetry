@@ -124,6 +124,12 @@ work, no new default over a layout the player saved.
 - [x] (2026-12-21, after 2.1.1) FEEDBACK: the window, the button and the Worker (`feedback/`), online since that day. Tried
       by the player with a real message (issue #9). The Worker's GitHub token ends one day: replace the secret
       `GITHUB_TOKEN` in Cloudflare before, or every message fails (the app then offers GitHub).
+- [ ] SOCIAL, a party by code, for 2.2.0. Four steps: (1) the relay, create, join, leave and a plain list; (2) a card for each
+      member, with food and water on foot; (3) the map of places; (4) LATEST NEWS and finishing.
+      All four written (2026-12-21; the player tried 1 and approved 2 and 3), tried on this PC with made-up teammates: the relay is not
+      online yet, and `party/server.json` is read once it is on `main`. To see in the game: the place names it really sends
+      (the map knows the star map's English names; the rest only shows in the list), and what LATEST NEWS
+      says in a real fight. Left for the release: its recap in `whatsNew.ts`, and a picture for the README.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

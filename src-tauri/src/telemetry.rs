@@ -14,7 +14,7 @@ use tonic::{
 };
 
 use crate::{
-    frame::{Values, frame_values},
+    frame::{Values, frame_values, player_name},
     schema::StreamSchema,
 };
 
@@ -24,6 +24,8 @@ const CONNECT_RETRY: Duration = Duration::from_millis(250);
 pub enum News {
     Connected,
     Schema { source: &'static str, new_fields: Vec<String> },
+    /// The player's name in the game, when it is another one.
+    Player(Option<String>),
     Frame(Values),
     Finished(End),
 }
@@ -226,8 +228,14 @@ where
     let mut request = Request::new(());
     authorize(&mut request, passphrase)?;
     let mut frames = client.server_streaming(request, path, DynamicCodec(schema.message)).await?.into_inner();
+    let mut player = None;
     while let Some(frame) = frames.message().await? {
         *streamed = true;
+        let name = player_name(&frame);
+        if name.is_some() && name != player {
+            player.clone_from(&name);
+            send(News::Player(name)).await;
+        }
         let mut values = frame_values(&frame);
         crate::frame::vehicle_from_seat(&mut values);
         send(News::Frame(values)).await;

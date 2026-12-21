@@ -3511,7 +3511,7 @@ input:focus-visible {
 }
 
 /* A tab fades in (opacity only: the panels hold fixed layers that a transform would move). */
-:root[data-motion="full"] :is(#dashboard-panel:not(.full-view), #alerts-panel, #logbook-panel, #cockpit-panel) {
+:root[data-motion="full"] :is(#dashboard-panel:not(.full-view), #alerts-panel, #logbook-panel, #social-panel, #cockpit-panel) {
   animation: motion-fade-in 200ms ease-out;
 }
 

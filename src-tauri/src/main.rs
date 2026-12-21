@@ -25,6 +25,7 @@ mod moving_in;
 mod one_copy;
 mod p4k;
 mod packs;
+mod party;
 mod phone;
 mod preferences;
 mod press;

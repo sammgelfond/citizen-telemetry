@@ -178,3 +178,4 @@ export function shipDisplayName(raw: unknown): string | null {
   if (!match || !/^[A-Za-z0-9_]+$/.test(text)) return text;
   return match[1].replace(/_/g, " ");
 }
+

@@ -46,6 +46,7 @@ use crate::{
     logbook::{self, Logbook},
     missions,
     packs,
+    party::{self, Party},
     phone::{self, FromPhone, PhoneAccess},
     preferences::{self, Preferences},
     press::{self, Running},
@@ -96,6 +97,8 @@ pub struct Live {
     branch: Option<PathBuf>,
     pub injuries: Vec<Injury>,
     pub injuries_cleared: Cleared,
+    /// The player's name in the game: for their party only, never in the state message.
+    player: Option<String>,
     connection: Option<JoinHandle<()>>,
     /// Counts connections: news of an older one is dropped.
     connection_number: u64,
@@ -120,6 +123,7 @@ pub struct App {
     pub tables: Arc<GameTables>,
     pub ship_images: ShipImages,
     pub phone: PhoneAccess,
+    pub party: Party,
     pub updates: Arc<Updates>,
     /// The player picked another game folder: Game.log is looked for again.
     pub game_moved: AtomicBool,
@@ -147,7 +151,7 @@ impl Live {
         logbook: Value,
         (ship_images, images_cleared): (bool, i64),
         phone_access: Value,
-        update: Value,
+        (social, update): (Value, Value),
     ) -> String {
         // The first reading takes a while: only once there is something to name.
         let named = game_tables::classes_on_screen(&self.values).next().is_some();
@@ -194,6 +198,7 @@ impl Live {
             "detachedTabs": windows["tabs"],
             "fullscreenWindows": windows["fullscreen"],
             "phoneAccess": phone_access,
+            "social": social,
             "update": update,
         })
         .to_string()
@@ -235,8 +240,8 @@ impl App {
             "fullscreen": windows.map(Windows::fullscreen).unwrap_or_default(),
         });
         let (logbook, images, phone) = (self.logbook.status(), self.ship_images.status(), self.phone.state());
-        let update = self.updates.state();
-        self.live().message(&self.tables, (windows, hud_windows), logbook, images, phone, update)
+        let news = (self.party.state(), self.updates.state());
+        self.live().message(&self.tables, (windows, hud_windows), logbook, images, phone, news)
     }
 
     /// The passphrase to send (typed, else the game's) with where it comes from.
@@ -381,6 +386,23 @@ impl App {
         self.tables.get(&branch)
     }
 
+    /// For the party's card: the player's name in the game, the values (none while the game sends nothing), what
+    /// Game.log says of the missions, and the ship's name.
+    pub fn with_player<T>(&self, read: impl FnOnce(Option<&str>, &Values, &Value, Option<String>) -> T) -> T {
+        let live = self.live();
+        let none = Values::new();
+        let values = if live.connection.is_some() { &live.values } else { &none };
+        let class = values.get("vehicle.state.class_name").and_then(Value::as_str);
+        let ship = class.and_then(|class| self.tables.get(live.branch.as_ref()?)?.name(class)?["name"].as_str().map(str::to_owned));
+        read(live.player.as_deref(), values, &live.missions, ship)
+    }
+
+    /// Those not cleared, as in the state.
+    pub fn injuries(&self) -> Value {
+        let live = self.live();
+        injuries::view(&live.injuries, &live.injuries_cleared)
+    }
+
     pub fn use_profile(&self, name: &str) {
         self.update(|live| live.profile = name.into());
     }
@@ -521,6 +543,7 @@ impl App {
                     say!("Telemetry decoded with the {source} schema.");
                     live.schema = Some((source, new_fields));
                 }
+                News::Player(name) => live.player = name,
                 News::Frame(values) => {
                     self.follow_ship(live, &values);
                     live.log.record(&values);
@@ -812,6 +835,7 @@ pub fn router(app: Shared) -> Router {
         .merge(phone::pc_routes())
         .merge(diagnostics::routes())
         .merge(feedback::routes())
+        .merge(party::routes())
         .merge(updates::routes())
         .fallback(file)
         .layer(middleware::from_fn(guard))
@@ -842,6 +866,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
             branch: None,
             injuries: Vec::new(),
             injuries_cleared: Cleared::new(),
+            player: None,
             connection: None,
             connection_number: 0,
             revisions: HashMap::new(),
@@ -850,6 +875,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         tables: GameTables::new(folder.clone(), changed.clone()),
         ship_images: ShipImages::new(&folder),
         phone: PhoneAccess::load(&folder, changed.clone()),
+        party: Party::load(&folder, changed.clone()),
         updates: Arc::new(Updates::load(&folder, changed.clone())),
         game_moved: AtomicBool::new(false),
         changed,
@@ -897,6 +923,16 @@ mod tests {
         assert_eq!(check(Method::GET, &[host, ("origin", "http://example.com")]), Some(403));
         assert_eq!(check(Method::POST, &[host, ("content-type", "text/plain")]), Some(415));
         assert_eq!(check(Method::POST, &[host, ("content-type", "application/json; charset=utf-8")]), None);
+    }
+
+    #[tokio::test]
+    async fn the_players_name_is_for_their_party_only() {
+        let folder = settings::test_folder();
+        let app = app(String::new(), folder.clone(), Sender::new());
+        app.receive(0, News::Player(Some("Kestrel".into())));
+        assert_eq!(app.with_player(|name, _, _, _| name.map(str::to_owned)).as_deref(), Some("Kestrel"));
+        assert!(!app.message().contains("Kestrel") && !app.diagnostic(Value::Null).to_string().contains("Kestrel"));
+        let _ = std::fs::remove_dir_all(folder);
     }
 
     #[tokio::test]

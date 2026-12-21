@@ -14,7 +14,8 @@ The work is on `main`. The Python app (1.0.0 and older) stays on the branch `pyt
 ## Commands
 
 From `web/`: `npm.cmd run check`, `npm.cmd test`, `npm.cmd run build` (`npm.cmd`, not `npm`).
-From `feedback/`: `node --test` (the FEEDBACK window's server, a Cloudflare Worker without packages).
+From `feedback/` and `party/`: `node --test` (the servers of the FEEDBACK window and of the SOCIAL tab, Cloudflare Workers
+without packages).
 From `src-tauri/`: `cargo test`, `cargo build --release` (after the web build: `web/dist` goes into the .exe, and is
 not committed here). Cargo may be missing from Git Bash's PATH: `~/.cargo/bin`.
 
@@ -41,6 +42,8 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 - **The Python app** is in `../citizen_telemetry`: read it, never change it from here (no edits, commits or builds). Its
   tests (`tests/`) say how each part must behave.
 - The telemetry passphrase is a secret: never in a log, a response, the state message, the bug report or a commit.
+- The player's name goes to their party (`party.rs`) and nowhere else: never among the values, in the state message, a log,
+  the bug report, the LOGBOOK, the phone or a stream. The same for the party's code and the other members' names.
 - No personal data (name, e-mail, device details) in committed files or in requests to outside services, which use the
   User-Agent "CitizenTelemetry".
 - UI text and code in English; reply to the user in French.
@@ -68,6 +71,7 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `diagnostics.rs`, `app_log.rs` | `diagnostics.py` | bug report, `logs/app.log` |
 | `updates.rs`, `moving_in.rs` | `app_updates.py` | updates; the first start after the Python app |
 | `feedback.rs` | | the FEEDBACK window: what is sent, to the Worker in `feedback/` |
+| `party.rs`, `party_news.rs` | | the SOCIAL tab: a party by code, through the Worker in `party/` |
 | `one_copy.rs` | | one copy of the app at a time for each settings folder |
 
 ## What differs from the Python app
