@@ -23,6 +23,8 @@ export type MemberCard = {
   /** The last ones the game announced: it does not always say when one is treated. */
   injuries?: { part: BodyPart; tier: InjuryTier }[];
   place?: string[];
+  /** MY POSITION: km from the star, and when they said it. */
+  pos?: { x: number; y: number; z: number; at: number };
   jump?: { phase: string; to: string | null; eta: number | null };
   mission?: { title: string; done: number | null; total: number | null };
 };
@@ -58,6 +60,8 @@ export type Social = {
   gameName: string | null;
   me: MemberCard | null;
   party: SocialParty | null;
+  /** What the game says of the places somebody is at. */
+  placeKinds?: Record<string, "ground" | "station">;
   lost: string | null;
   now: number;
 };
@@ -71,7 +75,7 @@ export const SHARES: readonly { id: ShareId; label: string; hint: string }[] = [
   { id: "ship", label: "My ship", hint: "Its name and picture" },
   { id: "state", label: "Its state and mine", hint: "Shields, hull, my health and injuries, food and water" },
   { id: "seat", label: "My role", hint: "Pilot, gunner or on foot; SCM or NAV; at the menu or not in game" },
-  { id: "place", label: "Where I am", hint: "The place's name, and my quantum jump" },
+  { id: "place", label: "Where I am", hint: "The place's name, my quantum jump, and MY POSITION when I give it" },
   { id: "mission", label: "The mission I track", hint: "Its title, and how far it is" }
 ];
 
@@ -118,7 +122,8 @@ export function awayText(card: MemberCard): { title: string; hint: string } | nu
   }
 }
 
-export type Tone = "good" | "caution" | "danger";
+/** "off": the shields in NAV, where the game turns them off. */
+export type Tone = "good" | "caution" | "danger" | "off";
 export type Level = { label: string; value: number; tone: Tone };
 
 const toneOf = (value: number, caution: number, danger: number): Tone => (value < danger ? "danger" : value < caution ? "caution" : "good");
@@ -127,11 +132,13 @@ const level = (label: string, value: number | undefined, caution = 60, danger = 
 // Under the same limits as in VITALS.
 const needs = (card: MemberCard): Level[] => [...level("FOOD", card.food, 30, 15), ...level("WATER", card.water, 30, 15)];
 
+export const shieldsOff = (card: MemberCard) => card.mode === "NAV";
+
 /** The card's bars. In a ship, food and water only show once they are low. */
 export function levels(card: MemberCard): Level[] {
   const onFoot = card.posture === "foot" || card.posture === "eva";
   return [
-    ...level("SHIELDS", card.shields),
+    ...level("SHIELDS", card.shields).map((shields) => (shieldsOff(card) ? { ...shields, tone: "off" as const } : shields)),
     ...level("HULL", card.hull),
     ...level("HEALTH", card.health),
     ...needs(card).filter((need) => onFoot || need.tone !== "good")
@@ -140,7 +147,7 @@ export function levels(card: MemberCard): Level[] {
 
 /** What the others should know first. Shields go down and come back: only when nearly gone, and not in NAV, where they are off. */
 export function problemOf(card: MemberCard): Level | null {
-  const shields = card.mode === "NAV" ? [] : level("SHIELDS", card.shields, 30, 0);
+  const shields = shieldsOff(card) ? [] : level("SHIELDS", card.shields, 30, 0);
   const all = [...level("HULL", card.hull), ...level("HEALTH", card.health), ...shields, ...needs(card)];
   return all.find(({ tone }) => tone === "danger") ?? all.find(({ tone }) => tone === "caution") ?? null;
 }

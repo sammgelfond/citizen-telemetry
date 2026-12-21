@@ -21,6 +21,7 @@ const shown = (card) => levels(card).map(({ label, tone }) => `${label} ${tone}`
 test("a member's card", () => {
   assert.equal(seatText(pilot), "PILOT · SCM");
   assert.deepEqual(shown(pilot), ["SHIELDS good", "HULL danger"]);
+  assert.deepEqual(shown({ ...pilot, mode: "NAV", shields: 0 }), ["SHIELDS off", "HULL danger"], "off in NAV, not in trouble");
   assert.equal(makerName("DRAK_Marauder"), "Drake Interplanetary");
   assert.equal(makerName("TEST_Hauler"), "");
   // Only the name is shared.

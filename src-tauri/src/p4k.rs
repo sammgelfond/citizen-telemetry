@@ -357,6 +357,13 @@ pub fn read_database(branch: &Path) -> Checked<(Vec<u8>, String)> {
     Ok((read_entry(&mut file, &database, MAX_DATABASE)?, String::from_utf8_lossy(&texts).into_owned()))
 }
 
+/// These files of a branch's archive. None for one that is not there, or cannot be read.
+pub fn read_files<const N: usize>(branch: &Path, names: [&str; N], max: u64) -> Checked<[Option<Vec<u8>>; N]> {
+    let mut file = File::open(branch.join("Data.p4k")).map_err(read_problem)?;
+    let entries = find_entries(&mut file, names)?;
+    Ok(entries.map(|entry| read_entry(&mut file, &entry?, max).ok()))
+}
+
 /// Says whether what was read from a branch's archive is still good. None without an archive.
 pub fn source(branch: &Path, reader_version: u64) -> Option<Value> {
     let details = fs::metadata(branch.join("Data.p4k")).ok()?;

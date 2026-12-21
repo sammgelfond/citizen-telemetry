@@ -8,6 +8,8 @@ export const MAX_NAME = 24;
 const MAX_TEXT = 120;
 const MAX_PLACES = 6;
 const MAX_FACES = 8;
+/** In km from the star. */
+const MAX_AWAY = 1000000000;
 /** Not playing: the game is closed (or not heard by the app), at its main menu, or loading. */
 export const GAMES = ["off", "menu", "loading"];
 export const POSTURES = ["seated", "foot", "eva"];
@@ -52,6 +54,10 @@ export function checked(data) {
   if (Array.isArray(data.place)) {
     const place = data.place.slice(0, MAX_PLACES).map((step) => line(step)).filter(Boolean);
     if (place.length > 0) card.place = place;
+  }
+  const pos = object(data.pos);
+  if (pos && card.place && [pos.x, pos.y, pos.z].every((away) => Number.isInteger(away) && Math.abs(away) <= MAX_AWAY) && Number.isSafeInteger(pos.at)) {
+    card.pos = { x: pos.x, y: pos.y, z: pos.z, at: pos.at };
   }
   const phase = oneOf(object(data.jump)?.phase, PHASES);
   if (phase) card.jump = { phase, to: line(data.jump.to), eta: whole(data.jump.eta, 86_400) };

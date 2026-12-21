@@ -311,6 +311,13 @@ impl<'a> DataForge<'a> {
         }))
     }
 
+    pub fn flag(&self, from: Instance, name: &str) -> Checked<Option<bool>> {
+        match self.field(from, name)? {
+            Some((Field { kind: BOOLEAN, array: false, .. }, at)) => broken(self.data.get(at)).map(|flag| Some(*flag != 0)),
+            _ => Ok(None),
+        }
+    }
+
     /// An inline class, the instance pointed to or the record named.
     pub fn one(&self, from: Instance, name: &str) -> Checked<Option<Instance>> {
         match self.field(from, name)? {

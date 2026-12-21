@@ -77,6 +77,7 @@
         you: id === "me",
         old: silentText(seen, now) !== null,
         trail: card.place ?? [],
+        position: card.pos,
         to: flying ? (card.jump?.to ?? "") : null,
         left: flying?.left ?? "",
         from: lastPlaces.get(id) ?? card.place ?? []
@@ -285,11 +286,11 @@
             {/each}
           </div>
         {/if}
-        {#if party.members.length === 0}<p class="small">Nobody else yet: give the code to your friends.</p>{/if}
+        {#if party.members.length === 0}<p class="small">Nobody else yet: give the code to your friends. Until one comes, only your name is sent.</p>{/if}
         {#if shipImages}<p class="credit">SHIP PICTURES: FLEETYARDS.NET</p>{/if}
       </div>
       <aside>
-        <PartyMap people={travellers} />
+        <PartyMap people={travellers} kinds={social.placeKinds} {busy} onposition={() => act(() => ask("/position", {}))} />
         <article class="card">
           <div class="card-header"><h2>LATEST NEWS</h2></div>
           <ol class="news">
@@ -330,7 +331,7 @@
         </article>
         <article class="card">
           <div class="card-header"><h2>PRIVACY</h2></div>
-          <p class="body small">Nothing is sent outside a party. In one, only the people with the code see you. Nothing is kept: the party is gone when the last one leaves.</p>
+          <p class="body small">Nothing is sent outside a party, and only your name while you are alone in one. With others, only the people with the code see you. Nothing is kept: the party is gone when the last one leaves.</p>
         </article>
       </div>
       {@render shared(social)}

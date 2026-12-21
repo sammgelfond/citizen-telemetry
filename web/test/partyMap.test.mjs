@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { draw, groups, locate, MAP, systemOf, SYSTEMS, systemsShown } from "../src/partyMap.ts";
+import { draw, groups, labels, locate, MAP, placeKind, positionText, stopPoint, systemOf, SYSTEMS, systemsShown, WHOLE, zoomed } from "../src/partyMap.ts";
+
+import { REAL } from "../src/partyPlaces.ts";
 
 const who = (id, trail, more = {}) => ({ id, name: id, colour: "#fff", you: false, old: false, trail, to: null, left: "", from: [], ...more });
 
@@ -9,7 +11,8 @@ test("the names the game gives lead to a spot", () => {
   const key = (...trail) => locate(trail)?.key;
   assert.equal(key("Stanton", "Hurston", "Lorville"), "Hurston");
   assert.equal(key("Stanton System", "Crusader", "Daymar", "Made-up Outpost"), "Crusader/Daymar");
-  assert.equal(key("Stanton", "Crusader", "Seraphim Station"), "Crusader");
+  assert.equal(key("Stanton", "Crusader", "Seraphim Station"), "Seraphim Station");
+  assert.equal(key("Stanton", "Crusader", "Yela", "Grim HEX"), "Grim HEX");
   assert.equal(key("Stanton", "HUR-L1 Green Glade Station"), "Hurston/L1");
   assert.equal(key("stanton", "ARC L3"), "ArcCorp/L3");
   assert.equal(key("Pyro", "Checkmate"), "Monox/L4");
@@ -17,6 +20,18 @@ test("the names the game gives lead to a spot", () => {
   assert.equal(key("Pyro", "PYAM-FARSTAT-2-0"), "Monox");
   assert.equal(key("Pyro", "Pyro V", "Pyro IV"), "Pyro V/Pyro IV");
   assert.equal(key("Nyx", "Levski"), "Delamar");
+  assert.equal(key("Nyx System", "Transit Point Glaciem Bravo"), "Transit Point Glaciem Bravo");
+  assert.equal(key("Nyx System", "Near Transit Point Glaciem Bravo"), "Transit Point Glaciem Bravo");
+  assert.equal(key("Nyx System", "Glaciem Ring", "Made-up Rock"), "Glaciem Ring");
+  assert.equal(key("Nyx", "People's Service Station Delta"), "People's Service Station Delta");
+  assert.equal(key("Nyx", "People's Service Station Theta"), "People's Service Station Theta");
+  assert.equal(key("Nyx", "Near QV Breaker Station BRK-204"), "QV Breaker Station BRK-204");
+  // The game's own map hides this one: neither do we show where it is.
+  assert.equal(key("Nyx", "QV Breaker Station BRK-304"), "Keeger Belt");
+  // Nobody knows where these two are, but for their belt.
+  assert.equal(key("Nyx", "People's Service Station Omicron"), "Keeger Belt");
+  assert.equal(key("Nyx", "QV Breaker Station"), "Keeger Belt");
+  assert.equal(key("Nyx", "Keeger Belt"), "Keeger Belt");
   assert.equal(locate(["Pyro", "Checkmate"]).label, "Checkmate");
   // The same name in two systems.
   assert.equal(locate(["Pyro", "Nyx Gateway"]).system, "Pyro");
@@ -29,7 +44,7 @@ test("everything stays on the map, and no two bodies touch", () => {
   const inside = ({ x, y }) => x > 8 && x < MAP.width - 8 && y > 8 && y < MAP.height - 8;
   for (const system of SYSTEMS) {
     const trails = system.bodies.flatMap((body) => [[body.name], ...body.moons.map((moon) => [moon.name]), ...[1, 2, 3, 4, 5].map((point) => [`${body.code}-L${point}`])]);
-    trails.push(...system.gates.map((gate) => [gate.name]));
+    trails.push(...system.gates.map((gate) => [gate.name]), ...system.belts.map((belt) => [belt.name]), ...system.stops.map((stop) => [stop.name]), ["Made-up Rock"]);
     for (const trail of trails) {
       const crowd = Array.from({ length: 15 }, (_, index) => who(`m${index}`, [system.name, ...trail]));
       const { clusters } = draw(system.name, crowd);
@@ -50,8 +65,102 @@ test("a jump goes from the last known place to where it ends", () => {
   assert.equal(hops.length, 1);
   assert.match(hops[0].path, /^M[\d. ]+Q[\d. ]+$/);
   assert.equal(draw("Stanton", [{ ...jumper, from: [] }]).hops.length, 1, "even when nobody saw it start");
-  assert.deepEqual(draw("Stanton", [{ ...jumper, to: "Made-up Rock" }]), { clusters: [], hops: [] });
+  const nyx = draw("Nyx", [who("a", ["Nyx System"], { to: "Transit Point Glaciem Made-up" })]);
+  assert.deepEqual([nyx.clusters.length, nyx.hops.length], [0, 1]);
   assert.equal(systemOf({ ...jumper, to: "Made-up Rock" }), "Stanton");
+});
+
+test("every place of the map has its real position, and the map keeps its direction", () => {
+  for (const system of SYSTEMS) {
+    const keys = [...system.bodies.flatMap((body) => [body.name, ...body.moons.map((moon) => `${body.name}/${moon.name}`)]), ...system.gates.map((gate) => gate.name)];
+    for (const key of keys) {
+      const real = REAL[system.name][key];
+      assert.ok(real, `${system.name} ${key}`);
+      const drawn = [...system.bodies, ...system.gates].find((one) => one.name === key);
+      if (drawn) assert.ok(Math.abs(Math.sin(((drawn.angle + (Math.atan2(real[1], real[0]) * 180) / Math.PI) * Math.PI) / 360)) < 0.02, key);
+    }
+  }
+});
+
+test("stations come with the zoom, their names never over one another", () => {
+  const text = (name, zoom, people = []) => labels(SYSTEMS.find((one) => one.name === name), zoom, draw(name, people)).map((one) => one.text);
+  assert.ok(!text("Nyx", 1).some((one) => /PSS|BRK/.test(one)));
+  assert.ok(["PSS Alpha", "PSS Delta", "PSS Theta", "PSS Lambda"].every((one) => text("Nyx", 1.5).includes(one)));
+  assert.equal(text("Nyx", 3.375).filter((one) => one.startsWith("BRK-")).length, 5);
+  assert.ok(text("Stanton", 3.375).includes("Everus Harbor"));
+  // Where somebody is: always named, once.
+  const there = [who("a", ["Stanton", "Crusader", "Yela", "Grim HEX"])];
+  for (const zoom of [1, 6]) assert.equal(text("Stanton", zoom, there).filter((one) => one === "Grim HEX").length, 1);
+  for (const system of SYSTEMS) {
+    for (const zoom of [1, 1.5, 2.25, 3.375, 5.0625, 6]) {
+      const found = labels(system, zoom, draw(system.name, []));
+      assert.equal(new Set(found.map((one) => one.key)).size, found.length);
+      assert.ok(system.bodies.every((body) => found.some((one) => one.key === body.name)), `${system.name} ${zoom}`);
+      const boxes = found.map(({ x, y, text: { length }, size, anchor }) => {
+        const wide = length * size * 0.6;
+        return { left: anchor === "start" ? x : anchor === "end" ? x - wide : x - wide / 2, wide, top: y - size * 0.8, size };
+      });
+      boxes.forEach((a, index) => boxes.slice(index + 1).forEach((b, more) => assert.ok(a.left + a.wide <= b.left || b.left + b.wide <= a.left || a.top + a.size <= b.top || b.top + b.size <= a.top, `${system.name} ${zoom}: ${found[index].text}, ${found[index + 1 + more].text}`)));
+    }
+    // All of them with the closest view.
+    const all = labels(system, 6, draw(system.name, [])).map((one) => one.text);
+    for (const stop of system.stops) assert.ok(all.includes(stop.short ?? stop.name), stop.name);
+  }
+});
+
+test("a station is drawn on its real side of the star", () => {
+  for (const system of SYSTEMS) {
+    for (const stop of system.stops.filter((one) => !one.beside)) {
+      const real = REAL[system.name][stop.on ?? stop.name];
+      assert.ok(real, stop.name);
+      const { x, y } = stopPoint(system, stop);
+      const off = Math.atan2((y - MAP.y) / 0.76, x - MAP.x) + Math.atan2(real[1], real[0]);
+      assert.ok(Math.abs(Math.sin(off / 2)) < 0.02, stop.name);
+    }
+  }
+});
+
+test("a position given with MY POSITION", () => {
+  const at = (x, y, z = 0) => ({ x, y, z, at: 0 });
+  const bravo = at(9640259, -11488780);
+  assert.equal(positionText(["Nyx System", "Near Transit Point Glaciem Bravo"], bravo), "30 km from Transit Bravo");
+  assert.equal(positionText(["Stanton", "Hurston"], at(12850457, 1500)), "1,500 km from the centre of Hurston");
+  assert.equal(positionText(["Made-up"], bravo), "");
+  assert.equal(positionText(["Nyx"], undefined), "");
+  const pin = (system, position) => {
+    const { clusters } = draw(system, [who("a", [system], { position })]);
+    assert.equal(clusters.length, 1);
+    return { key: clusters[0].key, ...clusters[0].pins[0] };
+  };
+  assert.equal(pin("Nyx", bravo).key, "Transit Point Glaciem Bravo");
+  // Straight above the star in the game (y up): above it on the map too; and farther means farther.
+  const [near, far] = [pin("Nyx", at(0, 12_000_000)), pin("Nyx", at(0, 40_000_000))];
+  assert.ok(Math.abs(near.x - MAP.x) < 1 && near.y < MAP.y && far.y < near.y);
+  // Around a planet, on its side.
+  assert.ok(pin("Stanton", at(12850457 + 200_000, 0)).x > 348);
+  for (const system of SYSTEMS) for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) for (const km of [0, 1e6, 3e7, 9e8]) {
+    const { x: px, y: py } = pin(system.name, at(x * km, y * km));
+    assert.ok(px > 5 && px < MAP.width - 5 && py > 5 && py < MAP.height - 5, `${system.name} ${x * km} ${y * km}`);
+  }
+  const [group] = groups([who("a", ["Nyx System", "Near Transit Point Glaciem Bravo"], { position: bravo })]);
+  assert.deepEqual([group.title, group.people[0].where], ["Nyx", "30 km from Transit Bravo"]);
+});
+
+test("the map zooms around the mouse, and never past its edges", () => {
+  const at = { x: 300, y: 200 };
+  const near = zoomed(WHOLE, 2, at);
+  assert.deepEqual(near, { x: 275, y: 205, zoom: 2 });
+  assert.deepEqual(zoomed(near, 0.5, at), WHOLE);
+  assert.equal(zoomed(WHOLE, 100).zoom, 6);
+  assert.deepEqual(zoomed(WHOLE, 2, { x: 0, y: 0 }), { x: 125, y: 105, zoom: 2 });
+  assert.deepEqual(zoomed(zoomed(WHOLE, 4, { x: 0, y: 0 }), 0.01), WHOLE);
+});
+
+test("far from every known place, they are still on the map", () => {
+  const jump = { to: "Made-up Rock", from: ["Stanton", "Hurston"] };
+  const { clusters, hops } = draw("Stanton", [who("a", ["Stanton System"]), who("b", ["Stanton", "Made-up Rock"]), who("c", ["Stanton"], jump), who("d", ["Nyx"]), who("e", [])]);
+  assert.equal(hops.length, 0);
+  assert.deepEqual(clusters.map(({ label, pins }) => [label, pins.map((pin) => pin.id)]), [["Somewhere in Stanton", ["a", "b", "c"]]]);
 });
 
 test("the player's system comes first, then the fullest", () => {
@@ -70,6 +179,19 @@ test("everyone is in the list, on the map or not", () => {
     "Hurston: a (Lorville), b ()", "Stanton: c (HUR-L1 Green Glade Station)", "Made-up System: d (Made-up Moon)", "Pyro: e (Checkmate)",
     "In a jump: jump (to Seraphim Station | 12 s)", "Place not shown: hidden ()"
   ]);
+});
+
+test("the list says who is on the ground, in a station or in space", () => {
+  const kind = (trail, more = {}, known = { "Made-up Outpost": "ground", "Made-up Base": "station" }) => placeKind(who("a", trail, more), known);
+  assert.equal(kind(["Stanton", "Crusader", "Daymar", "Made-up Outpost"]), "ground");
+  assert.equal(kind(["Stanton", "Made-up Base"]), "station");
+  // Without the game's data, what the map knows.
+  assert.deepEqual([["Stanton", "Hurston", "Lorville"], ["Nyx", "People's Service Station Delta"], ["Nyx", "Delamar", "Levski"], ["Pyro", "Nyx Gateway"]].map((trail) => kind(trail, {}, undefined)), ["ground", "station", "station", "station"]);
+  assert.deepEqual([["Nyx System"], ["Nyx System", "Near Transit Point Glaciem Bravo"]].map((trail) => kind(trail)), ["space", "space"]);
+  // Its sky, or its ground: nothing says it.
+  for (const trail of [["Stanton", "Hurston"], ["Stanton", "Crusader", "Daymar"], ["Made-up"], []]) assert.equal(kind(trail), null);
+  assert.equal(kind(["Stanton", "Made-up Outpost"], { to: "Hurston" }), null);
+  assert.equal(kind(["Stanton", "Made-up Outpost"], { away: "At the main menu" }), null);
 });
 
 test("who is not playing is listed last", () => {

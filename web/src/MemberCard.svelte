@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { awayText, hurtText, jumpView, levels, makerName, problemOf, seatText, silentText, type MemberCard } from "./social";
+  import { awayText, clockText, hurtText, jumpView, levels, makerName, problemOf, seatText, shieldsOff, silentText, type MemberCard } from "./social";
+  import { positionText } from "./partyMap";
   import { levelTone, shieldArcs, shieldQuadrants, shipImageUrl, SHIELD_QUADRANTS } from "./visuals";
   import ShipHolo from "./visuals/ShipHolo.svelte";
   import BodyFigure from "./visuals/BodyFigure.svelte";
@@ -36,7 +37,9 @@
   const onFoot = $derived(card.posture === "foot" || card.posture === "eva");
   const title = $derived(onFoot ? (card.posture === "foot" ? "On foot" : "Outside, in space") : (card.ship?.name ?? ""));
   const maker = $derived(onFoot || !card.ship ? "" : makerName(card.ship.class));
-  const place = $derived(card.place ?? []);
+  /** A position given says more than "Near …". */
+  const given = $derived(positionText(card.place ?? [], card.pos));
+  const place = $derived(given ? [...(card.place ?? []).filter((step) => !step.startsWith("Near ")), given] : (card.place ?? []));
   const away = $derived(awayText(card));
   const empty = $derived(!title && !bars.length && !place.length && !jump && !card.mission);
 
@@ -94,7 +97,7 @@
               {@const turn = `rotate(${arc.start - 90} ${CENTRE} ${CENTRE})`}
               <circle class="back" cx={CENTRE} cy={CENTRE} r={RING} pathLength="360" stroke-dasharray={`${arc.span} 360`} transform={turn} />
               {#if level}
-                <circle class={`tone-${levelTone(level)}`} cx={CENTRE} cy={CENTRE} r={RING} pathLength="360" stroke-dasharray={`${(arc.span * level) / 100} 360`} transform={turn} />
+                <circle class={`tone-${shieldsOff(card) ? "off" : levelTone(level)}`} cx={CENTRE} cy={CENTRE} r={RING} pathLength="360" stroke-dasharray={`${(arc.span * level) / 100} 360`} transform={turn} />
               {/if}
             {/each}
           </svg>
@@ -107,7 +110,7 @@
           <div class={`level tone-${bar.tone}`}>
             <span>{bar.label}</span>
             <div class="track"><i style:width={`${bar.value}%`}></i></div>
-            <b>{bar.value}%</b>
+            <b>{bar.tone === "off" && bar.value === 0 ? "OFF" : `${bar.value}%`}</b>
           </div>
         {/each}
       </div>
@@ -124,6 +127,7 @@
             <!-- The place itself stays readable when there is no room for the rest. -->
             {#if place.length > 1}<span class="around">{place.slice(0, -1).join(" › ")} ›</span>{/if}
             <b>{place.at(-1)}</b>
+            {#if given && card.pos}<time title="When this position was given">{clockText(card.pos.at)}</time>{/if}
           </p>
         {/if}
         {#if jump}
@@ -278,6 +282,7 @@
   .tone-good { --tone: var(--signal); }
   .tone-caution { --tone: var(--warning); }
   .tone-danger { --tone: var(--error); }
+  .tone-off { --tone: var(--muted); }
 
   circle:not(.back) {
     stroke: var(--tone);

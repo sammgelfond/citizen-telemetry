@@ -2,6 +2,7 @@
 
 mod actions;
 mod app_log;
+mod clipboard;
 mod cockpit;
 mod controls;
 mod dataforge;
@@ -38,6 +39,7 @@ mod sounds;
 mod telemetry;
 mod updates;
 mod windows;
+mod worlds;
 
 use std::{path::PathBuf, thread};
 

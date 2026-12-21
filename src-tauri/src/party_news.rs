@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 
 use serde::Serialize;
 
-use super::{Card, now};
+use super::{Card, NEAR, now};
 
 const MOST: usize = 40;
 /// The same thing about the same member is not said again before this, in ms.
@@ -152,8 +152,11 @@ fn place(before: &Card, after: &Card) -> Option<String> {
         return (!flying(before) && !before.place.is_empty()).then(|| format!("jumps{to}"));
     }
     let (old, new) = (before.place.last()?, after.place.last()?);
-    if old == new {
+    if old == new || old.strip_prefix(NEAR) == Some(new) {
         return None;
+    }
+    if let Some(near) = new.strip_prefix(NEAR) {
+        return Some(format!("arrived near {near}"));
     }
     Some(if before.place.starts_with(&after.place) { format!("left {old}") } else { format!("arrived at {new}") })
 }
@@ -197,6 +200,7 @@ mod tests {
             (json!({"ship": {"class": "TEST_Other", "name": "Other"}, "role": "gunner"}), "is aboard the Other"),
             (json!({"place": ["Stanton", "Crusader"]}), "left Yela"),
             (json!({"place": ["Stanton", "Crusader", "Yela", "Grim HEX"]}), "arrived at Grim HEX"),
+            (json!({"place": ["Stanton", "Near Made-up Point"]}), "arrived near Made-up Point"),
             (json!({"place": ["Stanton"], "jump": {"phase": "aligning", "to": "Hurston", "eta": null}}), "left Yela"),
             (json!({"place": ["Stanton"], "jump": {"phase": "traveling", "to": "Hurston", "eta": 9}}), "jumps to Hurston"),
             (json!({"mission": {"title": "Made-up Patrol", "done": 2, "total": 3}}), "Made-up Patrol: 2 / 3"),

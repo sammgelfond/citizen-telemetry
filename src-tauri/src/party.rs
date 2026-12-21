@@ -1,5 +1,5 @@
 //! SOCIAL: a party by code. The members' cards go through our relay (`party/`, a Cloudflare Worker), which keeps
-//! nothing. Outside a party nothing is sent, and in one only what WHAT I SHARE says.
+//! nothing. Outside a party nothing is sent; alone in one, only the name; with others, only what WHAT I SHARE says.
 //!
 //! The names stay between the party's members: never in the state message (a phone gets it), the log or a bug report.
 //! The windows only learn there that something changed, and ask `/api/social`, which a phone cannot.
@@ -33,6 +33,7 @@ use tokio_tungstenite::{
 
 use crate::{
     app_log::say,
+    clipboard,
     frame::Values,
     http_get,
     injuries::BODY_PARTS,
@@ -61,6 +62,8 @@ const MAX_NAME: usize = 24;
 const MAX_TEXT: usize = 120;
 const MAX_PLACES: usize = 6;
 const MAX_FACES: usize = 8;
+/// Before a place's name: around it, as far as we know. The map reads it too (partyMap.ts).
+pub const NEAR: &str = "Near ";
 const MAX_MEMBERS: usize = 16;
 const MAX_TEAMS: usize = 8;
 const MAX_TEAM_NAME: usize = 16;
@@ -123,6 +126,8 @@ pub struct Card {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     place: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pos: Option<Position>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     jump: Option<Jump>,
     #[serde(skip_serializing_if = "Option::is_none")]
     mission: Option<Mission>,
@@ -153,6 +158,31 @@ struct Mission {
     title: String,
     done: Option<u16>,
     total: Option<u16>,
+}
+
+/// Where the player said they were (MY POSITION): in km from the star of the system `place` starts with.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct Position {
+    x: i64,
+    y: i64,
+    z: i64,
+    /// When, in ms.
+    at: i64,
+}
+
+/// In km: every system is smaller.
+const MAX_AWAY: i64 = 1_000_000_000;
+
+/// What the game's own `/showlocation` copies: "Coordinates: x:9650000400.25 y:-11480000300.5 z:-900.75", in metres.
+fn position_in(text: &str, at: i64) -> Option<Position> {
+    let mut parts = text.trim().strip_prefix("Coordinates:")?.split_whitespace();
+    let mut next = |axis: &str| {
+        let metres: f64 = parts.next()?.strip_prefix(axis)?.strip_prefix(':')?.parse().ok()?;
+        let km = (metres / 1000.0).round();
+        (km.abs() <= MAX_AWAY as f64).then_some(km as i64)
+    };
+    let position = Position { x: next("x")?, y: next("y")?, z: next("z")?, at };
+    parts.next().is_none().then_some(position)
 }
 
 /// One short line, without control characters nor those that turn the direction of the text.
@@ -190,9 +220,15 @@ impl Card {
         let known = |part: &&str| self.injuries.iter().find(|hurt| hurt.part == **part && (1..=3).contains(&hurt.tier)).cloned();
         self.injuries = BODY_PARTS.iter().filter_map(known).collect();
         self.place = self.place.iter().filter_map(|step| line(step, MAX_TEXT)).take(MAX_PLACES).collect();
+        self.pos = self.pos.filter(|pos| !self.place.is_empty() && [pos.x, pos.y, pos.z].iter().all(|away| (-MAX_AWAY..=MAX_AWAY).contains(away)));
         self.jump = self.jump.and_then(|jump| Some(Jump { phase: line(&jump.phase, MAX_TEXT)?, to: short(jump.to), ..jump }));
         self.mission = self.mission.and_then(|mission| Some(Mission { title: line(&mission.title, MAX_TEXT)?, ..mission }));
         Some(self)
+    }
+
+    /// All that leaves this PC while nobody else is in the party: the relay needs a name, to show who is there.
+    fn only_name(self) -> Self {
+        Self { name: self.name, ..Self::default() }
     }
 
     /// The time left in a jump changes all the time: alone, it is sent every 10 s only.
@@ -417,6 +453,63 @@ fn own_card(
     card.checked()
 }
 
+/// In open space the game only names the system, even at the end of a jump: where the last one ended is kept.
+#[derive(Default)]
+struct Arrival {
+    /// The jump under way: where to, and its last time left.
+    jump: Option<(String, Option<u32>)>,
+    /// The system, and the place reached there.
+    near: Option<(String, String)>,
+    /// MY POSITION, and the place the game named then.
+    fixed: Option<(Vec<String>, Position)>,
+}
+
+impl Arrival {
+    /// A jump that stops with more than this left, in seconds, was cut short.
+    const ENDED: u32 = 10;
+
+    /// The player says where they are, from what `/showlocation` copied.
+    fn fix(&mut self, card: &Card, position: Position) -> Result<(), &'static str> {
+        if card.jump.as_ref().is_some_and(|jump| jump.phase == "traveling") {
+            return Err("Wait for the end of the jump.");
+        }
+        let named: Vec<_> = card.place.iter().filter(|step| !step.starts_with(NEAR)).cloned().collect();
+        if named.is_empty() {
+            return Err("The app does not know which system you are in: be in the game, with Where I am turned on in WHAT I SHARE.");
+        }
+        self.fixed = Some((named, position));
+        Ok(())
+    }
+
+    /// Follows the player's card, and adds MY POSITION, and "Near …" to its place. The next place the game names, or
+    /// jump, ends both.
+    fn follow(&mut self, card: &mut Card) {
+        let flying = card.jump.as_ref().is_some_and(|jump| jump.phase == "traveling");
+        self.fixed = self.fixed.take().filter(|(named, _)| !flying && *named == card.place);
+        card.pos = self.fixed.as_ref().map(|(_, position)| *position);
+        if let Some(jump) = card.jump.as_ref().filter(|jump| jump.phase == "traveling") {
+            self.near = None;
+            if let Some(to) = &jump.to {
+                let before = self.jump.take().filter(|(known, _)| known == to).and_then(|(_, eta)| eta);
+                self.jump = Some((to.clone(), jump.eta.or(before)));
+            }
+            return;
+        }
+        let ended = self.jump.take().filter(|(_, eta)| eta.is_some_and(|eta| eta <= Self::ENDED));
+        let [system] = card.place.as_slice() else {
+            self.near = None;
+            return;
+        };
+        if let Some((to, _)) = ended {
+            self.near = Some((system.clone(), to));
+        }
+        self.near = self.near.take().filter(|(known, _)| known == system);
+        if let Some(near) = self.near.as_ref().and_then(|(_, to)| line(&format!("{NEAR}{to}"), MAX_TEXT)) {
+            card.place.push(near);
+        }
+    }
+}
+
 // --- the party --------------------------------------------------------------------------------
 
 struct Member {
@@ -483,6 +576,7 @@ struct Session {
 #[derive(Default)]
 struct Inner {
     choices: Choices,
+    arrival: Arrival,
     session: Option<Session>,
     /// Why the last party ended, when the player did not leave it.
     lost: Option<&'static str>,
@@ -540,6 +634,13 @@ impl Party {
 
     fn is_in(&self, number: u64) -> bool {
         self.inner().session.as_ref().is_some_and(|session| session.number == number)
+    }
+
+    /// Nobody else is in the party `number`; None until the relay said who is there.
+    fn alone(&self, number: u64) -> Option<bool> {
+        let inner = self.inner();
+        let session = inner.session.as_ref().filter(|session| session.number == number && session.connected)?;
+        Some(session.members.is_empty())
     }
 
     fn lose(&self, number: u64, why: &'static str) {
@@ -639,7 +740,9 @@ fn server_in(file: &Value) -> Option<String> {
 fn own(app: &Shared) -> Option<Card> {
     let choices = app.party.inner().choices.clone();
     let injuries = app.injuries();
-    app.with_player(|name, values, missions, ship_name| own_card(&choices, name, values, missions, injuries, ship_name))
+    let mut card = app.with_player(|name, values, missions, ship_name| own_card(&choices, name, values, missions, injuries, ship_name))?;
+    app.party.inner().arrival.follow(&mut card);
+    Some(card)
 }
 
 fn new_code() -> Result<String, getrandom::Error> {
@@ -735,7 +838,12 @@ async fn talk(app: &Shared, number: u64, socket: &mut Socket, said: &mut mpsc::R
                 heard = Instant::now();
                 match received {
                     Some(Ok(Message::Text(text))) => {
+                        let before = app.party.alone(number);
                         app.party.receive(number, &text, sent.as_ref().map(|(card, _)| card));
+                        // The first one to come sees the card at once; when the last one leaves, the relay loses it.
+                        if app.party.alone(number) != before {
+                            look.reset_immediately();
+                        }
                     }
                     Some(Ok(Message::Close(_)) | Err(_)) | None => return,
                     Some(Ok(_)) => {}
@@ -744,7 +852,8 @@ async fn talk(app: &Shared, number: u64, socket: &mut Socket, said: &mut mpsc::R
             }
             Some(text) = said.recv() => Message::text(text),
             _ = look.tick() => {
-                let Some(card) = own(app) else { continue };
+                let (Some(alone), Some(card)) = (app.party.alone(number), own(app)) else { continue };
+                let card = if alone { card.only_name() } else { card };
                 if sent.as_ref().is_some_and(|(last, when)| last.same_to_send(&card) && when.elapsed() < SEND_AT_LEAST) {
                     continue;
                 }
@@ -854,6 +963,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/social/create", post(create))
         .route("/api/social/join", post(join))
         .route("/api/social/leave", post(leave))
+        .route("/api/social/position", post(position))
         .route("/api/social/share", post(share))
         .route("/api/social/team", post(team))
 }
@@ -862,7 +972,12 @@ pub fn routes() -> Router<Shared> {
 fn view(app: &Shared) -> Json<Value> {
     let me = own(app);
     let game_name = app.with_player(|name, _, _, _| name.map(str::to_owned));
+    let tables = app.branch_tables();
     let inner = app.party.inner();
+    // On the ground or in a station, for the places somebody is at: the list under the map says it.
+    let others = inner.session.iter().flat_map(|session| session.members.iter().map(|member| &member.card));
+    let named = others.chain(me.as_ref()).filter_map(|card| card.place.last());
+    let kinds: BTreeMap<&str, &str> = named.filter_map(|place| Some((place.as_str(), tables.as_ref()?.place_kind(place)?))).collect();
     let party = inner.session.as_ref().map(|session| {
         let team = |id: &str| session.teams.places.get(id);
         let members =
@@ -879,7 +994,7 @@ fn view(app: &Shared) -> Json<Value> {
             "leading": session.leader.as_deref() == Some(session.id.as_str()),
         })
     });
-    Json(json!({"choices": inner.choices, "gameName": game_name, "me": me, "party": party, "lost": inner.lost, "now": now()}))
+    Json(json!({"choices": inner.choices, "gameName": game_name, "me": me, "party": party, "placeKinds": kinds, "lost": inner.lost, "now": now()}))
 }
 
 async fn show(State(app): State<Shared>) -> Json<Value> {
@@ -913,6 +1028,15 @@ async fn team(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value>
         None => return Err(Failure(StatusCode::CONFLICT, "You are not in a party.".into())),
     };
     say.try_send(change.message()).map_err(|_| Failure(StatusCode::CONFLICT, "Too many changes at once: wait a moment.".into()))?;
+    Ok(view(&app))
+}
+
+/// MY POSITION: the clipboard is read here only, and only what the game's `/showlocation` puts there is taken.
+async fn position(State(app): State<Shared>, Body(_): Body) -> Result<Json<Value>, Failure> {
+    const NOT_THERE: &str = "No position copied: type /showlocation in the game's chat, then press this again.";
+    let position = clipboard::short_text(200).and_then(|text| position_in(&text, now())).ok_or(NOT_THERE)?;
+    let card = own(&app).ok_or("Write your name first.")?;
+    app.party.change(|inner| inner.arrival.fix(&card, position))?;
     Ok(view(&app))
 }
 
@@ -1003,6 +1127,71 @@ mod tests {
     }
 
     #[test]
+    fn a_jump_that_ends_in_open_space_says_near_what() {
+        let mut arrival = Arrival::default();
+        let mut place = |steps: &[&str], jump: Option<(&str, Option<u32>)>| {
+            let jump = jump.map(|(to, eta)| Jump { phase: "traveling".into(), to: Some(to.into()), eta });
+            let mut card = Card { place: steps.iter().map(|step| step.to_string()).collect(), jump, ..Card::default() };
+            arrival.follow(&mut card);
+            card.place.join(" › ")
+        };
+        let nyx = &["Nyx System"][..];
+        assert_eq!(place(nyx, None), "Nyx System");
+        assert_eq!(place(nyx, Some(("Bravo", Some(3)))), "Nyx System");
+        assert_eq!(place(nyx, Some(("Bravo", None))), "Nyx System");
+        assert_eq!(place(nyx, None), "Nyx System › Near Bravo");
+        assert_eq!(place(nyx, None), "Nyx System › Near Bravo", "it stays");
+        assert_eq!(place(nyx, Some(("Alpha", Some(40)))), "Nyx System");
+        assert_eq!(place(nyx, None), "Nyx System", "cut short");
+        place(nyx, Some(("Levski", Some(1))));
+        assert_eq!(place(&["Nyx System", "Levski"], None), "Nyx System › Levski", "the game knows better");
+        assert_eq!(place(nyx, None), "Nyx System");
+        place(nyx, Some(("Bravo", Some(1))));
+        assert_eq!(place(nyx, None), "Nyx System › Near Bravo");
+        assert_eq!(place(&[], None), "", "not in the game any more, or not shared");
+        assert_eq!(place(nyx, None), "Nyx System");
+    }
+
+    #[test]
+    fn a_position_is_what_the_game_copied() {
+        let said = "Coordinates: x:9650000400.250000 y:-11480000300.500000 z:-900.750000";
+        let position = Position { x: 9_650_000, y: -11_480_000, z: -1, at: 5 };
+        assert_eq!(position_in(&format!(" {said}\r\n"), 5), Some(position));
+        for wrong in ["", "my password", "Coordinates: x:1 y:2", "Coordinates: x:1 y:2 z:3 4", "Coordinates: x:NaN y:2 z:3", "Coordinates: x:9e99 y:2 z:3", "Coordinates: y:1 x:2 z:3"] {
+            assert_eq!(position_in(wrong, 5), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_position_goes_with_the_next_place_or_jump() {
+        let position = Position { x: 1, y: 2, z: 3, at: 4 };
+        let card = |steps: &[&str], phase: Option<&str>| Card {
+            place: steps.iter().map(|step| step.to_string()).collect(),
+            jump: phase.map(|phase| Jump { phase: phase.into(), to: Some("Bravo".into()), eta: Some(1) }),
+            ..Card::default()
+        };
+        let mut arrival = Arrival::default();
+        let follow = |arrival: &mut Arrival, mut card: Card| {
+            arrival.follow(&mut card);
+            card
+        };
+        assert!(arrival.fix(&card(&[], None), position).is_err());
+        assert!(arrival.fix(&card(&["Nyx System"], Some("traveling")), position).is_err());
+        // Near the end of a jump, it is known as well.
+        follow(&mut arrival, card(&["Nyx System"], Some("traveling")));
+        let near = follow(&mut arrival, card(&["Nyx System"], None));
+        arrival.fix(&near, position).unwrap();
+        let shown = follow(&mut arrival, card(&["Nyx System"], Some("aligning")));
+        assert_eq!((shown.pos, shown.place.len()), (Some(position), 2));
+        assert_eq!(follow(&mut arrival, card(&["Nyx System"], Some("traveling"))).pos, None);
+        arrival.fix(&card(&["Nyx System"], None), position).unwrap();
+        assert_eq!(follow(&mut arrival, card(&["Nyx System", "Levski"], None)).pos, None);
+        assert_eq!(follow(&mut arrival, card(&["Nyx System"], None)).pos, None);
+        let far = json!({"name": "A", "place": ["Nyx"], "pos": {"x": MAX_AWAY + 1, "y": 0, "z": 0, "at": 0}});
+        assert_eq!(serde_json::from_value::<Card>(far).unwrap().checked().unwrap().pos, None);
+    }
+
+    #[test]
     fn on_foot_the_ship_left_behind_is_not_shown() {
         let mut values = flying();
         values.insert("actor.state.locomotion".into(), "ACTOR_LOCOMOTION_STATE_ON_FOOT".into());
@@ -1036,6 +1225,7 @@ mod tests {
         for (name, value) in [("NAME", MAX_NAME), ("TEXT", MAX_TEXT), ("PLACES", MAX_PLACES), ("FACES", MAX_FACES)] {
             assert!(card.contains(&format!("const MAX_{name} = {value};")), "{name}");
         }
+        assert!(card.contains(&format!("const MAX_AWAY = {MAX_AWAY};")));
         assert!(card.contains(&format!("const PARTS = {};", json!(BODY_PARTS).to_string().replace(',', ", "))));
         let teams = include_str!("../../party/src/teams.mjs");
         for (name, value) in [("TEAMS", MAX_TEAMS), ("TEAM_NAME", MAX_TEAM_NAME), ("KNOWN", MAX_KNOWN)] {
@@ -1075,6 +1265,44 @@ mod tests {
         let teams = json!({"list": [{"id": 1, "name": "\u{202e}"}, {"id": 2, "name": "Bravo 1"}], "places": {"a": 1, "b": 2, "c": 2}, "order": ["a", "b"]});
         let teams = serde_json::from_value::<Teams>(teams).unwrap().checked();
         assert_eq!((teams.list.len(), teams.places.len(), teams.name_of("b"), teams.name_of("a")), (1, 1, Some("Bravo 1"), None));
+    }
+
+    #[tokio::test]
+    async fn alone_in_a_party_only_the_name_is_sent() {
+        let folder = settings::test_folder();
+        let app = server::app(String::new(), folder.clone(), Sender::new());
+        let _ = share(State(app.clone()), Body(json!({"name": "Kestrel"}))).await.unwrap();
+        let relay = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        app.party.server.set(format!("ws://{}", relay.local_addr().unwrap())).unwrap();
+        let answer = async || {
+            let mut socket = accept_async(relay.accept().await.unwrap().0).await.unwrap();
+            socket.send(Message::text(json!({"type": "hello", "id": "me", "members": []}).to_string())).await.unwrap();
+            socket
+        };
+        let next = async |socket: &mut WebSocketStream<TcpStream>| loop {
+            if let Message::Text(text) = socket.next().await.unwrap().unwrap() {
+                break serde_json::from_str::<Value>(&text).unwrap();
+            }
+        };
+        let (name, all) = (json!({"name": "Kestrel"}), json!({"name": "Kestrel", "game": "off"}));
+        let moth = || Message::text(json!({"type": "card", "id": "b", "card": {"name": "Moth"}}).to_string());
+
+        let (entered, mut socket) = tokio::join!(create(State(app.clone()), Body(json!({}))), answer());
+        let _ = entered.unwrap();
+        assert_eq!(next(&mut socket).await, name);
+        socket.send(moth()).await.unwrap();
+        assert_eq!(next(&mut socket).await, all, "somebody came");
+        socket.send(Message::text(json!({"type": "left", "id": "b"}).to_string())).await.unwrap();
+        assert_eq!(next(&mut socket).await, name, "the relay forgets the rest");
+
+        // Cut off with somebody there, who is gone when it comes back.
+        socket.send(moth()).await.unwrap();
+        assert_eq!(next(&mut socket).await, all);
+        drop(socket);
+        let mut socket = answer().await;
+        assert_eq!(next(&mut socket).await, name);
+        let _ = leave(State(app.clone()), Body(json!({}))).await;
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[tokio::test]

@@ -37,7 +37,7 @@ use crate::{
 };
 
 /// Bump when the reading or the cleaning of a text changes: what is kept is then made again.
-const READER_VERSION: u64 = 2;
+const READER_VERSION: u64 = 3;
 const MAX_DESCRIPTION: usize = 4000;
 const MAX_NAME: usize = 80;
 const ENTITY: &str = "EntityClassDefinition";
@@ -76,6 +76,8 @@ pub struct Tables {
     ships: HashMap<String, Value>,
     /// By name; one entry when several blueprints make items of the same name.
     pub blueprints: Vec<Blueprint>,
+    /// Outposts and cities (true), stations (false), by name in lower case.
+    places: HashMap<String, bool>,
     problem: Option<String>,
 }
 
@@ -412,6 +414,26 @@ impl Entities<'_> {
     }
 }
 
+/// The places of the game's star map that are on a surface (true) or are stations (false), by their name's key. Not the
+/// hidden ones: the clinic of a station is one of them, and passes for an outpost.
+fn places(forge: &DataForge) -> Checked<Vec<(String, bool)>> {
+    let mut found = Vec::new();
+    for (_, place) in forge.records().filter(|(_, at)| forge.class_name(at.class) == "StarMapObject") {
+        let Some(kind) = forge.one(place, "type")? else { continue };
+        let ground = forge.flag(kind, "onParentSurface")? == Some(true);
+        let made = forge.text(kind, "name")?.is_some_and(|name| name.starts_with("Manmade"));
+        let station = made && matches!(forge.text(place, "navIcon")?.as_deref(), Some("Station" | "LandingZone"));
+        if !(ground || station) || forge.flag(place, "hideInStarmap")? == Some(true) {
+            continue;
+        }
+        let key = forge.text(place, "name")?.unwrap_or_default().trim().trim_start_matches('@').to_lowercase();
+        if !is_empty_key(&key) {
+            found.push((key, ground));
+        }
+    }
+    Ok(found)
+}
+
 /// The item types of the database ("Char_Armor_Torso", "WeaponPersonal"…), as a player says them.
 fn blueprint_kind(kind: &str) -> &'static str {
     KINDS.iter().find(|(prefix, _)| kind.starts_with(prefix)).map_or("Other", |(_, shown)| shown)
@@ -476,6 +498,10 @@ impl Tables {
                 Vec::new()
             }
         };
+        let places = places(&forge).unwrap_or_else(|problem| {
+            problems.push(problem);
+            Vec::new()
+        });
         problems.dedup();
 
         let mut wanted: HashSet<String> = HashSet::new();
@@ -483,6 +509,7 @@ impl Tables {
         wanted.extend(names.values().flat_map(|(name, short)| [Some(name.clone()), short.clone()]).flatten());
         wanted.extend(ships.values().flat_map(|ship| [ship.career.clone(), ship.role.clone()]));
         wanted.extend(blueprints.iter().map(|blueprint| blueprint.name.clone()));
+        wanted.extend(places.iter().map(|(key, _)| key.clone()));
         wanted.remove("");
         let labels = labels(texts, &wanted);
         let text = |key: &str| labels.get(key).and_then(|text| label(text));
@@ -506,7 +533,14 @@ impl Tables {
             }
         }
         made.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        // A name for both says nothing.
+        let mut kinds: HashMap<String, Option<bool>> = HashMap::new();
+        for (key, ground) in &places {
+            let Some(name) = text(key) else { continue };
+            kinds.entry(name.to_lowercase()).and_modify(|known| *known = known.filter(|known| known == ground)).or_insert(Some(*ground));
+        }
         Ok(Self {
+            places: kinds.into_iter().filter_map(|(name, ground)| Some((name, ground?))).collect(),
             blueprints: made,
             briefs: contracts.iter().filter_map(|(id, contract)| Some((id.clone(), contract.brief(&labels)?))).collect(),
             names: names.into_iter().filter_map(name).collect(),
@@ -525,6 +559,7 @@ impl Tables {
             "names": names.collect::<Map<_, _>>(),
             "specs": self.ships,
             "blueprints": self.blueprints.iter().map(|blueprint| json!([blueprint.name, blueprint.kind, blueprint.missions])).collect::<Vec<_>>(),
+            "places": self.places,
             "problem": self.problem,
         })
     }
@@ -550,8 +585,14 @@ impl Tables {
                 .iter()
                 .filter_map(|item| Some(Blueprint { name: text(&item[0])?, kind: text(&item[1])?, missions: item[2].as_bool()? }))
                 .collect(),
+            places: data["places"].as_object()?.iter().filter_map(|(name, ground)| Some((name.clone(), ground.as_bool()?))).collect(),
             problem: data["problem"].as_str().map(str::to_owned),
         })
+    }
+
+    /// "ground" or "station", for a place as telemetry names it. None when the game does not say.
+    pub fn place_kind(&self, name: &str) -> Option<&'static str> {
+        self.places.get(&name.trim().to_lowercase()).map(|ground| if *ground { "ground" } else { "station" })
     }
 
     /// The game's name for a class as telemetry sends it, instance number or not: {name, short}.
@@ -873,6 +914,34 @@ mod tests {
         assert_eq!(load(&root.join("LIVE"), &root, false).unwrap(), tables, "kept as it is");
         fs::remove_dir_all(root).unwrap();
         assert_eq!(["Char_Armor_Legs", "Char_Armor_Backpack", "Gadget", "Cooler", "", "Misc"].map(blueprint_kind), ["Armor", "Backpack", "Mining", "Ship component", "Other", "Other"]);
+    }
+
+    #[test]
+    fn places_are_on_the_ground_or_stations() {
+        let tables = Tables { places: [("made-up outpost".into(), true), ("made-up station".into(), false)].into(), ..Tables::default() };
+        let kept = Tables::from_json(tables.to_json(&json!(1), None)).unwrap();
+        assert_eq!(kept, tables);
+        assert_eq!(["Made-up Outpost", " Made-up Station", "Made-up Moon"].map(|name| kept.place_kind(name)), [Some("ground"), Some("station"), None]);
+    }
+
+    /// `CT_REAL_GAME=<…/LIVE> cargo test the_real_places -- --ignored`
+    #[test]
+    #[ignore = "reads the installed game"]
+    fn the_real_places_are_told_apart() {
+        let Some(branch) = std::env::var_os("CT_REAL_GAME").map(PathBuf::from) else { return };
+        let (database, texts) = p4k::read_database(&branch).unwrap();
+        let tables = Tables::read(&database, &texts).unwrap();
+        assert_eq!(tables.problem, None);
+        for place in ["Lorville", "Shubin Mining Facility SAL-2", "Area18"] {
+            assert_eq!(tables.place_kind(place), Some("ground"), "{place}");
+        }
+        for place in ["People's Service Station Delta", "Checkmate", "Everus Harbor", "HUR-L1 Green Glade Station", "Grim HEX", "Levski"] {
+            assert_eq!(tables.place_kind(place), Some("station"), "{place}");
+        }
+        for place in ["Daymar", "Hurston", "Everus Harbor Clinic"] {
+            assert_eq!(tables.place_kind(place), None, "{place}");
+        }
+        assert!(tables.places.len() > 300, "{}", tables.places.len());
     }
 
     #[test]

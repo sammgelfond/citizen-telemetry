@@ -5,7 +5,7 @@ import { MAX_MESSAGE, MAX_NAME, checked } from "../src/card.mjs";
 
 const CARD = {
   name: "Kestrel", ship: { class: "TEST_Hauler", name: "Hauler" }, posture: "seated", role: "pilot", mode: "SCM",
-  shields: 84, hull: 98, health: 100, food: 64, water: 23, faces: [92, null, 77, 86], place: ["Stanton", "Hurston"],
+  shields: 84, hull: 98, health: 100, food: 64, water: 23, faces: [92, null, 77, 86], place: ["Stanton", "Hurston"], pos: { x: 12850457, y: -5, z: 0, at: 1797876858087 },
   injuries: [{ part: "left-arm", tier: 3 }, { part: "right-leg", tier: 1 }],
   jump: { phase: "traveling", to: "Seraphim Station", eta: 102 }, mission: { title: "Made-up Patrol", done: 1, total: 3 }
 };
@@ -21,9 +21,16 @@ test("a player who is not playing says so", () => {
 });
 
 test("what is not known or not right is left out", () => {
-  const card = checked({ ...CARD, uec: 5, ship: { name: "No class" }, posture: "flying", hull: 101, health: -1, food: "64", water: 1.5, faces: Array(9).fill(1), place: [5, " "], injuries: [{ part: "tail", tier: 1 }, { part: "head", tier: 4 }, null], jump: { phase: "off" }, mission: { done: 1 }, mode: {} });
+  const card = checked({ ...CARD, uec: 5, ship: { name: "No class" }, posture: "flying", hull: 101, health: -1, food: "64", water: 1.5, faces: Array(9).fill(1), place: [5, " "], pos: { x: 1, y: 2, z: 3, at: 4 }, injuries: [{ part: "tail", tier: 1 }, { part: "head", tier: 4 }, null], jump: { phase: "off" }, mission: { done: 1 }, mode: {} });
   assert.deepEqual(card, { name: "Kestrel", role: "pilot", shields: 84 });
   for (const wrong of [null, [], "x", 5, {}, { name: " " }, { name: 5 }, { name: "\u202e\u200b" }]) assert.equal(checked(wrong), null);
+});
+
+test("a position is whole kilometres, in a system", () => {
+  const pos = { x: 1, y: 2, z: 3, at: 4 };
+  const kept = (change) => checked({ name: "A", place: ["Nyx"], pos: { ...pos, ...change } }).pos;
+  assert.deepEqual(kept({ secret: 5 }), pos);
+  for (const wrong of [{ x: 1.5 }, { y: "2" }, { z: 1e12 }, { at: null }]) assert.equal(kept(wrong), undefined);
 });
 
 test("one injury for each part of the body", () => {

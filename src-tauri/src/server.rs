@@ -58,6 +58,7 @@ use crate::{
     telemetry::{self, End, News, Prepared, Refusal},
     updates::{self, Updates},
     windows::{self, AppWindows, TauriBackend, Windows},
+    worlds::{self, Worlds},
 };
 
 const MAX_BODY: usize = 64 * 1024 * 1024;
@@ -123,6 +124,7 @@ pub struct App {
     pub logbook: Logbook,
     pub tables: Arc<GameTables>,
     pub ship_images: ShipImages,
+    pub worlds: Worlds,
     pub phone: PhoneAccess,
     pub party: Party,
     pub scmdb: Scmdb,
@@ -839,6 +841,7 @@ pub fn router(app: Shared) -> Router {
         .merge(diagnostics::routes())
         .merge(feedback::routes())
         .merge(party::routes())
+        .merge(worlds::routes())
         .merge(scmdb::routes())
         .merge(updates::routes())
         .fallback(file)
@@ -878,6 +881,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         logbook: Logbook::load(folder.join("logbook.json"), changed.clone()),
         tables: GameTables::new(folder.clone(), changed.clone()),
         ship_images: ShipImages::new(&folder),
+        worlds: Worlds::default(),
         phone: PhoneAccess::load(&folder, changed.clone()),
         party: Party::load(&folder, changed.clone()),
         scmdb: Scmdb::load(&folder, changed.clone()),
