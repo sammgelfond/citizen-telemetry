@@ -55,6 +55,7 @@ use crate::{
     settings::{self, View},
     ship_images::{self, ShipImages},
     sounds,
+    stream_deck::{self, StreamDeck},
     telemetry::{self, End, News, Prepared, Refusal},
     updates::{self, Updates},
     windows::{self, AppWindows, TauriBackend, Windows},
@@ -128,6 +129,7 @@ pub struct App {
     pub phone: PhoneAccess,
     pub party: Party,
     pub scmdb: Scmdb,
+    pub stream_deck: StreamDeck,
     pub updates: Arc<Updates>,
     /// The player picked another game folder: Game.log is looked for again.
     pub game_moved: AtomicBool,
@@ -155,7 +157,7 @@ impl Live {
         logbook: Value,
         (ship_images, images_cleared): (bool, i64),
         phone_access: Value,
-        (social, scmdb, update): (Value, Value, Value),
+        (social, scmdb, stream_deck, update): (Value, Value, Value, Value),
     ) -> String {
         // The first reading takes a while: only once there is something to name.
         let named = game_tables::classes_on_screen(&self.values).next().is_some();
@@ -204,6 +206,7 @@ impl Live {
             "phoneAccess": phone_access,
             "social": social,
             "scmdb": scmdb,
+            "streamDeck": stream_deck,
             "update": update,
         })
         .to_string()
@@ -245,7 +248,7 @@ impl App {
             "fullscreen": windows.map(Windows::fullscreen).unwrap_or_default(),
         });
         let (logbook, images, phone) = (self.logbook.status(), self.ship_images.status(), self.phone.state());
-        let news = (self.party.state(), self.scmdb.state(), self.updates.state());
+        let news = (self.party.state(), self.scmdb.state(), self.stream_deck.state(), self.updates.state());
         self.live().message(&self.tables, (windows, hud_windows), logbook, images, phone, news)
     }
 
@@ -402,6 +405,23 @@ impl App {
         read(live.player.as_deref(), values, &live.missions, ship)
     }
 
+    /// For the Stream Deck: how many times the cockpit changed, then the values asked for (none while the game sends
+    /// nothing) and the sequence being played.
+    pub fn deck_view(&self, fields: &[String]) -> (u64, Value) {
+        let live = self.live();
+        let connected = live.connection.is_some() && live.frames > 0;
+        let found = fields.iter().filter(|_| connected).filter_map(|field| Some((field.clone(), live.values.get(field)?.clone())));
+        let values: Values = found.collect();
+        let running = live.sequence.as_ref().map(Running::view);
+        let revision = live.revisions.get("controls").map_or(0, |(n, _)| *n);
+        (revision, json!({"type": "readings", "connected": connected, "values": values, "running": running}))
+    }
+
+    /// Marked at each change of the state.
+    pub fn states(&self) -> watch::Receiver<Arc<str>> {
+        self.state.subscribe()
+    }
+
     /// Those not cleared, as in the state.
     pub fn injuries(&self) -> Value {
         let live = self.live();
@@ -494,6 +514,11 @@ impl App {
         self.update(|live| live.values = values.as_object().cloned().unwrap_or_default());
     }
 
+    #[cfg(test)]
+    pub fn pretend_connected(&self) {
+        self.update(|live| (live.connection, live.frames) = (Some(tokio::spawn(async {})), 1));
+    }
+
     fn connect(self: &Arc<Self>, address: &str) {
         let address = address.trim().to_owned();
         self.update(|live| {
@@ -584,7 +609,7 @@ impl App {
     }
 
     /// One text for every window; a window that lags gets only the latest.
-    async fn publish(self: Arc<Self>) {
+    pub async fn publish(self: Arc<Self>) {
         loop {
             self.changed.notified().await;
             let text = self.message();
@@ -844,6 +869,7 @@ pub fn router(app: Shared) -> Router {
         .merge(party::routes())
         .merge(worlds::routes())
         .merge(scmdb::routes())
+        .merge(stream_deck::routes())
         .merge(updates::routes())
         .fallback(file)
         .layer(middleware::from_fn(guard))
@@ -886,6 +912,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         phone: PhoneAccess::load(&folder, changed.clone()),
         party: Party::load(&folder, changed.clone()),
         scmdb: Scmdb::load(&folder, changed.clone()),
+        stream_deck: StreamDeck::load(&folder, changed.clone()),
         updates: Arc::new(Updates::load(&folder, changed.clone())),
         game_moved: AtomicBool::new(false),
         changed,
@@ -913,6 +940,7 @@ pub async fn start(address: String, folder: PathBuf) -> io::Result<(String, Shar
     tokio::spawn(async move { axum::serve(listener, routes).await });
     phone::start(&app).await;
     tokio::spawn(scmdb::run(app.clone()));
+    tokio::spawn(stream_deck::run(app.clone()));
     Ok((url, app))
 }
 

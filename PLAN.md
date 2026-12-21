@@ -139,6 +139,11 @@ work, no new default over a layout the player saved.
       the game's own, read in its files; the map knows English names only), and what LATEST NEWS
       says in a real fight. Teams (2026-12-21, the user approved the mockup): written, tried in the real app with made-up
       teammates; to try with friends. Left for the release: its recap in `whatsNew.ts`, and a picture for the README.
+- [ ] STREAM DECK (2026-12-22, the user's choice). (1) SETTINGS → STREAM DECK and `stream_deck.rs`: written. (2) The plugin
+      (`stream-deck/`), COCKPIT BUTTON and VALUE: written, passes Elgato's `validate`, tried with the real app, a made-up Stream
+      Deck software and a made-up game. To see: on a real deck or Stream Deck Mobile, and in game. (3) INSTALL THE
+      PLUGIN: the plugin is in the .exe; the user installed it that way. (4) Left: README,
+      `CHANGELOG.md`, the WHAT'S NEW recap, maybe Elgato's Marketplace.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

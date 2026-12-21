@@ -37,6 +37,7 @@ mod server;
 mod settings;
 mod ship_images;
 mod sounds;
+mod stream_deck;
 mod telemetry;
 mod updates;
 mod windows;

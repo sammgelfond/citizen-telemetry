@@ -1,0 +1,5 @@
+{
+  "extends": "../web/tsconfig.json",
+  "compilerOptions": { "checkJs": false, "lib": ["ESNext", "DOM", "DOM.Iterable"], "typeRoots": [], "types": [] },
+  "include": ["src/**/*.ts"]
+}

@@ -63,9 +63,12 @@ fn find<'a>(controls: &'a Value, id: &str) -> Option<&'a Value> {
     panels.iter().filter_map(|panel| panel["buttons"].as_array()).flatten().find(|button| button["id"] == id)
 }
 
-/// A tap on a phone never brings the game forward, and never types into another app.
 pub async fn press(State(app): State<Shared>, phone: FromPhone, Body(body): Body) -> Result<Response, Failure> {
-    let from_phone = phone.is_some();
+    press_saved(app, &body, phone.is_some()).await
+}
+
+/// `only_in_front`, for a phone or a Stream Deck: it never brings the game forward, and never types into another app.
+pub async fn press_saved(app: Shared, body: &Value, only_in_front: bool) -> Result<Response, Failure> {
     let id = body["buttonId"].as_str().ok_or("Button identifier is missing.")?;
     let zone = match body.get("action").map(Value::as_str) {
         None | Some(Some("main")) => None,
@@ -87,7 +90,7 @@ pub async fn press(State(app): State<Shared>, phone: FromPhone, Body(body): Body
         None if button["press"] == "sequence" => {
             // On a task of its own: it ends, and says so, even if the page that started it is gone.
             let steps = button["steps"].as_array().cloned().unwrap_or_default();
-            let played = tokio::spawn(play(app, id.to_owned(), steps, from_phone));
+            let played = tokio::spawn(play(app, id.to_owned(), steps, only_in_front));
             return played.await.map_err(|problem| Failure::broken("The sequence stopped", problem))?;
         }
         None => button,
@@ -99,7 +102,7 @@ pub async fn press(State(app): State<Shared>, phone: FromPhone, Body(body): Body
     if app.sequence().is_some() {
         return Err(conflict("A sequence is running. Press it again to stop it."));
     }
-    let via = send(&app, target, if zone.is_some() { "zone" } else { "button" }, from_phone).await?;
+    let via = send(&app, target, if zone.is_some() { "zone" } else { "button" }, only_in_front).await?;
     let mut answer = json!({"pressed": id, "via": via});
     if let Some(zone) = zone {
         answer["action"] = zone.into();
@@ -108,7 +111,7 @@ pub async fn press(State(app): State<Shared>, phone: FromPhone, Body(body): Body
 }
 
 /// The in-game action when there is one and the game takes it, else the key: exactly one of the two, once.
-async fn send(app: &Shared, target: &Value, what: &str, from_phone: bool) -> Result<&'static str, Failure> {
+async fn send(app: &Shared, target: &Value, what: &str, only_in_front: bool) -> Result<&'static str, Failure> {
     let hold = target["holdMs"].as_i64().filter(|_| target["press"] == "hold");
     let action = target["gameAction"].as_str();
     let mut outcome = None;
@@ -133,7 +136,7 @@ async fn send(app: &Shared, target: &Value, what: &str, from_phone: bool) -> Res
             (Some(_), None) => conflict("The game is not connected: connect first."),
         });
     }
-    press_key(&app.keys, key, hold, from_phone).await.map_err(|problem| conflict(problem.to_string()))?;
+    press_key(&app.keys, key, hold, only_in_front).await.map_err(|problem| conflict(problem.to_string()))?;
     Ok("key")
 }
 
@@ -153,7 +156,7 @@ async fn passphrase(app: &Shared) -> Option<String> {
 // --- sequences ------------------------------------------------------------------------------------------------
 
 /// Starts a sequence, or stops it when it is the one running.
-async fn play(app: Shared, id: String, steps: Vec<Value>, from_phone: bool) -> Result<Response, Failure> {
+async fn play(app: Shared, id: String, steps: Vec<Value>, only_in_front: bool) -> Result<Response, Failure> {
     let started = app.update_sequence(|sequence| match sequence {
         Some(running) if running.button != id => Err(Err(conflict("Another sequence is running. Press it again to stop it."))),
         Some(running) if running.started.elapsed() < STOP_GRACE => Err(Ok(json!({"ignored": id}))),
@@ -171,7 +174,7 @@ async fn play(app: Shared, id: String, steps: Vec<Value>, from_phone: bool) -> R
         Ok(stopped) => stopped,
         Err(answer) => return answer.map(|answer| Json(answer).into_response()),
     };
-    let answer = play_steps(&app, &id, &steps, from_phone, stopped).await;
+    let answer = play_steps(&app, &id, &steps, only_in_front, stopped).await;
     app.update_sequence(|sequence| *sequence = None);
     Ok(answer)
 }
@@ -182,7 +185,7 @@ async fn play_steps(
     app: &App,
     id: &str,
     steps: &[Value],
-    from_phone: bool,
+    only_in_front: bool,
     mut stopped: watch::Receiver<bool>,
 ) -> Response {
     for (index, step) in steps.iter().enumerate() {
@@ -197,7 +200,7 @@ async fn play_steps(
         let hold = step["holdMs"].as_i64().filter(|_| step["press"] == "hold");
         let mut tries = 1;
         let pressed = loop {
-            match press_key(&app.keys, &step["key"], hold, from_phone || index > 0).await {
+            match press_key(&app.keys, &step["key"], hold, only_in_front || index > 0).await {
                 Err(Problem::Busy) if tries < BUSY_TRIES => {
                     tries += 1;
                     tokio::time::sleep(BUSY_WAIT).await;

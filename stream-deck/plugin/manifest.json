@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.citizentelemetry.cockpit",
+  "Name": "Citizen Telemetry",
+  "Version": "0.0.0.0",
+  "Author": "Citizen Telemetry",
+  "Description": "Your Citizen Telemetry cockpit on a Stream Deck: its buttons with their live state, and the values Star Citizen sends. Needs the Citizen Telemetry app. Unofficial, not affiliated with Cloud Imperium Games.",
+  "URL": "https://github.com/sammgelfond/citizen-telemetry",
+  "Category": "Citizen Telemetry",
+  "CategoryIcon": "imgs/category",
+  "Icon": "imgs/plugin",
+  "CodePath": "bin/plugin.js",
+  "PropertyInspectorPath": "ui/key.html",
+  "SDKVersion": 3,
+  "Software": { "MinimumVersion": "7.1" },
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Nodejs": { "Version": "24" },
+  "Actions": [
+    {
+      "UUID": "com.citizentelemetry.cockpit.button",
+      "Name": "Cockpit button",
+      "Tooltip": "Presses a button of your cockpit, and shows its state",
+      "Icon": "imgs/button",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "SupportedInMultiActions": false,
+      "SupportedInKeyLogicActions": false,
+      "UserTitleEnabled": false,
+      "States": [{ "Image": "imgs/key" }]
+    },
+    {
+      "UUID": "com.citizentelemetry.cockpit.value",
+      "Name": "Value",
+      "Tooltip": "Shows a value the game sends: speed, hull, fuel…",
+      "Icon": "imgs/value",
+      "Controllers": ["Keypad"],
+      "DisableAutomaticStates": true,
+      "SupportedInMultiActions": false,
+      "SupportedInKeyLogicActions": false,
+      "UserTitleEnabled": false,
+      "States": [{ "Image": "imgs/key" }]
+    }
+  ]
+}

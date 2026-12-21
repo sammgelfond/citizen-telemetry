@@ -851,8 +851,9 @@ mod tests {
             ("GET", "/api/remote/whoami"),
             ("POST", "/api/remote/pair"),
         ];
-        // On SCMDB's port only (scmdb.rs): here they are unknown addresses, which show the interface.
-        const OTHER_PORT: [&str; 3] = ["/ping", "/state", "/events"];
+        // On SCMDB's port (scmdb.rs) or the Stream Deck's (stream_deck.rs) only: here they are unknown addresses, which
+        // show the interface.
+        const OTHER_PORT: [&str; 4] = ["/ping", "/state", "/events", "/deck"];
         let home = Home::paired().await;
         let mut routes = Vec::new();
         for source in fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap() {

@@ -16,6 +16,7 @@ ROOT="$(pwd -W)"
 VERSION="$(node -p 'require("./web/package.json").version')"
 
 (cd web && npm.cmd ci && npm.cmd run build)
+node stream-deck/build.mjs
 
 # The C runtime goes in the .exe: a new Windows does not have it. The builder's folders stay out of it.
 SEP=$'\x1f'

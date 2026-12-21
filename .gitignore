@@ -6,3 +6,4 @@ logs/
 .dev.vars*
 web/dist/
 src-tauri/gen/
+stream-deck/dist/

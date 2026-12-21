@@ -314,7 +314,7 @@ impl<B: Backend> Windows<B> {
 
 /// The sites the interface links to: nothing else is ever opened.
 fn may_open(url: &Url) -> bool {
-    url.scheme() == "https" && matches!(url.host_str(), Some("github.com" | "ko-fi.com" | "scmdb.net"))
+    url.scheme() == "https" && matches!(url.host_str(), Some("github.com" | "ko-fi.com" | "scmdb.net" | "www.elgato.com"))
 }
 
 /// A link of the page (`target="_blank"`), in the player's browser.

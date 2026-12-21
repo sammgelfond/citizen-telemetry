@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Citizen Telemetry</title>
+    <style>
+      body { margin: 0; padding: 8px 12px; background: #2d2d2d; color: #d8d8d8; font: 13px "Segoe UI", sans-serif; }
+      label { display: block; margin-bottom: 6px; color: #969696; }
+      select { box-sizing: border-box; width: 100%; padding: 5px 6px; border: 1px solid #4a4a4a; border-radius: 3px; background: #3d3d3d; color: #d8d8d8; font: inherit; }
+      select:focus-visible { outline: 1px solid #d3b77f; }
+      p { margin: 10px 0 0; color: #969696; line-height: 1.4; }
+      p.problem { color: #ffb347; }
+    </style>
+  </head>
+  <body>
+    <label for="pick" id="what">Button</label>
+    <select id="pick" disabled></select>
+    <p id="hint" role="status"></p>
+    <script src="key.js"></script>
+  </body>
+</html>

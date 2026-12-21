@@ -44,6 +44,13 @@ jobs:
         working-directory: party
         run: node --test
 
+      - name: Stream Deck plugin
+        working-directory: stream-deck
+        run: |
+          node ../web/node_modules/typescript/bin/tsc -p .
+          node --test
+          node build.mjs
+
       # Before Rust: web/dist goes into the .exe, and is not committed.
       - name: Web build
         working-directory: web

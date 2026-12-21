@@ -16,8 +16,10 @@ The work is on `main`. The Python app (1.0.0 and older) stays on the branch `pyt
 From `web/`: `npm.cmd run check`, `npm.cmd test`, `npm.cmd run build` (`npm.cmd`, not `npm`).
 From `feedback/` and `party/`: `node --test` (the servers of the FEEDBACK window and of the SOCIAL tab, Cloudflare Workers
 without packages).
-From `src-tauri/`: `cargo test`, `cargo build --release` (after the web build: `web/dist` goes into the .exe, and is
-not committed here). Cargo may be missing from Git Bash's PATH: `~/.cargo/bin`.
+From `stream-deck/`: `node --test`, then `node build.mjs` (the plugin of the Stream Deck software, in `stream-deck/dist`; needs
+`npm.cmd ci` in `web/`, whose code it shares).
+From `src-tauri/`: `cargo test`, `cargo build --release` (after the web build and the plugin's: `web/dist` and
+`stream-deck/dist` go into the .exe, and are not committed here; without the plugin, nothing compiles). Cargo may be missing from Git Bash's PATH: `~/.cargo/bin`.
 
 To try the app while working on it, `cargo build --profile quick` is much faster (`target/quick`).
 
@@ -74,6 +76,7 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `party.rs`, `party_news.rs` | | the SOCIAL tab: a party by code, through the Worker in `party/` |
 | `worlds.rs` | | the SOCIAL map's planets, read in the player's `Data.p4k` |
 | `scmdb.rs` | | missions and blueprints for scmdb.net, on a port of its own, for that site only |
+| `stream_deck.rs` | | the Stream Deck plugin (`stream-deck/`): a port of its own, a token, presses and values |
 | `autostart.rs` | | START WITH WINDOWS: the entry in Windows' own list |
 | `one_copy.rs` | | one copy of the app at a time for each settings folder |
 

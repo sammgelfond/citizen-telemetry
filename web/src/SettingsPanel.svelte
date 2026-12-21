@@ -12,6 +12,7 @@
   import { telemetrySchemaText, type TelemetrySchemaState } from "./telemetrySchema";
   import { TEXT_SIZES, type TextSizeId } from "./textSize";
   import { SETTINGS_SECTIONS, sectionBadge, stepSection } from "./settingsSections";
+  import { STREAM_DECK_LABELS, streamDeckHint, type StreamDeckState } from "./streamDeck";
 
   /** SETTINGS (PC only): a category list on the left (settingsSections.ts), one category's settings on the right. */
   let {
@@ -23,6 +24,7 @@
     onshipimages,
     update,
     telemetrySchema,
+    streamDeck,
     updateBlocked,
     updateInstalling,
     updateError,
@@ -59,6 +61,8 @@
     update: UpdateState | null;
     /** The state's `telemetrySchema`: which schema decodes the stream, and what only the game knows. */
     telemetrySchema: TelemetrySchemaState | null;
+    /** The state's `streamDeck`: whether its plugin may connect, and does. */
+    streamDeck: StreamDeckState | null;
     /** Unsaved edits on screen: INSTALL waits for them. */
     updateBlocked: boolean;
     updateInstalling: boolean;
@@ -315,6 +319,42 @@
       startError = problem instanceof Error ? problem.message : String(problem);
     } finally {
       startBusy = false;
+    }
+  }
+
+  // STREAM DECK: on, the plugin may connect to this app. The switch follows the state.
+  let deckBusy = $state(false);
+  let deckError = $state("");
+
+  async function saveDeck(input: HTMLInputElement) {
+    deckBusy = true;
+    deckError = "";
+    try {
+      await post("/api/stream-deck", { enabled: input.checked });
+    } catch (problem) {
+      input.checked = !input.checked;
+      deckError = problem instanceof Error ? problem.message : String(problem);
+    } finally {
+      deckBusy = false;
+    }
+  }
+
+  let pluginBusy = $state(false);
+  let pluginMessage = $state("");
+  let pluginTone = $state<"good" | "error">("good");
+
+  async function installPlugin() {
+    pluginBusy = true;
+    pluginMessage = "";
+    try {
+      await request("/api/stream-deck/install", "POST");
+      pluginMessage = "ACCEPT IT IN THE STREAM DECK SOFTWARE";
+      pluginTone = "good";
+    } catch (problem) {
+      pluginMessage = problem instanceof Error ? problem.message : String(problem);
+      pluginTone = "error";
+    } finally {
+      pluginBusy = false;
     }
   }
 
@@ -654,6 +694,38 @@
               {@render status(message, tone)}
             </div>
             <button class="button" disabled={busy || !cache || cache.bytes === 0} onclick={clearCache}>CLEAR CACHE</button>
+          </div>
+        {:else if section === "stream-deck"}
+          <label class="setting">
+            <span class="setting-text">
+              <span class="setting-name">Stream Deck <b>{streamDeck ? STREAM_DECK_LABELS[streamDeck.status] : "…"}</b></span>
+              <span class="setting-hint" role="status">{streamDeck ? streamDeckHint(streamDeck) : ""}</span>
+              {@render status(deckError, "error")}
+            </span>
+            <input class="switch" type="checkbox" checked={streamDeck?.enabled ?? false} disabled={!streamDeck || deckBusy} onchange={(event) => saveDeck(event.currentTarget)} />
+          </label>
+
+          {#if streamDeck?.enabled}
+            <div class="setting">
+              <div class="setting-text">
+                <span class="setting-name">Plugin</span>
+                <span class="setting-hint">It comes with the app. The Stream Deck software opens and asks you before it installs it.</span>
+                {@render status(pluginMessage, pluginTone)}
+              </div>
+              <div class="row end">
+                <button class="button" class:accent-button={streamDeck.status !== "connected" || streamDeck.outdated} disabled={pluginBusy} onclick={installPlugin}>
+                  {streamDeck.outdated ? "UPDATE THE PLUGIN" : streamDeck.status === "connected" ? "INSTALL AGAIN" : "INSTALL THE PLUGIN"}
+                </button>
+                <a class="button" href="https://www.elgato.com/downloads" target="_blank" rel="noreferrer">GET THE STREAM DECK SOFTWARE</a>
+              </div>
+            </div>
+          {/if}
+
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-name">How it works</span>
+              <span class="setting-hint">The keys are the buttons of your COCKPIT, for the ship you fly: change one there, its key follows. One press of a key is one press of its button, only while the game is in front. Only the plugin on this PC can connect.</span>
+            </div>
           </div>
         {:else if section === "updates"}
           <div class="setting">

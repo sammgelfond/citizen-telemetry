@@ -1,6 +1,6 @@
 /** SETTINGS categories (data only): the list on the left of the SETTINGS window, one category shown at a time. */
 
-export type SettingsSectionId = "appearance" | "game" | "telemetry" | "ship-images" | "updates" | "help";
+export type SettingsSectionId = "appearance" | "game" | "telemetry" | "ship-images" | "stream-deck" | "updates" | "help";
 
 export type SettingsSection = { id: SettingsSectionId; label: string; hint: string };
 
@@ -9,6 +9,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: "game", label: "GAME", hint: "Game folder, game data, session summary, start with Windows" },
   { id: "telemetry", label: "TELEMETRY", hint: "Connection and passphrase" },
   { id: "ship-images", label: "SHIP IMAGES", hint: "FleetYards pictures and cache" },
+  { id: "stream-deck", label: "STREAM DECK", hint: "Cockpit buttons on an Elgato Stream Deck" },
   { id: "updates", label: "UPDATES", hint: "Version and new releases" },
   { id: "help", label: "HELP", hint: "Welcome, tips, feedback, support" }
 ];
