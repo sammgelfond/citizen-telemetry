@@ -26,6 +26,15 @@ export const SCMDB_LABELS: Record<ScmdbStatus, string> = {
   port: "PORT ALREADY USED"
 };
 
+export type ScmdbExport = { file: string; missions: number; blueprints: number };
+
+const counted = (count: number, name: string) => `${count} ${name}${count === 1 ? "" : "s"}`;
+
+/** Where the file is, and what to do with it on the site. */
+export function exportText(done: ScmdbExport): string {
+  return `${counted(done.missions, "mission")} and ${counted(done.blueprints, "blueprint")} saved. On scmdb.net: Watcher, then "Import past session history…", and drop the file there.`;
+}
+
 /** What it does, or what to do next. */
 export function scmdbHint(state: ScmdbState): string {
   switch (state.status) {

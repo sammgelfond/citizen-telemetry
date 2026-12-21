@@ -121,8 +121,8 @@ work, no new default over a layout the player saved.
 - [x] (2026-12-20, after 2.1.0) LOGBOOK → BLUEPRINTS: received, and still to get (what missions give, read from the game's
       database). Tried in the real app with the player's game files (read only); to see: a blueprint received while it is open.
 - [x] (2026-12-21, after 2.1.1) SCMDB: scmdb.net follows the missions and blueprints through this app, off by default. Its
-      author agreed (Discord, 2026-12-21). Tried by the player: it works. Next, if the
-      author agrees too: exporting past sessions in the site's import format.
+      author agreed (Discord, 2026-12-21). Tried by the player: it works. Also a file of
+      the past missions, for the site's own import. Tried by the player: it works.
 - [x] (2026-12-21, after 2.1.1) FEEDBACK: the window, the button and the Worker (`feedback/`), online since that day. Tried
       by the player with a real message (issue #9). The Worker's GitHub token ends one day: replace the secret
       `GITHUB_TOKEN` in Cloudflare before, or every message fails (the app then offers GitHub).

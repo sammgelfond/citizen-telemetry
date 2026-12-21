@@ -156,6 +156,10 @@ impl SessionReader {
         }
     }
 
+    pub fn missions(&self) -> &MissionTracker {
+        &self.missions
+    }
+
     /// Where the game ran, as the log says.
     pub fn branch(&self) -> Option<&'static str> {
         self.branch.or(self.environment)

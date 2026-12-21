@@ -6,7 +6,7 @@
 
 use std::{
     cmp::Ordering,
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     convert::Infallible,
     net::Ipv4Addr,
     path::{Path, PathBuf},
@@ -25,7 +25,7 @@ use axum::{
     },
     routing::{get, post},
 };
-use chrono::DateTime;
+use chrono::{DateTime, SecondsFormat, Utc};
 use futures_util::{Stream, StreamExt, stream};
 use serde_json::{Value, json};
 use tokio::{
@@ -34,9 +34,10 @@ use tokio::{
 };
 
 use crate::{
-    app_log,
-    logbook::plain_title,
+    app_log, game, game_log,
+    logbook::{self, SessionReader, plain_title},
     missions::{Blueprint, Mission, MissionTracker},
+    packs,
     server::{self, Body, Failure, Shared, error},
     settings,
 };
@@ -262,6 +263,102 @@ impl Scmdb {
     }
 }
 
+// --- the past sessions, in a file -------------------------------------------------------------------------
+
+/// The site refuses the others: their progress is wiped.
+const KEPT_CHANNEL: &str = "LIVE";
+const EXPORT: &str = "scmdb";
+
+/// What the Log Watcher's own import writes, for the site's "Import past session history": the missions completed and
+/// the blueprints they gave, from the logs the game still keeps.
+#[derive(Default)]
+struct History {
+    logs: Vec<String>,
+    missions: Vec<Value>,
+    blueprints: Vec<Value>,
+    /// The launcher copies logs from a branch to another.
+    seen: HashSet<String>,
+}
+
+impl History {
+    fn read(&mut self, folder_branch: &str, path: &Path) {
+        let mut reader = SessionReader::default();
+        if game_log::read_lines(path, |line| reader.feed(line)).is_err()
+            || reader.branch().unwrap_or(folder_branch) != KEPT_CHANNEL
+        {
+            return;
+        }
+        self.logs.extend(path.file_name().map(|name| name.to_string_lossy().into_owned()));
+        let missions = &reader.missions().missions;
+        for mission in missions {
+            if let Some((completion, reason)) = &mission.ending
+                && completion == "Complete"
+                && known(mission)
+                && let (Some(start), Some(end)) = (time(&mission.accepted_at), time(&mission.ended_at))
+                && self.seen.insert(mission.id.clone())
+            {
+                let run = json!({"startTs": start, "endTs": end, "durationSec": end - start, "reason": reason});
+                self.missions.push(with(named(mission), run));
+            }
+        }
+        for blueprint in &reader.missions().blueprints {
+            if let Some((_, mut event)) = received(blueprint, missions)
+                && !event["missionGuid"].is_null()
+                && self.seen.insert(format!("{} {}", blueprint.at, blueprint.name))
+            {
+                event.as_object_mut().and_then(|event| event.remove("type"));
+                self.blueprints.push(event);
+            }
+        }
+    }
+
+    fn file(&self, now: DateTime<Utc>) -> Value {
+        json!({
+            "exportSchemaVersion": 1,
+            "watcherVersion": PROTOCOL,
+            "client": "Citizen Telemetry",
+            "clientVersion": app_log::version(),
+            "channel": KEPT_CHANNEL,
+            "exportedAt": now.to_rfc3339_opts(SecondsFormat::Secs, false),
+            "sourceLogs": self.logs,
+            "missions": self.missions,
+            "blueprints": self.blueprints,
+        })
+    }
+}
+
+/// The logs kept, then the ones being written.
+fn history(folders: &[PathBuf]) -> History {
+    let mut history = History::default();
+    for (branch, path) in logbook::past_logs(folders) {
+        history.read(branch, &path);
+    }
+    for folder in folders {
+        history.read(KEPT_CHANNEL, &folder.join(KEPT_CHANNEL).join("Game.log"));
+    }
+    history
+}
+
+async fn export(State(app): State<Shared>) -> Result<Json<Value>, Failure> {
+    tokio::task::spawn_blocking(move || {
+        let history = history(&game::folders(&app.folder));
+        if history.missions.is_empty() && history.blueprints.is_empty() {
+            return Err(Failure(StatusCode::NOT_FOUND, "The game's logs hold no completed mission on LIVE.".into()));
+        }
+        let now = Utc::now();
+        let file = packs::export(&app, EXPORT, &format!("scmdb-import-{}", now.format("%Y-%m-%d")), &history.file(now))?;
+        Ok(Json(json!({
+            "file": file, "logs": history.logs.len(), "missions": history.missions.len(), "blueprints": history.blueprints.len(),
+        })))
+    })
+    .await
+    .map_err(|problem| Failure::broken("Could not read the logs", problem))?
+}
+
+async fn show_export(State(app): State<Shared>) -> Result<Json<Value>, Failure> {
+    packs::show(&app, EXPORT, "Export the past missions first.")
+}
+
 // --- for the site ---------------------------------------------------------------------------------------
 
 /// SCMDB's pages only. An address typed in a browser has no Origin: it may see that this runs, no more.
@@ -385,7 +482,10 @@ pub async fn run(app: Shared) {
 // --- on the PC --------------------------------------------------------------------------------------------
 
 pub fn routes() -> Router<Shared> {
-    Router::new().route("/api/scmdb", post(enable))
+    Router::new()
+        .route("/api/scmdb", post(enable))
+        .route("/api/scmdb/export", post(export))
+        .route("/api/scmdb/show", post(show_export))
 }
 
 async fn enable(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value>, Failure> {
@@ -526,6 +626,47 @@ mod tests {
         scmdb.follow(None, true);
         assert_eq!(told(&mut news), [json!({"type": "session_reset", "channel": null})]);
         assert!(scmdb.feed().history.is_empty() && scmdb.feed().active.is_empty());
+    }
+
+    #[test]
+    fn the_export_has_the_completed_missions_and_their_blueprints() {
+        let game = settings::test_folder();
+        let write = |path: &str, lines: &[String]| {
+            let path = game.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, lines.join("\r\n") + "\r\n").unwrap();
+        };
+        let ran = |branch: &str| format!("<2026-12-21T09:00:00.000Z> Executable: C:\\Games\\StarCitizen\\{branch}\\Bin64\\StarCitizen.exe");
+        let whole = [
+            ran("LIVE"),
+            marker("10:00:00.000", ONE, "Test_Contract"),
+            notify("10:00:00.000", "Contract Accepted:  Practice Run", ONE),
+            notify("10:01:00.000", "Contract Accepted:  Given Up", TWO),
+            end("10:05:00.250", ONE, "Complete", "Mission Ended"),
+            blueprint("10:05:01.000", "ParaMed Refill"),
+            blueprint("10:06:01.000", "Lone Helmet"),
+            end("10:07:00.000", TWO, "Abandon", "Player left"),
+        ];
+        write("LIVE/logbackups/Game Build(1) a.log", &whole);
+        write("PTU/logbackups/Game Build(1) a.log", &whole); // copied there by the launcher
+        let ptu = "44444444-4444-4444-4444-444444444444";
+        write("LIVE/logbackups/Game Build(2) b.log", &[ran("PTU"), marker("11:00:00.000", ptu, "X"), end("11:01:00.000", ptu, "Complete", "")]);
+        let now = "55555555-5555-5555-5555-555555555555";
+        write("LIVE/Game.log", &[marker("12:00:00.000", now, "Now"), end("12:01:00.000", now, "Complete", "Mission Ended")]);
+        let file = history(std::slice::from_ref(&game)).file(Utc::now());
+        assert_eq!((&file["exportSchemaVersion"], &file["channel"]), (&json!(1), &json!("LIVE")));
+        assert_eq!(file["missions"].as_array().unwrap().len(), 2, "{file}");
+        assert_eq!(file["missions"][0], json!({
+            "guid": ONE, "debugName": "Test_Contract", "generator": "Test_Board", "contractDefinitionId": DEFINITION,
+            "title": "Practice Run", "startTs": 1797847200.0, "endTs": 1797847500.25, "durationSec": 300.25, "reason": "Mission Ended",
+        }));
+        assert_eq!(file["missions"][1]["debugName"], "Now");
+        assert_eq!(file["blueprints"], json!([{
+            "productName": "ParaMed Refill", "ts": 1797847501.0, "missionGuid": ONE, "missionDebugName": "Test_Contract",
+            "missionContractDefinitionId": DEFINITION, "missionTrigger": "complete",
+        }]));
+        assert!(!file.to_string().contains("TestPilot"));
+        fs::remove_dir_all(game).unwrap();
     }
 
     /// The answer's start: a stream goes on.
