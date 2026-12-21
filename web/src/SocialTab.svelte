@@ -1,3 +1,10 @@
+<script module lang="ts">
+  import type { Position } from "./partyMap";
+
+  /** Where each one was before their jump, for its line on the map. Kept while another tab is open. */
+  const lastPlaces = new Map<string, { trail: string[]; position?: Position }>();
+</script>
+
 <script lang="ts">
   import { untrack } from "svelte";
   import { copyText } from "./clipboard";
@@ -56,8 +63,6 @@
   const GAP = 10;
   const columns = $derived(Math.max(1, Math.floor((width + GAP) / (CARD + GAP))));
 
-  /** Where each one was before their jump, for its line on the map. */
-  const lastPlaces = new Map<string, string[]>();
   const everyone = (now: Social) => [
     ...(now.me ? [{ id: "me", card: now.me, seen: now.now }] : []),
     ...(now.party?.members ?? [])
@@ -80,7 +85,8 @@
         position: card.pos,
         to: flying ? (card.jump?.to ?? "") : null,
         left: flying?.left ?? "",
-        from: lastPlaces.get(id) ?? card.place ?? []
+        from: lastPlaces.get(id)?.trail ?? card.place ?? [],
+        fromPosition: lastPlaces.get(id)?.position
       };
     });
   });
@@ -90,7 +96,7 @@
     for (const id of lastPlaces.keys()) if (!here.some((one) => one.id === id)) lastPlaces.delete(id);
     for (const { id, card } of here) {
       if (!card.place) lastPlaces.delete(id);
-      else if (card.jump?.phase !== "traveling" && locate(card.place)) lastPlaces.set(id, card.place);
+      else if (card.jump?.phase !== "traveling" && (card.pos || locate(card.place))) lastPlaces.set(id, { trail: card.place, position: card.pos });
     }
   }
 

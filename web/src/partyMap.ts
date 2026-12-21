@@ -329,8 +329,8 @@ function placeOf(spot: Spot): Point & { kind: "body" | "moon" | "point"; side: 1
   return { ...point, kind: "moon", side: point.x < bodyPoint(body).x ? -1 : 1 };
 }
 
-/** Somebody to draw. `from`: the last trail that said where they were, for a jump. */
-export type Traveller = { id: string; name: string; colour: string; team?: string; /** Why they are nowhere: "At the main menu". */ away?: string; you: boolean; old: boolean; trail: readonly string[]; position?: Position; to: string | null; left: string; from: readonly string[] };
+/** Somebody to draw. `from`: the last trail that said where they were, for a jump; `fromPosition`: MY POSITION, given there. */
+export type Traveller = { id: string; name: string; colour: string; team?: string; /** Why they are nowhere: "At the main menu". */ away?: string; you: boolean; old: boolean; trail: readonly string[]; position?: Position; to: string | null; left: string; from: readonly string[]; fromPosition?: Position };
 export type Pin = Point & { id: string; name: string; colour: string; you: boolean; old: boolean };
 export type Cluster = { key: string; label: string; pins: Pin[]; more: (Point & { count: number }) | null; /** Its name is not on the map without them. */ named: boolean; side: 1 | -1 };
 export type Hop = { pin: Pin; path: string; left: string };
@@ -379,7 +379,9 @@ function cluster(spot: Spot, people: readonly Traveller[]): Cluster {
 /** A jump, in a curve around the star; without a known start, it comes from the star's side. */
 function hop(person: Traveller, to: Spot): Hop {
   const end = placeOf(to);
-  const known = locate(person.from);
+  const left = systemNamed(person.from[0]);
+  const given = left && person.fromPosition ? spotAt(left, person.fromPosition, person.id) : null;
+  const known = given ?? locate(person.from);
   const start = known?.system === to.system && known.key !== to.key ? placeOf(known) : { x: end.x + (STAR.x - end.x) * 0.55, y: end.y + (STAR.y - end.y) * 0.55 };
   const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
   const away = Math.hypot(middle.x - STAR.x, middle.y - STAR.y) || 1;

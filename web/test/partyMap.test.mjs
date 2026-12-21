@@ -146,6 +146,16 @@ test("a position given with MY POSITION", () => {
   assert.deepEqual([group.title, group.people[0].where], ["Nyx", "30 km from Transit Bravo"]);
 });
 
+test("a jump leaves from the position given before it", () => {
+  const position = { x: 9640259, y: -11488780, z: 0, at: 0 };
+  const start = (more) => draw("Nyx", [who("a", ["Nyx System"], { to: "Nyx I", from: ["Nyx System"], ...more })]).hops[0].path.split("Q")[0];
+  // At a place, the same as from its name; in open space, from there and not from the star's side.
+  assert.equal(start({ fromPosition: position }), start({ from: ["Nyx System", "Transit Point Glaciem Bravo"] }));
+  const open = start({ fromPosition: { ...position, x: 0, y: 40_000_000 } });
+  assert.notEqual(open, start({}));
+  assert.ok(Number(open.split(" ")[1]) < MAP.y, open);
+});
+
 test("the map zooms around the mouse, and never past its edges", () => {
   const at = { x: 300, y: 200 };
   const near = zoomed(WHOLE, 2, at);
