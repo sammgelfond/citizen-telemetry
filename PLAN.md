@@ -121,6 +121,9 @@ work, no new default over a layout the player saved.
       game. Tried in game by the player (LIVE 5.0).
 - [x] (2026-12-20, after 2.1.0) LOGBOOK → BLUEPRINTS: received, and still to get (what missions give, read from the game's
       database). Tried in the real app with the player's game files (read only); to see: a blueprint received while it is open.
+- [x] (2026-12-21, after 2.1.1) FEEDBACK: the window, the button and the Worker (`feedback/`), online since that day. Tried
+      by the player with a real message (issue #9). The Worker's GitHub token ends one day: replace the secret
+      `GITHUB_TOKEN` in Cloudflare before, or every message fails (the app then offers GitHub).
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

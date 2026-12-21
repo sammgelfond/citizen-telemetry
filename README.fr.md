@@ -190,7 +190,8 @@ Les joueurs partagent leurs panneaux COCKPIT dans les [discussions Panels](../..
 
 ## Signaler un bug ou proposer une idée
 
-- **Un bug ou une idée :** [ouvrez une issue](../../issues/new/choose) et choisissez **Bug report** ou **Idea or request** (formulaires en anglais, mais vous pouvez écrire en français). Le formulaire demande ce qui aide : votre version (**⚙ SETTINGS → UPDATES**), où ça se passe et comment le reproduire. Joignez le fichier de diagnostic de **⚙ SETTINGS → HELP → SAVE DIAGNOSTIC FILE** : il contient le journal et l’état de l’application, sans votre nom d’utilisateur Windows, le nom du PC ni vos adresses. Cachez votre nom d’utilisateur Windows et votre pseudo dans les captures.
+- **Depuis l’application, sans compte :** cliquez sur **FEEDBACK** en haut, écrivez en français ou en anglais, relisez ce qui part, puis **SEND**. Votre message est public.
+- **Avec un compte GitHub :** [ouvrez une issue](../../issues/new/choose) et choisissez **Bug report** ou **Idea or request** (formulaires en anglais, mais vous pouvez écrire en français). Le formulaire demande ce qui aide : votre version (**⚙ SETTINGS → UPDATES**), où ça se passe et comment le reproduire. Joignez le fichier de diagnostic de **⚙ SETTINGS → HELP → SAVE DIAGNOSTIC FILE** : il contient le journal et l’état de l’application, sans votre nom d’utilisateur Windows, le nom du PC ni vos adresses. Cachez votre nom d’utilisateur Windows et votre pseudo dans les captures.
 - **Ce qui a changé à chaque version :** [CHANGELOG.md](CHANGELOG.md) (en anglais).
 - **Ce qui est prévu :** [ROADMAP.md](ROADMAP.md) (en anglais).
 - **Un problème de sécurité :** signalez-le en privé, comme l’explique [SECURITY.md](SECURITY.md), et non dans une issue publique.

@@ -110,10 +110,15 @@ fn scrub(text: &str, names: &Names) -> String {
     regex(r"[0-9a-z:]*:[0-9a-z:]*(%\w+)?").replace_all(&text, |found: &Captures| whole(found, without_ipv6)).into_owned()
 }
 
+/// A text of the player's, without what names them or their PC.
+pub fn clean(text: &str) -> String {
+    scrub(text, &names())
+}
+
 // --- the file ------------------------------------------------------------------------------------------------
 
 /// Windows' own version, not the one it tells old apps.
-fn windows_version() -> String {
+pub fn windows_version() -> String {
     let size = size_of::<OSVERSIONINFOW>() as u32;
     let mut info = OSVERSIONINFOW { dwOSVersionInfoSize: size, ..Default::default() };
     // SAFETY: the structure says its own size.

@@ -3,6 +3,13 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## Unreleased
+
+- **FEEDBACK, without a GitHub account.** The new button at the top (and **⚙ SETTINGS → HELP**) opens a small window:
+  pick BUG or IDEA, write, read exactly what is sent, then SEND. Your message becomes a public page on the project's
+  GitHub, with the app's and Windows' versions; names, e-mails and network addresses found in it are taken out. Nothing
+  is sent before you press SEND.
+
 ## 2.1.1 (2026-12-20)
 
 - **Double taps in the cockpit.** A bind that is a double tap in Star Citizen now works from one press of a

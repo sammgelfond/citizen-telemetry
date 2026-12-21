@@ -14,6 +14,7 @@ The work is on `main`. The Python app (1.0.0 and older) stays on the branch `pyt
 ## Commands
 
 From `web/`: `npm.cmd run check`, `npm.cmd test`, `npm.cmd run build` (`npm.cmd`, not `npm`).
+From `feedback/`: `node --test` (the FEEDBACK window's server, a Cloudflare Worker without packages).
 From `src-tauri/`: `cargo test`, `cargo build --release` (after the web build: `web/dist` goes into the .exe, and is
 not committed here). Cargo may be missing from Git Bash's PATH: `~/.cargo/bin`.
 
@@ -66,6 +67,7 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `phone.rs` | `remote_access.py` | another port, its own short list of routes |
 | `diagnostics.rs`, `app_log.rs` | `diagnostics.py` | bug report, `logs/app.log` |
 | `updates.rs`, `moving_in.rs` | `app_updates.py` | updates; the first start after the Python app |
+| `feedback.rs` | | the FEEDBACK window: what is sent, to the Worker in `feedback/` |
 | `one_copy.rs` | | one copy of the app at a time for each settings folder |
 
 ## What differs from the Python app

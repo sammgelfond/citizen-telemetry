@@ -64,6 +64,7 @@
   } from "./visuals";
   import CockpitTab from "./CockpitTab.svelte";
   import PhoneAccessPanel from "./PhoneAccessPanel.svelte";
+  import FeedbackPanel from "./FeedbackPanel.svelte";
   import SettingsPanel from "./SettingsPanel.svelte";
   import type { SettingsSectionId } from "./settingsSections";
   import SessionEndCard from "./SessionEndCard.svelte";
@@ -512,6 +513,7 @@
   /** When the PC last cleared its picture cache: part of the picture URL. */
   let shipImagesCleared = 0;
   let showSettings = false;
+  let showFeedback = false;
   /** The category SETTINGS opens on, when a button asks for one. */
   let settingsSection: SettingsSectionId | null = null;
   /** WELCOME: the first-start screen (the state's `welcome`), PC main window only. */
@@ -763,7 +765,7 @@
     if (clientMode !== "pc" || !windowsAvailable) return;
     // An Esc that closes a menu, a drag or the full dashboard does only that.
     const usedElsewhere =
-      event.defaultPrevented || (event.key === "Escape" && (dashboardFull || showAddMenu || showSettings || welcome || news.length > 0 || gridInteraction !== null || document.querySelector(":popover-open") !== null));
+      event.defaultPrevented || (event.key === "Escape" && (dashboardFull || showAddMenu || showSettings || showFeedback || welcome || news.length > 0 || gridInteraction !== null || document.querySelector(":popover-open") !== null));
     const want = fullscreenKey(event.key, usedElsewhere, windowFullscreen);
     if (want === null) return;
     event.preventDefault();
@@ -2484,13 +2486,18 @@
     sessionEnd={sessionEndEnabled}
     onsessionend={(enabled) => void setSessionEnd(enabled)}
     ontips={() => void setTips([...TIP_IDS])}
+    onfeedback={() => { showSettings = false; showFeedback = true; }}
     animations={animationsEnabled}
     onanimations={(enabled) => void setAnimations(enabled)}
     onclose={() => (showSettings = false)}
   />
 {/if}
 
-{#if welcome && clientMode === "pc" && !detachedView && !showPhonePanel && !showSettings}
+{#if showFeedback && clientMode === "pc"}
+  <FeedbackPanel onclose={() => (showFeedback = false)} />
+{/if}
+
+{#if welcome && clientMode === "pc" && !detachedView && !showPhonePanel && !showSettings && !showFeedback}
   <WelcomeScreen
     {statusTone}
     {statusText}
@@ -2501,7 +2508,7 @@
     onphone={() => (showPhonePanel = true)}
     onclose={() => void setWelcome(false)}
   />
-{:else if news.length > 0 && clientMode === "pc" && !detachedView && !showPhonePanel && !showSettings}
+{:else if news.length > 0 && clientMode === "pc" && !detachedView && !showPhonePanel && !showSettings && !showFeedback}
   <WhatsNewScreen recaps={news} cockpitBusy={cockpitDirty} onclose={() => void closeNews()} />
 {/if}
 
@@ -2639,6 +2646,12 @@
         title={phoneAccess.listening ? `Phone access is on${phoneAccess.phones ? ` · ${phoneAccess.phones} connected` : ""}` : "Use a phone on the same Wi-Fi as a second screen"}
         onclick={() => (showPhonePanel = true)}
       >PHONE{phoneAccess.listening ? ` · ${phoneAccess.phones || "ON"}` : ""}</button>
+      <button
+        class="button"
+        aria-label="Feedback"
+        title="Report a bug or share an idea, without an account"
+        onclick={() => (showFeedback = true)}
+      >✉<span class="wide-only">&nbsp;FEEDBACK</span></button>
       <button
         class="button"
         class:active={logActive}

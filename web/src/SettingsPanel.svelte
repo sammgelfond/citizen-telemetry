@@ -42,6 +42,7 @@
     sessionEnd,
     onsessionend,
     ontips,
+    onfeedback,
     onclose
   }: {
     /** Opens on this category instead of the last one shown (HELP while recording telemetry). */
@@ -85,6 +86,8 @@
     onsessionend: (enabled: boolean) => void;
     /** Shows the tips of the tabs again. */
     ontips: () => void;
+    /** Opens the FEEDBACK window. */
+    onfeedback: () => void;
     onclose: () => void;
   } = $props();
 
@@ -333,7 +336,7 @@
     }
   }
 
-  // BUG REPORT: a zip for a GitHub issue (diagnostics.rs), written in the app's logs folder and shown in Explorer.
+  // DIAGNOSTIC FILE: a zip for a GitHub issue (diagnostics.rs), written in the app's logs folder and shown in Explorer.
   let reportBusy = $state(false);
   let reportMessage = $state("");
   let reportTone = $state<"muted" | "good" | "error">("muted");
@@ -673,13 +676,21 @@
 
           <div class="setting">
             <div class="setting-text">
-              <span class="setting-name">Bug report</span>
-              <span class="setting-hint">Save a diagnostic file and attach it to your report: your version, how the app sees the game and its log. Your user name, PC name, e-mail and addresses are taken out; telemetry values, Game.log, layouts and phones are never in it. Nothing is sent.</span>
+              <span class="setting-name">Feedback</span>
+              <span class="setting-hint">Report a bug or share an idea from here, without an account. You read what is sent before it leaves.</span>
+            </div>
+            <button class="button accent-button" onclick={onfeedback}>GIVE FEEDBACK</button>
+          </div>
+
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-name">Diagnostic file</span>
+              <span class="setting-hint">For a bug that is hard to explain: save this file and attach it to a report on GitHub (needs an account). It holds your version, how the app sees the game and its log. Your user name, PC name, e-mail and addresses are taken out; telemetry values, Game.log, layouts and phones are never in it. The file stays on your PC until you attach it.</span>
               {@render status(reportMessage, reportTone)}
             </div>
             <div class="row end">
               <button class="button" disabled={reportBusy} onclick={saveDiagnostic}>{reportBusy ? "SAVING…" : "SAVE DIAGNOSTIC FILE"}</button>
-              <a class="button" href="https://github.com/sammgelfond/citizen-telemetry/issues/new/choose" target="_blank" rel="noreferrer">REPORT A BUG</a>
+              <a class="button" href="https://github.com/sammgelfond/citizen-telemetry/issues/new/choose" target="_blank" rel="noreferrer">REPORT ON GITHUB</a>
             </div>
           </div>
 

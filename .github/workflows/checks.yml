@@ -36,6 +36,10 @@ jobs:
         working-directory: web
         run: npm test
 
+      - name: Feedback server tests
+        working-directory: feedback
+        run: node --test
+
       # Before Rust: web/dist goes into the .exe, and is not committed.
       - name: Web build
         working-directory: web

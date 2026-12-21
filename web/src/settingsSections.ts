@@ -10,7 +10,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: "telemetry", label: "TELEMETRY", hint: "Connection and passphrase" },
   { id: "ship-images", label: "SHIP IMAGES", hint: "FleetYards pictures and cache" },
   { id: "updates", label: "UPDATES", hint: "Version and new releases" },
-  { id: "help", label: "HELP", hint: "Welcome, tips, bug report, support" }
+  { id: "help", label: "HELP", hint: "Welcome, tips, feedback, support" }
 ];
 
 /** The category before or after `current` (↑ / ↓ in the list), wrapping at both ends. */

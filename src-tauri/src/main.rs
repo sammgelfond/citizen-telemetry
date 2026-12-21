@@ -6,6 +6,7 @@ mod cockpit;
 mod controls;
 mod dataforge;
 mod diagnostics;
+mod feedback;
 mod frame;
 mod game;
 mod game_log;

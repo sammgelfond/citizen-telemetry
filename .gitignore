@@ -2,5 +2,7 @@ target/
 node_modules/
 logs/
 .claude/
+.wrangler/
+.dev.vars*
 web/dist/
 src-tauri/gen/

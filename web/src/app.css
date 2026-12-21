@@ -605,7 +605,7 @@ button {
 }
 
 /* The labels give way to their signs when the window is not wide. */
-@media (max-width: 1240px) {
+@media (max-width: 1340px) {
   .wide-only {
     display: none;
   }
@@ -616,19 +616,19 @@ button {
 }
 
 /* TEXT SIZE: the labels need the room sooner. */
-@media (max-width: 1400px) {
+@media (max-width: 1520px) {
   :root[data-text-size="larger"] .wide-only {
     display: none;
   }
 }
 
-@media (max-width: 1060px) {
+@media (max-width: 1100px) {
   :root[data-text-size="larger"] .top-tabs button {
     padding-inline: 4px;
   }
 }
 
-@media (max-width: 1320px) {
+@media (max-width: 1430px) {
   :root[data-text-size="large"] .wide-only {
     display: none;
   }

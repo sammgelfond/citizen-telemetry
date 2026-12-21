@@ -32,7 +32,7 @@ use tokio::{
 use crate::{
     actions, app_log,
     app_log::say,
-    cockpit, diagnostics,
+    cockpit, diagnostics, feedback,
     frame::Values,
     game, game_log,
     game_tables::{self, GameTables, Tables},
@@ -811,6 +811,7 @@ pub fn router(app: Shared) -> Router {
         .merge(ship_images::routes())
         .merge(phone::pc_routes())
         .merge(diagnostics::routes())
+        .merge(feedback::routes())
         .merge(updates::routes())
         .fallback(file)
         .layer(middleware::from_fn(guard))
