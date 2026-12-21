@@ -86,6 +86,8 @@ The Python app stays the one players get until the Rust one does everything it d
 - [x] 14. 2.1.1: double taps, LOGBOOK → BLUEPRINTS, a vehicle found from its seat, a medical bed's surgery (the user's
       choice, 2026-12-20). Released (2026-12-20): version 2.1.1, `CHANGELOG.md`, the roadmap, a WHAT'S NEW recap. The
       update from 2.1.0 tried with `tools/try_update.py`. README pictures not redone.
+- [x] 15. 2.2.0: SOCIAL (party by code, teams, map, MY POSITION), SCMDB, FEEDBACK, START WITH WINDOWS, the new body in
+      ON FOOT STATUS (the user's choice, 2026-12-21). Version, `CHANGELOG.md`, READMEs, roadmap, a WHAT'S NEW recap.
 
 ## The interface of 2.1.0
 

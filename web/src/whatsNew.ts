@@ -10,6 +10,18 @@ export type Recap = {
 /** The newest first. Each X.Y.0 gets one before its release, and so does a fix version with something to show. */
 export const RECAPS: readonly Recap[] = [
   {
+    version: "2.2.0",
+    items: [
+      { name: "PLAY WITH FRIENDS: SOCIAL", text: "Create a party, give its code: see each other's ship, shields, health, mission and the latest news. Up to 16 players, in teams if you like." },
+      { name: "A MAP OF WHERE EVERYONE IS", text: "The game's own planets and stations. MY POSITION places you exactly: type /showlocation in the game's chat, then press it." },
+      { name: "YOU CHOOSE WHAT YOU SHARE", text: "SOCIAL → WHAT I SHARE. Nothing is sent outside a party, and alone in one only your name goes." },
+      { name: "SCMDB.NET LIVE", text: "LOGBOOK → CONNECT TO SCMDB: the site follows your missions and blueprints from this app. Off until you turn it on." },
+      { name: "FEEDBACK", text: "The new button at the top sends a bug or an idea, without a GitHub account. You read exactly what is sent first." },
+      { name: "ON FOOT STATUS: A NEW BODY", text: "Each part takes a colour where you are hurt, yellow to red." },
+      { name: "START WITH WINDOWS", text: "SETTINGS → GAME, off by default: the app opens when you sign in to Windows." }
+    ]
+  },
+  {
     version: "2.1.1",
     items: [
       { name: "DOUBLE TAPS IN THE COCKPIT", text: "A bind that is a double tap in Star Citizen works from one press: the app sends both taps. FROM GAME sets it (×2), or PRESS → DOUBLE TAP." },

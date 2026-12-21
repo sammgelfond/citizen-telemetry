@@ -3,7 +3,7 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
-## Unreleased
+## 2.2.0 (2026-12-21)
 
 - **ON FOOT STATUS: a new body.** Each part takes a colour where you are hurt, yellow to red, and all of it when your health
   is low. Your party sees it too.
@@ -13,11 +13,17 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   the server keeps nothing.
 - **SOCIAL: teams.** Who creates the party makes teams (Alpha 1, Bravo 1, or any name) with the **TEAMS** button and puts
   players in them; everyone can also **JOIN** or leave one alone. The cards, the map and the news show each team's colour.
+- **SOCIAL: a map with the game's own places.** Stanton, Pyro and Nyx, with their planets, moons, gates and stations where
+  the game puts them, read in your game's files. Zoom in to see the stations. **MY POSITION** places you exactly: type
+  `/showlocation` in the game's chat, then press it.
 - **SOCIAL: who is not playing.** A card says when its player's game is closed, at the main menu or loading.
 - **FEEDBACK, without a GitHub account.** The new button at the top (and **⚙ SETTINGS → HELP**) opens a small window:
   pick BUG or IDEA, write, read exactly what is sent, then SEND. Your message becomes a public page on the project's
   GitHub, with the app's and Windows' versions; names, e-mails and network addresses found in it are taken out. Nothing
   is sent before you press SEND.
+- **SCMDB (scmdb.net), off by default.** **CONNECT TO SCMDB**, at the top of the LOGBOOK, lets the community's mission
+  database follow your missions and blueprints live, as with its own Log Watcher, with its author's agreement.
+  **EXPORT PAST MISSIONS** writes the missions you completed on LIVE to a file for the site's import.
 - **START WITH WINDOWS**, in **⚙ SETTINGS → GAME**, off by default: the app opens when you sign in to Windows. Closing its
   window still closes it, and nothing runs in the background.
 

@@ -13,8 +13,8 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.1.1, the new interface<br/><br/>A dashboard you can shape<br/>Cockpit tiles, ready-made panels<br/>Blueprints in the LOGBOOK"]
-    NEXT["🎯 <b>NEXT</b><br/>2.2.0<br/><br/>Party by code<br/>Fixes from your reports"]
+    NOW["🧪 <b>NOW</b><br/>2.2.0, play with friends<br/><br/>Party by code, teams, a map<br/>SCMDB live, FEEDBACK<br/>The 2.1 interface"]
+    NEXT["🎯 <b>NEXT</b><br/>2.3.0<br/><br/>Fixes from your reports"]
     LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export and stats<br/>Checklists<br/>Stream Deck, OBS, RGB lights<br/>Online backup and gallery"]
 
     NOW --> NEXT --> LATER
@@ -34,10 +34,13 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.1.1
+## 🧪 Now: 2.2.0
 
-A new interface, with a dashboard and a cockpit you can shape ([what changed](CHANGELOG.md)). 2.1.1 adds double taps in the cockpit and the blueprints still to get in the LOGBOOK. Your reports count most on these parts:
+A party by code in the new **SOCIAL** tab, scmdb.net live from the LOGBOOK, and a **FEEDBACK** button, on top of the 2.1 interface ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
+- [ ] **SOCIAL with your friends**: creating and joining a party, the cards, teams, the map and MY POSITION, the latest news, and WHAT I SHARE.
+- [ ] **SCMDB**: CONNECT TO SCMDB with the site open, and EXPORT PAST MISSIONS.
+- [ ] **FEEDBACK** and **START WITH WINDOWS**.
 - [ ] **The new top bar and dashboard**: the ready-made layouts, FIT TO WINDOW on your screen, and the frames that turn orange or red.
 - [ ] **Cockpit tiles** on the PC and the phone, MAKE TILES on your own panels, and USE MY KEYS.
 - [ ] **The ready-made panels**: COMPLETE, SALVAGE and MINING in real play.
@@ -51,10 +54,9 @@ A new interface, with a dashboard and a cockpit you can shape ([what changed](CH
 - [ ] **LOGBOOK** with your own past sessions: restarts joined, the blueprints you received and those still to get, aUEC won or spent, and the summary when you quit the game.
 - [ ] **Cockpit buttons on a double-tap bind**, and **ground vehicles** such as the Ursa.
 
-## 🎯 Next: 2.2.0
+## 🎯 Next: 2.3.0
 
-- [ ] **Party by code**: join friends with a code and see their ship, where they are and their mission. Off until you use it.
-- [ ] Fix what the 2.1 testing turns up.
+- [ ] Fix what the 2.2 testing turns up.
 
 ## 💡 Later
 
