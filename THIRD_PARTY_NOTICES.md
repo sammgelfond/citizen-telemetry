@@ -27,12 +27,10 @@ The app themes use these fonts, bundled in `web/src/fonts` (Latin subsets, as pa
 
 | Font | License | Copyright |
 | --- | --- | --- |
-| DM Mono | OFL-1.1 | Copyright 2020 The DM Mono Project Authors |
 | Exo 2 | OFL-1.1 | Copyright 2013 The Exo 2 Project Authors |
 | IBM Plex Mono | OFL-1.1 | Copyright 2017 IBM Corp. |
 | JetBrains Mono | OFL-1.1 | Copyright 2020 The JetBrains Mono Project Authors |
 | Jost | OFL-1.1 | Copyright 2020 The Jost Project Authors |
-| Manrope | OFL-1.1 | Copyright 2019 The Manrope Project Authors |
 | Nunito Sans | OFL-1.1 | Copyright 2016 The Nunito Sans Project Authors |
 | Rajdhani | OFL-1.1 | Copyright (c) 2014 Indian Type Foundry |
 | Saira Condensed | OFL-1.1 | Copyright 2016 The Saira Project Authors, Reserved Font Name "Saira" |
@@ -40,12 +38,10 @@ The app themes use these fonts, bundled in `web/src/fonts` (Latin subsets, as pa
 | Share Tech Mono | OFL-1.1 | Copyright (c) 2012, Carrois Type Design, Ralph du Carrois, Reserved Font Name "Share" |
 
 ```text
-DM Mono: Copyright 2020 The DM Mono Project Authors (https://www.github.com/googlefonts/dm-mono)
 Exo 2: Copyright 2013 The Exo 2 Project Authors (https://github.com/googlefonts/Exo-2.0)
 IBM Plex Mono: Copyright 2017 IBM Corp. All rights reserved.
 JetBrains Mono: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 Jost: Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type/Jost)
-Manrope: Copyright 2019 The Manrope Project Authors (https://github.com/sharanda/manrope)
 Nunito Sans: Copyright 2016 The Nunito Sans Project Authors (https://github.com/Fonthausen/NunitoSans)
 Rajdhani: Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com)
 Saira Condensed: Copyright 2016 The Saira Project Authors (omnibus.type@gmail.com), with Reserved Font Name "Saira"

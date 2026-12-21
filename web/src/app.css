@@ -60,6 +60,25 @@
   font-synthesis: weight;
 }
 
+/*
+ * PRESTIGE has no fixed-width font: digits of one width, so a changing value does not move its neighbours. On every
+ * element and !important, as each `font:` shorthand puts them back to normal.
+ */
+:root[data-app-theme="prestige"] * {
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* Its font has tall lines: the last row of ENVIRONMENT was cut. */
+:root[data-app-theme="prestige"] .environment {
+  line-height: 1.2;
+}
+
+/* CRIMSON: what is well is cream, not green. */
+:root[data-app-theme="crimson"] {
+  --ink-ok: var(--signal);
+  --ink-good: var(--signal);
+}
+
 /* Light themes: native controls (scroll bars, check boxes, pickers) drawn light too, darker inks. */
 :root[data-app-scheme="light"] {
   /* How much of a party team's colour its name keeps: they are light ones. */
@@ -1619,6 +1638,71 @@ button {
 :root[data-app-theme="frontline"] .card:is(.problem-warn, .problem-bad) {
   border-color: transparent;
   box-shadow: none;
+}
+
+/* The title bars of the other themes. A card with a problem keeps the bar of its problem, above. */
+:root[data-app-theme="salvage"] .card:not(.problem-warn, .problem-bad) .card-header {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--edge) 55%, var(--panel)), var(--panel-raised));
+}
+
+:root[data-app-theme="salvage"] .card:not(.problem-warn, .problem-bad) .card-header::before {
+  width: 20px;
+  height: 9px;
+  flex: none;
+  background: repeating-linear-gradient(-45deg, var(--accent) 0 4px, var(--panel-deep) 4px 8px);
+  content: "";
+}
+
+:root[data-app-theme="strike"] .card-header h2 {
+  font: 400 0.74rem/1.2 var(--font-display);
+  letter-spacing: 0.09em;
+}
+
+:root[data-app-theme="strike"] .card:not(.problem-warn, .problem-bad) .card-header {
+  background: color-mix(in srgb, var(--edge) 68%, var(--panel));
+}
+
+:root[data-app-theme="strike"] .card:not(.problem-warn, .problem-bad) .card-header h2 {
+  color: var(--accent-bright);
+}
+
+:root[data-app-theme="hauler"] .card:not(.problem-warn, .problem-bad) .card-header {
+  border-bottom-color: color-mix(in srgb, var(--accent) 60%, var(--background));
+  background: color-mix(in srgb, var(--accent) 87%, var(--background));
+}
+
+:root[data-app-theme="hauler"] .card:not(.problem-warn, .problem-bad) .card-header :is(h2, span, button:not(.remove-button:hover)) {
+  color: var(--background);
+}
+
+:root[data-app-theme="prestige"] .card:not(.problem-warn, .problem-bad) .card-header {
+  background: none;
+}
+
+:root[data-app-theme="prestige"] .card-header h2 {
+  font: 400 0.72rem/1.2 var(--font-display);
+  letter-spacing: 0.2em;
+}
+
+:root[data-app-theme="prestige"] :is(.masthead, .top-bar)::after {
+  height: 1px;
+}
+
+:root[data-app-theme="crimson"] .card:not(.problem-warn, .problem-bad) .card-header {
+  background: color-mix(in srgb, var(--accent) 32%, var(--panel));
+}
+
+:root[data-app-theme="crimson"] .card:not(.problem-warn, .problem-bad) .card-header h2 {
+  color: var(--text);
+}
+
+/* The theme is red already: a serious problem fills the bar. */
+:root[data-app-theme="crimson"] .card.problem-bad .card-header {
+  background: var(--error);
+}
+
+:root[data-app-theme="crimson"] .card.problem-bad .card-header :is(h2, span, button:not(.remove-button:hover)) {
+  color: var(--background);
 }
 
 /* A tall card spreads its content instead of leaving the bottom empty; a short one still scrolls. */

@@ -62,6 +62,10 @@ test("text stays readable in every theme (about 4.5:1)", () => {
   }
 });
 
+test("a player who had STARLINER gets the theme that took its place", () => {
+  assert.equal(appTheme("starliner").id, "crimson");
+});
+
 test("putting a theme on the page, then BRASS again, leaves nothing behind", () => {
   const set = new Map();
   const root = {

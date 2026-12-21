@@ -88,6 +88,9 @@ The Python app stays the one players get until the Rust one does everything it d
       update from 2.1.0 tried with `tools/try_update.py`. README pictures not redone.
 - [x] 15. 2.2.0: SOCIAL (party by code, teams, map, MY POSITION), SCMDB, FEEDBACK, START WITH WINDOWS, the new body in
       ON FOOT STATUS (the user's choice, 2026-12-21). Version, `CHANGELOG.md`, READMEs, roadmap, a WHAT'S NEW recap.
+- [ ] 16. 2.3.0: fixes, and five themes redone (the user's choice from pictures, 2026-12-22): SALVAGE, STRIKE, HAULER,
+      PRESTIGE (dark now), and CRIMSON in STARLINER's place (a saved STARLINER becomes CRIMSON). At the release: say it in
+      `CHANGELOG.md` and the WHAT'S NEW recap.
 
 ## The interface of 2.1.0
 

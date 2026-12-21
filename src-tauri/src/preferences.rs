@@ -24,7 +24,7 @@ use crate::{
 };
 
 /// Keep in step with APP_THEMES in web/src/appThemes.ts (a test checks it).
-const THEMES: [&str; 8] = ["brass", "salvage", "frontline", "strike", "explorer", "hauler", "prestige", "starliner"];
+const THEMES: [&str; 8] = ["brass", "salvage", "frontline", "strike", "explorer", "hauler", "prestige", "crimson"];
 
 /// Keep in step with TEXT_SIZES in web/src/textSize.ts (a test checks it).
 const TEXT_SIZES: [&str; 3] = ["normal", "large", "larger"];
@@ -72,7 +72,7 @@ impl Preferences {
             dashboard_auto: on(DASHBOARD_AUTO, "autoSwitch"),
             cockpit_auto: on(COCKPIT_AUTO, "autoSwitch"),
             animations: on(ANIMATIONS, "enabled"),
-            theme: saved(THEME)["theme"].as_str().and_then(theme).unwrap_or(THEMES[0]),
+            theme: saved(THEME)["theme"].as_str().and_then(|name| theme(if name == "starliner" { "crimson" } else { name })).unwrap_or(THEMES[0]),
             text_size: saved(TEXT_SIZE)["size"].as_str().and_then(text_size).unwrap_or(TEXT_SIZES[0]),
             welcome: load_welcome(folder, new_player),
             news_seen: load_news(folder, new_player),
@@ -423,6 +423,9 @@ mod tests {
         assert!(load().animations && load().dashboard_auto && !load().cockpit_auto && load().theme == "brass");
         settings::write(&folder.join(THEME), &json!({"theme": "hauler"})).unwrap();
         assert_eq!(load().theme, "hauler");
+        // Its place was taken in 2.3.0.
+        settings::write(&folder.join(THEME), &json!({"theme": "starliner"})).unwrap();
+        assert_eq!(load().theme, "crimson");
         assert_eq!(load().text_size, "normal");
         settings::write(&folder.join(TEXT_SIZE), &json!({"size": "huge"})).unwrap();
         assert_eq!(load().text_size, "normal");
