@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { hurtText, jumpView, levels, makerName, problemOf, seatText, silentText, type MemberCard } from "./social";
+  import { awayText, hurtText, jumpView, levels, makerName, problemOf, seatText, silentText, type MemberCard } from "./social";
   import { levelTone, shieldArcs, shieldQuadrants, shipImageUrl, SHIELD_QUADRANTS } from "./visuals";
   import ShipHolo from "./visuals/ShipHolo.svelte";
   import BodyFigure from "./visuals/BodyFigure.svelte";
@@ -37,6 +37,7 @@
   const title = $derived(onFoot ? (card.posture === "foot" ? "On foot" : "Outside, in space") : (card.ship?.name ?? ""));
   const maker = $derived(onFoot || !card.ship ? "" : makerName(card.ship.class));
   const place = $derived(card.place ?? []);
+  const away = $derived(awayText(card));
   const empty = $derived(!title && !bars.length && !place.length && !jump && !card.mission);
 
   // The shields' ring only when they are shared; one face alone is the whole bubble.
@@ -56,8 +57,18 @@
     <span class="seat" class:silent={silent !== null}>{silent ?? seatText(card)}</span>
   </div>
   <div class="inside" class:old={silent !== null}>
-    {#if empty}
-      <p class="nothing">Nothing to show: the game is not running, or nothing is shared.</p>
+    {#if away}
+      <div class="away">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          {#if card.game === "off"}<path d="M12 3v9M6.6 6.6a7.6 7.6 0 1 0 10.8 0" />
+          {:else if card.game === "menu"}<path d="M4 6h16M4 12h16M4 18h16" />
+          {:else}<path d="M6 3h12M6 21h12M7.5 3c0 5 9 5 9 9s-9 4-9 9M16.5 3c0 5-9 5-9 9s9 4 9 9" />{/if}
+        </svg>
+        <strong>{away.title}</strong>
+        <small>{away.hint}</small>
+      </div>
+    {:else if empty}
+      <p class="nothing">Nothing to show: nothing is shared.</p>
     {:else}
       {#if onFoot}
         <div class="drawing body"><BodyFigure hurt={card.injuries} tone={levelTone(card.health ?? null)} floor={card.posture === "foot"} /></div>
@@ -193,6 +204,34 @@
 
   .old {
     opacity: 0.42;
+  }
+
+  .away {
+    display: grid;
+    margin: auto;
+    padding: 24px 8px;
+    gap: 6px;
+    justify-items: center;
+    text-align: center;
+  }
+
+  .away svg {
+    width: 46px;
+    height: 46px;
+    margin-bottom: 6px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-linecap: round;
+    stroke-width: 1.4;
+  }
+
+  .away strong {
+    font: 700 1.05rem var(--font-display);
+  }
+
+  .away small {
+    color: var(--muted);
+    font-size: 0.78rem;
   }
 
   .nothing {

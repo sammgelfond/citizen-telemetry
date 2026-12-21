@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { MAX_MEMBERS, MAX_NAME, clockText, codeText, jumpView, levels, makerName, memberColours, onMyMission, parseSocialStatus, problemOf, seatText, silentText, togetherText } from "../src/social.ts";
+import { awayText, MAX_MEMBERS, MAX_NAME, MAX_TEAM_NAME, MAX_TEAMS, MY_COLOUR, TEAM_NAMES, clockText, codeText, jumpView, levels, makerName, memberColours, nextTeamName, onMyMission, parseSocialStatus, partyColours, problemOf, seatText, silentText, teamColour, teamViews, togetherText } from "../src/social.ts";
 
 const pilot = { name: "Nova_77", ship: { class: "TEST_Hauler", name: "Hauler" }, posture: "seated", role: "pilot", mode: "SCM", shields: 60, hull: 29, place: ["Stanton", "Hurston"], mission: { title: "Patrol", done: 1, total: 3 } };
 
@@ -32,6 +32,11 @@ test("food and water show on foot, and in a ship once they are low", () => {
   const needs = { health: 90, food: 64, water: 23 };
   assert.deepEqual(shown({ name: "Moth", posture: "foot", ...needs }), ["HEALTH good", "FOOD good", "WATER caution"]);
   assert.deepEqual(shown({ name: "Moth", posture: "seated", ...needs }), ["HEALTH good", "WATER caution"]);
+});
+
+test("a card says when they are not playing", () => {
+  const title = (game) => awayText({ name: "Tom", game })?.title;
+  assert.deepEqual(["off", "menu", "loading", undefined].map(title), ["Not in game", "At the main menu", "Loading", undefined]);
 });
 
 test("the most serious problem comes first", () => {
@@ -70,7 +75,37 @@ test("every member has a colour of their own, and keeps it", () => {
   assert.equal(memberColours(ids.slice(0, 1))[ids[0]], colours[ids[0]]);
 });
 
+const party = (change = {}) => ({
+  code: "K7QM4RXW2P", id: "x", since: 0, connected: true, news: [], leading: true, team: 0,
+  teams: [{ id: 0, name: "Alpha 1" }, { id: 2, name: "Miners" }],
+  members: [{ id: "a", seen: 0, card: { name: "Tom", hull: 12 }, team: 0 }, { id: "b", seen: 0, card: { name: "Moth" }, team: null }],
+  ...change
+});
+
+test("the cards by team, those without one last", () => {
+  const seen = (one, now = 0) => teamViews(one, { name: "Kestrel" }, now).map(({ name, mine, people, trouble }) => [name, mine, people.map(({ id }) => id).join(" "), trouble]);
+  assert.deepEqual(seen(party()), [["Alpha 1", true, "me a", 1], ["Miners", false, "", 0], ["No team", false, "b", 0]]);
+  assert.equal(seen(party(), 90_000)[0][3], 0, "an old card is no alarm");
+  assert.deepEqual(seen(party({ members: [] })).map(([name]) => name), ["Alpha 1", "Miners"]);
+});
+
+test("a team gives its colour to its members, once there are teams", () => {
+  const colours = partyColours(party());
+  assert.deepEqual([colours.me, colours.a, colours.b], [teamColour(0), teamColour(0), teamColour(null)]);
+  assert.equal(partyColours(party({ teams: [], team: null })).me, MY_COLOUR);
+  const all = Array.from({ length: MAX_TEAMS }, (_, id) => teamColour(id));
+  assert.equal(new Set([...all, teamColour(null)]).size, MAX_TEAMS + 1);
+});
+
+test("a new team takes the first ready-made name still free", () => {
+  assert.equal(nextTeamName([]), "Alpha 1");
+  assert.equal(nextTeamName([{ id: 0, name: "ALPHA 1" }, { id: 1, name: "Bravo 1" }]), "Alpha 2");
+  assert.equal(nextTeamName(TEAM_NAMES.map((name, id) => ({ id, name }))), "New team");
+  assert.ok(TEAM_NAMES.length === MAX_TEAMS && TEAM_NAMES.every((name) => name.length <= MAX_TEAM_NAME));
+});
+
 test("the limits are the app's", () => {
   const rust = readFileSync(new URL("../../src-tauri/src/party.rs", import.meta.url), "utf8");
   assert.ok(rust.includes(`const MAX_NAME: usize = ${MAX_NAME};`) && rust.includes(`const MAX_MEMBERS: usize = ${MAX_MEMBERS};`));
+  assert.ok(rust.includes(`const MAX_TEAMS: usize = ${MAX_TEAMS};`) && rust.includes(`const MAX_TEAM_NAME: usize = ${MAX_TEAM_NAME};`));
 });

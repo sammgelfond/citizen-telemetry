@@ -7,6 +7,8 @@ export type SocialStatus = { revision: number; members: number | null };
 
 export type MemberCard = {
   name: string;
+  /** Not playing; absent when they play, or do not share it. */
+  game?: "off" | "menu" | "loading";
   ship?: { class: string; name: string };
   posture?: string;
   role?: string;
@@ -27,10 +29,30 @@ export type MemberCard = {
 
 export type ShareId = "ship" | "state" | "seat" | "place" | "mission";
 export type Choices = { name: string | null } & Record<ShareId, boolean>;
-export type Member = { id: string; card: MemberCard; seen: number };
+/** `team`: a team's id, or null. */
+export type Member = { id: string; card: MemberCard; seen: number; team: number | null };
+export type Team = { id: number; name: string };
+/** What POST /api/social/team takes: only the leader does more than `pick`. */
+export type TeamChange =
+  | { do: "pick"; team: number | null }
+  | { do: "move"; who: string; team: number | null }
+  | { do: "add"; name: string }
+  | { do: "rename"; team: number; name: string }
+  | { do: "remove"; team: number };
 /** A line of LATEST NEWS: `id` is a member's, or "me". */
 export type NewsLine = { at: number; id: string; name: string; text: string };
-export type SocialParty = { code: string; id: string; since: number; connected: boolean; members: Member[]; news: NewsLine[] };
+export type SocialParty = {
+  code: string;
+  id: string;
+  since: number;
+  connected: boolean;
+  members: Member[];
+  news: NewsLine[];
+  teams: Team[];
+  /** The player's own team, and whether they lead the party: they make the teams. */
+  team: number | null;
+  leading: boolean;
+};
 export type Social = {
   choices: Choices;
   gameName: string | null;
@@ -42,11 +64,13 @@ export type Social = {
 
 export const MAX_MEMBERS = 16;
 export const MAX_NAME = 24;
+export const MAX_TEAMS = 8;
+export const MAX_TEAM_NAME = 16;
 
 export const SHARES: readonly { id: ShareId; label: string; hint: string }[] = [
   { id: "ship", label: "My ship", hint: "Its name and picture" },
   { id: "state", label: "Its state and mine", hint: "Shields, hull, my health and injuries, food and water" },
-  { id: "seat", label: "My role", hint: "Pilot, gunner or on foot; SCM or NAV" },
+  { id: "seat", label: "My role", hint: "Pilot, gunner or on foot; SCM or NAV; at the menu or not in game" },
   { id: "place", label: "Where I am", hint: "The place's name, and my quantum jump" },
   { id: "mission", label: "The mission I track", hint: "Its title, and how far it is" }
 ];
@@ -78,6 +102,20 @@ const MAKERS: Record<string, string> = {
 /** The maker the class starts with; "" for one we do not know. */
 export function makerName(shipClass: string): string {
   return MAKERS[shipClass.split("_")[0].toUpperCase()] ?? "";
+}
+
+/** What a card says of someone who is not playing. */
+export function awayText(card: MemberCard): { title: string; hint: string } | null {
+  switch (card.game) {
+    case "off":
+      return { title: "Not in game", hint: "The game is closed, or the app does not hear it." };
+    case "menu":
+      return { title: "At the main menu", hint: "The game is open, not in the universe." };
+    case "loading":
+      return { title: "Loading", hint: "The game is loading." };
+    default:
+      return null;
+  }
 }
 
 export type Tone = "good" | "caution" | "danger";
@@ -168,4 +206,39 @@ export function memberColours(ids: readonly string[]): Record<string, string> {
     if (wanted) free.splice(free.indexOf(wanted), 1);
   }
   return found;
+}
+
+// Teams. Their numbers go from 0 to 7: one colour each, light enough for a letter on it.
+const TEAM_COLOURS = ["#8fc3e8", "#ee9b7a", "#a8e0b2", "#c0a4e8", "#e8d47a", "#e8a4c4", "#7ad9cf", "#b9c46a"];
+const NO_TEAM = "#a29c8d";
+export const TEAM_NAMES = ["Alpha 1", "Alpha 2", "Bravo 1", "Bravo 2", "Charlie 1", "Charlie 2", "Delta 1", "Delta 2"] as const;
+
+export function teamColour(team: number | null): string {
+  return team === null ? NO_TEAM : (TEAM_COLOURS[team] ?? NO_TEAM);
+}
+
+/** The first ready-made name still free. */
+export function nextTeamName(teams: readonly Team[]): string {
+  const taken = new Set(teams.map((team) => team.name.toLowerCase()));
+  return TEAM_NAMES.find((name) => !taken.has(name.toLowerCase())) ?? "New team";
+}
+
+/** Everyone's colour: their team's once there are teams, their own before. "me" is the player. */
+export function partyColours(party: SocialParty): Record<string, string> {
+  if (party.teams.length === 0) return { ...memberColours(party.members.map((member) => member.id)), me: MY_COLOUR };
+  return { ...Object.fromEntries(party.members.map(({ id, team }) => [id, teamColour(team)])), me: teamColour(party.team) };
+}
+
+export type Person = { id: string; card: MemberCard; seen: number };
+export type TeamView = { id: number | null; name: string; mine: boolean; people: Person[]; trouble: number };
+
+/** The cards by team, the player first in theirs, an empty team too (it can be joined); NO TEAM last, when someone has none. */
+export function teamViews(party: SocialParty, me: MemberCard | null, now: number): TeamView[] {
+  const everyone = [...(me ? [{ id: "me", card: me, seen: now, team: party.team }] : []), ...party.members];
+  const view = (id: number | null, name: string): TeamView => {
+    const people = everyone.filter((one) => one.team === id);
+    const trouble = people.filter(({ card, seen }) => !silentText(seen, now) && problemOf(card)?.tone === "danger").length;
+    return { id, name, mine: id === party.team, people, trouble };
+  };
+  return [...party.teams.map(({ id, name }) => view(id, name)), view(null, "No team")].filter(({ id, people }) => id !== null || people.length > 0);
 }

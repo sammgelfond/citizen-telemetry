@@ -157,7 +157,7 @@ function placeOf(spot: Spot): Point & { kind: "body" | "moon" | "point"; side: 1
 }
 
 /** Somebody to draw. `from`: the last trail that said where they were, for a jump. */
-export type Traveller = { id: string; name: string; colour: string; you: boolean; old: boolean; trail: readonly string[]; to: string | null; left: string; from: readonly string[] };
+export type Traveller = { id: string; name: string; colour: string; team?: string; /** Why they are nowhere: "At the main menu". */ away?: string; you: boolean; old: boolean; trail: readonly string[]; to: string | null; left: string; from: readonly string[] };
 export type Pin = Point & { id: string; name: string; colour: string; you: boolean; old: boolean };
 export type Cluster = { key: string; label: string; pins: Pin[]; more: (Point & { count: number }) | null; name: (Point & { side: 1 | -1 | 0 }) | null };
 export type Hop = { pin: Pin; path: string; left: string; note: Point };
@@ -270,6 +270,8 @@ export function groups(people: readonly Traveller[]): Group[] {
     const { trail } = person;
     if (person.to !== null) {
       put("In a jump", person, person.to && `to ${person.to}`);
+    } else if (person.away) {
+      put("Not playing", person, person.away);
     } else if (trail.length === 0) {
       put("Place not shown", person, "");
     } else {
@@ -280,6 +282,6 @@ export function groups(people: readonly Traveller[]): Group[] {
       put(under ? trail[1] : (system?.name ?? trail[0]), person, trail.slice(under ? 2 : 1).join(" › "));
     }
   }
-  const last = ["In a jump", "Place not shown"];
+  const last = ["In a jump", "Place not shown", "Not playing"];
   return found.sort((a, b) => last.indexOf(a.title) - last.indexOf(b.title));
 }

@@ -129,7 +129,8 @@ work, no new default over a layout the player saved.
       All four written (2026-12-21; the player tried 1 and approved 2 and 3), tried on this PC with made-up teammates: the relay is not
       online yet, and `party/server.json` is read once it is on `main`. To see in the game: the place names it really sends
       (the map knows the star map's English names; the rest only shows in the list), and what LATEST NEWS
-      says in a real fight. Left for the release: its recap in `whatsNew.ts`, and a picture for the README.
+      says in a real fight. Teams (2026-12-21, the user approved the mockup): written, tried in the real app with made-up
+      teammates; to try with friends. Left for the release: its recap in `whatsNew.ts`, and a picture for the README.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

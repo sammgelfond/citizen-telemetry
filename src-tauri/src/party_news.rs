@@ -24,6 +24,7 @@ pub enum Kind {
     Seat,
     Place,
     Mission,
+    Team,
 }
 
 #[derive(Debug, Serialize)]

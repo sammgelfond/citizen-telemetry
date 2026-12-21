@@ -8,13 +8,15 @@ export const MAX_NAME = 24;
 const MAX_TEXT = 120;
 const MAX_PLACES = 6;
 const MAX_FACES = 8;
+/** Not playing: the game is closed (or not heard by the app), at its main menu, or loading. */
+export const GAMES = ["off", "menu", "loading"];
 export const POSTURES = ["seated", "foot", "eva"];
 export const ROLES = ["pilot", "gunner", "crew"];
 export const PARTS = ["head", "torso", "left-arm", "right-arm", "left-leg", "right-leg"];
 export const PHASES = ["aligning", "traveling", "cooldown"];
 
 /** One line, without control characters nor those that turn the direction of the text. */
-function line(value, most = MAX_TEXT) {
+export function line(value, most = MAX_TEXT) {
   if (typeof value !== "string") return null;
   const clean = value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, "").trim();
   return [...clean].slice(0, most).join("").trim() || null;
@@ -35,6 +37,7 @@ export function checked(data) {
   const ship = object(data.ship);
   const shipClass = line(ship?.class);
   if (shipClass) card.ship = { class: shipClass, name: line(ship.name) ?? shipClass };
+  put("game", oneOf(data.game, GAMES));
   put("posture", oneOf(data.posture, POSTURES));
   put("role", oneOf(data.role, ROLES));
   put("mode", line(data.mode, 24));

@@ -15,6 +15,11 @@ test("a whole card goes through as it is", () => {
   assert.deepEqual(checked({ name: "Kestrel" }), { name: "Kestrel" }, "nothing shared but the name");
 });
 
+test("a player who is not playing says so", () => {
+  assert.deepEqual(checked({ name: "Kestrel", game: "menu" }), { name: "Kestrel", game: "menu" });
+  assert.deepEqual(checked({ name: "Kestrel", game: "chess" }), { name: "Kestrel" });
+});
+
 test("what is not known or not right is left out", () => {
   const card = checked({ ...CARD, uec: 5, ship: { name: "No class" }, posture: "flying", hull: 101, health: -1, food: "64", water: 1.5, faces: Array(9).fill(1), place: [5, " "], injuries: [{ part: "tail", tier: 1 }, { part: "head", tier: 4 }, null], jump: { phase: "off" }, mission: { done: 1 }, mode: {} });
   assert.deepEqual(card, { name: "Kestrel", role: "pilot", shields: 84 });

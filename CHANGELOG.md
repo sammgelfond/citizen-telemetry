@@ -11,6 +11,9 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   everyone sees the others' ship with its shields and hull, their health and injuries, a map of where they are, the mission they track
   and the latest news. **WHAT I SHARE** turns off what you want to keep for yourself. Nothing is sent outside a party, and
   the server keeps nothing.
+- **SOCIAL: teams.** Who creates the party makes teams (Alpha 1, Bravo 1, or any name) with the **TEAMS** button and puts
+  players in them; everyone can also **JOIN** or leave one alone. The cards, the map and the news show each team's colour.
+- **SOCIAL: who is not playing.** A card says when its player's game is closed, at the main menu or loading.
 - **FEEDBACK, without a GitHub account.** The new button at the top (and **⚙ SETTINGS → HELP**) opens a small window:
   pick BUG or IDEA, write, read exactly what is sent, then SEND. Your message becomes a public page on the project's
   GitHub, with the app's and Windows' versions; names, e-mails and network addresses found in it are taken out. Nothing

@@ -62,6 +62,8 @@
 
 /* Light themes: native controls (scroll bars, check boxes, pickers) drawn light too, darker inks. */
 :root[data-app-scheme="light"] {
+  /* How much of a party team's colour its name keeps: they are light ones. */
+  --team-ink: 22%;
   color-scheme: light;
   --ink-error: var(--error);
   --ink-hot: color-mix(in srgb, var(--error) 70%, var(--warning));

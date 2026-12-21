@@ -71,3 +71,8 @@ test("everyone is in the list, on the map or not", () => {
     "In a jump: jump (to Seraphim Station | 12 s)", "Place not shown: hidden ()"
   ]);
 });
+
+test("who is not playing is listed last", () => {
+  const list = groups([who("menu", [], { away: "At the main menu" }), who("hidden", []), who("b", ["Stanton", "Hurston"])]);
+  assert.deepEqual(list.map(({ title, people }) => `${title}: ${people[0].person.id} ${people[0].where}`), ["Hurston: b ", "Place not shown: hidden ", "Not playing: menu At the main menu"]);
+});

@@ -98,7 +98,7 @@
         <section>
           <h3>{group.title}</h3>
           {#each group.people as { person, where, left } (person.id)}
-            <p class:old={person.old} title={where}><i style:background={person.colour}></i><b>{person.name}</b><span>{where}</span>{#if left}<em>{left}</em>{/if}</p>
+            <p class:old={person.old} title={where}><i style:background={person.colour}></i><b>{person.name}</b><span>{where}</span>{#if left}<em>{left}</em>{/if}{#if person.team}<strong style:--team={person.colour}>{person.team}</strong>{/if}</p>
           {/each}
         </section>
       {/each}
@@ -301,6 +301,17 @@
     flex: none;
     color: var(--ink-night);
     font: 600 0.68rem var(--font-mono);
+  }
+
+  .groups strong {
+    flex: none;
+    margin-left: auto;
+    padding: 0 5px;
+    border: 1px solid color-mix(in srgb, var(--team) 50%, var(--edge));
+    border-radius: calc(3px * var(--round));
+    color: color-mix(in srgb, var(--team) var(--team-ink, 55%), var(--text));
+    font: 700 0.54rem/1.6 var(--font-mono);
+    text-transform: uppercase;
   }
 
   .groups span {

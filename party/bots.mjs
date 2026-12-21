@@ -3,7 +3,8 @@
  *   npx wrangler@4 dev --port 8788          (in party/)
  *   node party/bots.mjs                     (in another terminal; Ctrl+C: they leave)
  *   the app with CT_PARTY_API=ws://127.0.0.1:8788, then JOIN with the code TEST TEAM 22
- * With a CODE, they join that party instead: `node party/bots.mjs CODE`.
+ * With a CODE, they join that party instead: `node party/bots.mjs CODE`. Three of them pick a team once there are some;
+ * in TEST TEAM 22, Nova_77 leads and makes two.
  */
 const [code = "TEST TEAM 22", server = "ws://127.0.0.1:8788"] = process.argv.slice(2);
 if (!server.startsWith("ws://127.0.0.1:")) throw new Error("Made-up teammates only join a relay on this PC.");
@@ -16,9 +17,23 @@ const TEAM = [
   { name: "Moth", posture: "foot", health: 72, injuries: [{ part: "torso", tier: 2 }, { part: "left-arm", tier: 1 }], food: 64, water: 23, place: ["Stanton", "Crusader", "Daymar"], mission: { title: "Missing Crew: Search the Wreck", done: 0, total: 2 } }
 ];
 const hex = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+/** The team each one picks, once. */
+const PICKS = { Nova_77: 0, Brannigan: 1, "Old Tom": 1 };
 for (const card of TEAM) {
   const socket = new WebSocket(`${server}/v1/party/${clean}?mode=${process.argv[2] ? "join" : "back"}&me=${hex()}`);
   socket.onerror = () => console.log(`${card.name} could not join: is the relay running, and the code right?`);
+  let [made, picked] = [false, false];
+  socket.onmessage = ({ data }) => {
+    const { type, id, leader, teams } = JSON.parse(data);
+    if (type !== "teams") return;
+    const say = (change) => socket.send(JSON.stringify({ type: "team", ...change }));
+    if (leader === id && !process.argv[2] && !made && teams.list.length === 0) for (const name of ["Alpha 1", "Bravo 1"]) say({ do: "add", name });
+    made = true;
+    if (!picked && teams.list.some((team) => team.id === PICKS[card.name])) {
+      picked = true;
+      say({ do: "pick", team: PICKS[card.name] });
+    }
+  };
   socket.onopen = () => {
     console.log(`${card.name} joined`);
     let turn = 0;

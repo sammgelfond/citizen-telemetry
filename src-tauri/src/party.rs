@@ -5,6 +5,7 @@
 //! The windows only learn there that something changed, and ask `/api/social`, which a phone cannot.
 
 use std::{
+    collections::BTreeMap,
     env,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, OnceLock},
@@ -22,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::{
     net::TcpStream,
-    sync::{Notify, oneshot},
+    sync::{Notify, mpsc, oneshot},
     time::{Instant, sleep, timeout},
 };
 use tokio_tungstenite::{
@@ -61,6 +62,12 @@ const MAX_TEXT: usize = 120;
 const MAX_PLACES: usize = 6;
 const MAX_FACES: usize = 8;
 const MAX_MEMBERS: usize = 16;
+const MAX_TEAMS: usize = 8;
+const MAX_TEAM_NAME: usize = 16;
+/// Members the relay remembers, those cut off included.
+const MAX_KNOWN: usize = 32;
+/// Changes of the teams waiting to be sent.
+const MAX_WAITING: usize = 16;
 
 /// A card is looked at this often, and sent when it changed.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -88,6 +95,9 @@ type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 #[serde(default)]
 pub struct Card {
     name: String,
+    /// Not playing: "off" (the game is closed, or not heard), "menu" or "loading".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    game: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     ship: Option<Ship>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -167,6 +177,7 @@ impl Card {
             let class = line(&ship.class, MAX_TEXT)?;
             Some(Ship { name: line(&ship.name, MAX_TEXT).unwrap_or_else(|| class.clone()), class })
         });
+        self.game = short(self.game);
         self.posture = short(self.posture);
         self.role = short(self.role);
         self.mode = short(self.mode);
@@ -194,6 +205,69 @@ impl Card {
             card
         };
         rough(self) == rough(other)
+    }
+}
+
+// --- the teams --------------------------------------------------------------------------------
+
+/// The party's teams, as the relay says them (`party/src/teams.mjs`). They are its alone to change.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Teams {
+    list: Vec<Team>,
+    /// Who is in which.
+    places: BTreeMap<String, u8>,
+    /// In the order they came: the first one connected leads. Only kept to say it again (`restore`).
+    order: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Team {
+    id: u8,
+    name: String,
+}
+
+impl Teams {
+    fn checked(mut self) -> Self {
+        self.list.truncate(MAX_TEAMS);
+        self.list.retain_mut(|team| line(&team.name, MAX_TEAM_NAME).map(|name| team.name = name).is_some());
+        self.order.truncate(MAX_KNOWN);
+        self.places.retain(|id, team| self.order.contains(id) && self.list.iter().any(|known| known.id == *team));
+        self
+    }
+
+    fn name_of(&self, member: &str) -> Option<&str> {
+        let team = self.places.get(member)?;
+        self.list.iter().find(|known| known.id == *team).map(|team| team.name.as_str())
+    }
+}
+
+/// What the player changes. The relay decides: only the leader does more than `pick`.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "lowercase")]
+enum TeamChange {
+    Pick { team: Option<u8> },
+    Move { who: String, team: Option<u8> },
+    Add { name: String },
+    Rename { team: u8, name: String },
+    Remove { team: u8 },
+}
+
+impl TeamChange {
+    fn checked(self) -> Option<Self> {
+        let short = |name: String| line(&name, MAX_TEAM_NAME);
+        Some(match self {
+            Self::Add { name } => Self::Add { name: short(name)? },
+            Self::Rename { team, name } => Self::Rename { team, name: short(name)? },
+            Self::Move { who, .. } if who.len() > 32 => return None,
+            other => other,
+        })
+    }
+
+    fn message(&self) -> String {
+        let mut message = json!(self);
+        message["type"] = "team".into();
+        message.to_string()
     }
 }
 
@@ -247,7 +321,15 @@ fn own_card(
 ) -> Option<Card> {
     let name = choices.name.as_deref().or(game_name).and_then(|name| line(name, MAX_NAME))?;
     let mut card = Card { name, ..Card::default() };
-    if values.is_empty() {
+    let away = match values.get("game.state").and_then(Value::as_str) {
+        _ if values.is_empty() => Some("off"),
+        Some("GAME_STATE_FRONT_END") => Some("menu"),
+        Some("GAME_STATE_LOADING") => Some("loading"),
+        _ => None,
+    };
+    if let Some(away) = away {
+        // What the game sends there is empty, or of before: a health of 0 is not news.
+        card.game = choices.seat.then(|| away.into());
         return Some(card);
     }
     let text = |path: &str| values.get(path).and_then(Value::as_str).and_then(|text| line(text, MAX_TEXT));
@@ -362,6 +444,22 @@ impl Session {
             self.news.left(id, &gone.card.name);
         }
     }
+
+    /// The relay's teams. `my_name`: for the news.
+    fn set_teams(&mut self, teams: Teams, leader: Option<String>, my_name: &str) {
+        let known = self.leader.is_some();
+        let everyone = self.members.iter().map(|member| (member.id.as_str(), member.id.as_str(), member.card.name.as_str()));
+        for (id, shown, name) in everyone.chain([(self.id.as_str(), "me", my_name)]) {
+            let moved = teams.places.get(id).filter(|team| self.teams.places.get(id) != Some(team)).and_then(|_| teams.name_of(id));
+            if let Some(team) = moved.filter(|_| known) {
+                self.news.add(shown, name, Kind::Team, format!("joined {team}"));
+            }
+            if known && self.leader != leader && leader.as_deref() == Some(id) {
+                self.news.add(shown, name, Kind::Party, "leads the party".into());
+            }
+        }
+        (self.teams, self.leader) = (teams, leader);
+    }
 }
 
 /// The party the player is in. Dropping it leaves.
@@ -373,6 +471,11 @@ struct Session {
     connected: bool,
     /// In the order they came.
     members: Vec<Member>,
+    teams: Teams,
+    /// Who makes the teams: the party's creator, or the first of those still there.
+    leader: Option<String>,
+    /// What is sent beside the cards.
+    say: mpsc::Sender<String>,
     news: News,
     _leave: oneshot::Sender<()>,
 }
@@ -449,8 +552,9 @@ impl Party {
         }
     }
 
-    /// What the relay says. `mine`: the title of the mission the player shares.
-    fn receive(&self, number: u64, text: &str, mine: Option<&str>) {
+    /// What the relay says. `sent`: the player's own last card.
+    fn receive(&self, number: u64, text: &str, sent: Option<&Card>) {
+        let mine = sent.and_then(|card| card.mission.as_ref()).map(|mission| mission.title.as_str());
         let Ok(news) = serde_json::from_str::<Value>(text) else { return };
         let read_id = |id: &Value| id.as_str().filter(|id| (1..=32).contains(&id.len())).map(str::to_owned);
         let read_card = |card: &Value| serde_json::from_value::<Card>(card.clone()).ok().and_then(Card::checked);
@@ -481,6 +585,21 @@ impl Party {
             Some("card") => {
                 let Some(card) = read_card(&news["card"]) else { return };
                 self.in_session(number, |session| session.update(Member { id, card, seen: now() }, mine));
+            }
+            Some("teams") => {
+                let teams = serde_json::from_value::<Teams>(news["teams"].clone()).unwrap_or_default().checked();
+                let leader = read_id(&news["leader"]);
+                let name = sent.map(|card| card.name.as_str()).unwrap_or_default();
+                self.in_session(number, |session| {
+                    // Everyone was cut off, the relay forgot: what it was is told again, and it answers with it.
+                    if news["reborn"] == true && !session.teams.order.is_empty() {
+                        let again = json!({"type": "team", "do": "restore", "teams": session.teams});
+                        if session.say.try_send(again.to_string()).is_ok() {
+                            return;
+                        }
+                    }
+                    session.set_teams(teams, leader, name);
+                });
             }
             Some("left") => self.in_session(number, |session| session.remove(&id)),
             _ => {}
@@ -606,7 +725,7 @@ impl Way {
 }
 
 /// Passes the cards both ways until the connection is cut.
-async fn talk(app: &Shared, number: u64, socket: &mut Socket) {
+async fn talk(app: &Shared, number: u64, socket: &mut Socket, said: &mut mpsc::Receiver<String>) {
     let (mut look, mut ping) = (tokio::time::interval(LOOK_EVERY), tokio::time::interval(PING_EVERY));
     let mut sent: Option<(Card, Instant)> = None;
     let mut heard = Instant::now();
@@ -616,14 +735,14 @@ async fn talk(app: &Shared, number: u64, socket: &mut Socket) {
                 heard = Instant::now();
                 match received {
                     Some(Ok(Message::Text(text))) => {
-                        let mine = sent.as_ref().and_then(|(card, _)| card.mission.as_ref());
-                        app.party.receive(number, &text, mine.map(|mission| mission.title.as_str()));
+                        app.party.receive(number, &text, sent.as_ref().map(|(card, _)| card));
                     }
                     Some(Ok(Message::Close(_)) | Err(_)) | None => return,
                     Some(Ok(_)) => {}
                 }
                 continue;
             }
+            Some(text) = said.recv() => Message::text(text),
             _ = look.tick() => {
                 let Some(card) = own(app) else { continue };
                 if sent.as_ref().is_some_and(|(last, when)| last.same_to_send(&card) && when.elapsed() < SEND_AT_LEAST) {
@@ -647,12 +766,12 @@ async fn talk(app: &Shared, number: u64, socket: &mut Socket) {
 }
 
 /// In the party until the player leaves, coming back after each cut.
-async fn stay(app: Shared, number: u64, way: Way, mut socket: Socket, mut leave: oneshot::Receiver<()>) {
+async fn stay(app: Shared, number: u64, way: Way, mut socket: Socket, mut said: mpsc::Receiver<String>, mut leave: oneshot::Receiver<()>) {
     let (mut wait, mut worked) = (FIRST_WAIT, Instant::now());
     loop {
         let opened = Instant::now();
         tokio::select! {
-            () = talk(&app, number, &mut socket) => {}
+            () = talk(&app, number, &mut socket, &mut said) => {}
             _ = &mut leave => {
                 let _ = timeout(Duration::from_secs(2), socket.close(None)).await;
                 return;
@@ -662,6 +781,7 @@ async fn stay(app: Shared, number: u64, way: Way, mut socket: Socket, mut leave:
             (wait, worked) = (FIRST_WAIT, Instant::now());
         }
         app.party.in_session(number, |session| session.connected = false);
+        while said.try_recv().is_ok() {}
         say!("The party's connection was cut: trying again.");
         socket = loop {
             if worked.elapsed() > GIVE_UP {
@@ -709,18 +829,20 @@ async fn enter(app: &Shared, code: String, mode: &str) -> Result<Json<Value>, Fa
         return Err(Refused::NoAnswer.into());
     };
     let (leave, left) = oneshot::channel();
+    let (say, said) = mpsc::channel(MAX_WAITING);
     let number = app.party.change(|inner| {
         inner.sessions += 1;
         inner.lost = None;
         let (number, id, members) = (inner.sessions, String::new(), Vec::new());
         let mut news = News::default();
         news.add("me", &card.name, Kind::Party, format!("{} the party", if mode == "create" { "created" } else { "joined" }));
-        inner.session = Some(Session { number, code, id, since: now(), connected: true, members, news, _leave: leave });
+        let (teams, leader) = (Teams::default(), None);
+        inner.session = Some(Session { number, code, id, since: now(), connected: true, members, teams, leader, say, news, _leave: leave });
         number
     });
     app.party.receive(number, &hello, None);
     say!("In a party.");
-    tokio::spawn(stay(app.clone(), number, way, socket, left));
+    tokio::spawn(stay(app.clone(), number, way, socket, said, left));
     Ok(view(app))
 }
 
@@ -733,6 +855,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/social/join", post(join))
         .route("/api/social/leave", post(leave))
         .route("/api/social/share", post(share))
+        .route("/api/social/team", post(team))
 }
 
 /// What the SOCIAL tab shows.
@@ -741,7 +864,9 @@ fn view(app: &Shared) -> Json<Value> {
     let game_name = app.with_player(|name, _, _, _| name.map(str::to_owned));
     let inner = app.party.inner();
     let party = inner.session.as_ref().map(|session| {
-        let members = session.members.iter().map(|member| json!({"id": member.id, "card": member.card, "seen": member.seen}));
+        let team = |id: &str| session.teams.places.get(id);
+        let members =
+            session.members.iter().map(|member| json!({"id": member.id, "card": member.card, "seen": member.seen, "team": team(&member.id)}));
         json!({
             "code": session.code,
             "id": session.id,
@@ -749,6 +874,9 @@ fn view(app: &Shared) -> Json<Value> {
             "connected": session.connected,
             "members": members.collect::<Vec<_>>(),
             "news": session.news,
+            "teams": session.teams.list,
+            "team": team(&session.id),
+            "leading": session.leader.as_deref() == Some(session.id.as_str()),
         })
     });
     Json(json!({"choices": inner.choices, "gameName": game_name, "me": me, "party": party, "lost": inner.lost, "now": now()}))
@@ -774,6 +902,18 @@ async fn leave(State(app): State<Shared>, Body(_): Body) -> Json<Value> {
         say!("Left the party.");
     }
     view(&app)
+}
+
+/// The teams. The relay's answer comes as any other news of the party.
+async fn team(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value>, Failure> {
+    let change = serde_json::from_value::<TeamChange>(body).ok().and_then(TeamChange::checked).ok_or("This is not a change of the teams.")?;
+    let say = match &app.party.inner().session {
+        Some(session) if session.connected => session.say.clone(),
+        Some(_) => return Err(Failure(StatusCode::CONFLICT, "The connection is lost: the teams can change once it is back.".into())),
+        None => return Err(Failure(StatusCode::CONFLICT, "You are not in a party.".into())),
+    };
+    say.try_send(change.message()).map_err(|_| Failure(StatusCode::CONFLICT, "Too many changes at once: wait a moment.".into()))?;
+    Ok(view(&app))
 }
 
 /// WHAT I SHARE; the next card sent follows it, within 2 s.
@@ -845,7 +985,16 @@ mod tests {
         assert_eq!(hidden(Choices { seat: false, ..all.clone() }), "mode posture role");
         assert_eq!(hidden(Choices { place: false, ..all.clone() }), "jump place");
         assert_eq!(hidden(Choices { mission: false, ..all.clone() }), "mission");
-        assert_eq!(card(&all, &Values::new()), json!({"name": "Kestrel"}), "the game sends nothing");
+        assert_eq!(card(&all, &Values::new()), json!({"name": "Kestrel", "game": "off"}), "the game sends nothing");
+        assert_eq!(card(&Choices { seat: false, ..all.clone() }, &Values::new()), json!({"name": "Kestrel"}));
+        for (state, game) in [("FRONT_END", "menu"), ("LOADING", "loading")] {
+            let mut values = flying();
+            values.insert("game.state".into(), format!("GAME_STATE_{state}").into());
+            assert_eq!(card(&all, &values), json!({"name": "Kestrel", "game": game}), "nothing of the flight before");
+        }
+        let mut values = flying();
+        values.insert("game.state".into(), "GAME_STATE_IN_GAME".into());
+        assert_eq!(card(&all, &values), expected);
         assert_eq!(card(&Choices { name: Some("Falcon".into()), ..all.clone() }, &Values::new())["name"], "Falcon");
         let unknown = own_card(&all, Some("Kestrel"), &flying(), &missions::none(), Value::Null, None).unwrap();
         assert_eq!(json!(unknown)["ship"], json!({"class": "TEST_Hauler", "name": "Hauler"}));
@@ -888,6 +1037,10 @@ mod tests {
             assert!(card.contains(&format!("const MAX_{name} = {value};")), "{name}");
         }
         assert!(card.contains(&format!("const PARTS = {};", json!(BODY_PARTS).to_string().replace(',', ", "))));
+        let teams = include_str!("../../party/src/teams.mjs");
+        for (name, value) in [("TEAMS", MAX_TEAMS), ("TEAM_NAME", MAX_TEAM_NAME), ("KNOWN", MAX_KNOWN)] {
+            assert!(teams.contains(&format!("const MAX_{name} = {value};")), "{name}");
+        }
         let file = serde_json::from_str(include_str!("../../party/server.json")).unwrap();
         assert_eq!(server_in(&file).as_deref(), Some(SERVER));
         assert!(include_str!("../../party/wrangler.jsonc").contains(r#""name": "party""#));
@@ -905,6 +1058,23 @@ mod tests {
         assert_eq!(json!(read(json!({"name": "A", "injuries": hurt})))["injuries"], json!([{"part": "torso", "tier": 2}]));
         let card = read(json!({"name": "é".repeat(50), "hull": 200, "place": vec!["x".repeat(500); 20], "extra": 1})).unwrap();
         assert_eq!((card.name.chars().count(), card.hull, card.place.len(), card.place[0].len()), (MAX_NAME, None, MAX_PLACES, MAX_TEXT));
+    }
+
+    #[test]
+    fn a_change_of_the_teams_is_said_as_the_relay_reads_it() {
+        let said = |change: Value| {
+            let change = serde_json::from_value::<TeamChange>(change).ok().and_then(TeamChange::checked);
+            change.map(|change| serde_json::from_str::<Value>(&change.message()).unwrap())
+        };
+        assert_eq!(said(json!({"do": "pick", "team": null})), Some(json!({"type": "team", "do": "pick", "team": null})));
+        assert_eq!(said(json!({"do": "move", "who": "a", "team": 1})), Some(json!({"type": "team", "do": "move", "who": "a", "team": 1})));
+        assert_eq!(said(json!({"do": "add", "name": " Alpha 1\n", "x": 1})), Some(json!({"type": "team", "do": "add", "name": "Alpha 1"})));
+        for wrong in [json!({}), json!({"do": "restore"}), json!({"do": "add", "name": " "}), json!({"do": "remove"}), json!({"do": "pick", "team": -1})] {
+            assert_eq!(said(wrong.clone()), None, "{wrong}");
+        }
+        let teams = json!({"list": [{"id": 1, "name": "\u{202e}"}, {"id": 2, "name": "Bravo 1"}], "places": {"a": 1, "b": 2, "c": 2}, "order": ["a", "b"]});
+        let teams = serde_json::from_value::<Teams>(teams).unwrap().checked();
+        assert_eq!((teams.list.len(), teams.places.len(), teams.name_of("b"), teams.name_of("a")), (1, 1, Some("Bravo 1"), None));
     }
 
     #[tokio::test]
@@ -948,7 +1118,7 @@ mod tests {
                 break serde_json::from_str::<Value>(&text).unwrap();
             }
         };
-        assert_eq!(sent, json!({"name": "Kestrel"}));
+        assert_eq!(sent, json!({"name": "Kestrel", "game": "off"}));
 
         // Every window, phones included, hears of a change: never of a name or the code.
         let state = app.party.state();
@@ -969,16 +1139,51 @@ mod tests {
         };
         until(&|party| party["members"].as_array().unwrap().len() == 1 && party["members"][0]["card"]["name"] == "Moth").await;
 
+        // Teams: said to the relay, which decides.
+        let next = async |socket: &mut WebSocketStream<TcpStream>| loop {
+            if let Message::Text(text) = socket.next().await.unwrap().unwrap() {
+                let said = serde_json::from_str::<Value>(&text).unwrap();
+                if said["type"] == "team" {
+                    break said;
+                }
+            }
+        };
+        let teams = |places: Value, reborn: bool| {
+            let teams = json!({"list": [{"id": 0, "name": "Alpha 1"}], "places": places, "order": ["me", "b"]});
+            Message::text(json!({"type": "teams", "id": "me", "teams": teams, "leader": "me", "reborn": reborn}).to_string())
+        };
+        socket.send(teams(json!({}), false)).await.unwrap();
+        until(&|party| party["leading"] == true && party["teams"][0]["name"] == "Alpha 1" && party["team"].is_null()).await;
+        let _ = team(State(app.clone()), Body(json!({"do": "pick", "team": 0}))).await.unwrap();
+        assert_eq!(next(&mut socket).await, json!({"type": "team", "do": "pick", "team": 0}));
+        assert!(view(&app).0["party"]["team"].is_null(), "not before the relay says so");
+        socket.send(teams(json!({"me": 0, "b": 0}), false)).await.unwrap();
+        until(&|party| party["team"] == 0 && party["members"][0]["team"] == 0).await;
+
         // Cut off: it comes back alone, in its place.
         drop(socket);
         until(&|party| party["connected"] == false).await;
         let mut socket = answer().await;
         until(&|party| party["connected"] == true && party["members"][0]["id"] == "a").await;
+        // The relay forgot the teams: they are said again.
+        let empty = json!({"type": "teams", "id": "me", "teams": {"list": [], "places": {}, "order": ["me"]}, "leader": "me", "reborn": true});
+        socket.send(Message::text(empty.to_string())).await.unwrap();
+        let again = next(&mut socket).await;
+        assert_eq!((&again["do"], &again["teams"]["places"]), (&json!("restore"), &json!({"b": 0, "me": 0})));
+        assert_eq!(view(&app).0["party"]["team"], 0, "kept meanwhile");
         let news = view(&app).0["party"]["news"].clone();
         let news: Vec<_> = news.as_array().unwrap().iter().map(|line| format!("{} {}", line["name"], line["text"])).collect();
         // Nova_77 was already there, left, and came back at once: nothing to say.
-        assert_eq!(news, [r#""Moth" "left the party""#, r#""Moth" "joined the party""#, r#""Kestrel" "joined the party""#]);
+        let expected = [
+            r#""Moth" "left the party""#,
+            r#""Kestrel" "joined Alpha 1""#,
+            r#""Moth" "joined Alpha 1""#,
+            r#""Moth" "joined the party""#,
+            r#""Kestrel" "joined the party""#,
+        ];
+        assert_eq!(news, expected);
 
+        assert_eq!(team(State(app.clone()), Body(json!({"do": "add"}))).await.unwrap_err().0, StatusCode::BAD_REQUEST);
         let Json(left) = leave(State(app.clone()), Body(json!({}))).await;
         assert_eq!((&left["party"], &left["lost"]), (&Value::Null, &Value::Null));
         let goodbye = async { while !matches!(socket.next().await, Some(Ok(Message::Close(_))) | None) {} };
