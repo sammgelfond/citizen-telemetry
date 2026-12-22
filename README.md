@@ -210,6 +210,12 @@ Citizen Telemetry is free and will stay free, with no paid features. If it makes
 
 [![Buy me a coffee on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/sammgelfond)
 
+## Credits
+
+- **[FleetYards.net](https://fleetyards.net)**: the ship pictures.
+- **[SCMDB](https://scmdb.net)**, by Krovax: the community's mission database, connected with its author's agreement.
+- **[Kokoro](https://huggingface.co/hexgrad/Kokoro-82M)**, by hexgrad: the voice model behind the spoken alerts.
+
 ## License
 
 Citizen Telemetry is free to download and use for personal, non-commercial purposes. It is not open source, but you may change it and share your changed version for free, as long as you keep the license, credit the original project with a link to this repository, say that it is a changed version, and never use it for anything commercial (no selling, no paywall, no paid product or service). If you publish changes, the author may reuse them in the official app. See [LICENSE](LICENSE) for the exact terms. Third-party libraries keep their own licenses: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
