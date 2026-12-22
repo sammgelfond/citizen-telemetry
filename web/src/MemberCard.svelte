@@ -1,7 +1,7 @@
 <script lang="ts">
   import { awayText, clockText, hurtText, jumpView, levels, makerName, problemOf, seatText, shieldsOff, silentText, type MemberCard } from "./social";
   import { positionText } from "./partyMap";
-  import { levelTone, shieldArcs, shieldQuadrants, shipImageUrl, SHIELD_QUADRANTS } from "./visuals";
+  import { arcLeft, levelTone, shieldArcs, shieldQuadrants, shipImageUrl, SHIELD_QUADRANTS } from "./visuals";
   import ShipHolo from "./visuals/ShipHolo.svelte";
   import BodyFigure from "./visuals/BodyFigure.svelte";
 
@@ -94,10 +94,10 @@
             {#if !picture}<path class={`shape tone-${hullTone}`} d="M60 30 68 52 88 64 84 74 68 70 65 84H55L52 70 36 74 32 64 52 52Z" />{/if}
             {#each faces ? arcs : [] as arc (arc.index)}
               {@const level = faces?.[arc.index] ?? null}
-              {@const turn = `rotate(${arc.start - 90} ${CENTRE} ${CENTRE})`}
-              <circle class="back" cx={CENTRE} cy={CENTRE} r={RING} pathLength="360" stroke-dasharray={`${arc.span} 360`} transform={turn} />
+              {@const left = arcLeft(arc, level ?? 0)}
+              <circle class="back" cx={CENTRE} cy={CENTRE} r={RING} pathLength="360" stroke-dasharray={`${arc.span} 360`} transform={`rotate(${arc.start - 90} ${CENTRE} ${CENTRE})`} />
               {#if level}
-                <circle class={`tone-${shieldsOff(card) ? "off" : levelTone(level)}`} cx={CENTRE} cy={CENTRE} r={RING} pathLength="360" stroke-dasharray={`${(arc.span * level) / 100} 360`} transform={turn} />
+                <circle class={`tone-${shieldsOff(card) ? "off" : levelTone(level)}`} cx={CENTRE} cy={CENTRE} r={RING} pathLength="360" stroke-dasharray={`${left.span} 360`} transform={`rotate(${left.start - 90} ${CENTRE} ${CENTRE})`} />
               {/if}
             {/each}
           </svg>

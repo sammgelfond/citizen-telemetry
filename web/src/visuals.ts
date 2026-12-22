@@ -95,6 +95,12 @@ export function shieldArcs(count: number, gapDegrees = 8): ShieldArc[] {
   });
 }
 
+/** What is left of an arc at `level` %: it shrinks towards its middle, so the four sides empty alike. */
+export function arcLeft(arc: ShieldArc, level: number): { start: number; span: number } {
+  const span = (arc.span * Math.min(100, Math.max(0, level))) / 100;
+  return { start: arc.middle - span / 2, span };
+}
+
 /** The ring always has four quadrants. */
 export const SHIELD_QUADRANTS = 4;
 

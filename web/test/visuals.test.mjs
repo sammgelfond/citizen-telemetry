@@ -13,6 +13,7 @@ import {
   isMoving,
   levelTone,
   polarPoint,
+  arcLeft,
   shieldArcs,
   shieldFaces,
   shieldQuadrants,
@@ -67,6 +68,17 @@ test("shield arcs split the ring evenly with face 1 at the top", () => {
   assert.ok(Math.abs(top.x - 50) < 1e-9 && Math.abs(top.y - 40) < 1e-9);
   const right = polarPoint(50, 50, 10, 90);
   assert.ok(Math.abs(right.x - 60) < 1e-9 && Math.abs(right.y - 50) < 1e-9);
+});
+
+test("a shield arc shrinks towards its middle, on every side alike", () => {
+  for (const arc of shieldArcs(4, 8)) {
+    assert.deepEqual(arcLeft(arc, 100), { start: arc.start, span: arc.span });
+    const half = arcLeft(arc, 50);
+    assert.equal(half.span, 41);
+    assert.equal(half.start + half.span / 2, arc.middle);
+    assert.equal(arcLeft(arc, 0).span, 0);
+    assert.equal(arcLeft(arc, 130).span, arc.span);
+  }
 });
 
 test("reads shield faces in index order and ignores other fields", () => {

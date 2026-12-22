@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { holoToneForLevel, levelTone, polarPoint, shieldArcs, shieldQuadrants, SHIELD_QUADRANTS } from "../visuals";
+  import { arcLeft, holoToneForLevel, levelTone, polarPoint, shieldArcs, shieldQuadrants, SHIELD_QUADRANTS } from "../visuals";
   import ShipHolo from "./ShipHolo.svelte";
 
   let {
@@ -43,7 +43,7 @@
   {/if}
   {#each arcs as arc (arc.index)}
     {@const raw = segments[arc.index] ?? null}
-    {@const filled = raw === null ? 0 : (arc.span * raw) / 100}
+    {@const left = arcLeft(arc, raw ?? 0)}
     <circle
       class="arc-track"
       class:missing={raw === null}
@@ -54,15 +54,15 @@
       stroke-dasharray={`${arc.span} 360`}
       transform={`rotate(${arc.start - 90} ${CX} ${CY})`}
     />
-    {#if filled > 0}
+    {#if left.span > 0}
       <circle
         class={`arc-value tone-${levelTone(raw)}`}
         cx={CX}
         cy={CY}
         r={RADIUS}
         pathLength="360"
-        stroke-dasharray={`${filled} 360`}
-        transform={`rotate(${arc.start - 90} ${CX} ${CY})`}
+        stroke-dasharray={`${left.span} 360`}
+        transform={`rotate(${left.start - 90} ${CX} ${CY})`}
       />
     {/if}
     {#if showLabels}

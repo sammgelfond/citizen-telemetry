@@ -1,6 +1,6 @@
 <script lang="ts">
   import { numberValue, percent } from "./dashboard";
-  import { levelTone, polarPoint, shieldArcs, shieldFaces, shieldPercent, shieldQuadrants, shipDisplayName, shipImageUrl, SHIELD_QUADRANTS } from "./visuals";
+  import { arcLeft, levelTone, polarPoint, shieldArcs, shieldFaces, shieldPercent, shieldQuadrants, shipDisplayName, shipImageUrl, SHIELD_QUADRANTS } from "./visuals";
   import { gameName, type ItemNames } from "./weapons";
   import { roleLine, specsFor, specsLine, type ShipSpecs } from "./shipSpecs";
   import ShipHolo from "./visuals/ShipHolo.svelte";
@@ -101,10 +101,10 @@
         <svg viewBox="0 0 300 300" aria-hidden="true">
           {#each arcs as arc (arc.index)}
             {@const level = faces[arc.index]}
-            {@const turn = `rotate(${arc.start - 90} ${CENTRE} ${CENTRE})`}
-            <circle class="back" class:missing={level === null} cx={CENTRE} cy={CENTRE} r={RING} pathLength="360" stroke-dasharray={`${arc.span} 360`} transform={turn} />
+            {@const left = arcLeft(arc, level ?? 0)}
+            <circle class="back" class:missing={level === null} cx={CENTRE} cy={CENTRE} r={RING} pathLength="360" stroke-dasharray={`${arc.span} 360`} transform={`rotate(${arc.start - 90} ${CENTRE} ${CENTRE})`} />
             {#if level}
-              <circle class={`tone-${levelTone(level)}`} cx={CENTRE} cy={CENTRE} r={RING} pathLength="360" stroke-dasharray={`${(arc.span * level) / 100} 360`} transform={turn} />
+              <circle class={`tone-${levelTone(level)}`} cx={CENTRE} cy={CENTRE} r={RING} pathLength="360" stroke-dasharray={`${left.span} 360`} transform={`rotate(${left.start - 90} ${CENTRE} ${CENTRE})`} />
             {/if}
             <text class={`tone-${levelTone(level)}`} x={labels[arc.index].x} y={labels[arc.index].y + 6}>{text(level)}</text>
           {/each}
