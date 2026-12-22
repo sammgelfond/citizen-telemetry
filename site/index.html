@@ -1,0 +1,206 @@
+<!doctype html>
+<!-- The app's page on GitHub Pages. No framework, no build, nothing loaded from another site; see site/README.md. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; media-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>Citizen Telemetry: live dashboard and cockpit for Star Citizen</title>
+<meta name="description" content="Free Windows app for Star Citizen: a live dashboard, cockpit buttons, HUDs over the game, spoken alerts, a logbook and parties with friends, on your PC and your phone.">
+<link rel="canonical" href="https://sammgelfond.github.io/citizen-telemetry/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Citizen Telemetry">
+<meta property="og:description" content="Live dashboard and cockpit panels for Star Citizen, on your PC and your phone. Free.">
+<meta property="og:url" content="https://sammgelfond.github.io/citizen-telemetry/">
+<meta property="og:image" content="https://sammgelfond.github.io/citizen-telemetry/img/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#111210">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/rajdhani-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+
+<header class="bar">
+  <a class="brand" href="#top"><img src="img/logo.svg" width="34" height="34" alt="">Citizen Telemetry</a>
+  <nav aria-label="Page">
+    <a href="#features">Features</a>
+    <a href="#setup">Set up</a>
+    <a href="#questions">Questions</a>
+    <a href="https://github.com/sammgelfond/citizen-telemetry">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+
+<section class="hero">
+  <div class="hero-words">
+    <h1>Your ship, live, on every screen</h1>
+    <p class="lead">Citizen Telemetry reads the telemetry Star Citizen sends and turns it into a dashboard, a cockpit you can press, HUDs over the game and a second screen on your phone.</p>
+  </div>
+  <div class="get">
+    <a class="button main" data-download="setup" href="https://github.com/sammgelfond/citizen-telemetry/releases/latest">Download for Windows</a>
+    <a class="button" href="https://youtu.be/uQ0nOKeJuWk">Watch the video (48 s)</a>
+    <p class="small"><span id="version">Latest version</span>. Free, for Windows 10 and 11. <a data-download="zip" href="https://github.com/sammgelfond/citizen-telemetry/releases/latest">Zip without installer</a></p>
+  </div>
+  <a class="shot" href="img/dashboard.webp"><img src="img/dashboard.webp" width="2160" height="1350" fetchpriority="high" alt="The dashboard: a Marauder inside its four shields, with flight instruments, fuel, power, weapons, pilot status, missions and the session around it"></a>
+  <p class="small caption">The dashboard, with made-up flight data like every picture here. Move, resize, add or remove any card, or start from STANDARD, COMBAT, MINIMAL or CLASSIC.</p>
+</section>
+
+<div id="features">
+
+<section class="feature">
+  <div class="words">
+    <h2>A cockpit you can press</h2>
+    <p>Each button presses one of your own Star Citizen keybinds and lights up from the real state of the game: LANDING GEAR glows when the gear is down.</p>
+    <ul>
+      <li>Your keys are read from the game, so there is little to set up.</li>
+      <li>Tiles, switches, guarded buttons, knobs, keypads, gauges and lamps, on up to 6 pages.</li>
+      <li>One set of panels for a ship, another for the rest of the fleet.</li>
+      <li>Ready-made panels: COMPLETE, SALVAGE and MINING. Share yours as a file.</li>
+    </ul>
+  </div>
+  <a class="shot" href="img/cockpit.webp"><img src="img/cockpit.webp" width="1920" height="1080" loading="lazy" alt="The ready-made COMPLETE panel: buttons for landing gear, VTOL, doors, lights and more, each with its key and its state"></a>
+</section>
+
+<section class="feature wide">
+  <div class="words">
+    <h2>See how your friends are doing</h2>
+    <div class="columns">
+      <p>Create a party, give them its code, and see each other's ship, shields, hull, health and injuries, the mission they track and who just got hit.</p>
+      <p>The map uses the game's own planets, moons and stations. Up to 16 players, in teams if you like. You choose what you share, and nothing is sent outside a party.</p>
+    </div>
+  </div>
+  <a class="shot" href="img/social.webp"><img src="img/social.webp" width="2160" height="1500" loading="lazy" alt="The SOCIAL tab: five players in two teams with their ships and shields, a map of the Stanton system and the latest news"></a>
+</section>
+
+<section class="pair">
+  <div class="panel">
+    <h2>HUDs over the game</h2>
+    <p>See-through windows that stay on top while you fly, and the mouse goes through them. Build your own or start from COMBAT, LANDING, ON FOOT or MISSION. The game has to run in borderless window mode.</p>
+    <div class="huds">
+      <img src="img/hud-flight.webp" width="854" height="180" loading="lazy" alt="A flight HUD: speed, G-force, hydrogen and quantum fuel in a strip">
+      <img src="img/hud-combat.webp" width="856" height="416" loading="lazy" alt="A combat HUD: weapons, speed, G-force, shields and hull">
+    </div>
+  </div>
+  <div class="panel">
+    <h2>Alerts that talk</h2>
+    <p>Choose a value or an event, and the app plays a sound or says it out loud. There are 49 ready-made lines in three voices, plain, after a chime or over the radio. Listen to a few:</p>
+    <div class="voices">
+      <button type="button" data-voice="shields-down">Shields down</button>
+      <button type="button" data-voice="missile-warning">Missile warning</button>
+      <button type="button" data-voice="hull-critical">Hull critical</button>
+      <button type="button" data-voice="fuel-low">Fuel low</button>
+      <button type="button" data-voice="gear-down">Gear down</button>
+      <button type="button" data-voice="quantum-ready">Quantum drive ready</button>
+    </div>
+    <p>Need another line? Make it with <a href="https://github.com/sammgelfond/citizen-telemetry-voices">Citizen Telemetry Voices</a>, the free companion tool.</p>
+  </div>
+</section>
+
+<section class="feature flip">
+  <div class="words">
+    <h2>Every session, written down</h2>
+    <p>The LOGBOOK reads the game's own logs, past sessions included, so it is already filled in the first time you open it.</p>
+    <ul>
+      <li>Ships flown and lost, missions and how they ended, quantum jumps, and what you bought and sold.</li>
+      <li>The blueprints you have, beside those missions can still give you.</li>
+      <li>Your own note on each session, and a copy ready for Discord.</li>
+      <li>Missions and blueprints live on <a href="https://scmdb.net">scmdb.net</a>, if you turn it on.</li>
+    </ul>
+  </div>
+  <a class="shot" href="img/logbook.webp"><img src="img/logbook.webp" width="1800" height="1125" loading="lazy" alt="The LOGBOOK: totals at the top, then one line per session, one of them open with its missions, blueprints and note"></a>
+</section>
+
+<section class="phones">
+  <div class="words">
+    <h2>Your phone is a second screen</h2>
+    <p>Scan a QR code and an Android phone on the same Wi-Fi shows the dashboard, your cockpit buttons and the logbook. No app to install on it.</p>
+    <p>A phone button only works while Star Citizen is the active window on the PC. Phone access is off until you turn it on.</p>
+  </div>
+  <img class="phone tall" src="img/phone-dashboard.webp" width="824" height="1720" loading="lazy" alt="The dashboard on a phone held upright">
+  <img class="phone" src="img/phone-cockpit.webp" width="1720" height="800" loading="lazy" alt="The cockpit buttons on a phone held sideways">
+</section>
+
+</div>
+
+<section class="status">
+  <div>
+    <h2>What works on LIVE 5.0</h2>
+    <p>The game decides what it sends, and a patch can change it. Star Citizen 5.0 needs version 2.0.0 of the app or later.</p>
+    <a class="video" href="https://youtu.be/uQ0nOKeJuWk"><img src="img/video.webp" width="1120" height="630" loading="lazy" alt="Watch the presentation video on YouTube, 48 seconds, with sound"><span>Watch on YouTube, 48 s</span></a>
+  </div>
+  <dl>
+    <div class="ok"><dt>Works</dt><dd>Flight instruments, landing gear and VTOL, ship systems, power, fuel, weapons, decoys and noise</dd></div>
+    <div class="ok"><dt>Works</dt><dd>Shields, hull, NAV and SCM mode, FPS</dd></div>
+    <div class="ok"><dt>Works</dt><dd>On foot: health, oxygen, hunger, thirst, temperature and the air around you</dd></div>
+    <div class="ok"><dt>Works</dt><dd>Missions, the logbook, real ship and weapon names, ship specs</dd></div>
+    <div class="new"><dt>Little tried</dt><dd>Quantum travel, location and CrimeStat, the tracked contract, ping and server</dd></div>
+    <div class="no"><dt>Not sent</dt><dd>Ammunition counts and firing history: the game does not provide them</dd></div>
+  </dl>
+</section>
+
+<section id="setup">
+  <h2>Set up in four steps</h2>
+  <ol class="steps">
+    <li><h3>Install the app</h3><p>Run the setup file. The app is not signed, so Windows may warn you: <b>More info</b>, then <b>Run anyway</b>.</p></li>
+    <li><h3>Turn on the telemetry</h3><p>In the game's options, under <b>Local Services</b>, turn on <b>Game Telemetry</b>. Leave the access on <b>Local Only</b>.</p></li>
+    <li><h3>Allow game actions</h3><p>Optional: <b>Game Telemetry Actions</b>, in the same place, lets a cockpit button ask the game itself instead of pressing a key.</p></li>
+    <li><h3>Enter the game</h3><p>Start Citizen Telemetry. The values arrive once your character has spawned. There is no passphrase to copy.</p></li>
+  </ol>
+  <div class="get">
+    <a class="button main" data-download="setup" href="https://github.com/sammgelfond/citizen-telemetry/releases/latest">Download for Windows</a>
+    <a class="button" href="https://github.com/sammgelfond/citizen-telemetry#get-started">Full instructions</a>
+  </div>
+</section>
+
+<section id="questions">
+  <h2>Questions</h2>
+  <div class="questions">
+    <details>
+      <summary>Is it allowed by the game?</summary>
+      <p>The app reads the telemetry the game offers in its own options, and reads some of its files without ever changing them. Cockpit buttons act only when you press them, one press for one key or one action.</p>
+      <p>A button can also be set to press several keys in a row. That may fall under CIG's rules on automation, so using it is your decision. This is an independent project: Cloud Imperium Games has not reviewed or approved it.</p>
+    </details>
+    <details>
+      <summary>What leaves my PC?</summary>
+      <p>By itself, nothing from your game. The app asks GitHub for updates and FleetYards.net for ship pictures, with nothing about you; both can be turned off.</p>
+      <p>A party sends your name and what you chose to share to its members, through the project's small server, which keeps nothing. Feedback is sent, and made public, only when you press SEND. The <a href="https://github.com/sammgelfond/citizen-telemetry#privacy-and-safety">privacy notes</a> have every detail.</p>
+    </details>
+    <details>
+      <summary>The dashboard stays empty. What now?</summary>
+      <p>Check that Game Telemetry is on in the game, that the app is version 2.0.0 or later, and that your character has spawned. The <a href="https://github.com/sammgelfond/citizen-telemetry#troubleshooting">troubleshooting list</a> covers the rest.</p>
+    </details>
+    <details>
+      <summary>Does it cost anything?</summary>
+      <p>No, and there are no paid features. If it makes your flights better, you can <a href="https://ko-fi.com/sammgelfond">buy me a coffee on Ko-fi</a>.</p>
+      <p>The source code is public, but the app is not open source: you may use it and change it for non-commercial purposes, as the <a href="https://github.com/sammgelfond/citizen-telemetry/blob/main/LICENSE">license</a> explains.</p>
+    </details>
+    <details>
+      <summary>How does it update?</summary>
+      <p>It finds new versions by itself, checks the download, then shows INSTALL &amp; RESTART. Nothing is installed until you click, and your panels and settings are kept.</p>
+    </details>
+    <details>
+      <summary>I found a bug, or I have an idea</summary>
+      <p>Press FEEDBACK in the app (no account needed; your message is public), or <a href="https://github.com/sammgelfond/citizen-telemetry/issues/new/choose">open an issue on GitHub</a>.</p>
+    </details>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <nav aria-label="Project">
+    <a href="https://github.com/sammgelfond/citizen-telemetry/blob/main/CHANGELOG.md">What's new</a>
+    <a href="https://github.com/sammgelfond/citizen-telemetry/blob/main/ROADMAP.md">Roadmap</a>
+    <a href="https://github.com/sammgelfond/citizen-telemetry/discussions/categories/panels">Shared panels</a>
+    <a href="https://github.com/sammgelfond/citizen-telemetry/blob/main/README.fr.md" lang="fr" hreflang="fr">En français</a>
+    <a href="https://ko-fi.com/sammgelfond">Ko-fi</a>
+  </nav>
+  <p>Ship pictures: <a href="https://fleetyards.net">FleetYards.net</a>. Mission database: <a href="https://scmdb.net">SCMDB</a>, by Krovax. Voices made with <a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro</a>. <a href="https://github.com/sammgelfond/citizen-telemetry/blob/main/THIRD_PARTY_NOTICES.md">Licenses</a>.</p>
+  <p>Unofficial fan project, not affiliated with Cloud Imperium Games. Star Citizen is a trademark of Cloud Imperium Rights LLC. This page has no cookies and no trackers.</p>
+</footer>
+
+</body>
+</html>

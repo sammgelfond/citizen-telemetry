@@ -21,6 +21,8 @@ From `stream-deck/`: `node --test`, then `node build.mjs` (the plugin of the Str
 From `src-tauri/`: `cargo test`, `cargo build --release` (after the web build and the plugin's: `web/dist` and
 `stream-deck/dist` go into the .exe, and are not committed here; without the plugin, nothing compiles). Cargo may be missing from Git Bash's PATH: `~/.cargo/bin`.
 
+`site/`: the app's page on GitHub Pages, plain HTML, put online by `.github/workflows/pages.yml` (see `site/README.md`).
+
 To try the app while working on it, `cargo build --profile quick` is much faster (`target/quick`).
 
 Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .exe, the zip, the installer), then

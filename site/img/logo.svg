@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Citizen Telemetry</title>
+  <rect width="256" height="256" rx="53.76" fill="#3a3b34"/>
+  <rect x="8.96" y="8.96" width="238.08" height="238.08" rx="47.62" fill="#1a1b18"/>
+  <g fill="none" stroke-width="12.80">
+    <path d="M204.66 107.46A79.36 79.36 0 1 0 71.88 184.12" stroke="#d3b77f"/>
+    <path d="M184.12 184.12A79.36 79.36 0 0 0 204.66 107.46" stroke="#73c9a4"/>
+  </g>
+  <g stroke="#d3b77f" stroke-width="6.40">
+    <path d="M164.20 164.20L173.25 173.25"/><path d="M179.20 128.00L192.00 128.00"/><path d="M164.20 91.80L173.25 82.75"/><path d="M128.00 76.80L128.00 64.00"/><path d="M91.80 91.80L82.75 82.75"/><path d="M76.80 128.00L64.00 128.00"/><path d="M91.80 164.20L82.75 173.25"/>
+  </g>
+  <path d="M129.90 137.14L172.02 68.20L169.14 66.18L118.76 129.34Z" fill="#f0d7a2"/>
+  <circle cx="128.0" cy="128.0" r="14.08" fill="#f0d7a2"/>
+</svg>

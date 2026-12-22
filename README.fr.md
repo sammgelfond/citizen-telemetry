@@ -4,7 +4,7 @@
 
 **Tableau de bord en direct et panneaux de cockpit pour Star Citizen, sur votre PC et votre téléphone.**
 
-[English](README.md) · [Français](README.fr.md) · [Feuille de route](ROADMAP.md) · [![Telemetry: LIVE 5.0 active](https://img.shields.io/badge/Telemetry%20%C2%B7%20LIVE%205.0-ACTIVE-2ea043)](ROADMAP.md#telemetry-status) · [Outil de voix](https://github.com/sammgelfond/citizen-telemetry-voices) · [![Me soutenir sur Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
+[English](README.md) · [Français](README.fr.md) · [Site](https://sammgelfond.github.io/citizen-telemetry/) · [Feuille de route](ROADMAP.md) · [![Telemetry: LIVE 5.0 active](https://img.shields.io/badge/Telemetry%20%C2%B7%20LIVE%205.0-ACTIVE-2ea043)](ROADMAP.md#telemetry-status) · [Outil de voix](https://github.com/sammgelfond/citizen-telemetry-voices) · [![Me soutenir sur Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
 
 [![Voir la vidéo : Citizen Telemetry en 48 secondes](screenshots/video.png)](https://youtu.be/uQ0nOKeJuWk)
 

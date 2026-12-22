@@ -72,7 +72,6 @@ A party by code in the new **SOCIAL** tab, scmdb.net live from the LOGBOOK, and 
 | **Stream Deck** | A plugin to put your cockpit buttons on a Stream Deck. |
 | **OBS overlay** | A source to show a HUD in your streams. |
 | **RGB lights** | Lighting (iCUE, VIRPIL…) that reacts to your alert rules. |
-| **App website** | A simple page for the app, with the download button. |
 | **Online backup and gallery** | Back up your panels, HUDs and alerts online, and share panels with other players. |
 
 ## 🚫 Not planned
