@@ -6,7 +6,9 @@
 
 [English](README.md) · [Français](README.fr.md) · [Roadmap](ROADMAP.md) · [![Telemetry: LIVE 5.0 active](https://img.shields.io/badge/Telemetry%20%C2%B7%20LIVE%205.0-ACTIVE-2ea043)](ROADMAP.md#telemetry-status) · [Voices tool](https://github.com/sammgelfond/citizen-telemetry-voices) · [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
 
-https://github.com/user-attachments/assets/35ad87e8-4510-4528-97db-61b1f9aa054d
+[![Watch the video: Citizen Telemetry in 48 seconds](screenshots/video.png)](https://youtu.be/uQ0nOKeJuWk)
+
+**[▶ Watch the video (48 seconds, with sound)](https://youtu.be/uQ0nOKeJuWk)**
 
 View your ship, flight instruments, shields, systems, weapons, and more in a local desktop app. Written in Rust (Tauri), it receives the game's telemetry over gRPC; the Svelte dashboard runs inside a native window.
 
