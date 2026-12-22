@@ -17,7 +17,7 @@ use axum::{
 use serde_json::{Value, json};
 
 use crate::{
-    game,
+    game, rewards,
     server::{Body, Shared, error, read_error},
     settings,
     updates::parse_version,
@@ -59,6 +59,8 @@ pub struct Preferences {
     pub session_end: bool,
     /// The tips not closed yet.
     pub tips: Vec<&'static str>,
+    /// LOGBOOK → BLUEPRINTS: the names of those the player wants.
+    pub wanted: Vec<String>,
 }
 
 impl Preferences {
@@ -78,6 +80,7 @@ impl Preferences {
             news_seen: load_news(folder, new_player),
             session_end: on(SESSION_END, "enabled"),
             tips: load_tips(folder, new_player),
+            wanted: rewards::load_wanted(folder),
         }
     }
 }

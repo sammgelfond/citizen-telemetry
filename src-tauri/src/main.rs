@@ -31,6 +31,7 @@ mod party;
 mod phone;
 mod preferences;
 mod press;
+mod rewards;
 mod schema;
 mod scmdb;
 mod server;

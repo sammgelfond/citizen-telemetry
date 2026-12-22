@@ -32,14 +32,16 @@ use crate::{
     logbook::ship_class,
     missions::one_line,
     p4k::{self, Checked},
+    rewards::{Rewards, Sources},
     server::{Failure, Shared},
     settings,
 };
 
 /// Bump when the reading or the cleaning of a text changes: what is kept is then made again.
-const READER_VERSION: u64 = 3;
+const READER_VERSION: u64 = 5;
 const MAX_DESCRIPTION: usize = 4000;
 const MAX_NAME: usize = 80;
+const MAX_TITLE: usize = 120;
 const ENTITY: &str = "EntityClassDefinition";
 const MAX_LOADOUT_DEPTH: usize = 6;
 
@@ -76,6 +78,8 @@ pub struct Tables {
     ships: HashMap<String, Value>,
     /// By name; one entry when several blueprints make items of the same name.
     pub blueprints: Vec<Blueprint>,
+    /// The missions that give them.
+    pub sources: Sources,
     /// Outposts and cities (true), stations (false), by name in lower case.
     places: HashMap<String, bool>,
     problem: Option<String>,
@@ -129,6 +133,12 @@ fn clean_text(text: &str, limit: usize) -> String {
     let mut lines: Vec<String> = text.split('\n').map(one_line).collect();
     lines.dedup_by(|line, before| line.is_empty() && before.is_empty());
     cut(lines.join("\n").trim().to_owned(), limit)
+}
+
+/// A one-line text with "…" for what the game fills in.
+pub fn with_gaps(text: &str) -> String {
+    static GAP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"~\w+\([^)]*\)").expect("a valid pattern"));
+    clean_text(&GAP.replace_all(text, "…").replace("\\n", " "), MAX_TITLE)
 }
 
 /// A one-line name, or None for a placeholder.
@@ -384,6 +394,7 @@ impl<'a> Entities<'a> {
 
 /// A blueprint as the database says it: the key of its item's name, the item's type, given by a mission.
 struct BlueprintKeys {
+    record: Instance,
     name: String,
     kind: String,
     missions: bool,
@@ -408,7 +419,7 @@ impl Entities<'_> {
             let Some((name, _)) = self.name_keys(item)? else { continue };
             let definition = self.follow(self.component(item, "SAttachableComponentParams")?, &["AttachDef"])?;
             let kind = self.text(definition, "Type")?.unwrap_or_default();
-            found.push(BlueprintKeys { name, kind, missions: given.contains(&record) });
+            found.push(BlueprintKeys { record, name, kind, missions: given.contains(&record) });
         }
         Ok(found)
     }
@@ -498,6 +509,11 @@ impl Tables {
                 Vec::new()
             }
         };
+        let makes = blueprints.iter().map(|blueprint| (blueprint.record, blueprint.name.clone())).collect();
+        let rewards = Rewards::read(&forge, &makes).unwrap_or_else(|problem| {
+            problems.push(problem);
+            Rewards::default()
+        });
         let places = places(&forge).unwrap_or_else(|problem| {
             problems.push(problem);
             Vec::new()
@@ -510,6 +526,7 @@ impl Tables {
         wanted.extend(ships.values().flat_map(|ship| [ship.career.clone(), ship.role.clone()]));
         wanted.extend(blueprints.iter().map(|blueprint| blueprint.name.clone()));
         wanted.extend(places.iter().map(|(key, _)| key.clone()));
+        wanted.extend(rewards.keys().cloned());
         wanted.remove("");
         let labels = labels(texts, &wanted);
         let text = |key: &str| labels.get(key).and_then(|text| label(text));
@@ -542,6 +559,7 @@ impl Tables {
         Ok(Self {
             places: kinds.into_iter().filter_map(|(name, ground)| Some((name, ground?))).collect(),
             blueprints: made,
+            sources: rewards.sources(|key| labels.get(key).cloned(), text),
             briefs: contracts.iter().filter_map(|(id, contract)| Some((id.clone(), contract.brief(&labels)?))).collect(),
             names: names.into_iter().filter_map(name).collect(),
             ships: ships.into_iter().filter_map(ship).collect(),
@@ -559,6 +577,7 @@ impl Tables {
             "names": names.collect::<Map<_, _>>(),
             "specs": self.ships,
             "blueprints": self.blueprints.iter().map(|blueprint| json!([blueprint.name, blueprint.kind, blueprint.missions])).collect::<Vec<_>>(),
+            "sources": self.sources.to_json(),
             "places": self.places,
             "problem": self.problem,
         })
@@ -585,6 +604,7 @@ impl Tables {
                 .iter()
                 .filter_map(|item| Some(Blueprint { name: text(&item[0])?, kind: text(&item[1])?, missions: item[2].as_bool()? }))
                 .collect(),
+            sources: Sources::from_json(&data["sources"])?,
             places: data["places"].as_object()?.iter().filter_map(|(name, ground)| Some((name.clone(), ground.as_bool()?))).collect(),
             problem: data["problem"].as_str().map(str::to_owned),
         })
@@ -792,7 +812,7 @@ pub fn routes() -> Router<Shared> {
 }
 
 /// The blueprints of a branch's game: the one asked for, else the one followed, else LIVE, else the first one there.
-/// `reading` while its database is read: ask again a moment later.
+/// `sources`: the missions that give them. `reading` while its database is read: ask again a moment later.
 pub async fn get_blueprints(State(app): State<Shared>, Query(asked): Query<HashMap<String, String>>) -> Json<Value> {
     let folders = game::folders(&app.folder);
     let installed: Vec<(&str, PathBuf)> = BRANCHES
@@ -811,12 +831,14 @@ pub async fn get_blueprints(State(app): State<Shared>, Query(asked): Query<HashM
     let blueprints = tables.as_ref().and_then(Option::as_ref).map_or_else(Vec::new, |tables| {
         tables.blueprints.iter().map(|blueprint| json!({"name": blueprint.name, "kind": blueprint.kind, "missions": blueprint.missions})).collect()
     });
+    let sources = tables.as_ref().and_then(Option::as_ref).map_or_else(Vec::new, |tables| tables.sources.list.clone());
     Json(json!({
         "branches": installed.iter().map(|(name, _)| name).collect::<Vec<_>>(),
         "branch": chosen.map(|(name, _)| name),
         "version": chosen.and_then(|(_, branch)| p4k::version(branch)),
         "reading": matches!(tables, Some(None)),
         "blueprints": blueprints,
+        "sources": sources,
     }))
 }
 
@@ -910,6 +932,8 @@ mod tests {
         let tables = load(&branch(&root, &case), &root, false).unwrap();
         let view = |tables: &Tables| tables.blueprints.iter().map(|found| json!([found.name, found.kind, found.missions])).collect::<Vec<_>>();
         assert_eq!(json!(view(&tables)), case["blueprints"]);
+        assert_eq!(json!(tables.sources.list), case["sources"]);
+        assert_eq!(json!(tables.sources.by_contract), case["byContract"]);
         assert_eq!(tables.problem, None);
         assert_eq!(load(&root.join("LIVE"), &root, false).unwrap(), tables, "kept as it is");
         fs::remove_dir_all(root).unwrap();
@@ -942,6 +966,29 @@ mod tests {
             assert_eq!(tables.place_kind(place), None, "{place}");
         }
         assert!(tables.places.len() > 300, "{}", tables.places.len());
+    }
+
+    /// `CT_REAL_GAME=<…/LIVE> cargo test the_real_missions -- --ignored`
+    #[test]
+    #[ignore = "reads the installed game"]
+    fn the_real_missions_give_blueprints() {
+        let Some(branch) = std::env::var_os("CT_REAL_GAME").map(PathBuf::from) else { return };
+        let (database, texts) = p4k::read_database(&branch).unwrap();
+        let tables = Tables::read(&database, &texts).unwrap();
+        assert_eq!(tables.problem, None);
+        let list = &tables.sources.list;
+        let named = |source: &Value| source["blueprints"].as_array().unwrap().iter().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>();
+        let given: HashSet<String> = list.iter().flat_map(named).collect();
+        let known: HashSet<&str> = tables.blueprints.iter().filter(|found| found.missions).map(|found| &*found.name).collect();
+        assert!(given.iter().all(|name| known.contains(name.as_str())));
+        assert!(given.len() > 500 && tables.sources.by_contract.len() > 500, "{} {}", given.len(), tables.sources.by_contract.len());
+        println!("{} blueprints, {} sources, {} contracts, {} bytes", given.len(), list.len(), tables.sources.by_contract.len(), json!(list).to_string().len());
+        // The same mission gives something else in each region of Pyro.
+        let orders: Vec<_> = list.iter().filter(|source| source["missions"].as_array().unwrap().iter().any(|mission| mission["title"] == "Kill Order")).collect();
+        assert!(orders.len() >= 4 && orders.iter().all(|source| source["client"] == "Headhunters" && source["areas"][0]["systems"] == json!(["Pyro"])));
+        if let Ok(path) = std::env::var("CT_SOURCES") {
+            fs::write(path, json!({"blueprints": tables.blueprints.iter().map(|found| json!([found.name, found.kind, found.missions])).collect::<Vec<_>>(), "sources": list}).to_string()).unwrap();
+        }
     }
 
     #[test]

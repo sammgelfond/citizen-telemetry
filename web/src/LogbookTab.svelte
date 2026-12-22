@@ -38,7 +38,9 @@
   let {
     status,
     canEdit,
-    scmdb
+    scmdb,
+    wanted,
+    system
   }: {
     /** The state's `logbook`: its revision says when to fetch it again. */
     status: LogbookStatus | null;
@@ -46,6 +48,10 @@
     canEdit: boolean;
     /** The connection to scmdb.net; null on the phone. */
     scmdb: ScmdbState | null;
+    /** The names of the blueprints the player wants. */
+    wanted: readonly string[];
+    /** The star system the player is in, when the game says it. */
+    system: string | null;
   } = $props();
 
   // Fetched again when the revision changes, at most this often (the live session changes a lot).
@@ -229,7 +235,7 @@
   {#if loadError}<p class="logbook-error" role="alert">{loadError}</p>{/if}
 
   {#if page === "blueprints"}
-    <BlueprintsView sessions={all} />
+    <BlueprintsView sessions={all} {wanted} {system} {canEdit} />
   {:else}
   {#if all.length > 0}
     <div class="logbook-filters" role="group" aria-label="Sessions shown">

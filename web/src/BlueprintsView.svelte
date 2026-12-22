@@ -1,10 +1,28 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { blueprintView, ownedOn, parseGameBlueprints, type GameBlueprints } from "./blueprints";
+  import { SvelteSet } from "svelte/reactivity";
+  import BlueprintSources from "./BlueprintSources.svelte";
+  import { blueprintIndex, blueprintView, isIn, missionsText, ownedOn, parseGameBlueprints, systemsOf, type GameBlueprints, type WantedBlueprint } from "./blueprints";
   import type { LogbookSession } from "./logbook";
 
-  /** LOGBOOK → BLUEPRINTS: those received, from the logbook, and those the missions can still give, from the game. */
-  let { sessions }: { sessions: readonly LogbookSession[] } = $props();
+  /**
+   * LOGBOOK → BLUEPRINTS: those the player wants, with the missions that give them, those received (from the logbook),
+   * and those the missions can still give (from the game's files).
+   */
+  let {
+    sessions,
+    wanted,
+    system,
+    canEdit
+  }: {
+    sessions: readonly LogbookSession[];
+    /** The names of those the player wants. */
+    wanted: readonly string[];
+    /** The star system the player is in, when the game says it. */
+    system: string | null;
+    /** The PC picks the wanted ones; the phone only shows them. */
+    canEdit: boolean;
+  } = $props();
 
   const READING_RETRY_MS = 2500;
 
@@ -35,10 +53,68 @@
   });
 
   const owned = $derived(ownedOn(sessions, branch));
-  const view = $derived(blueprintView(owned, game?.blueprints ?? [], words));
+  const NOTHING = { blueprints: [], sources: [] };
+  const index = $derived(blueprintIndex(game ?? NOTHING));
+  /** WHERE: only what this system's missions give; null for everywhere. */
+  let where = $state<string | null>(null);
+  const view = $derived(blueprintView(owned, game ?? NOTHING, index, { words, system: where, wanted }));
+  const systems = $derived(systemsOf(game?.sources ?? []));
+  const isHere = (blueprint: WantedBlueprint) => system !== null && isIn(blueprint.sources, system);
+  /** What the player can go for where they are, first. */
+  const wantedShown = $derived([...view.wanted].sort((a, b) => Number(isHere(b)) - Number(isHere(a))));
+  /** The groups and the blueprints opened: the others are not drawn, there are hundreds. */
+  const open = new SvelteSet<string>();
+  let saveError = $state("");
+
+  const flip = (id: string) => (open.has(id) ? open.delete(id) : open.add(id));
+
+  async function want(name: string, on: boolean) {
+    saveError = "";
+    try {
+      const response = await fetch("/api/blueprints/wanted", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, wanted: on }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : `Request failed (${response.status}).`);
+    } catch (problem) {
+      saveError = problem instanceof Error ? problem.message : String(problem);
+    }
+  }
+  /** "96 OF 757" while the search or the place hides some. */
+  const count = (shown: number, all: number) => (shown === all ? `${all}` : `${shown} OF ${all}`);
+  const missingShown = $derived(view.missing.reduce((sum, { blueprints }) => sum + blueprints.length, 0));
   const searching = $derived(words.trim().length > 0);
   const shortDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 </script>
+
+{#snippet row(blueprint: WantedBlueprint, on: boolean)}
+  {@const id = `blueprint ${blueprint.name}`}
+  <li class="row" class:on>
+    <div class="line">
+      {#if canEdit}
+        <button class="star" class:on aria-pressed={on} aria-label={`I want ${blueprint.name}`} title={on ? "No longer wanted" : "I want this one"} onclick={() => void want(blueprint.name, !on)}>{on ? "★" : "☆"}</button>
+      {/if}
+      <button class="open" aria-expanded={open.has(id)} onclick={() => flip(id)}>
+        <strong>{blueprint.name}</strong>
+        {#if on && blueprint.kind}<small>{blueprint.kind}</small>{/if}
+        <small class="sum">{#if isHere(blueprint)}<b title="A mission of the system you are in gives it">HERE</b>{" · "}{/if}{missionsText(blueprint.sources)}</small>
+        <span class="chevron" aria-hidden="true">›</span>
+      </button>
+    </div>
+    {#if open.has(id)}<BlueprintSources sources={blueprint.sources} here={where ?? system} />{/if}
+  </li>
+{/snippet}
+
+{#snippet group(title: string, blueprints: WantedBlueprint[], always: boolean)}
+  {@const id = `group ${title}`}
+  {@const shown = always || open.has(id)}
+  <div class="group">
+    <button class="group-title" aria-expanded={shown} disabled={always} onclick={() => flip(id)}><span>{title}</span><small>{blueprints.length}</small></button>
+    {#if shown}
+      <ul class="rows">
+        {#each blueprints as blueprint (blueprint.name)}{@render row(blueprint, false)}{/each}
+      </ul>
+    {/if}
+  </div>
+{/snippet}
 
 <section class="blueprints" aria-label="Blueprints">
   <div class="blueprint-tools">
@@ -56,15 +132,39 @@
         <b>{owned.length}</b> RECEIVED
       {/if}
     </p>
+    {#if systems.length}
+      <div class="where">
+        WHERE
+        <div class="branch-switch" role="radiogroup" aria-label="Show the missions of">
+          <button role="radio" aria-checked={where === null} class:active={where === null} onclick={() => (where = null)}>ALL</button>
+          {#each systems as name (name)}
+            <button role="radio" aria-checked={where === name} class:active={where === name} title={name === system ? "You are here" : undefined} onclick={() => (where = name)}>{name.toUpperCase()}{#if name === system}<i class="here"></i>{/if}</button>
+          {/each}
+        </div>
+      </div>
+    {/if}
     <input
       class="find"
       type="search"
-      aria-label="Find a blueprint or a kind of item"
-      placeholder="FIND A BLUEPRINT…"
+      aria-label="Find a blueprint, a kind of item, a mission, a client or a place"
+      placeholder="FIND A BLUEPRINT, A MISSION…"
       bind:value={words}
     />
   </div>
-  {#if loadError}<p class="note error" role="alert">{loadError}</p>{/if}
+  {#if loadError || saveError}<p class="note error" role="alert">{loadError || saveError}</p>{/if}
+
+  {#if game?.blueprints.length && (canEdit || view.wantedCount)}
+    <section class="wanted" aria-label="Wanted">
+      <h3>★ WANTED <small>{count(wantedShown.length, view.wantedCount)}</small></h3>
+      {#if wantedShown.length}
+        <ul class="rows">
+          {#each wantedShown as blueprint (blueprint.name)}{@render row(blueprint, true)}{/each}
+        </ul>
+      {:else}
+        <p class="note">{view.wantedCount ? "None of them here." : "Click a ☆ below: the missions that give the blueprint, their place and their rank show up here."}</p>
+      {/if}
+    </section>
+  {/if}
 
   <div class="columns">
     <section class="column" aria-label="Received">
@@ -84,28 +184,23 @@
     </section>
 
     <section class="column" aria-label="Still to get">
-      <h3>STILL TO GET <small>{view.missingCount}</small></h3>
+      <h3>STILL TO GET <small>{count(missingShown, view.missingCount)}</small></h3>
       {#if game?.reading}
         <p class="note">READING THE GAME'S FILES…</p>
       {:else if game && !game.blueprints.length}
         <p class="note">{game.branch ? "The game's files hold no blueprint this app can read." : "Star Citizen was not found on this PC."}</p>
-      {:else if view.missing.length}
-        {#each view.missing as group (group.kind)}
-          <details class="group" open={searching || view.missing.length === 1}>
-            <summary><span>{group.kind.toUpperCase()}</span><small>{group.names.length}</small></summary>
-            <ul>
-              {#each group.names as name (name)}<li>{name}</li>{/each}
-            </ul>
-          </details>
-        {/each}
+      {:else if view.missing.length || view.unknown.length}
+        {#each view.missing as { kind, blueprints } (kind)}{@render group(kind.toUpperCase(), blueprints, searching || view.missing.length === 1)}{/each}
+        {#if view.unknown.length}{@render group("NO KNOWN MISSION NOW", view.unknown, searching)}{/if}
       {:else if game}
-        <p class="note">{searching ? "None matches." : "You have every blueprint the missions give."}</p>
+        <p class="note">{searching || where ? "None matches." : "You have every blueprint the missions give."}</p>
       {/if}
     </section>
   </div>
   <p class="footnote">
-    Still to get: the blueprints the game's missions can give, read from its files. Some come in other ways and are not
-    listed. Received: read from the game's logs, with the game in English.
+    Missions, places and ranks are read from the game's files: they do not say which missions are offered right now. A
+    mission gives one of several blueprints, not always the one you want. Received: read from the game's logs, with the
+    game in English.
   </p>
 </section>
 
@@ -164,7 +259,6 @@
   .find {
     flex: 0 1 260px;
     min-width: 0;
-    margin-left: auto;
     padding: 5px 10px;
     border: 1px solid var(--edge);
     border-radius: calc(4px * var(--round));
@@ -201,7 +295,7 @@
   }
 
   h3 small,
-  summary small {
+  .group-title small {
     color: var(--muted);
   }
 
@@ -239,21 +333,158 @@
     border-top: 1px solid var(--edge-soft);
   }
 
-  summary {
+  .group-title {
     display: flex;
     justify-content: space-between;
     gap: 8px;
+    width: 100%;
     padding: 6px 0;
+    border: 0;
+    background: none;
     color: var(--text);
     font: 600 0.64rem var(--font-mono);
     letter-spacing: 0.08em;
     cursor: pointer;
   }
 
-  .group ul {
-    padding: 0 0 8px 12px;
+  .group-title:disabled {
+    cursor: default;
+  }
+
+  .group .rows {
+    padding-bottom: 8px;
+  }
+
+  .wanted {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px 14px 14px;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--edge));
+    border-left: 3px solid var(--accent);
+    border-radius: calc(5px * var(--round));
+    background: color-mix(in srgb, var(--accent) 5%, var(--panel));
+  }
+
+  .wanted h3 {
+    color: var(--accent-bright);
+    font-size: 0.72rem;
+  }
+
+  .wanted .rows {
+    gap: 6px;
+  }
+
+  .where {
+    display: flex;
+    margin-left: auto;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font: 600 0.62rem var(--font-mono);
+    letter-spacing: 0.08em;
+  }
+
+  .here {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-left: 6px;
+    border-radius: 50%;
+    background: var(--signal);
+    vertical-align: 1px;
+  }
+
+  .row {
+    min-width: 0;
+  }
+
+  .row.on {
+    border: 1px solid var(--edge-soft);
+    border-radius: calc(5px * var(--round));
+    background: color-mix(in srgb, var(--background) 30%, var(--panel));
+  }
+
+  .line {
+    display: flex;
+    align-items: center;
+  }
+
+  .star {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: 400 1.05rem/1 "Segoe UI Symbol", sans-serif;
+    cursor: pointer;
+  }
+
+  .star:hover,
+  .star.on {
+    color: var(--accent-bright);
+  }
+
+  .open {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    padding: 6px 10px 6px 4px;
+    border: 0;
+    background: none;
     color: var(--text);
-    font-size: 0.8rem;
+    font: 400 0.84rem var(--font-ui);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .open:hover strong {
+    color: var(--accent-bright);
+  }
+
+  .open strong {
+    min-width: 0;
+    font-weight: 400;
+  }
+
+  .on .open strong {
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+
+  .open small {
+    color: var(--muted);
+    font: 600 0.62rem var(--font-mono);
+    letter-spacing: 0.04em;
+  }
+
+  .open .sum {
+    margin-left: auto;
+    text-align: right;
+  }
+
+  .sum b {
+    color: var(--signal);
+  }
+
+  .chevron {
+    color: var(--muted);
+    font: 600 0.7rem var(--font-mono);
+  }
+
+  .open[aria-expanded="true"] .chevron {
+    transform: rotate(90deg);
+  }
+
+  .star:focus-visible,
+  .open:focus-visible,
+  .group-title:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 
   .note,

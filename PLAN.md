@@ -91,6 +91,11 @@ The Python app stays the one players get until the Rust one does everything it d
 - [ ] 16. 2.3.0: fixes, and five themes redone (the user's choice from pictures, 2026-12-22): SALVAGE, STRIKE, HAULER,
       PRESTIGE (dark now), and CRIMSON in STARLINER's place (a saved STARLINER becomes CRIMSON). At the release: say it in
       `CHANGELOG.md` and the WHAT'S NEW recap.
+- [ ] 17. WANTED BLUEPRINTS (the user's go, 2026-12-22):
+  - [x] The missions, places and ranks read from the game's files (`rewards.rs`).
+  - [x] The WANTED screen in LOGBOOK → BLUEPRINTS. The user still has to try it.
+  - [ ] When a mission is accepted: a notice and a sound if it can give a wanted one; what it can give on the MISSIONS card.
+  - [ ] The phone, the last checks, `CHANGELOG.md` and the WHAT'S NEW recap.
 
 ## The interface of 2.1.0
 

@@ -50,7 +50,7 @@ use crate::{
     phone::{self, FromPhone, PhoneAccess},
     preferences::{self, Preferences},
     press::{self, Running},
-    schema,
+    rewards, schema,
     scmdb::{self, Scmdb},
     settings::{self, View},
     ship_images::{self, ShipImages},
@@ -192,6 +192,7 @@ impl Live {
             "whatsNewSeen": self.preferences.news_seen,
             "sessionEnd": self.preferences.session_end,
             "tips": self.preferences.tips,
+            "wantedBlueprints": self.preferences.wanted,
             "animations": self.preferences.animations,
             "missions": *missions::with_tracked_contract(&self.missions, &self.values),
             "injuries": injuries::view(&self.injuries, &self.injuries_cleared),
@@ -861,6 +862,7 @@ pub fn router(app: Shared) -> Router {
         .merge(windows::routes())
         .merge(injuries::routes())
         .merge(logbook::routes())
+        .merge(rewards::routes())
         .merge(game_tables::routes())
         .merge(ship_images::routes())
         .merge(phone::pc_routes())

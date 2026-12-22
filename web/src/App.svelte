@@ -116,6 +116,8 @@
   import FlightSettingsPanel from "./FlightSettingsPanel.svelte";
   import ShipPanel from "./ShipPanel.svelte";
   import ShipShieldsPanel from "./ShipShieldsPanel.svelte";
+  import { parseWanted } from "./blueprints";
+  import { systemNamed } from "./partyMap";
   import LogbookTab from "./LogbookTab.svelte";
   import SocialTab from "./SocialTab.svelte";
   import HudsTab from "./HudsTab.svelte";
@@ -483,6 +485,7 @@
   let newsKnown = false;
   /** TIPS: the tabs whose tip was not closed yet. */
   let tips: TipId[] = [];
+  let wantedBlueprints: string[] = [];
   let tipsSaving = 0;
   /** The summary when the game quits (SETTINGS → GAME), and whether it shows now. */
   let sessionEndEnabled = true;
@@ -917,6 +920,7 @@
   }
 
   $: updateNotice = clientMode === "pc" && !detachedView ? updateBanner(update, updateDismissed) : null;
+  $: hereSystem = systemNamed(String(values["actor.state.location.hierarchy.0.display_name"] ?? ""))?.name ?? null;
   $: tip = clientMode === "pc" && !shownTabDetached ? (tips.find((id) => id === activeTab) ?? null) : null;
   $: telemetryNotice = clientMode === "pc" && !detachedView ? newTelemetryNotice(telemetrySchema) : null;
 
@@ -1050,6 +1054,8 @@
           news = unseenRecaps(typeof message.whatsNewSeen === "string" ? message.whatsNewSeen : null);
         }
         if (sessionEndSaving === 0) sessionEndEnabled = message.sessionEnd !== false;
+        const nextWanted = parseWanted(message.wantedBlueprints);
+        if (differs(wantedBlueprints, nextWanted)) wantedBlueprints = nextWanted;
         const nextTips = parseTips(message.tips);
         if (tipsSaving === 0 && differs(tips, nextTips)) tips = nextTips;
         if (animationsSaving === 0 && typeof message.animations === "boolean" && message.animations !== animationsEnabled) showAnimations(message.animations);
@@ -2987,7 +2993,7 @@
     </div>
     </div>
   {:else if activeTab === "logbook"}
-    <LogbookTab status={logbookStatus} canEdit={!isPhone} scmdb={isPhone ? null : scmdb} />
+    <LogbookTab status={logbookStatus} canEdit={!isPhone} scmdb={isPhone ? null : scmdb} wanted={wantedBlueprints} system={hereSystem} />
   {:else if activeTab === "social" && !isPhone}
     <SocialTab status={socialStatus} shipImages={shipImagesEnabled} {shipImagesCleared} />
   {:else if activeTab === "huds" && !isPhone}
