@@ -130,7 +130,7 @@
   import ActivityPanel from "./ActivityPanel.svelte";
   import MissionPanel from "./MissionPanel.svelte";
   import { parseInjuries, type BodyPart, type Injury } from "./injuries";
-  import { NO_MISSIONS, parseMissions, type MissionsState } from "./missions";
+  import { NO_MISSIONS, parseMissions, wantedNews, type MissionsState, type WantedNews } from "./missions";
   import { gameStatus, performanceParts, SHOWN_PATHS } from "./gameState";
   import { parseItemNames, type ItemNames } from "./weapons";
   import { parseShipSpecs, specsFor, type ShipSpecs } from "./shipSpecs";
@@ -486,6 +486,14 @@
   /** TIPS: the tabs whose tip was not closed yet. */
   let tips: TipId[] = [];
   let wantedBlueprints: string[] = [];
+  let wantedSound = true;
+  let wantedSoundSaving = 0;
+  /** The missions just accepted that can give a wanted blueprint, until closed or ended, and the wanted ones just
+   * received, until closed; then all those looked at. */
+  let wantedStrips: WantedNews[] = [];
+  const wantedChecked = new Set<string>();
+  /** SEE: the LOGBOOK opens on its BLUEPRINTS. */
+  let logbookPage: "sessions" | "blueprints" = "sessions";
   let tipsSaving = 0;
   /** The summary when the game quits (SETTINGS → GAME), and whether it shows now. */
   let sessionEndEnabled = true;
@@ -1056,6 +1064,7 @@
         if (sessionEndSaving === 0) sessionEndEnabled = message.sessionEnd !== false;
         const nextWanted = parseWanted(message.wantedBlueprints);
         if (differs(wantedBlueprints, nextWanted)) wantedBlueprints = nextWanted;
+        if (wantedSoundSaving === 0) wantedSound = message.wantedSound !== false;
         const nextTips = parseTips(message.tips);
         if (tipsSaving === 0 && differs(tips, nextTips)) tips = nextTips;
         if (animationsSaving === 0 && typeof message.animations === "boolean" && message.animations !== animationsEnabled) showAnimations(message.animations);
@@ -1072,7 +1081,10 @@
         const missionsChanged = differs(missions, nextMissions);
         const flashes = cardFlashes(previousValues, nextValues, missions.missions, missionsChanged ? nextMissions.missions : []);
         if (flashes.length) showFlashes(flashes);
-        if (missionsChanged) missions = nextMissions;
+        if (missionsChanged) {
+          missions = nextMissions;
+          if (!isPhone && !detachedView) followWanted();
+        }
         if (!missions.available) gameSeen = false;
         else if (!missions.gameClosed) {
           gameSeen = true;
@@ -2171,6 +2183,35 @@
     sessionEndSaving -= 1;
   }
 
+  /** A mission just accepted can give a wanted blueprint, or one was received: say it, on the PC's main window only. */
+  function followWanted(): void {
+    const found = wantedNews(missions, wantedChecked, Date.now());
+    const active = new Set(missions.gameClosed ? [] : missions.missions.filter((mission) => mission.state === "active").map((mission) => mission.id));
+    const kept = wantedStrips.filter((strip) => strip.received || active.has(strip.id));
+    if (found.length || kept.length < wantedStrips.length) wantedStrips = [...kept, ...found];
+    // The game says itself that a blueprint came.
+    if (wantedSound && found.some((strip) => !strip.received)) playWantedChime();
+  }
+
+  function playWantedChime(): void {
+    voicePlayer.play({ key: "wanted-blueprint", url: null, level: "info", style: "plain", twice: true, volume: 0.8 });
+  }
+
+  /** Turned on, it is heard once. */
+  async function setWantedSound(enabled: boolean): Promise<void> {
+    wantedSound = enabled;
+    if (enabled) playWantedChime();
+    wantedSoundSaving += 1;
+    await saveChoice("/api/wanted-sound", { enabled });
+    wantedSoundSaving -= 1;
+  }
+
+  function seeWanted(id: string): void {
+    wantedStrips = wantedStrips.filter((strip) => strip.id !== id);
+    logbookPage = "blueprints";
+    activeTab = "logbook";
+  }
+
   /** CLOSE: these recaps are not shown again unasked. */
   async function closeNews(): Promise<void> {
     news = [];
@@ -2714,6 +2755,18 @@
     </section>
   {/if}
 
+  {#each wantedStrips as strip (strip.id)}
+    <section class="update-strip wanted-strip" class:received={strip.received} aria-live="polite">
+      <i aria-hidden="true">{strip.received ? "✓" : "★"}</i>
+      <div>
+        <strong>{strip.title}</strong>
+        {#if strip.detail}<small>{strip.detail}</small>{/if}
+      </div>
+      <button class="button" title="Your wanted blueprints, in the LOGBOOK" onclick={() => seeWanted(strip.id)}>SEE</button>
+      <button class="button icon-only" aria-label="Close" title="Close" onclick={() => (wantedStrips = wantedStrips.filter((one) => one.id !== strip.id))}>✕</button>
+    </section>
+  {/each}
+
   {#if telemetryNotice}
     <section class="update-strip telemetry-strip" aria-live="polite">
       <strong>◆ {telemetryNotice.title}</strong>
@@ -2993,7 +3046,7 @@
     </div>
     </div>
   {:else if activeTab === "logbook"}
-    <LogbookTab status={logbookStatus} canEdit={!isPhone} scmdb={isPhone ? null : scmdb} wanted={wantedBlueprints} system={hereSystem} />
+    <LogbookTab status={logbookStatus} canEdit={!isPhone} scmdb={isPhone ? null : scmdb} wanted={wantedBlueprints} {wantedSound} onwantedsound={(enabled) => void setWantedSound(enabled)} bind:page={logbookPage} system={hereSystem} />
   {:else if activeTab === "social" && !isPhone}
     <SocialTab status={socialStatus} shipImages={shipImagesEnabled} {shipImagesCleared} />
   {:else if activeTab === "huds" && !isPhone}

@@ -6,7 +6,10 @@
     missionTitle,
     progressText,
     recentEnd,
+    rewardNames,
+    rewardTitle,
     timeLeft,
+    wantedFrom,
     type MissionInfo,
     type MissionsState
   } from "./missions";
@@ -15,8 +18,9 @@
    * The MISSIONS card: the tracked mission in big with its objective, the other active missions,
    * and the last ended ones. Read from the game's Game.log by the server, so it works even with the
    * stream off; when the stream names the tracked contract (PTU and later), that one is tracked, with
-   * its progress and time left. `brief`: show the contract's brief under the
-   * objectives (the DASHBOARD; not the cockpit, where the card is scaled to fit its widget).
+   * its progress and time left. The blueprints a mission can give come from the game's files (rewards.rs). `brief`: show
+   * the contract's brief under the objectives, and open the list of the blueprints (the DASHBOARD; not the cockpit, where
+   * the card is scaled to fit its widget).
    */
   let { missions, brief = true }: { missions: MissionsState; brief?: boolean } = $props();
 
@@ -28,6 +32,8 @@
   });
 
   const view = $derived(missionFocus(missions));
+  /** The mission whose whole list of blueprints is open. */
+  let opened = $state<string | null>(null);
   const ended = $derived(recentEnd(missions, now));
   // The mission in the banner is not listed again under it.
   const recent = $derived(view.recent.filter((mission) => mission.id !== ended?.id));
@@ -74,6 +80,27 @@
         {#if !focus.objective}
           <p class="mission-waiting">No objective shown yet{focus.tracked ? "." : ": track it in the mobiGlas."}</p>
         {/if}
+        {#each focus.rewards ?? [] as reward, index (index)}
+          {@const names = rewardNames(reward)}
+          {@const open = brief && opened === focus.id}
+          <div class="mission-reward" class:wanted={names.first[0].wanted}>
+            <small>{rewardTitle(reward)}</small>
+            <ul>
+              {#each open ? [...names.first, ...names.others] : names.first as blueprint (blueprint.name)}
+                <li class:wanted={blueprint.wanted} class:received={blueprint.received} title={blueprint.wanted ? "You want this one" : blueprint.received ? "You have it already" : undefined}>
+                  <i>{blueprint.wanted ? "★" : blueprint.received ? "✓" : "·"}</i><span>{blueprint.name}</span>
+                </li>
+              {/each}
+            </ul>
+            {#if names.others.length}
+              {#if brief}
+                <button aria-expanded={open} onclick={() => (opened = open ? null : focus.id)}>{open ? "show less" : `and ${names.others.length} other${names.others.length > 1 ? "s" : ""} ›`}</button>
+              {:else}
+                <p>and {names.others.length} other{names.others.length > 1 ? "s" : ""}</p>
+              {/if}
+            {/if}
+          </div>
+        {/each}
         {#if brief && focus.description}
           <!-- Plain text only: line breaks kept by CSS, never read as HTML. -->
           <div class="mission-brief" aria-label="Contract brief">
@@ -96,7 +123,10 @@
         {#each view.others as mission (mission.id)}
           <li>
             <i>›</i>
-            <div><strong>{missionTitle(mission)}</strong><small>{mission.objective ?? missionKind(mission)}</small></div>
+            <div>
+              <strong>{#if wantedFrom(mission).length}<b class="mission-star" title={`Can give ${wantedFrom(mission).join(", ")}`}>★</b>{" "}{/if}{missionTitle(mission)}</strong>
+              <small>{mission.objective ?? missionKind(mission)}</small>
+            </div>
           </li>
         {/each}
       </ul>

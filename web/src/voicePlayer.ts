@@ -4,9 +4,9 @@ import type { VoiceLevel, VoiceStyle } from "./soundAlerts";
  * Plays spoken alert lines one at a time (two lines at once cannot be understood). A line already
  * waiting or being spoken is not queued again, so a repeating alert never piles up. COCKPIT CHIME
  * plays a two-tone chime first (its notes follow the line's level); RADIO filters the voice like a
- * helmet radio; `twice` says the line a second time (the player's choice). The files are made at an even loudness, so `volume` (0..1) is the only gain.
+ * helmet radio; `twice` says the line a second time (the player's choice). Without a `url`, only the chime. The files are made at an even loudness, so `volume` (0..1) is the only gain.
  */
-export type VoiceRequest = { key: string; url: string; level: VoiceLevel; style: VoiceStyle; twice: boolean; volume: number };
+export type VoiceRequest = { key: string; url: string | null; level: VoiceLevel; style: VoiceStyle; twice: boolean; volume: number };
 
 const CHIMES: Record<VoiceLevel, number[]> = { major: [880, 660], minor: [740, 740], info: [660, 880] };
 const CHIME_GAP = 0.16;
@@ -110,14 +110,15 @@ export function createVoicePlayer(onError: (message: string) => void) {
   }
 
   async function speak(request: VoiceRequest, mine: number): Promise<void> {
-    const buffer = await load(request.url);
+    const buffer = request.url === null ? null : await load(request.url);
     if (mine !== generation) return;
-    if (request.style === "chime") await chime(request.level, request.volume);
+    if (buffer && request.style === "chime") await chime(request.level, request.volume);
     if (mine !== generation) return;
-    await say(buffer, request.style, request.volume);
+    const once = () => (buffer ? say(buffer, request.style, request.volume) : chime(request.level, request.volume));
+    await once();
     if (request.twice && mine === generation) {
       await new Promise((done) => setTimeout(done, PAUSE_MS));
-      if (mine === generation) await say(buffer, request.style, request.volume);
+      if (mine === generation) await once();
     }
   }
 

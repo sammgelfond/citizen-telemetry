@@ -3,6 +3,22 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## 2.3.0 (2026-12-22)
+
+- **WANTED BLUEPRINTS.** In **LOGBOOK → BLUEPRINTS**, click the ☆ of a blueprint you want: the app shows the missions that
+  give it, for whom, where, and the reputation they ask for, read from your game's files. **WHERE** keeps one star system.
+- **Told when you accept the right mission.** A strip at the top of the app, and a chime (**♪ SOUND** turns it off), when a
+  mission you just accepted can give a blueprint you want; another strip when you receive it.
+- **MISSIONS card: what a mission can give**, with a ★ on the blueprints you want and a ✓ on those you have. Also in the
+  cockpit, the HUDs and on the phone.
+- **STREAM DECK.** Put your COCKPIT buttons and any game value on an Elgato Stream Deck: turn it on in **⚙ SETTINGS → STREAM
+  DECK**, then **INSTALL THE PLUGIN**. A key shows what the cockpit button shows. One press, one action, and only while Star
+  Citizen is in front.
+- **Themes.** SALVAGE, STRIKE, HAULER and PRESTIGE are redrawn, and **CRIMSON** (black and dark red) takes STARLINER's place.
+- **Shields: each side empties towards its middle**, so left and right look alike. They used to go opposite ways.
+- Fixed: the game's colour marks no longer show in mission titles, and on the phone the page no longer shows through the
+  tabs at the top.
+
 ## 2.2.0 (2026-12-21)
 
 - **ON FOOT STATUS: a new body.** Each part takes a colour where you are hurt, yellow to red, and all of it when your health

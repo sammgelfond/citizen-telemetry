@@ -37,6 +37,7 @@ const TEXT_SIZE: &str = "text-size.json";
 const WELCOME: &str = "welcome.json";
 const NEWS: &str = "whats-new.json";
 const SESSION_END: &str = "session-end.json";
+const WANTED_SOUND: &str = "wanted-sound.json";
 const TIPS_LEFT: &str = "tips.json";
 const KEY_CHECK: &str = "key-check.json";
 
@@ -61,6 +62,8 @@ pub struct Preferences {
     pub tips: Vec<&'static str>,
     /// LOGBOOK → BLUEPRINTS: the names of those the player wants.
     pub wanted: Vec<String>,
+    /// A chime when an accepted mission can give one of them.
+    pub wanted_sound: bool,
 }
 
 impl Preferences {
@@ -81,6 +84,7 @@ impl Preferences {
             session_end: on(SESSION_END, "enabled"),
             tips: load_tips(folder, new_player),
             wanted: rewards::load_wanted(folder),
+            wanted_sound: on(WANTED_SOUND, "enabled"),
         }
     }
 }
@@ -155,6 +159,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/welcome", post(set_welcome))
         .route("/api/whats-new", post(set_news_seen))
         .route("/api/session-end", post(set_session_end))
+        .route("/api/wanted-sound", post(set_wanted_sound))
         .route("/api/tips", post(set_tips))
         .route("/api/key-check", get(get_key_check).post(set_key_check))
         .route("/api/game-folder", get(get_game_folder).post(set_game_folder))
@@ -204,6 +209,10 @@ async fn set_news_seen(State(app): State<Shared>, Body(body): Body) -> Response 
 
 async fn set_session_end(State(app): State<Shared>, Body(body): Body) -> Response {
     set_flag(&app, &body, SESSION_END, "enabled", |preferences, on| preferences.session_end = on)
+}
+
+async fn set_wanted_sound(State(app): State<Shared>, Body(body): Body) -> Response {
+    set_flag(&app, &body, WANTED_SOUND, "enabled", |preferences, on| preferences.wanted_sound = on)
 }
 
 /// The tips still to show.

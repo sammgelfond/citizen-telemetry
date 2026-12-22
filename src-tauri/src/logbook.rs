@@ -7,7 +7,7 @@
 //! ships apart, and forgotten afterwards.
 
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs, io,
     path::{Path, PathBuf},
     sync::{Arc, LazyLock, Mutex, MutexGuard},
@@ -30,6 +30,7 @@ use crate::{
     game_log,
     game_tables::Tables,
     missions::{MissionTracker, one_line, timestamp},
+    rewards::blueprint_key,
     server::{Body, Failure, Shared},
     settings,
 };
@@ -614,6 +615,21 @@ impl Logbook {
         })
     }
 
+    /// The blueprints received on a branch, by their keys (rewards.rs), and when each first was.
+    pub fn received(&self, branch: &str) -> HashMap<String, String> {
+        let book = self.book();
+        let sessions = book.sessions.values().filter(|entry| entry["branch"] == branch);
+        let mut received: HashMap<String, String> = HashMap::new();
+        for blueprint in sessions.filter_map(|entry| entry["blueprints"].as_array()).flatten() {
+            let (Some(name), Some(at)) = (blueprint["name"].as_str(), blueprint["at"].as_str()) else { continue };
+            let first = received.entry(blueprint_key(name)).or_insert_with(|| at.into());
+            if at < first.as_str() {
+                *first = at.into();
+            }
+        }
+        received
+    }
+
     /// Every entry, newest first, with its note.
     fn view(&self) -> Value {
         let book = self.book();
@@ -764,6 +780,23 @@ mod tests {
         assert_eq!([&entry(&lines)["quit"], &entry(&lines)["closed"]], [true, false]);
         *lines.last_mut().unwrap() = at(22, "<SystemQuit> CSystem::Quit invoked with - cause=30016, reason=User closed the application, exitCode=0");
         assert_eq!([&entry(&lines)["quit"], &entry(&lines)["closed"]], [true, true]);
+    }
+
+    #[test]
+    fn the_blueprints_received_are_those_of_the_branch() {
+        let folder = settings::test_folder();
+        let logbook = Logbook::load(folder.join("logbook.json"), Arc::default());
+        let session = |id: &str, branch: &str, found: &[(&str, &str)]| {
+            let blueprints: Vec<_> = found.iter().map(|(name, at)| json!({"name": name, "at": at})).collect();
+            json!({"id": id, "branch": branch, "live": true, "blueprints": blueprints})
+        };
+        logbook.update_live(session("LIVE/one", "LIVE", &[("Test  Legs", "2030-01-02T10:00:00Z")]));
+        logbook.update_live(session("LIVE/two", "LIVE", &[("Test Arms", "2030-01-03T10:00:00Z"), ("test legs", "2030-01-01T10:00:00Z")]));
+        logbook.update_live(session("PTU/three", "PTU", &[("Test Cooler", "2030-01-01T10:00:00Z")]));
+        let expected = [("test legs", "2030-01-01T10:00:00Z"), ("test arms", "2030-01-03T10:00:00Z")];
+        assert_eq!(logbook.received("LIVE"), expected.map(|(name, at)| (name.to_owned(), at.to_owned())).into());
+        assert!(logbook.received("EPTU").is_empty());
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

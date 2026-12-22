@@ -12,12 +12,17 @@
   let {
     sessions,
     wanted,
+    wantedSound,
+    onwantedsound,
     system,
     canEdit
   }: {
     sessions: readonly LogbookSession[];
     /** The names of those the player wants. */
     wanted: readonly string[];
+    /** A chime when an accepted mission can give one of them. */
+    wantedSound: boolean;
+    onwantedsound: (enabled: boolean) => void;
     /** The star system the player is in, when the game says it. */
     system: string | null;
     /** The PC picks the wanted ones; the phone only shows them. */
@@ -155,7 +160,12 @@
 
   {#if game?.blueprints.length && (canEdit || view.wantedCount)}
     <section class="wanted" aria-label="Wanted">
-      <h3>★ WANTED <small>{count(wantedShown.length, view.wantedCount)}</small></h3>
+      <header>
+        <h3>★ WANTED <small>{count(wantedShown.length, view.wantedCount)}</small></h3>
+        {#if canEdit}
+          <button class="sound" aria-pressed={wantedSound} title="A chime when you accept a mission that can give one of them. The strip at the top of the app shows either way." onclick={() => onwantedsound(!wantedSound)}>♪ SOUND {wantedSound ? "ON" : "OFF"}</button>
+        {/if}
+      </header>
       {#if wantedShown.length}
         <ul class="rows">
           {#each wantedShown as blueprint (blueprint.name)}{@render row(blueprint, true)}{/each}
@@ -366,6 +376,29 @@
     background: color-mix(in srgb, var(--accent) 5%, var(--panel));
   }
 
+  .wanted header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .sound {
+    padding: 2px 8px;
+    border: 1px solid var(--edge);
+    border-radius: calc(3px * var(--round));
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    font: 600 0.6rem var(--font-mono);
+    letter-spacing: 0.08em;
+  }
+
+  .sound[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--edge));
+    color: var(--accent);
+  }
+
   .wanted h3 {
     color: var(--accent-bright);
     font-size: 0.72rem;
@@ -478,6 +511,32 @@
 
   .open[aria-expanded="true"] .chevron {
     transform: rotate(90deg);
+  }
+
+  /* On a phone, the name has its own line. */
+  @media (max-width: 720px) {
+    .open {
+      position: relative;
+      flex-wrap: wrap;
+      gap: 2px 8px;
+      padding: 8px 26px 8px 8px;
+    }
+
+    .open strong {
+      flex: 1 1 100%;
+    }
+
+    .open .sum {
+      margin-left: 0;
+      text-align: left;
+    }
+
+    .chevron {
+      position: absolute;
+      top: 50%;
+      right: 10px;
+      translate: 0 -50%;
+    }
   }
 
   .star:focus-visible,

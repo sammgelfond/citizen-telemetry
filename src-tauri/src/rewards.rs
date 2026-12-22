@@ -6,7 +6,7 @@
 //! same title gives other blueprints elsewhere: a mission is never told by its title alone.
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::Path,
 };
 
@@ -450,6 +450,68 @@ impl Sources {
             by_contract: data["byContract"].as_object()?.iter().filter_map(|(id, found)| Some((id.clone(), numbers(found)?))).collect(),
         })
     }
+
+    /// What a contract gives, by its id: one entry for each set it gives one of.
+    fn given_by(&self, contract: &str, received: &Received) -> Vec<Value> {
+        let sources = self.by_contract.get(contract).into_iter().flatten().filter_map(|number| self.list.get(*number));
+        let blueprint = |name: &Value| json!({"name": name, "received": name.as_str().is_some_and(|name| received.contains_key(&blueprint_key(name))), "wanted": false});
+        sources
+            .map(|source| {
+                let blueprints: Vec<_> = source["blueprints"].as_array().into_iter().flatten().map(blueprint).collect();
+                json!({"client": source["client"], "chance": source["chance"], "blueprints": blueprints})
+            })
+            .collect()
+    }
+}
+
+// --- the missions under way -------------------------------------------------------------------------------------
+
+/// The keys of the blueprints the player has, and when each was first received.
+pub type Received = HashMap<String, String>;
+/// Of the blueprints of the session, those in the state.
+const LAST_RECEIVED: usize = 5;
+
+/// Two spellings of one name are the same blueprint. Keep in step with blueprintKey() in web/src/blueprints.ts.
+pub fn blueprint_key(name: &str) -> String {
+    let plain = name.replace(['\u{201c}', '\u{201d}', '\u{201e}', '\u{2033}'], "\"").replace(['\u{2018}', '\u{2019}'], "'");
+    plain.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+/// Adds `rewards` to each active mission whose contract the log names: what it can give, an empty list for nothing.
+/// Without the game's missions, none has any: not known.
+pub fn add_to_missions(missions: &mut Value, sources: &Sources, received: &Received) {
+    if sources.by_contract.is_empty() {
+        return;
+    }
+    for mission in missions["missions"].as_array_mut().into_iter().flatten().filter(|mission| mission["state"] == "active") {
+        if let Some(contract) = mission["definitionId"].as_str() {
+            mission["rewards"] = sources.given_by(contract, received).into();
+        }
+    }
+}
+
+/// Adds the session's last blueprints, as the log said them, to the missions: `wanted` when the player was waiting for
+/// it, and got it for the first time. `wantedLeft`: how many they are still waiting for.
+pub fn add_received(missions: &mut Value, blueprints: &[Value], received: &Received, wanted: &[String]) {
+    let wanted: HashSet<_> = wanted.iter().map(|name| blueprint_key(name)).collect();
+    let last = blueprints[blueprints.len().saturating_sub(LAST_RECEIVED)..].iter().map(|blueprint| {
+        let key = blueprint_key(blueprint["name"].as_str().unwrap_or_default());
+        let first = received.get(&key).is_some_and(|at| blueprint["at"] == at.as_str());
+        json!({"name": blueprint["name"], "at": blueprint["at"], "mission": blueprint["mission"], "wanted": first && wanted.contains(&key)})
+    });
+    missions["received"] = last.collect();
+    missions["wantedLeft"] = wanted.iter().filter(|key| !received.contains_key(*key)).count().into();
+}
+
+/// Says which of those `rewards` the player wants and has not received.
+pub fn mark_wanted(missions: &mut Value, wanted: &[String]) {
+    let wanted: HashSet<_> = wanted.iter().map(|name| blueprint_key(name)).collect();
+    let missions = missions["missions"].as_array_mut().into_iter().flatten();
+    let rewards = missions.filter_map(|mission| mission.get_mut("rewards")?.as_array_mut()).flatten();
+    for blueprint in rewards.filter_map(|reward| reward.get_mut("blueprints")?.as_array_mut()).flatten() {
+        let on = blueprint["received"] != true && blueprint["name"].as_str().is_some_and(|name| wanted.contains(&blueprint_key(name)));
+        blueprint["wanted"] = on.into();
+    }
 }
 
 // --- WANTED -----------------------------------------------------------------------------------------------------
@@ -492,6 +554,7 @@ async fn set_wanted(State(app): State<Shared>, Body(body): Body) -> Response {
         }
         let data = json!({"wanted": wanted});
         settings::write(&app.folder.join(WANTED), &data).map_err(|problem| read_error(format!("Could not save the setting: {problem}")))?;
+        mark_wanted(&mut live.missions, &wanted);
         live.preferences.wanted = wanted;
         Ok(data)
     });
@@ -507,6 +570,52 @@ mod tests {
         assert_eq!(title("Protect ~mission(Objects) and\\nEscort <EM4>~mission(Name|Last)</EM4>").as_deref(), Some("Protect … and Escort …"));
         assert_eq!(title("~mission(Contractor|Title)"), None);
         assert_eq!(["Pyro System", "Pyro"].map(|name| system(name.into())), ["Pyro", "Pyro"]);
+    }
+
+    #[test]
+    fn a_mission_under_way_says_what_it_can_give() {
+        let sources = Sources {
+            list: vec![
+                json!({"client": "Testers", "chance": 100, "blueprints": ["Test Legs", "Test \"Fang\" Rifle"], "areas": []}),
+                json!({"client": "Testers", "chance": 50, "blueprints": ["Test Cooler"], "areas": []}),
+            ],
+            by_contract: [("both".to_owned(), vec![0, 1]), ("lost".to_owned(), vec![7])].into(),
+        };
+        let mission = |state: &str, contract: Option<&str>| json!({"state": state, "definitionId": contract});
+        let log = json!({"missions": [
+            mission("active", Some("both")), mission("active", Some("other")), mission("active", Some("lost")),
+            mission("active", None), mission("completed", Some("both")),
+        ]});
+        let mut missions = log.clone();
+        add_to_missions(&mut missions, &sources, &[("test cooler".to_owned(), "2030".to_owned())].into());
+        mark_wanted(&mut missions, &["test  \u{201c}FANG\u{201d} rifle".into(), "Test Cooler".into()]);
+        assert_eq!(missions["missions"][0]["rewards"], json!([
+            {"client": "Testers", "chance": 100, "blueprints": [
+                {"name": "Test Legs", "received": false, "wanted": false}, {"name": "Test \"Fang\" Rifle", "received": false, "wanted": true},
+            ]},
+            {"client": "Testers", "chance": 50, "blueprints": [{"name": "Test Cooler", "received": true, "wanted": false}]},
+        ]));
+        assert_eq!((&missions["missions"][1]["rewards"], &missions["missions"][2]["rewards"]), (&json!([]), &json!([])));
+        assert!(missions["missions"][3].get("rewards").is_none() && missions["missions"][4].get("rewards").is_none());
+        mark_wanted(&mut missions, &[]);
+        assert!(!missions.to_string().contains("\"wanted\":true"));
+
+        let mut unread = log.clone();
+        add_to_missions(&mut unread, &Sources::default(), &Received::new());
+        assert_eq!(unread, log);
+    }
+
+    #[test]
+    fn a_wanted_blueprint_is_received_once() {
+        let blueprint = |name: &str, at: &str| json!({"name": name, "at": at, "mission": "Test Run"});
+        let session = [blueprint("Old", "1"), blueprint("Legs", "2"), blueprint("Arms", "3"), blueprint("Legs", "4"), blueprint("Rifle", "5"), blueprint("Helmet", "6")];
+        let received = [("old", "1"), ("legs", "2"), ("arms", "3"), ("rifle", "0"), ("helmet", "6")];
+        let received = received.map(|(key, at)| (key.to_owned(), at.to_owned())).into();
+        let mut missions = json!({"missions": []});
+        add_received(&mut missions, &session, &received, &["LEGS", "Rifle", "Cooler", "cooler"].map(str::to_owned));
+        let told: Vec<_> = missions["received"].as_array().unwrap().iter().map(|one| (one["name"].as_str().unwrap(), one["wanted"] == true)).collect();
+        assert_eq!(told, [("Legs", true), ("Arms", false), ("Legs", false), ("Rifle", false), ("Helmet", false)]);
+        assert_eq!((&missions["received"][0]["mission"], &missions["wantedLeft"]), (&json!("Test Run"), &json!(1)));
     }
 
     #[tokio::test]

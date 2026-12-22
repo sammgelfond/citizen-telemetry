@@ -21,6 +21,7 @@ use crate::{
     injuries::Injury,
     logbook::{self, SessionReader},
     missions::{Briefs, MissionTracker},
+    rewards,
     server::Shared,
 };
 
@@ -257,10 +258,20 @@ pub fn start(app: &Shared) {
                 let branch = reader.branch();
                 // The first reading takes a while: only once a mission needs it.
                 let tables = branch.filter(|(_, needed)| *needed).and_then(|(branch, _)| app.tables.get(branch));
-                let missions = reader.missions(tables.as_ref().map(|tables| &tables.briefs));
+                let mut missions = reader.missions(tables.as_ref().map(|tables| &tables.briefs));
                 let (branch, injuries) = (branch.map(|(branch, _)| branch.to_owned()), reader.injuries());
-                if let Some(entry) = reader.session() {
+                // First: a blueprint just received is no longer one to get.
+                let session = reader.session();
+                let blueprints = session.as_ref().and_then(|entry| entry["blueprints"].as_array().cloned()).unwrap_or_default();
+                if let Some(entry) = session {
                     app.logbook.update_live(entry);
+                }
+                if let Some((branch, _)) = reader.followed() {
+                    let received = app.logbook.received(branch);
+                    if let Some(tables) = &tables {
+                        rewards::add_to_missions(&mut missions, &tables.sources, &received);
+                    }
+                    rewards::add_received(&mut missions, &blueprints, &received, &app.wanted_blueprints());
                 }
                 app.follow_log(branch, missions, injuries);
             }

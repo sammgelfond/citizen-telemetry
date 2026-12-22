@@ -11,7 +11,12 @@ import {
   parseMissions,
   progressText,
   recentEnd,
+  rewardNames,
+  rewardTitle,
   timeLeft,
+  WANTED_NEWS_MS,
+  wantedFrom,
+  wantedNews,
   words
 } from "../src/missions.ts";
 
@@ -50,6 +55,71 @@ test("a mission keeps its brief as plain text, and an empty one is no brief", ()
 
 test("the cockpit's empty card data has no mission, like NO_MISSIONS", () => {
   assert.deepEqual(NO_CARD_DATA.missions, NO_MISSIONS);
+});
+
+const blueprint = (name, extra = {}) => ({ name, received: false, wanted: false, ...extra });
+const reward = (blueprints, extra = {}) => ({ client: "Testers", chance: 100, blueprints, ...extra });
+
+test("the blueprints a mission can give, null until they are known", () => {
+  const read = (rewards) => parseMissions({ missions: [mission("a", { rewards })] }).missions[0].rewards;
+  assert.equal(read(undefined), null);
+  assert.deepEqual(read([]), []);
+  assert.deepEqual(read([null, { blueprints: [] }, { chance: 500, blueprints: [{ name: "Test Legs", wanted: true }, { name: " " }, 4] }]), [
+    reward([blueprint("Test Legs", { wanted: true })], { client: null })
+  ]);
+});
+
+test("the wanted blueprints are named first, else one still to get", () => {
+  const [legs, arms, cooler] = [blueprint("Legs", { received: true }), blueprint("Arms"), blueprint("Cooler", { wanted: true })];
+  assert.deepEqual(rewardNames(reward([legs, arms, cooler])), { first: [cooler], others: [legs, arms] });
+  assert.deepEqual(rewardNames(reward([legs, arms])), { first: [arms], others: [legs] });
+  assert.deepEqual(rewardNames(reward([legs])), { first: [legs], others: [] });
+  assert.equal(rewardTitle(reward([legs, arms])), "CAN GIVE ONE OF THESE 2 BLUEPRINTS");
+  assert.equal(rewardTitle(reward([legs], { chance: 50 })), "CAN GIVE THIS BLUEPRINT · 50 %");
+  assert.deepEqual(wantedFrom({ rewards: [reward([cooler]), reward([legs, cooler])] }), ["Cooler"]);
+  assert.deepEqual(wantedFrom({ rewards: null }), []);
+});
+
+test("a mission just accepted that can give a wanted blueprint is told once", () => {
+  const at = Date.parse("2030-01-01T10:00:00.000Z");
+  const state = (missions, extra = {}) => parseMissions({ available: true, missions, ...extra });
+  const wanted = [reward([blueprint("Cooler", { wanted: true }), blueprint("Arms")])];
+  const checked = new Set();
+  // The game's files are still being read.
+  assert.deepEqual(wantedNews(state([mission("a")]), checked, at), []);
+  const told = wantedNews(state([mission("a", { title: "Find it <EM4>[BP]</EM4>", rewards: wanted })]), checked, at + 20_000);
+  assert.deepEqual(told, [{ id: "a", received: false, title: "Find it [BP] can give a blueprint you want: Cooler", detail: "TESTERS · ONE OF 2 BLUEPRINTS" }]);
+  assert.deepEqual(wantedNews(state([mission("a", { rewards: wanted })]), checked, at + 21_000), []);
+
+  // Ticked after it was accepted, accepted before the app opened, ended, or the game closed: nothing.
+  assert.deepEqual(wantedNews(state([mission("b", { rewards: [reward([blueprint("Cooler")])] })]), checked, at), []);
+  assert.deepEqual(wantedNews(state([mission("b", { rewards: wanted })]), checked, at), []);
+  assert.deepEqual(wantedNews(state([mission("c", { rewards: wanted })]), checked, at + WANTED_NEWS_MS + 1), []);
+  assert.deepEqual(wantedNews(state([mission("d", { rewards: wanted, acceptedAt: null })]), checked, at), []);
+  assert.deepEqual(wantedNews(state([mission("e", { rewards: wanted, state: "completed" })]), checked, at), []);
+  assert.deepEqual(wantedNews(state([mission("f", { rewards: wanted })], { gameClosed: true }), checked, at), []);
+
+  const two = [reward([blueprint("Cooler", { wanted: true }), blueprint("Arms", { wanted: true })], { client: null, chance: 50 })];
+  assert.deepEqual(wantedNews(state([mission("g", { rewards: two })]), checked, at)[0], {
+    id: "g", received: false, title: "Contract g can give 2 blueprints you want: Cooler, Arms", detail: "ONE OF 2 BLUEPRINTS · 50 % CHANCE"
+  });
+});
+
+test("a wanted blueprint just received is told once, even with the game closed", () => {
+  const at = "2030-01-01T10:00:00.000Z";
+  const now = Date.parse(at) + 2000;
+  const got = (name, extra = {}) => ({ name, at, mission: "Kill Order", wanted: true, ...extra });
+  const state = (received, extra = {}) => parseMissions({ available: true, missions: [], received, ...extra });
+  assert.deepEqual(state([null, { name: "no time" }, got("Cooler", { mission: " " })], { wantedLeft: -1 }), {
+    ...NO_MISSIONS, available: true, received: [got("Cooler", { mission: null })]
+  });
+  const checked = new Set();
+  const [first, ...more] = wantedNews(state([got("Arms", { wanted: false }), got("Cooler")], { wantedLeft: 2, gameClosed: true }), checked, now);
+  assert.deepEqual([first.received, first.title, first.detail], [true, "Blueprint received: Cooler", "FROM KILL ORDER · NO LONGER IN WANTED · 2 STILL WANTED"]);
+  assert.deepEqual(more, []);
+  assert.deepEqual(wantedNews(state([got("Arms"), got("Cooler")]), checked, now), []);
+  assert.equal(wantedNews(state([got("Legs", { mission: null })]), checked, now)[0].detail, "NO LONGER IN WANTED · NONE LEFT TO GET");
+  assert.deepEqual(wantedNews(state([got("Rifle")]), checked, now + WANTED_NEWS_MS), []);
 });
 
 test("game identifiers are made readable", () => {

@@ -13,9 +13,9 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.2.0, play with friends<br/><br/>Party by code, teams, a map<br/>SCMDB live, FEEDBACK<br/>The 2.1 interface"]
-    NEXT["🎯 <b>NEXT</b><br/>2.3.0<br/><br/>Fixes from your reports"]
-    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export and stats<br/>Checklists<br/>Stream Deck, OBS, RGB lights<br/>Online backup and gallery"]
+    NOW["🧪 <b>NOW</b><br/>2.3.0, blueprints<br/><br/>Wanted blueprints<br/>Stream Deck<br/>SOCIAL with friends"]
+    NEXT["🎯 <b>NEXT</b><br/>2.4.0<br/><br/>Fixes from your reports"]
+    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export and stats<br/>Checklists<br/>OBS, RGB lights<br/>Online backup and gallery"]
 
     NOW --> NEXT --> LATER
 
@@ -34,10 +34,12 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.2.0
+## 🧪 Now: 2.3.0
 
-A party by code in the new **SOCIAL** tab, scmdb.net live from the LOGBOOK, and a **FEEDBACK** button, on top of the 2.1 interface ([what changed](CHANGELOG.md)). Your reports count most on these parts:
+The blueprints you want and the missions that give them, and your cockpit on a Stream Deck ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
+- [ ] **WANTED BLUEPRINTS**: the missions, places and ranks shown for a blueprint, the strip and the chime when you accept one of those missions, and what the MISSIONS card says it can give.
+- [ ] **STREAM DECK**: installing the plugin, cockpit buttons and values on a real deck, in play.
 - [ ] **SOCIAL with your friends**: creating and joining a party, the cards, teams, the map and MY POSITION, the latest news, and WHAT I SHARE.
 - [ ] **SCMDB**: CONNECT TO SCMDB with the site open, and EXPORT PAST MISSIONS.
 - [ ] **FEEDBACK** and **START WITH WINDOWS**.
@@ -54,9 +56,9 @@ A party by code in the new **SOCIAL** tab, scmdb.net live from the LOGBOOK, and 
 - [ ] **LOGBOOK** with your own past sessions: restarts joined, the blueprints you received and those still to get, aUEC won or spent, and the summary when you quit the game.
 - [ ] **Cockpit buttons on a double-tap bind**, and **ground vehicles** such as the Ursa.
 
-## 🎯 Next: 2.3.0
+## 🎯 Next: 2.4.0
 
-- [ ] Fix what the 2.2 testing turns up.
+- [ ] Fix what the 2.3 testing turns up.
 
 ## 💡 Later
 
@@ -69,7 +71,6 @@ A party by code in the new **SOCIAL** tab, scmdb.net live from the LOGBOOK, and 
 | **Checklists** | A checklist card (take-off, landing…) whose lines tick themselves from the telemetry. |
 | **After-combat report** | A short summary once a fight is over: shields, hull, decoys and noise used. |
 | **Mission ending alert** | A sound when the time left on the mission you track runs out. |
-| **Stream Deck** | A plugin to put your cockpit buttons on a Stream Deck. |
 | **OBS overlay** | A source to show a HUD in your streams. |
 | **RGB lights** | Lighting (iCUE, VIRPIL…) that reacts to your alert rules. |
 | **Online backup and gallery** | Back up your panels, HUDs and alerts online, and share panels with other players. |

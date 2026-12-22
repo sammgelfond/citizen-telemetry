@@ -10,6 +10,17 @@ export type Recap = {
 /** The newest first. Each X.Y.0 gets one before its release, and so does a fix version with something to show. */
 export const RECAPS: readonly Recap[] = [
   {
+    version: "2.3.0",
+    items: [
+      { name: "BLUEPRINTS YOU WANT", text: "LOGBOOK → BLUEPRINTS: click a ☆ and see which missions give that blueprint, for whom, where, and the reputation they ask for." },
+      { name: "TOLD ON THE RIGHT MISSION", text: "A strip and a chime when a mission you accept can give a blueprint you want, and a strip when you receive it. ♪ SOUND, in WANTED, turns the chime off." },
+      { name: "MISSIONS: WHAT THEY CAN GIVE", text: "The MISSIONS card lists the blueprints of the mission: ★ those you want, ✓ those you have. In the cockpit, the HUDs and on the phone too." },
+      { name: "STREAM DECK", text: "Your cockpit buttons and any game value on an Elgato Stream Deck. SETTINGS → STREAM DECK → INSTALL THE PLUGIN. Off until you turn it on." },
+      { name: "FIVE THEMES REDONE", text: "SALVAGE, STRIKE, HAULER and PRESTIGE have a new look, and CRIMSON replaces STARLINER. SETTINGS → APPEARANCE." },
+      { name: "CLEARER SHIELDS", text: "Each side now empties towards its middle: left and right look alike, and the weak side stands out." }
+    ]
+  },
+  {
     version: "2.2.0",
     items: [
       { name: "PLAY WITH FRIENDS: SOCIAL", text: "Create a party, give its code: see each other's ship, shields, health, mission and the latest news. Up to 16 players, in teams if you like." },

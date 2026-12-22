@@ -74,7 +74,7 @@ export const NO_CARD_DATA: CardData = {
   shipImagesCleared: 0,
   ship: null,
   // Same as NO_MISSIONS in missions.ts (a .ts module here may only import types).
-  missions: { available: false, branch: null, gameClosed: false, trackedId: null, trackedBy: "log", missions: [] },
+  missions: { available: false, branch: null, gameClosed: false, trackedId: null, trackedBy: "log", missions: [], received: [], wantedLeft: 0 },
   injuries: [],
   itemNames: {},
   shipSpecs: null

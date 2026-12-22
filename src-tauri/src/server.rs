@@ -95,7 +95,7 @@ pub struct Live {
     /// What the game lets apps trigger, asked once per connection.
     pub game_actions: Value,
     /// What Game.log says, and when each part of the body was cleared.
-    missions: Value,
+    pub missions: Value,
     /// The branch (LIVE…) of the Game.log followed.
     branch: Option<PathBuf>,
     pub injuries: Vec<Injury>,
@@ -193,6 +193,7 @@ impl Live {
             "sessionEnd": self.preferences.session_end,
             "tips": self.preferences.tips,
             "wantedBlueprints": self.preferences.wanted,
+            "wantedSound": self.preferences.wanted_sound,
             "animations": self.preferences.animations,
             "missions": *missions::with_tracked_contract(&self.missions, &self.values),
             "injuries": injuries::view(&self.injuries, &self.injuries_cleared),
@@ -380,8 +381,14 @@ impl App {
         self.update(|live| {
             live.branch = branch;
             live.missions = missions;
+            rewards::mark_wanted(&mut live.missions, &live.preferences.wanted);
             live.injuries = injuries;
         });
+    }
+
+    /// The names of the blueprints the player wants.
+    pub fn wanted_blueprints(&self) -> Vec<String> {
+        self.live().preferences.wanted.clone()
     }
 
     /// The branch whose Game.log is followed.

@@ -321,6 +321,48 @@ button {
   text-decoration: none;
 }
 
+/* Gold as in the LOGBOOK: news of the player's own choice, not of the app. */
+.wanted-strip {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--edge));
+  border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--panel));
+}
+
+.wanted-strip > i {
+  color: var(--accent-bright);
+  font-size: 1.1rem;
+  font-style: normal;
+}
+
+.wanted-strip.received {
+  border-color: color-mix(in srgb, var(--signal) 45%, var(--edge));
+  border-left-color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 10%, var(--panel));
+}
+
+.wanted-strip.received > i {
+  color: var(--signal);
+}
+
+.update-strip.wanted-strip strong {
+  color: var(--text);
+  font: 700 0.92rem var(--font-ui);
+  letter-spacing: 0;
+}
+
+.wanted-strip small {
+  color: var(--muted);
+  font: 600 0.62rem var(--font-mono);
+  letter-spacing: 0.06em;
+}
+
+.wanted-strip div {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
 .tip-strip strong {
   flex: 0 0 auto;
 }
@@ -2751,6 +2793,77 @@ button {
   font: 0.58rem var(--font-mono);
 }
 
+/* The blueprints it can give; the frame in the accent's colour when the player wants one. */
+.mission-reward {
+  display: grid;
+  gap: 3px;
+  margin-top: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--edge-soft);
+  border-radius: calc(3px * var(--round));
+}
+
+.mission-reward.wanted {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--edge));
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.mission-reward small {
+  color: var(--muted);
+  font: 700 0.54rem var(--font-mono);
+  letter-spacing: 0.08em;
+}
+
+.mission-reward.wanted small,
+.mission-reward li.wanted i,
+.mission-star {
+  color: var(--accent-bright);
+}
+
+.mission-reward ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mission-reward li {
+  display: grid;
+  grid-template-columns: 1em minmax(0, 1fr);
+  gap: 5px;
+  color: var(--text);
+  font: 0.68rem/1.3 var(--font-mono);
+}
+
+.mission-reward li i {
+  color: var(--muted);
+  font-style: normal;
+}
+
+.mission-reward li.received {
+  color: var(--muted);
+}
+
+.mission-reward p,
+.mission-reward button {
+  justify-self: start;
+  margin: 0;
+  padding: 0 0 0 calc(1em + 5px);
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 0.62rem var(--font-mono);
+}
+
+.mission-reward button {
+  cursor: pointer;
+}
+
+.mission-reward button:hover {
+  color: var(--accent);
+}
+
 /* The contract's brief, whole: when it is longer than the card, the card itself scrolls
    (a taller card in EDIT LAYOUT shows it all). */
 .mission-brief {
@@ -3538,10 +3651,12 @@ input:focus-visible {
   font-size: 0.62rem;
 }
 
+/* The page goes under them. */
 .phone-tabs {
   position: sticky;
   top: 0;
   z-index: 5;
+  background: var(--background);
 }
 
 .phone-tabs button {

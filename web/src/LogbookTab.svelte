@@ -40,6 +40,9 @@
     canEdit,
     scmdb,
     wanted,
+    wantedSound,
+    onwantedsound,
+    page = $bindable("sessions"),
     system
   }: {
     /** The state's `logbook`: its revision says when to fetch it again. */
@@ -50,6 +53,10 @@
     scmdb: ScmdbState | null;
     /** The names of the blueprints the player wants. */
     wanted: readonly string[];
+    /** A chime when an accepted mission can give one of them. */
+    wantedSound: boolean;
+    onwantedsound: (enabled: boolean) => void;
+    page?: "sessions" | "blueprints";
     /** The star system the player is in, when the game says it. */
     system: string | null;
   } = $props();
@@ -120,7 +127,6 @@
   const totals = $derived(logbookTotals(sessions));
   const blueprints = $derived(blueprintsOf(sessions));
   /** SESSIONS, or BLUEPRINTS: those received and those still to get. */
-  let page = $state<"sessions" | "blueprints">("sessions");
   const visible = $derived(sessions.slice(0, shown));
   const months = $derived(monthGroups(visible));
 
@@ -235,7 +241,7 @@
   {#if loadError}<p class="logbook-error" role="alert">{loadError}</p>{/if}
 
   {#if page === "blueprints"}
-    <BlueprintsView sessions={all} {wanted} {system} {canEdit} />
+    <BlueprintsView sessions={all} {wanted} {wantedSound} {onwantedsound} {system} {canEdit} />
   {:else}
   {#if all.length > 0}
     <div class="logbook-filters" role="group" aria-label="Sessions shown">

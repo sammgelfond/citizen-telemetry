@@ -88,14 +88,15 @@ The Python app stays the one players get until the Rust one does everything it d
       update from 2.1.0 tried with `tools/try_update.py`. README pictures not redone.
 - [x] 15. 2.2.0: SOCIAL (party by code, teams, map, MY POSITION), SCMDB, FEEDBACK, START WITH WINDOWS, the new body in
       ON FOOT STATUS (the user's choice, 2026-12-21). Version, `CHANGELOG.md`, READMEs, roadmap, a WHAT'S NEW recap.
-- [ ] 16. 2.3.0: fixes, and five themes redone (the user's choice from pictures, 2026-12-22): SALVAGE, STRIKE, HAULER,
-      PRESTIGE (dark now), and CRIMSON in STARLINER's place (a saved STARLINER becomes CRIMSON). At the release: say it in
-      `CHANGELOG.md` and the WHAT'S NEW recap.
-- [ ] 17. WANTED BLUEPRINTS (the user's go, 2026-12-22):
+- [x] 16. 2.3.0: fixes, and five themes redone (the user's choice from pictures, 2026-12-22): SALVAGE, STRIKE, HAULER,
+      PRESTIGE (dark now), and CRIMSON in STARLINER's place (a saved STARLINER becomes CRIMSON). Version, `CHANGELOG.md`,
+      READMEs, roadmap, site and the WHAT'S NEW recap written (2026-12-22), with 17 and STREAM DECK in it.
+- [x] 17. WANTED BLUEPRINTS (the user's go, 2026-12-22):
   - [x] The missions, places and ranks read from the game's files (`rewards.rs`).
   - [x] The WANTED screen in LOGBOOK → BLUEPRINTS. The user still has to try it.
-  - [ ] When a mission is accepted: a notice and a sound if it can give a wanted one; what it can give on the MISSIONS card.
-  - [ ] The phone, the last checks, `CHANGELOG.md` and the WHAT'S NEW recap.
+  - [x] (2026-12-22) When a mission is accepted: a strip and a chime if it can give a wanted one; what it can give on the
+        MISSIONS card; a green strip when a wanted one is received. Tried in the real app with a made-up game; to see in game.
+  - [x] The phone, the 8 themes, `CHANGELOG.md` and the WHAT'S NEW recap.
 
 ## The interface of 2.1.0
 
@@ -147,8 +148,8 @@ work, no new default over a layout the player saved.
 - [ ] STREAM DECK (2026-12-22, the user's choice). (1) SETTINGS → STREAM DECK and `stream_deck.rs`: written. (2) The plugin
       (`stream-deck/`), COCKPIT BUTTON and VALUE: written, passes Elgato's `validate`, tried with the real app, a made-up Stream
       Deck software and a made-up game. To see: on a real deck or Stream Deck Mobile, and in game. (3) INSTALL THE
-      PLUGIN: the plugin is in the .exe; the user installed it that way. (4) Left: README,
-      `CHANGELOG.md`, the WHAT'S NEW recap, maybe Elgato's Marketplace.
+      PLUGIN: the plugin is in the .exe; the user installed it that way. (4) README,
+      `CHANGELOG.md` and the WHAT'S NEW recap: written for 2.3.0. Left, maybe: Elgato's Marketplace.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

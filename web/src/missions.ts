@@ -5,6 +5,17 @@
 
 export type MissionState = "active" | "completed" | "failed" | "abandoned" | "ended";
 export type MissionObjective = { text: string; state: string };
+/** One of the sets of blueprints a mission can give one of, as rewards.rs says it. */
+export type MissionReward = {
+  client: string | null;
+  /** The chance to get one of them, in %. */
+  chance: number;
+  blueprints: RewardBlueprint[];
+};
+/** `received`: the player has it already; `wanted`: ticked in LOGBOOK → BLUEPRINTS, and still to get. */
+export type RewardBlueprint = { name: string; received: boolean; wanted: boolean };
+/** `wanted`: the player was waiting for it. `mission`: the one it seems to come from. */
+export type ReceivedBlueprint = { name: string; at: string; mission: string | null; wanted: boolean };
 export type MissionInfo = {
   id: string;
   title: string | null;
@@ -27,6 +38,8 @@ export type MissionInfo = {
   progress: { done: number; total: number } | null;
   /** When the contract runs out (ISO time), if it has a limit. */
   endsAt: string | null;
+  /** The blueprints it can give, while it is active; null when not known (yet). */
+  rewards: MissionReward[] | null;
 };
 export type MissionsState = {
   /** A Game.log was found. */
@@ -39,6 +52,10 @@ export type MissionsState = {
   trackedBy: "game" | "log";
   /** Active missions first (oldest first), then the newest ended ones. */
   missions: MissionInfo[];
+  /** The last blueprints received in this session. */
+  received: ReceivedBlueprint[];
+  /** How many wanted ones are still to get. */
+  wantedLeft: number;
 };
 
 export const NO_MISSIONS: MissionsState = {
@@ -47,7 +64,9 @@ export const NO_MISSIONS: MissionsState = {
   gameClosed: false,
   trackedId: null,
   trackedBy: "log",
-  missions: []
+  missions: [],
+  received: [],
+  wantedLeft: 0
 };
 
 /** How long after its end a mission shows the CONTRACT COMPLETE / FAILED banner. */
@@ -93,8 +112,21 @@ function parseMission(value: unknown): MissionInfo | null {
     description: text(raw.description),
     giver: text(raw.giver),
     progress: parseProgress(raw.progress),
-    endsAt: text(raw.endsAt)
+    endsAt: text(raw.endsAt),
+    rewards: Array.isArray(raw.rewards) ? raw.rewards.flatMap((item) => parseReward(item) ?? []) : null
   };
+}
+
+function parseReward(value: unknown): MissionReward | null {
+  const raw = value as Record<string, unknown> | null;
+  const blueprints = (Array.isArray(raw?.blueprints) ? raw.blueprints : []).flatMap((item) => {
+    const blueprint = item as Record<string, unknown> | null;
+    const name = text(blueprint?.name);
+    return name === null ? [] : [{ name, received: blueprint?.received === true, wanted: blueprint?.wanted === true }];
+  });
+  if (!blueprints.length) return null;
+  const chance = typeof raw?.chance === "number" && raw.chance > 0 && raw.chance <= 100 ? raw.chance : 100;
+  return { client: text(raw?.client), chance, blueprints };
 }
 
 function parseProgress(value: unknown): { done: number; total: number } | null {
@@ -116,7 +148,15 @@ export function parseMissions(value: unknown): MissionsState {
     gameClosed: raw.gameClosed === true,
     trackedId: text(raw.trackedId),
     trackedBy: raw.trackedBy === "game" ? "game" : "log",
-    missions
+    missions,
+    received: Array.isArray(raw.received)
+      ? raw.received.flatMap((item) => {
+          const blueprint = item as Record<string, unknown> | null;
+          const [name, at] = [text(blueprint?.name), text(blueprint?.at)];
+          return name && at ? [{ name, at, mission: text(blueprint?.mission), wanted: blueprint?.wanted === true }] : [];
+        })
+      : [],
+    wantedLeft: typeof raw.wantedLeft === "number" && raw.wantedLeft > 0 ? raw.wantedLeft : 0
   };
 }
 
@@ -132,7 +172,9 @@ export function words(id: string | null): string | null {
 
 /** The contract's name, or its game identifier made readable when the log gave no title. */
 export function missionTitle(mission: MissionInfo): string {
-  if (mission.title) return mission.title;
+  // "Find Mason <EM4>[BP]</EM4>": the game's own marks for its colours.
+  const title = mission.title?.replace(/<\/?EM\d*>/gi, "").trim();
+  if (title) return title;
   if (mission.contract) return words(mission.contract.replace(/_\d+$/, "")) ?? mission.contract;
   return "UNKNOWN CONTRACT";
 }
@@ -179,4 +221,63 @@ export function recentEnd(state: MissionsState, now: number): MissionInfo | null
   const at = Date.parse(ended.endedAt);
   // A minute of slack: the phone's clock may be a little behind the PC's.
   return Number.isFinite(at) && now - at >= -60_000 && now - at <= END_BANNER_MS ? ended : null;
+}
+
+// --- the blueprints a mission can give ---------------------------------------------------------------------------
+
+/** "CAN GIVE ONE OF THESE 7 BLUEPRINTS", with the chance when it is not sure. */
+export function rewardTitle({ blueprints, chance }: Pick<MissionReward, "blueprints" | "chance">): string {
+  const gives = blueprints.length > 1 ? `CAN GIVE ONE OF THESE ${blueprints.length} BLUEPRINTS` : "CAN GIVE THIS BLUEPRINT";
+  return chance < 100 ? `${gives} · ${chance} %` : gives;
+}
+
+/** Those named first: the wanted ones, else one the player does not have, else the first. `others`: the rest. */
+export function rewardNames({ blueprints }: Pick<MissionReward, "blueprints">): { first: RewardBlueprint[]; others: RewardBlueprint[] } {
+  const wanted = blueprints.filter((blueprint) => blueprint.wanted);
+  const first = wanted.length ? wanted : blueprints.filter((blueprint) => !blueprint.received).concat(blueprints).slice(0, 1);
+  return { first, others: blueprints.filter((blueprint) => !first.includes(blueprint)) };
+}
+
+/** The names of the wanted blueprints it can give, each once. */
+export const wantedFrom = (mission: Pick<MissionInfo, "rewards">): string[] => [
+  ...new Set((mission.rewards ?? []).flatMap((reward) => reward.blueprints.filter((blueprint) => blueprint.wanted).map((blueprint) => blueprint.name)))
+];
+
+/** The strip on every tab: an accepted mission that can give a wanted blueprint, or one `received`. */
+export type WantedNews = { id: string; received: boolean; title: string; detail: string };
+
+/** A mission accepted, or a blueprint received, longer ago (the app has just opened) is no news. The game's files can take a while to be read. */
+export const WANTED_NEWS_MS = 3 * 60 * 1000;
+
+/**
+ * What to tell of the missions just accepted and of the blueprints just received. `checked` keeps those looked at, so each
+ * is told once, and a mission the player ticks a blueprint for later is not: the MISSIONS card has its star.
+ */
+export function wantedNews(state: MissionsState, checked: Set<string>, now: number): WantedNews[] {
+  const received = state.received.flatMap(({ name, at, mission, wanted }) => {
+    const id = `received ${at} ${name}`;
+    if (checked.has(id)) return [];
+    checked.add(id);
+    if (!wanted || !(now - Date.parse(at) <= WANTED_NEWS_MS)) return [];
+    const left = state.wantedLeft ? `${state.wantedLeft} STILL WANTED` : "NONE LEFT TO GET";
+    return [{ id, received: true, title: `Blueprint received: ${name}`, detail: [mission && `FROM ${mission.toUpperCase()}`, "NO LONGER IN WANTED", left].filter(Boolean).join(" · ") }];
+  });
+  if (state.gameClosed) return received;
+  const accepted = state.missions.flatMap((mission) => {
+    if (mission.state !== "active" || mission.rewards === null || checked.has(mission.id)) return [];
+    checked.add(mission.id);
+    const wanted = wantedFrom(mission);
+    const since = mission.acceptedAt === null ? NaN : Date.parse(mission.acceptedAt);
+    if (!wanted.length || !(now - since <= WANTED_NEWS_MS)) return [];
+    const reward = mission.rewards.find((one) => one.blueprints.some((blueprint) => blueprint.wanted))!;
+    const names = wanted.length > 1 ? `${wanted.length} blueprints you want: ${wanted.join(", ")}` : `a blueprint you want: ${wanted[0]}`;
+    const odds = reward.blueprints.length > 1 ? `ONE OF ${reward.blueprints.length} BLUEPRINTS` : "";
+    return [{
+      id: mission.id,
+      received: false,
+      title: `${missionTitle(mission)} can give ${names}`,
+      detail: [reward.client?.toUpperCase(), odds, reward.chance < 100 ? `${reward.chance} % CHANCE` : ""].filter(Boolean).join(" · ")
+    }];
+  });
+  return [...received, ...accepted];
 }
