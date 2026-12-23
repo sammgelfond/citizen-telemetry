@@ -3,7 +3,7 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
-## Unreleased
+## 2.4.0 (2026-12-23)
 
 - **SOCIAL is paused**, in every version of the app, while we ask CIG whether players may share their telemetry in a party
   ([the question](https://github.com/cig-oss/starcitizen-sdk/issues/12)). Nothing is sent. It can open again without an update.

@@ -13,8 +13,8 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.3.0, blueprints<br/><br/>Wanted blueprints<br/>Stream Deck"]
-    NEXT["🎯 <b>NEXT</b><br/>2.4.0<br/><br/>Fixes from your reports"]
+    NOW["🧪 <b>NOW</b><br/>2.4.0, the map<br/><br/>MAP card<br/>Automatic connection<br/>Wanted blueprints"]
+    NEXT["🎯 <b>NEXT</b><br/>2.5.0<br/><br/>Fixes from your reports"]
     LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export and stats<br/>Checklists<br/>OBS, RGB lights<br/>Online backup and gallery"]
 
     NOW --> NEXT --> LATER
@@ -34,10 +34,12 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.3.0
+## 🧪 Now: 2.4.0
 
-The blueprints you want and the missions that give them, and your cockpit on a Stream Deck ([what changed](CHANGELOG.md)). Your reports count most on these parts:
+A map of where you are, and an app that connects by itself ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
+- [ ] **MAP card**: your place and your jumps in Stanton, Pyro and Nyx, the flag of a mission, distances, and both styles.
+- [ ] **Automatic connection**: the app opened before or after the game, and the game restarted.
 - [ ] **WANTED BLUEPRINTS**: the missions, places and ranks shown for a blueprint, the strip and the chime when you accept one of those missions, and what the MISSIONS card says it can give.
 - [ ] **STREAM DECK**: installing the plugin, cockpit buttons and values on a real deck, in play.
 - ⏸️ **SOCIAL is paused**, in every version, while we [ask CIG](https://github.com/cig-oss/starcitizen-sdk/issues/12) whether players may share their telemetry in a party. Nothing to test there for now.
@@ -56,9 +58,9 @@ The blueprints you want and the missions that give them, and your cockpit on a S
 - [ ] **LOGBOOK** with your own past sessions: restarts joined, the blueprints you received and those still to get, aUEC won or spent, and the summary when you quit the game.
 - [ ] **Cockpit buttons on a double-tap bind**, and **ground vehicles** such as the Ursa.
 
-## 🎯 Next: 2.4.0
+## 🎯 Next: 2.5.0
 
-- [ ] Fix what the 2.3 testing turns up.
+- [ ] Fix what the 2.4 testing turns up.
 
 ## 💡 Later
 

@@ -39,6 +39,7 @@ Les captures montrent des données de démonstration.
 - Consultez l’état du vaisseau, les données de vol, les boucliers, le train d’atterrissage, les armes et d’autres données télémétriques.
 - Cliquez sur **EDIT LAYOUT** pour façonner le tableau de bord : partez de **STANDARD**, **COMBAT**, **MINIMAL** ou **CLASSIC**, placez les cartes où vous voulez sur une grille de 12 colonnes, redimensionnez-les, ajoutez-en ou retirez-en, et changez leur aspect avec **⋯** (cadran ou nombre, anneaux ou barres…). **UNDO** annule n’importe quel changement, **FIT TO WINDOW** répartit la hauteur pour ne rien faire défiler, et **SAVE AS MINE** garde la vôtre.
 - Repérez d’un coup d’œil ce qui demande votre attention : le cadre d’une carte passe à l’orange puis au rouge quand la coque, les boucliers, le carburant ou le boost sont bas, ou pour une alerte d’un système ou un signe vital.
+- Sachez où vous êtes avec la carte **MAP** : votre système en 3D, votre lieu, votre saut en direct, et un drapeau là où une mission vous envoie. Cliquez sur un lieu pour sa distance, zoomez à la molette, regardez Stanton, Pyro ou Nyx. Ajoutez-la avec **EDIT LAYOUT → + ADD CARD** ; elle va aussi dans le cockpit, les HUDs et sur le téléphone. Deux styles dans **⚙ SETTINGS → APPEARANCE**.
 - Passez le tableau de bord de **SHIP** à **ON FOOT**. La vue ON FOOT n’affiche que ce qui sert hors d’un siège (votre santé, l’oxygène, la faim et la soif, l’environnement, les missions et l’activité récente), avec sa propre disposition. Avec **AUTO** coché, elle bascule toute seule quand vous vous levez ou vous asseyez. Sur un écran tactile, vous pouvez aussi glisser le doigt de côté.
 - Cliquez sur **⛶ FULL SCREEN** pour afficher le tableau de bord seul sur tout l’écran, comme les pages du COCKPIT.
 - Appuyez sur **F11** pour mettre n’importe quelle fenêtre de l’application en plein écran, sans barre de titre ; **F11** ou **Échap** la remet comme avant. Chaque fenêtre se rouvre là où vous l’aviez laissée, en plein écran si elle l’était.
@@ -102,7 +103,7 @@ Ce que le jeu envoie aujourd’hui décide de ce qui s’affiche. Pour Star Citi
 
 **Vous préférez ne rien installer ?** Téléchargez plutôt `CitizenTelemetry-VERSION-windows.zip`, décompressez-le où vous voulez (pas dans `Program Files`) et double-cliquez sur `CitizenTelemetry.exe`. Les deux se mettent à jour de la même façon.
 
-3. Activez la télémétrie du jeu (voir ci-dessous), puis entrez dans le jeu. Les données sont généralement disponibles après l’apparition de votre personnage.
+3. Activez la télémétrie du jeu (voir ci-dessous), puis entrez dans le jeu. L’application se connecte toute seule, que vous lanciez l’une ou l’autre en premier. Les données sont généralement disponibles après l’apparition de votre personnage.
 
 ### Activer la télémétrie du jeu
 
@@ -113,7 +114,7 @@ Le jeu n’envoie aucune télémétrie tant qu’elle n’est pas activée :
 
 Le jeu crée alors une **passphrase** que les applications doivent envoyer. Citizen Telemetry la lit seule dans les réglages du jeu à chaque connexion : rien à copier. Si elle n’y arrive pas, collez-la dans **⚙ SETTINGS → TELEMETRY**. Après **Regenerate** dans le jeu, l’application réessaie seule.
 
-Si l’application indique encore « No gRPC server responded » alors que vous êtes en jeu, activez aussi le réglage que demandaient les versions du jeu avant la 5.0. Dans PowerShell, lancez cette commande une seule fois, puis fermez et rouvrez le RSI Launcher (seuls les programmes lancés après la voient) :
+Si l’application indique encore « THE GAME IS OPEN · WAITING FOR ITS TELEMETRY » alors que vous êtes en jeu, activez aussi le réglage que demandaient les versions du jeu avant la 5.0. Dans PowerShell, lancez cette commande une seule fois, puis fermez et rouvrez le RSI Launcher (seuls les programmes lancés après la voient) :
 
 ```powershell
 setx GRPC_CLIENT_SERVER_ENABLED true

@@ -97,6 +97,8 @@ The Python app stays the one players get until the Rust one does everything it d
   - [x] (2026-12-22) When a mission is accepted: a strip and a chime if it can give a wanted one; what it can give on the
         MISSIONS card; a green strip when a wanted one is received. Tried in the real app with a made-up game; to see in game.
   - [x] The phone, the 8 themes, `CHANGELOG.md` and the WHAT'S NEW recap.
+- [x] 18. 2.4.0 (2026-12-23): the MAP card and the map in perspective, the automatic connection. SOCIAL is paused for every
+      version (`PAUSED` in `party/wrangler.jsonc`) until CIG answers cig-oss/starcitizen-sdk issue 12.
 
 ## The interface of 2.1.0
 

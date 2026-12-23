@@ -10,6 +10,17 @@ export type Recap = {
 /** The newest first. Each X.Y.0 gets one before its release, and so does a fix version with something to show. */
 export const RECAPS: readonly Recap[] = [
   {
+    version: "2.4.0",
+    items: [
+      { name: "MAP, A NEW CARD", text: "Your system, your place and your jump as it goes. DASHBOARD: EDIT LAYOUT → + ADD CARD. Also for your cockpit panels, the HUDs and the phone." },
+      { name: "A MAP IN 3D, IN TWO STYLES", text: "NIGHT SKY, in your theme's colours, or STAR MAP, like the game's own: SETTINGS → APPEARANCE → Map style." },
+      { name: "HOW FAR IS IT?", text: "On the DASHBOARD's map, click a place for its distance, zoom with the wheel, drag to move, or look at STANTON, PYRO or NYX." },
+      { name: "YOUR MISSIONS ON THE MAP", text: "A flag at the planet or moon a mission sends you to, when the game marks it on one." },
+      { name: "IT CONNECTS BY ITSELF", text: "Open the app and the game in any order: no more CONNECT at each start. DISCONNECT or STOP WAITING stops it." },
+      { name: "SOCIAL IS PAUSED", text: "We are asking CIG whether players may share their telemetry in a party. Until they answer, no party can be created or joined." }
+    ]
+  },
+  {
     version: "2.3.0",
     items: [
       { name: "BLUEPRINTS YOU WANT", text: "LOGBOOK → BLUEPRINTS: click a ☆ and see which missions give that blueprint, for whom, where, and the reputation they ask for." },
