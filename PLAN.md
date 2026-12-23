@@ -153,7 +153,7 @@ work, no new default over a layout the player saved.
       Deck software and a made-up game. To see: on a real deck or Stream Deck Mobile, and in game. (3) INSTALL THE
       PLUGIN: the plugin is in the .exe; the user installed it that way. (4) README,
       `CHANGELOG.md` and the WHAT'S NEW recap: written for 2.3.0. Left, maybe: Elgato's Marketplace.
-- [ ] STREAM CARD (2026-12-23, the user liked the mockup): `stream_card.rs` and the bottom of the HUDS tab, written, with
+- [ ] STREAM CARD (2026-12-23, the user liked the mockup; for players from 2.5.0, off by default: their choice): `stream_card.rs` and the bottom of the HUDS tab, written, with
       banners, TEST and an end-of-stream summary (`/summary`). The card in a ship seen in OBS over the real game. To see: a real
       banner, the card on foot, and the summary after a session in the universe. Left for the release: `CHANGELOG.md`, its recap in `whatsNew.ts`, README and site.
 - [ ] DASHBOARD files (2026-12-23, issue #10): EXPORT and IMPORT in EDIT LAYOUT, written. Texts written
@@ -167,6 +167,9 @@ work, no new default over a layout the player saved.
 - [ ] DASHBOARD style BRIDGE (2026-12-23, the user approved the mockup, on condition that the present style stays): ORIGINAL is the default and
       untouched. Tried in the real app with a made-up game, at every moment of the NOW card. To see: in the real game, above all NOW in a
       fight and at landing. Left for the release: `CHANGELOG.md`, `whatsNew.ts`, README and site pictures.
+- [ ] After a tour of the app (2026-12-23): LOGBOOK STATS, its counters in line and SCMDB in one line; SOCIAL says it is paused; LAYERS folded
+      in the editors; ready-made HUDs on the empty screen; the smallest labels a little bigger. Tried with a made-up game and relay. To see:
+      STATS with the player's own sessions. Left for the release: `CHANGELOG.md`, `whatsNew.ts`, pictures.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

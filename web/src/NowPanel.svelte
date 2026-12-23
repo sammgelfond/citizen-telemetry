@@ -295,7 +295,7 @@
   }
 
   .boxes small {
-    font-size: 0.56rem;
+    font-size: 0.62rem;
     letter-spacing: 0.04em;
   }
 
@@ -332,7 +332,7 @@
     border: 1px solid var(--edge);
     border-radius: calc(3px * var(--round));
     color: var(--muted);
-    font: 700 0.55rem/1.3 var(--font-mono);
+    font: 700 0.62rem/1.3 var(--font-mono);
     white-space: nowrap;
   }
 

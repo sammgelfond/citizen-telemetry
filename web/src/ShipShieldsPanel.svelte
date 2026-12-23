@@ -360,7 +360,7 @@
     height: 8px;
   }
 
-  @container ship-shields (max-width: 520px) {
+  @container ship-shields (max-width: 33rem) {
     .strip .identity {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }

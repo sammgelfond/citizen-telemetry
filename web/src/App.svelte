@@ -497,7 +497,7 @@
   let wantedStrips: WantedNews[] = [];
   const wantedChecked = new Set<string>();
   /** SEE: the LOGBOOK opens on its BLUEPRINTS. */
-  let logbookPage: "sessions" | "blueprints" = "sessions";
+  let logbookPage: "sessions" | "stats" | "blueprints" = "sessions";
   let tipsSaving = 0;
   /** The summary when the game quits (SETTINGS → GAME), and whether it shows now. */
   let sessionEndEnabled = true;

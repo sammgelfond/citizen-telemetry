@@ -32,6 +32,8 @@ test("oxygen follows the game's own maximum", () => {
   assert.equal(rule.threshold, 15);
   assert.equal(rules.ruleReading(rule, values, words), "80%");
   assert.equal(rules.describeRule(rule, values, words), "Oxygen falls below 30%");
+  const shields = (operator, threshold) => rules.describeRule({ ...rule, fieldPath: "vehicle.state.shields.level", valueKind: "number", operator, threshold }, {}, words);
+  assert.deepEqual([shields("below", 30), shields("above", 90), shields("changes")], ["Shields fall below 30%", "Shields rise above 90%", "Shields change"]);
 });
 
 test("TOUCHDOWN speaks on landing, not on boarding a parked ship", () => {

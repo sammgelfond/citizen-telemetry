@@ -64,6 +64,8 @@ export type Social = {
   /** What the game says of the places somebody is at. */
   placeKinds?: Record<string, "ground" | "station">;
   lost: string | null;
+  /** The party server lets nobody in for now; null while it has not said. */
+  paused?: boolean | null;
   now: number;
 };
 

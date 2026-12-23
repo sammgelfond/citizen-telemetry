@@ -39,7 +39,7 @@ export function exportText(done: ScmdbExport): string {
 export function scmdbHint(state: ScmdbState): string {
   switch (state.status) {
     case "off":
-      return "Mission timers that start and stop by themselves, and each blueprint you receive ticked off on scmdb.net. No Log Watcher to run beside this app.";
+      return "Your missions followed live on scmdb.net, and each blueprint you receive ticked off there. No Log Watcher to run.";
     case "waiting":
       return "Open scmdb.net on this PC, sign in, and turn on Enable Watcher there. Not detected? Reload the page.";
     case "connected":

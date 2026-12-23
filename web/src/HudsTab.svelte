@@ -364,6 +364,9 @@
   const [EMPTY] = HUD_PRESETS.filter((preset) => preset.kind === "shape");
   const READY = HUD_PRESETS.filter((preset) => preset.kind === "activity");
   const SHOWS: Record<string, string> = { quantum: "Shows during a jump", landing: "Shows when the gear is down" };
+  /** On the empty screen: a first HUD in one click, without looking for the gallery. */
+  const STARTERS = ["flight", "combat", "landing"];
+  const starters = $derived(READY.filter((preset) => STARTERS.includes(preset.id) && !huds.some((hud) => hud.name === preset.name)));
   const presetShows = (preset: HudPreset) => SHOWS[preset.id] ?? (preset.show ? `Shows ${showText(preset.show)}` : "Always shows");
   /** The hint without its last sentence, which says when it shows. */
   const presetText = (preset: HudPreset) => (preset.hint ?? "").replace(/ [^.]*shown?s?\b[^.]*\.$/i, "");
@@ -495,7 +498,19 @@
             </button>
           {/if}
         {:else}
-          <p>{huds.some((hud) => hud.shown) ? "No HUD here right now." : huds.length ? "Every HUD is hidden: switch one on in the list." : "No HUD yet: add one below."}</p>
+          {#if huds.some((hud) => hud.shown) || full || !starters.length}
+            <p>{huds.some((hud) => hud.shown) ? "No HUD here right now." : "Every HUD is hidden: switch one on in the list."}</p>
+          {:else}
+            <div class="starters">
+              <p>{huds.length ? "Every HUD is hidden: switch one on in the list, or add one." : "No HUD yet: add one."}</p>
+              {#each starters as preset (preset.id)}
+                <button disabled={busy} aria-label={`Add the ${preset.name}`} onclick={() => addPreset(preset)}>
+                  <HudPicture {preset} here={cardData.here} />
+                  <strong>+ {presetLabel(preset)}</strong>
+                </button>
+              {/each}
+            </div>
+          {/if}
         {/each}
       </div>
     </section>
@@ -637,7 +652,7 @@
 
   .huds-heading p {
     color: var(--accent);
-    font: 600 0.58rem var(--font-mono);
+    font: 600 0.62rem var(--font-mono);
     letter-spacing: 0.1em;
   }
 
@@ -707,7 +722,7 @@
     background: transparent;
     color: var(--muted);
     cursor: pointer;
-    font: 700 0.58rem var(--font-mono);
+    font: 700 0.62rem var(--font-mono);
   }
 
   .screens button.active {
@@ -748,6 +763,44 @@
     margin: 0;
     color: #d9d5ca;
     font-size: 0.9rem;
+  }
+
+  .starters {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .starters p {
+    flex: 1 0 100%;
+    margin: 0;
+    color: #d9d5ca;
+    font-size: 0.9rem;
+    text-align: center;
+  }
+
+  .starters button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    flex: 0 1 260px;
+    padding: 0 0 10px;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    border-radius: calc(6px * var(--round));
+    background: #0008;
+    color: var(--accent-bright);
+    font: 700 0.8rem var(--font-ui);
+    letter-spacing: 0.06em;
+    cursor: pointer;
+  }
+
+  .starters button:hover:not(:disabled) {
+    border-color: var(--accent-bright);
   }
 
   .placed {

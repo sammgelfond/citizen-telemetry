@@ -228,7 +228,7 @@
     background: var(--panel-deep);
     color: var(--text);
     cursor: pointer;
-    font: 0.57rem var(--font-mono);
+    font: 0.62rem var(--font-mono);
     text-align: left;
   }
 

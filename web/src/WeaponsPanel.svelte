@@ -169,7 +169,7 @@
   small {
     overflow: hidden;
     color: var(--muted);
-    font-size: 0.56rem;
+    font-size: 0.62rem;
     font-weight: 600;
     letter-spacing: 0.08em;
     text-overflow: ellipsis;
@@ -533,7 +533,7 @@
     border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
     border-radius: calc(3px * var(--round));
     color: color-mix(in srgb, var(--background) 27%, color-mix(in srgb, var(--accent) 11%, var(--muted)));
-    font-size: 0.56rem;
+    font-size: 0.62rem;
     letter-spacing: 0.04em;
     white-space: nowrap;
   }
@@ -571,7 +571,7 @@
   }
 
   .compact .hud {
-    height: 23px;
+    height: calc(1.05rem + 7px);
     flex: none;
     overflow: hidden;
     padding-top: 6px;

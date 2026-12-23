@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import BlueprintsView from "./BlueprintsView.svelte";
+  import LogbookStats from "./LogbookStats.svelte";
   import { copyText } from "./clipboard";
   import {
     amountText,
@@ -56,7 +57,7 @@
     /** A chime when an accepted mission can give one of them. */
     wantedSound: boolean;
     onwantedsound: (enabled: boolean) => void;
-    page?: "sessions" | "blueprints";
+    page?: "sessions" | "stats" | "blueprints";
     /** The star system the player is in, when the game says it. */
     system: string | null;
   } = $props();
@@ -126,7 +127,6 @@
   const sessions = $derived(filterSessions(all, filter, shipName));
   const totals = $derived(logbookTotals(sessions));
   const blueprints = $derived(blueprintsOf(sessions));
-  /** SESSIONS, or BLUEPRINTS: those received and those still to get. */
   const visible = $derived(sessions.slice(0, shown));
   const months = $derived(monthGroups(visible));
 
@@ -147,6 +147,19 @@
   function findShip(ship: string) {
     const name = shipName(ship);
     setFilter({ words: filter.words === name ? "" : name });
+  }
+
+  /** STATS: a ship's sessions, or one of them open. */
+  function showShip(ship: string) {
+    setFilter({ words: shipName(ship) });
+    page = "sessions";
+  }
+
+  function showSession(session: LogbookSession) {
+    shown = Math.max(shown, sessions.indexOf(session) + 1);
+    if (openId !== session.id) toggle(session);
+    page = "sessions";
+    void tick().then(() => document.querySelector(".logbook-sessions > li.open")?.scrollIntoView({ block: "center" }));
   }
 
   let copied = $state<{ id: string; text: string; failed: boolean } | null>(null);
@@ -221,11 +234,12 @@
       <h2>LOGBOOK</h2>
     </div>
     <div class="heading-end">
-      {#if page === "sessions" && totals.first && totals.last}
+      {#if page !== "blueprints" && totals.first && totals.last}
         <span>{shortDate.format(new Date(totals.first))} → {shortDate.format(new Date(totals.last))}</span>
       {/if}
       <div class="branch-switch page-switch" role="tablist" aria-label="Logbook page">
         <button role="tab" aria-selected={page === "sessions"} class:active={page === "sessions"} onclick={() => (page = "sessions")}>SESSIONS</button>
+        <button role="tab" aria-selected={page === "stats"} class:active={page === "stats"} onclick={() => (page = "stats")}>STATS</button>
         <button role="tab" aria-selected={page === "blueprints"} class:active={page === "blueprints"} onclick={() => (page = "blueprints")}>BLUEPRINTS</button>
       </div>
     </div>
@@ -278,6 +292,9 @@
     <div class="empty-state">NO SESSION YET · PLAY STAR CITIZEN ON THIS PC: EACH SESSION SHOWS UP HERE</div>
   {:else if logbook && all.length > 0 && sessions.length === 0}
     <div class="empty-state">NO SESSION FOR THIS FILTER</div>
+  {:else if sessions.length > 0 && page === "stats"}
+    <LogbookStats {sessions} {now} {shipName} onship={showShip} onsession={showSession} />
+    <p class="logbook-footnote">From the sessions above: the filters apply here too. The game's logs do not say how long each ship was flown.</p>
   {:else if sessions.length > 0}
     <section class="logbook-totals" aria-label="Totals">
       <div><b>{totals.sessions}</b><span>SESSIONS</span></div>
@@ -320,7 +337,7 @@
                 </span>
                 <span class="length">{durationText(session.playedMs)}</span>
                 <span class="what">
-                  <b>{session.ships.length ? session.ships.map(shipName).join(" · ") : session.universe ? "On foot" : "Menus only"}</b>
+                  <b>{#if playing}<em class="playing-tag"><i aria-hidden="true"></i>PLAYING NOW</em>{/if}{session.ships.length ? session.ships.map(shipName).join(" · ") : session.universe ? "On foot" : "Menus only"}</b>
                   <small>{missionTitles(session)}</small>
                 </span>
                 <span class="counters">
@@ -332,7 +349,6 @@
                   <i class="count lost" title="Ships lost">{session.lost.length ? `LOST ${session.lost.length}` : ""}</i>
                 </span>
                 <span class="tags">
-                  {#if playing}<em class="playing-tag"><i aria-hidden="true"></i>PLAYING NOW</em>{/if}
                   {#if session.starts.length > 1}
                     <small class="restart-mark" title={`The game was started ${session.starts.length} times`}>↻ {session.starts.length - 1}</small>
                   {/if}
@@ -478,7 +494,7 @@
 
   .logbook-heading p {
     color: var(--accent);
-    font: 600 0.58rem var(--font-mono);
+    font: 600 0.62rem var(--font-mono);
     letter-spacing: 0.1em;
   }
 
@@ -615,7 +631,7 @@
 
   .logbook-totals span {
     color: var(--muted);
-    font: 600 0.56rem var(--font-mono);
+    font: 600 0.62rem var(--font-mono);
     letter-spacing: 0.08em;
   }
 
@@ -721,7 +737,8 @@
 
   .session-row {
     display: grid;
-    grid-template-columns: 64px 64px minmax(0, 1fr) auto auto;
+    /* The last two have their own width: the counters stay in line whatever the marks beside the branch. */
+    grid-template-columns: 64px 64px minmax(0, 1fr) auto 164px;
     align-items: center;
     gap: 14px;
     width: 100%;
@@ -822,6 +839,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    margin-right: 9px;
     padding: 2px 8px;
     border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
     border-radius: calc(3px * var(--round));

@@ -230,6 +230,27 @@
     box-shadow: 0 0 6px color-mix(in srgb, var(--block, var(--widget-accent)) 70%, transparent);
   }
 
+  /* Too low for a line under the other: the blocks or the bar go beside the reading, which stays whole. */
+  @container (max-height: 46px) {
+    .screen:has(> :is(.segments, .bar)) {
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: 6px;
+      padding-block: 0;
+    }
+
+    .screen > :is(.segments, .bar) {
+      height: clamp(5px, 30cqh, 12px);
+    }
+
+    /* The width is the screen's own: with a few blocks' room only, the reading says it alone. */
+    @container (max-width: 76px) {
+      .screen > :is(.segments, .bar) {
+        display: none;
+      }
+    }
+  }
+
   .band {
     fill: none;
     stroke-width: 2.4;

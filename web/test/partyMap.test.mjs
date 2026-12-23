@@ -232,3 +232,33 @@ test("who is not playing is listed last", () => {
   const list = groups([who("menu", [], { away: "At the main menu" }), who("hidden", []), who("b", ["Stanton", "Hurston"])]);
   assert.deepEqual(list.map(({ title, people }) => `${title}: ${people[0].person.id} ${people[0].where}`), ["Hurston: b ", "Place not shown: hidden ", "Not playing: menu At the main menu"]);
 });
+
+test("in a small card, no planet's name is over another, and the player's is there", () => {
+  const system = SYSTEMS.find((one) => one.name === "Stanton");
+  const drawn = draw("Stanton", [who("me", ["Stanton", "Hurston", "Lorville"], { you: true })]);
+  const box = ({ text, x, y, size, anchor }) => {
+    const width = text.length * 0.7 * size;
+    const left = anchor === "middle" ? x - width / 2 : anchor === "start" ? x : x - width;
+    return [left, y - size * 0.85, left + width, y + size * 0.25];
+  };
+  for (let width = 220; width <= 420; width += 20) {
+    for (let height = 130; height <= 260; height += 10) {
+      // As SystemMap does it: the map fills the card, the texts keep their size on the screen.
+      const wide = Math.max(MAP.width, (MAP.height * width) / height);
+      const high = (wide * height) / width;
+      const pixels = width / wide;
+      const [left, top, right, bottom] = [(MAP.width - wide) / 2, (MAP.height - high) / 2, (MAP.width + wide) / 2, (MAP.height + high) / 2];
+      // What is written over the map: the systems, the zoom and the place.
+      const covered = [[left, top, left + 185 / pixels, top + 38 / pixels], [right - 40 / pixels, top, right, top + 72 / pixels], [left, bottom - 40 / pixels, left + 215 / pixels, bottom]];
+      const more = { game: true, mark: Math.max(1, Math.min(1.7, 0.72 / pixels)), few: pixels < 0.75 };
+      const found = labels(system, 1, drawn, Math.max(1, Math.min(2.3, 0.95 / pixels)), [left, top, right, bottom], covered, more).filter((one) => one.kind === "planet");
+      assert.ok(found.some((one) => one.text === "HURSTON"), `${width} x ${height}: no HURSTON`);
+      for (const one of found) {
+        for (const other of found) {
+          const [[a, b, c, d], [e, f, g, h]] = [box(one), box(other)];
+          assert.ok(one === other || c <= e || a >= g || d <= f || b >= h, `${width} x ${height}: ${one.text} over ${other.text}`);
+        }
+      }
+    }
+  }
+});

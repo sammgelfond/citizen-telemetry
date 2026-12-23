@@ -162,7 +162,7 @@
 
   small {
     color: var(--muted);
-    font-size: 0.56rem;
+    font-size: 0.62rem;
     font-weight: 600;
     letter-spacing: 0.08em;
     white-space: nowrap;
@@ -407,7 +407,7 @@
     border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
     border-radius: calc(3px * var(--round));
     color: var(--muted);
-    font-size: 0.56rem;
+    font-size: 0.62rem;
     font-style: normal;
     font-weight: 700;
     letter-spacing: 0.08em;

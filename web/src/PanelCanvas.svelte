@@ -1,3 +1,8 @@
+<script module lang="ts">
+  /** LAYERS is a long list: folded until asked for, then as the player left it while the app runs. */
+  let layersOpen = $state(false);
+</script>
+
 <script lang="ts">
   import CockpitWidget from "./CockpitWidget.svelte";
   import {
@@ -491,7 +496,12 @@
 
   {#if shown.length > 0}
     <section class="layers" aria-label={`Layers of page ${page + 1}`}>
-      <h4>{hud ? "LAYERS" : `LAYERS · PAGE ${page + 1}`}</h4>
+      <h4>
+        <button aria-expanded={layersOpen} onclick={() => (layersOpen = !layersOpen)}>
+          <span aria-hidden="true">{layersOpen ? "▾" : "▸"}</span>{hud ? "LAYERS" : `LAYERS · PAGE ${page + 1}`}<small>{shown.length} {shown.length === 1 ? "WIDGET" : "WIDGETS"} · ORDER, HIDE, LOCK</small>
+        </button>
+      </h4>
+      {#if layersOpen}
       {#each [{ title: "WIDGETS", rows: layers.widgets }, { title: "DECORATIONS · UNDER THE WIDGETS", rows: layers.decorations }] as group (group.title)}
         {#if group.rows.length > 0}
           <span class="layer-group">{group.title}</span>
@@ -517,6 +527,7 @@
         {/if}
       {/each}
       <small class="layers-hint">Widgets never overlap; order matters for decorations, where the upper one is drawn over the lower one.</small>
+      {/if}
     </section>
   {/if}
 </div>
@@ -648,6 +659,28 @@
     color: var(--accent);
     font: 700 0.7rem var(--font-mono);
     letter-spacing: 0.1em;
+  }
+
+  .layers h4 button {
+    display: flex;
+    width: 100%;
+    align-items: baseline;
+    gap: 8px;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .layers h4 small {
+    margin-left: auto;
+    color: var(--muted);
+    font-weight: 600;
+    letter-spacing: 0.04em;
   }
 
   .layer-group {

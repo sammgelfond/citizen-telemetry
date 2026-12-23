@@ -199,7 +199,7 @@
   .mode small,
   .group-name {
     color: var(--muted);
-    font-size: 0.56rem;
+    font-size: 0.62rem;
     font-weight: 600;
     letter-spacing: 0.1em;
     white-space: nowrap;
@@ -222,7 +222,7 @@
     border: 1px solid color-mix(in srgb, var(--signal) 50%, transparent);
     border-radius: calc(2px * var(--round));
     color: var(--signal);
-    font-size: 0.5rem;
+    font-size: 0.6rem;
     font-style: normal;
     font-weight: 700;
     letter-spacing: 0.08em;

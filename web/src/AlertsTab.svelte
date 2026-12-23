@@ -575,7 +575,7 @@
 
   .heading p {
     color: var(--accent);
-    font: 600 0.58rem var(--font-mono);
+    font: 600 0.62rem var(--font-mono);
     letter-spacing: 0.1em;
   }
 
@@ -798,7 +798,7 @@
   }
 
   .now small {
-    font: 600 0.55rem var(--font-mono);
+    font: 600 0.62rem var(--font-mono);
     letter-spacing: 0.08em;
   }
 

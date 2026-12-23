@@ -1,7 +1,7 @@
 <script lang="ts">
   import { exportText, SCMDB_LABELS, SCMDB_URL, scmdbHint, type ScmdbExport, type ScmdbState } from "./scmdb";
 
-  /** At the top of the LOGBOOK, PC only: the connection to scmdb.net. Offered in full while it is off, then one line. */
+  /** At the top of the LOGBOOK, PC only: the connection to scmdb.net, in one line. */
   let { state: scmdb }: { state: ScmdbState } = $props();
 
   let busy = $state(false);
@@ -33,9 +33,8 @@
   const showFile = () => call("/api/scmdb/show", {});
 </script>
 
-<section class="scmdb" class:offer={!scmdb.enabled} aria-label="SCMDB">
+<section class="scmdb" aria-label="SCMDB">
   <div class="words">
-    {#if !scmdb.enabled}<h2>FOLLOW YOUR MISSIONS LIVE ON SCMDB.NET</h2>{/if}
     <h3>SCMDB <small class={scmdb.status} role="status">{SCMDB_LABELS[scmdb.status]}</small></h3>
     <p>{scmdbHint(scmdb)}</p>
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -53,43 +52,16 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 10px;
-    padding: 10px 12px;
+    padding: 7px 12px;
     border: 1px solid var(--edge-soft);
     border-radius: calc(5px * var(--round));
     background: color-mix(in srgb, var(--background) 30%, var(--panel));
   }
 
-  .offer {
-    padding: 16px;
-    border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
-    border-left: 3px solid var(--accent);
-    background: color-mix(in srgb, var(--accent) 7%, var(--panel));
-  }
-
-  .offer h3 {
-    display: none;
-  }
-
-  .offer .words {
-    gap: 6px;
-  }
-
-  .offer .button {
-    min-height: 34px;
-    padding-inline: 16px;
-  }
-
-  h2 {
-    margin: 0;
-    color: var(--accent-bright);
-    font: var(--display-weight) 0.95rem var(--font-display);
-    letter-spacing: 0.08em;
-  }
-
   .words {
     display: grid;
     flex: 1 1 300px;
-    gap: 4px;
+    gap: 2px;
     min-width: 0;
   }
 

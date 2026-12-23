@@ -33,6 +33,12 @@ pub fn get(url: &str, timeout: Duration, max: u64, output: &mut dyn Write) -> Re
     io::copy(&mut body, output).map(drop).map_err(|problem| problem.to_string())
 }
 
+/// One header of what `url` answers, whatever its status; the body is not read.
+pub fn header(url: &str, name: &str, timeout: Duration) -> Result<Option<String>, String> {
+    let answer = agent(url, timeout, false).get(url).call().map_err(|problem| problem.to_string())?;
+    Ok(answer.headers().get(name).and_then(|value| value.to_str().ok()).map(str::to_owned))
+}
+
 /// The answer's status, whatever it is, and its JSON (null when it has none).
 pub fn post_json(url: &str, body: &Value, timeout: Duration, max: u64) -> Result<(u16, Value), String> {
     let request = agent(url, timeout, false).post(url).header("Content-Type", "application/json");

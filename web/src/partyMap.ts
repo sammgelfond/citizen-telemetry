@@ -629,6 +629,8 @@ export function labels(system: StarSystem, zoom: number, { clusters, hops }: Dra
   const pins = [...clusters.flatMap((one) => [...one.pins, ...(one.more ? [one.more] : [])]), ...hops.map((hop) => hop.pin)];
   const over = ([a, b, c, d]: Box, [e, f, g, h]: Box) => c >= e && a <= g && d >= f && b <= h;
   const taken: Box[] = [...covered, ...system.bodies.map((body) => square(bodyPoint(body), bodyRadius(body))), square(STAR, 11), ...pins.map((pin): Box => (game && "you" in pin && pin.you ? [pin.x - 7 * mark, pin.y - 19 * mark, pin.x + 7 * mark, pin.y - 3 * mark] : square(pin, 10 * mark)))];
+  /** The names already there: another one over them, and neither can be read. */
+  const written: Box[] = [];
   const stops = system.stops.filter((stop) => !stop.small || zoom >= stop.zoom);
   const half = zoom >= SHAPES ? stationSize(zoom) * 0.75 : 3.5 * mark;
   // A station still too far for its name is a faint dot: a name may cover it.
@@ -646,7 +648,7 @@ export function labels(system: StarSystem, zoom: number, { clusters, hops }: Dra
     const [low, top, high, bottom] = seen;
     if (at.x < low || at.x > high || at.y < top || at.y > bottom) return;
     // One that must be there may also go a little farther.
-    const places = (always ? [0, size] : [0]).flatMap((more) => sides.map((side) => {
+    const places = (always ? [0, size, 2 * size] : [0]).flatMap((more) => sides.map((side) => {
       const middle = side === "below" || side === "above";
       const x = middle ? Math.max(low + wide / 2 + 5 * k, Math.min(high - wide / 2 - 5 * k, at.x)) : at.x + (side === "right" ? 1 : -1) * (beside + more + 3 * k);
       const y = side === "below" ? at.y + gap + more + size : side === "above" ? at.y - gap - more - size * 0.35 - under : at.y + size * 0.35 - under / 2;
@@ -656,12 +658,15 @@ export function labels(system: StarSystem, zoom: number, { clusters, hops }: Dra
     }));
     const whole = places.filter(({ box: [a, b, c, d] }) => a > low + k && c < high - k && b > top + k && d < bottom - k);
     // Without room, one that must be there goes where it covers the least, and never under what is written over the map.
-    const crossed = ({ box }: { box: Box }) => taken.filter((one) => over(box, one)).length + 100 * covered.filter((one) => over(box, one)).length;
+    const count = (box: Box, boxes: readonly Box[]) => boxes.filter((one) => over(box, one)).length;
+    const crossed = ({ box }: { box: Box }) => count(box, taken) + 10 * count(box, written) + 100 * count(box, covered);
     const best = [...whole].sort((a, b) => crossed(a) - crossed(b))[0];
     const chosen = best && !crossed(best) ? best : always ? (best ?? places[0]) : null;
-    if (!chosen) return;
+    // Two names one over the other: neither can be read. The planet's own drawing stays.
+    if (!chosen || (kind === "planet" && count(chosen.box, written))) return;
     found.push(chosen.label);
     taken.push(chosen.box);
+    written.push(chosen.box);
   };
 
   const mine = game ? clusters.find((one) => one.pins.some((pin) => pin.you))?.key : null;
@@ -672,7 +677,8 @@ export function labels(system: StarSystem, zoom: number, { clusters, hops }: Dra
     put("spot", key, label, last, ringed ? ringed.radius + RING * mark + 2 : 10 * mark, side < 0 ? ["left", "below", "above", "right"] : ringed ? ["right", "left", "below", "above"] : key.includes("/") && !/\/L\d$/.test(key) ? ["right", "below", "above", "left"] : ["below", "above", "right", "left"], true);
   }
   for (const hop of hops) if (hop.left) put("left", `left:${hop.pin.id}`, hop.left, hop.pin, 10 * mark, ["below", "right", "above", "left"], true);
-  for (const body of system.bodies) {
+  // The player's own planet first: in a small card, the last one may stay without its name.
+  for (const body of [...system.bodies].sort((a, b) => Number(b.name === mine) - Number(a.name === mine))) {
     const [radius, ring] = [bodyRadius(body), body.name === mine ? RING * mark : 0];
     const [below, beside] = body.moons.length ? [moonOrbit(body) * MOONS_FLAT + 5, moonOrbit(body) + 4] : [radius + 3, radius * (body.wide ?? 1) + 3];
     put("planet", body.name, body.name.toUpperCase(), bodyPoint(body), Math.max(below, radius + ring + 3), ["below", "right", "left", "above"], true, Math.max(beside, radius + ring + 2));

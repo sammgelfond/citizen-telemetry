@@ -60,6 +60,7 @@ const CHOICES: &str = "social.json";
 /// The same characters, length and limits as the relay's (`party/src`; a test checks them).
 const LETTERS: &[u8; 31] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const CODE_LENGTH: usize = 10;
+const ASK_PAUSE_EVERY: Duration = Duration::from_secs(600);
 const MAX_NAME: usize = 24;
 const MAX_TEXT: usize = 120;
 const MAX_PLACES: usize = 6;
@@ -595,6 +596,9 @@ struct Inner {
     session: Option<Session>,
     /// Why the last party ended, when the player did not leave it.
     lost: Option<&'static str>,
+    /// SOCIAL is paused for everybody; None while the relay has not said.
+    paused: Option<bool>,
+    pause_asked: Option<Instant>,
     revision: u64,
     sessions: u64,
 }
@@ -964,6 +968,31 @@ async fn stay(app: Shared, number: u64, way: Way, mut socket: Socket, mut said: 
     }
 }
 
+/// Whether SOCIAL is paused, asked to the relay when the tab is open and no party is: said before the player tries.
+/// The request says nothing of the player, and its code is nobody's.
+fn ask_pause(app: &Shared) {
+    {
+        let mut inner = app.party.inner();
+        if inner.session.is_some() || inner.pause_asked.is_some_and(|asked| asked.elapsed() < ASK_PAUSE_EVERY) {
+            return;
+        }
+        inner.pause_asked = Some(Instant::now());
+    }
+    let app = app.clone();
+    tokio::spawn(async move {
+        let Some(server) = app.party.server().await else { return };
+        let code = "2".repeat(CODE_LENGTH);
+        // ws:// and wss:// become http:// and https://.
+        let url = format!("http{}/v1/party/{code}", server.trim_start_matches("ws"));
+        let refusal = tokio::task::spawn_blocking(move || http_get::header(&url, "party-refusal", CONNECT_TIMEOUT)).await;
+        let Ok(Ok(Some(refusal))) = refusal else { return };
+        let paused = Some(refusal == "paused");
+        if app.party.inner().paused != paused {
+            app.party.change(|inner| inner.paused = paused);
+        }
+    });
+}
+
 async fn enter(app: &Shared, code: String, mode: &str) -> Result<Json<Value>, Failure> {
     let conflict = |text: &str| Err(Failure(StatusCode::CONFLICT, text.into()));
     let Ok(_entering) = app.party.entering.try_lock() else { return conflict("Already connecting: wait a moment.") };
@@ -980,7 +1009,15 @@ async fn enter(app: &Shared, code: String, mode: &str) -> Result<Json<Value>, Fa
     getrandom::fill(&mut random).map_err(|problem| Failure::broken("Could not join the party", problem))?;
     let secret = random.iter().map(|byte| format!("{byte:02x}")).collect();
     let way = Way { server, code: code.clone(), secret };
-    let mut socket = way.connect(mode).await?;
+    let mut socket = match way.connect(mode).await {
+        Ok(socket) => socket,
+        Err(refused) => {
+            if refused == Refused::Paused {
+                app.party.change(|inner| inner.paused = Some(true));
+            }
+            return Err(refused.into());
+        }
+    };
     // The relay says who is there at once.
     let Ok(Some(Ok(Message::Text(hello)))) = timeout(CONNECT_TIMEOUT, socket.next()).await else {
         return Err(Refused::NoAnswer.into());
@@ -990,6 +1027,7 @@ async fn enter(app: &Shared, code: String, mode: &str) -> Result<Json<Value>, Fa
     let number = app.party.change(|inner| {
         inner.sessions += 1;
         inner.lost = None;
+        inner.paused = Some(false);
         let (number, id, members) = (inner.sessions, String::new(), Vec::new());
         let mut news = News::default();
         news.add("me", &card.name, Kind::Party, format!("{} the party", if mode == "create" { "created" } else { "joined" }));
@@ -1043,7 +1081,7 @@ fn view(app: &Shared) -> Json<Value> {
             "leading": session.leader.as_deref() == Some(session.id.as_str()),
         })
     });
-    Json(json!({"choices": inner.choices, "gameName": game_name, "me": me, "party": party, "placeKinds": kinds, "lost": inner.lost, "now": now()}))
+    Json(json!({"choices": inner.choices, "gameName": game_name, "me": me, "party": party, "placeKinds": kinds, "lost": inner.lost, "paused": inner.paused, "now": now()}))
 }
 
 /// For the MAP card.
@@ -1052,6 +1090,7 @@ pub async fn get_dots(State(app): State<Shared>) -> Json<Value> {
 }
 
 async fn show(State(app): State<Shared>) -> Json<Value> {
+    ask_pause(&app);
     view(&app)
 }
 
@@ -1378,6 +1417,31 @@ mod tests {
         let mut socket = answer().await;
         assert_eq!(next(&mut socket).await, name);
         let _ = leave(State(app.clone()), Body(json!({}))).await;
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_pause_is_said_before_the_player_tries() {
+        let folder = settings::test_folder();
+        let app = server::app(String::new(), folder.clone(), Sender::new());
+        let relay = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        app.party.server.set(format!("ws://{}", relay.local_addr().unwrap())).unwrap();
+        assert_eq!(show(State(app.clone())).await.0["paused"], Value::Null, "not known yet");
+        let (mut stream, _) = relay.accept().await.unwrap();
+        let mut request = [0; 2048];
+        let read = stream.read(&mut request).await.unwrap();
+        let request = String::from_utf8_lossy(&request[..read]).to_lowercase();
+        assert!(request.starts_with("get /v1/party/2222222222 http/1.1"), "{request}");
+        assert!(request.contains("user-agent: citizentelemetry\r\n") && !request.contains("kestrel"), "{request}");
+        stream.write_all(b"HTTP/1.1 503 Paused\r\nParty-Refusal: paused\r\nContent-Length: 0\r\n\r\n").await.unwrap();
+        for _ in 0..100 {
+            if app.party.inner().paused.is_some() {
+                break;
+            }
+            sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(show(State(app.clone())).await.0["paused"], true);
+        assert!(timeout(Duration::from_millis(100), relay.accept()).await.is_err(), "not asked again at each refresh");
         fs::remove_dir_all(folder).unwrap();
     }
 

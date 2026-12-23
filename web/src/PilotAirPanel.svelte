@@ -69,7 +69,7 @@
 
   span {
     color: var(--muted);
-    font: 600 0.58rem var(--font-ui);
+    font: 600 0.62rem var(--font-ui);
     letter-spacing: 0.07em;
   }
 

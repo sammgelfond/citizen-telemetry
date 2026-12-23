@@ -119,6 +119,9 @@ export const OPERATOR_WORDS: Record<ThresholdOperator, string> = {
   changes: "changes"
 };
 
+/** "Shields" takes a plural verb: "Shields fall below 25%". */
+const PLURAL_NAMES: readonly string[] = ["Shields"];
+
 /** "Hull falls below 25%". */
 export function describeRule(rule: StoredSoundAlert, values: Values, words: AlertWords): string {
   if (rule.sourceType && rule.sourceType !== "field") {
@@ -126,7 +129,9 @@ export function describeRule(rule: StoredSoundAlert, values: Values, words: Aler
   }
   const path = rule.fieldPath ?? "";
   const operator = rule.operator ?? "changes";
-  const start = `${plainName(path, words)} ${OPERATOR_WORDS[operator]}`;
+  const name = plainName(path, words);
+  const verb = OPERATOR_WORDS[operator];
+  const start = `${name} ${PLURAL_NAMES.includes(name) ? verb.replace(/s\b/, "") : verb}`;
   if (operator === "changes") return start;
   if (typeof rule.threshold === "number" && !(operator === "equals" && rule.valueKind !== "number")) {
     return `${start} ${withUnit(path, shownLevel(path, rule.threshold, values))}`;

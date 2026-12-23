@@ -79,7 +79,7 @@
 
   small {
     color: var(--muted);
-    font-size: 0.56rem;
+    font-size: 0.62rem;
     font-weight: 600;
     letter-spacing: 0.08em;
     white-space: nowrap;

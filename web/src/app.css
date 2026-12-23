@@ -282,7 +282,7 @@ button {
 .brand-lockup p {
   margin: 4px 0 0;
   color: var(--muted);
-  font: 600 0.58rem/1.2 var(--font-mono);
+  font: 600 0.62rem/1.2 var(--font-mono);
   letter-spacing: 0.12em;
 }
 
@@ -412,7 +412,7 @@ button {
 .header-readout small,
 .frame-readout small {
   color: var(--muted);
-  font: 600 0.53rem var(--font-mono);
+  font: 600 0.6rem var(--font-mono);
   letter-spacing: 0.12em;
 }
 
@@ -441,7 +441,7 @@ button {
   border-radius: 999px;
   background: color-mix(in srgb, var(--warning) 7%, transparent);
   color: var(--warning);
-  font: 700 0.57rem/1.15 var(--font-mono);
+  font: 700 0.62rem/1.15 var(--font-mono);
   letter-spacing: 0.06em;
 }
 
@@ -462,7 +462,7 @@ button {
   border: 1px solid color-mix(in srgb, var(--accent) 47%, var(--panel));
   border-radius: 999px;
   color: var(--accent-bright);
-  font: 700 0.57rem/1.15 var(--font-mono);
+  font: 700 0.62rem/1.15 var(--font-mono);
   letter-spacing: 0.06em;
   white-space: nowrap;
 }
@@ -491,7 +491,7 @@ button {
 .notice,
 .layout-bar,
 .telemetry-footer {
-  font: 600 0.57rem/1.3 var(--font-mono);
+  font: 600 0.62rem/1.3 var(--font-mono);
 }
 
 .top-bar {
@@ -577,7 +577,7 @@ button {
   border-radius: 999px;
   background: color-mix(in srgb, var(--signal) 14%, transparent);
   color: var(--signal);
-  font-size: 0.55rem;
+  font-size: 0.62rem;
 }
 
 /* SCMDB on: waiting for the site, connected, or its port taken. */
@@ -765,7 +765,7 @@ button {
   border-radius: 999px;
   background: color-mix(in srgb, var(--signal) 11%, transparent);
   color: var(--signal);
-  font-size: 0.55rem;
+  font-size: 0.62rem;
 }
 
 .dashboard-tab-panel {
@@ -979,7 +979,7 @@ button {
   background: color-mix(in srgb, var(--background) 46%, var(--edge));
   color: var(--text);
   cursor: pointer;
-  font: 700 0.56rem/1 var(--font-mono);
+  font: 700 0.62rem/1 var(--font-mono);
   transition: background 130ms ease, border-color 130ms ease, color 130ms ease, transform 130ms ease;
 }
 
@@ -1367,7 +1367,7 @@ button {
 
 .level-bar > em {
   color: var(--signal);
-  font: 600 0.58rem var(--font-mono);
+  font: 600 0.62rem var(--font-mono);
   white-space: nowrap;
 }
 
@@ -1480,7 +1480,7 @@ button {
   overflow: hidden;
   margin: 0;
   color: var(--accent);
-  font: 700 0.59rem/1.2 var(--font-mono);
+  font: 700 0.62rem/1.2 var(--font-mono);
   letter-spacing: 0.1em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1615,7 +1615,7 @@ button {
   max-width: 100%;
   overflow: hidden;
   color: var(--accent-bright);
-  font: 700 0.57rem var(--font-mono);
+  font: 700 0.62rem var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1642,7 +1642,7 @@ button {
 .ship-name small,
 .ship-bar-row > span {
   color: var(--muted);
-  font: 600 0.57rem var(--font-mono);
+  font: 600 0.62rem var(--font-mono);
   letter-spacing: 0.1em;
 }
 
@@ -1671,7 +1671,7 @@ button {
 
 .ship-name .ship-facts {
   color: var(--accent);
-  font-size: 0.56rem;
+  font-size: 0.62rem;
 }
 
 .ship-bars {
@@ -1688,7 +1688,7 @@ button {
 
 .ship-bar-row strong {
   color: var(--text);
-  font: 700 0.57rem var(--font-mono);
+  font: 700 0.62rem var(--font-mono);
   text-align: right;
 }
 
@@ -1725,7 +1725,7 @@ button {
   border: 1px solid var(--edge);
   border-radius: calc(3px * var(--round));
   color: var(--muted);
-  font: 600 0.51rem var(--font-mono);
+  font: 600 0.6rem var(--font-mono);
 }
 
 .ship-tags span.good {
@@ -1809,19 +1809,19 @@ button {
 .system-tile strong {
   grid-column: 2;
   color: var(--text);
-  font: 700 0.61rem var(--font-mono);
+  font: 700 0.68rem var(--font-mono);
 }
 
 .system-tile span {
   grid-column: 2;
   grid-row: 2;
-  font: 0.58rem var(--font-mono);
+  font: 0.62rem var(--font-mono);
 }
 
 .system-tile small {
   grid-column: 3;
   grid-row: 1 / span 2;
-  font: 600 0.53rem var(--font-mono);
+  font: 600 0.6rem var(--font-mono);
   text-align: right;
 }
 
@@ -1960,7 +1960,7 @@ button {
 
 .fuel-column > span {
   color: var(--muted);
-  font: 600 0.57rem var(--font-mono);
+  font: 600 0.62rem var(--font-mono);
   letter-spacing: 0.06em;
   text-align: center;
 }
@@ -1985,7 +1985,7 @@ button {
   max-width: 100%;
   overflow: hidden;
   color: var(--signal);
-  font: 600 0.55rem var(--font-mono);
+  font: 600 0.62rem var(--font-mono);
   font-style: normal;
   letter-spacing: 0.04em;
   text-overflow: ellipsis;
@@ -2009,7 +2009,7 @@ button {
 
 .fuel-footer strong {
   color: var(--accent);
-  font-size: 0.53rem;
+  font-size: 0.6rem;
 }
 
 .power-overview {
@@ -2032,7 +2032,7 @@ button {
 
 .power-overview > span {
   color: var(--muted);
-  font: 600 0.56rem var(--font-mono);
+  font: 600 0.62rem var(--font-mono);
   letter-spacing: 0.08em;
 }
 
@@ -2077,7 +2077,7 @@ button {
 
 .power-node > strong {
   color: var(--muted);
-  font: 700 0.57rem var(--font-mono);
+  font: 700 0.62rem var(--font-mono);
 }
 
 .power-node.enabled {
@@ -2140,7 +2140,7 @@ button {
 
 .activity-item small {
   color: var(--muted);
-  font: 0.53rem var(--font-mono);
+  font: 0.6rem var(--font-mono);
   letter-spacing: 0.08em;
 }
 
@@ -2165,7 +2165,7 @@ button {
 
 .activity-empty strong {
   color: var(--accent);
-  font: 700 0.59rem var(--font-mono);
+  font: 700 0.62rem var(--font-mono);
   letter-spacing: 0.12em;
 }
 
@@ -2245,7 +2245,7 @@ button {
 
 .mission-tag {
   color: var(--accent);
-  font: 700 0.54rem var(--font-mono);
+  font: 700 0.6rem var(--font-mono);
   letter-spacing: 0.1em;
 }
 
@@ -2258,7 +2258,7 @@ button {
 
 .mission-meta {
   color: var(--muted);
-  font: 600 0.58rem var(--font-mono);
+  font: 600 0.62rem var(--font-mono);
   letter-spacing: 0.08em;
 }
 
@@ -2316,7 +2316,7 @@ button {
 .mission-waiting {
   margin: 0;
   color: var(--muted);
-  font: 0.58rem var(--font-mono);
+  font: 0.62rem var(--font-mono);
 }
 
 /* The blueprints it can give; the frame in the accent's colour when the player wants one. */
@@ -2336,7 +2336,7 @@ button {
 
 .mission-reward small {
   color: var(--muted);
-  font: 700 0.54rem var(--font-mono);
+  font: 700 0.6rem var(--font-mono);
   letter-spacing: 0.08em;
 }
 
@@ -2434,7 +2434,7 @@ button {
 
 .mission-list small {
   color: var(--muted);
-  font-size: 0.56rem;
+  font-size: 0.62rem;
 }
 
 .mission-list.ended li {
@@ -2760,7 +2760,7 @@ input:focus-visible {
 .add-menu small {
   float: right;
   color: var(--muted);
-  font-size: 0.54rem;
+  font-size: 0.6rem;
 }
 
 .style-menu button {
@@ -2803,7 +2803,7 @@ input:focus-visible {
   border: 1px solid var(--edge);
   border-radius: 999px;
   color: var(--muted);
-  font: 600 0.55rem var(--font-mono);
+  font: 600 0.62rem var(--font-mono);
 }
 
 .active-card .card-size-badge {

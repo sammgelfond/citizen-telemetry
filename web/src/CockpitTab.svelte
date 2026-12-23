@@ -2749,7 +2749,7 @@
   }
 
   .button-editor label.step-number-input span {
-    font-size: 0.58rem;
+    font-size: 0.62rem;
   }
 
   .step-tools {

@@ -286,14 +286,16 @@
       </aside>
     </div>
   {:else if social}
-    {#if social.lost}<p class="problem" role="status">{social.lost}</p>{/if}
+    {#if social.paused}
+      <p class="paused" role="status"><b>SOCIAL IS PAUSED</b> We are asking CIG whether players may share their telemetry in a party. Until they answer, no party can be created or joined, and nothing is sent.</p>
+    {:else if social.lost}<p class="problem" role="status">{social.lost}</p>{/if}
     <div class="columns">
       <div class="doors">
         <article class="card">
           <div class="card-header"><h2>START A PARTY</h2></div>
           <div class="body">
             <p>You get a code. Give it to your friends: they see your card, and you see theirs.</p>
-            <button class="button accent-button big" disabled={busy} onclick={create}>CREATE A PARTY</button>
+            <button class="button accent-button big" disabled={busy || social.paused === true} onclick={create}>CREATE A PARTY</button>
           </div>
         </article>
         <article class="card">
@@ -301,14 +303,14 @@
           <form class="body" onsubmit={(event) => { event.preventDefault(); void join(); }}>
             <p>Paste the code a friend gave you.</p>
             <div class="row">
-              <input class="field" bind:value={code} maxlength="40" aria-label="Party code" placeholder="K7QM 4RXW 2P" spellcheck="false" autocomplete="off" />
-              <button class="button accent-button big" disabled={busy || !code.trim()}>JOIN</button>
+              <input class="field" bind:value={code} disabled={social.paused === true} maxlength="40" aria-label="Party code" placeholder="K7QM 4RXW 2P" spellcheck="false" autocomplete="off" />
+              <button class="button accent-button big" disabled={busy || social.paused === true || !code.trim()}>JOIN</button>
             </div>
           </form>
         </article>
         <article class="card">
           <div class="card-header"><h2>PRIVACY</h2></div>
-          <p class="body small">Nothing is sent outside a party, and only your name while you are alone in one. With others, only the people with the code see you. Nothing is kept: the party is gone when the last one leaves.</p>
+          <p class="body small">Nothing about you or your game is sent outside a party, and only your name while you are alone in one. Opening this tab only asks the party server whether SOCIAL is open. With others, only the people with the code see you. Nothing is kept: the party is gone when the last one leaves.</p>
         </article>
       </div>
       {@render shared(social)}
@@ -383,6 +385,20 @@
     border: 1px solid color-mix(in srgb, var(--error) 50%, var(--edge));
     border-radius: calc(6px * var(--round));
     color: var(--error);
+  }
+
+  .paused {
+    padding: 12px 16px;
+    border: 1px solid color-mix(in srgb, var(--warning) 50%, var(--edge));
+    border-left: 3px solid var(--warning);
+    border-radius: calc(6px * var(--round));
+    background: color-mix(in srgb, var(--warning) 7%, var(--panel));
+  }
+
+  .paused b {
+    margin-right: 8px;
+    color: var(--warning);
+    letter-spacing: 0.06em;
   }
 
   .strip {
