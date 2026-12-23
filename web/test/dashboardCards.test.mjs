@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { cardProblem, worst } from "../src/cardProblems.ts";
-import { CARD_CATALOG, PRESETS, addedSize, cardsFor, cleanCard, presetLayout, presetShown, sameLayout, shapeCard } from "../src/dashboardCards.ts";
+import { CARD_CATALOG, PRESETS, addedSize, cardsFor, cleanCard, LAYOUT_FORMAT, presetLayout, presetShown, readLayoutFile, sameLayout, shapeCard } from "../src/dashboardCards.ts";
 import { FOOT_CARDS } from "../src/dashboardViews.ts";
 import { clampItem, findFreeSpot, hasOverlap, isGridItem, placeItem, portraitGrid } from "../src/gridLayout.ts";
 import * as server from "./server.mjs";
@@ -82,4 +82,31 @@ test("the frame of a card: orange, red, or nothing", () => {
   assert.equal(cardProblem("shields", { ...shields, "vehicle.state.power.shield_generators": false }), null);
   assert.equal(cardProblem("ship_shields", { "vehicle.state.health": 0 }), null, "0 is what the game sends when it does not say");
   assert.equal(cardProblem("ship_shields", { "vehicle.state.health": 0.5 }), "warn");
+});
+
+test("a layout file gives its layout back, for its own view only", () => {
+  assert.equal(server.text("settings", "LAYOUT_FORMAT"), LAYOUT_FORMAT);
+  for (const view of ["ship", "foot"]) {
+    for (const [name, { grid, fit }] of Object.entries(PRESETS[view])) {
+      const file = JSON.stringify({ format: LAYOUT_FORMAT, version: 1, view, fit, cards: grid });
+      const read = readLayoutFile(file, view);
+      assert.ok("layout" in read && sameLayout(read.layout, PRESETS[view][name]), name);
+      assert.match(readLayoutFile(file, view === "ship" ? "foot" : "ship").error, view === "ship" ? /FOR SHIP/ : /FOR ON FOOT/);
+    }
+  }
+});
+
+test("a file that is not a sound layout is refused, and says why", () => {
+  const card = { id: "flight", x: 0, y: 0, w: 6, h: 10 };
+  const error = (change) => readLayoutFile(JSON.stringify({ format: LAYOUT_FORMAT, version: 1, view: "ship", fit: true, cards: [card], ...change }), "ship").error;
+  assert.equal(error({}), undefined);
+  for (const text of ["", "null", "[]", "{", '"x"']) assert.match(readLayoutFile(text, "ship").error, /NOT A DASHBOARD LAYOUT/);
+  assert.match(error({ format: "citizen-telemetry-cockpit-panel" }), /COCKPIT PANEL/);
+  assert.match(error({ format: "citizen-telemetry-hud" }), /IS A HUD/);
+  assert.match(error({ version: 2 }), /NEWER/);
+  assert.match(error({ cards: [{ ...card, id: "from_later" }] }), /NEWER/);
+  for (const cards of [undefined, [], [null], [{ ...card, x: 9 }], [card, card], [card, { ...card, id: "fuel" }]]) {
+    assert.match(error({ cards }), /DAMAGED/, JSON.stringify(cards));
+  }
+  assert.match(error({ view: "sea" }), /DAMAGED/);
 });

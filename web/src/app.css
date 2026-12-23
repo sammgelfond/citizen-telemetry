@@ -3553,6 +3553,31 @@ input:focus-visible {
   background: color-mix(in srgb, var(--panel-deep) 73%, var(--edge));
 }
 
+/* The buttons on one line (two on a narrow window), the hint and what just happened under them. */
+.layout-bar.editing {
+  flex-wrap: wrap;
+  gap: 5px 12px;
+}
+
+.layout-bar.editing .layout-actions {
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+}
+
+.layout-bar.editing .button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.layout-bar.editing .hint {
+  padding: 0;
+}
+
+.layout-bar.editing .notice {
+  max-width: none;
+  white-space: normal;
+}
+
 .button.edit-done {
   border-color: color-mix(in srgb, var(--signal) 58%, black);
   background: color-mix(in srgb, var(--signal) 19%, var(--background));

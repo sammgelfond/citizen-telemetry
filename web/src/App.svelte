@@ -48,6 +48,8 @@
     cleanCard,
     presetLayout,
     presetShown,
+    readLayoutFile,
+    MAX_LAYOUT_BYTES,
     sameLayout,
     shapeCard,
     type Layout
@@ -409,6 +411,9 @@
   let mine: Record<DashboardView, Layout | null> = { ship: null, foot: null };
   /** What UNDO goes back to, the last one first to come back. */
   let undo: Record<DashboardView, Layout[]> = { ship: [], foot: [] };
+  /** EXPORT, IMPORT: the hidden file input, and whether SHOW FILE has a file to show. */
+  let layoutFileInput: HTMLInputElement | undefined;
+  let layoutExported = false;
   /** While dragging, the rows keep the height they had, so that nothing moves under the pointer. */
   let dragRowHeight: number | null = null;
   let weaponsProblem: Problem = null;
@@ -2014,7 +2019,7 @@
   }
 
   /** Saves the shown view (the view is read now, so a later switch cannot redirect it). */
-  async function saveGrid(asMine = false): Promise<void> {
+  async function saveGrid(asMine = false, done = "LAYOUT SAVED"): Promise<void> {
     const view = dashboardView;
     const layout = { grid, fit };
     if (asMine) mine = { ...mine, [view]: layout };
@@ -2026,20 +2031,20 @@
         body: JSON.stringify(layout)
       });
       if (!response.ok) throw new Error(await responseErrorMessage(response));
-      notice = asMine ? "SAVED AS MINE" : "LAYOUT SAVED";
+      notice = asMine ? "SAVED AS MINE" : done;
     } catch (error) {
       notice = `SAVE ERROR · ${String(error)}`;
     }
   }
 
   /** Every change of the player goes through here: UNDO brings the layout before it back. */
-  function changeLayout(next: Partial<Layout>): void {
+  function changeLayout(next: Partial<Layout>, done?: string): void {
     const before = { grid, fit };
     const after = { ...before, ...next };
     if (sameLayout(before, after)) return;
     undo = { ...undo, [dashboardView]: [...undo[dashboardView], before].slice(-UNDO_STEPS) };
     ({ grid, fit } = after);
-    void saveGrid();
+    void saveGrid(false, done);
   }
 
   function undoLayout(): void {
@@ -2050,6 +2055,59 @@
     undo = { ...undo, [dashboardView]: steps.slice(0, -1) };
     ({ grid, fit } = last);
     void saveGrid();
+  }
+
+  async function postLayoutFile(path: string, body: unknown): Promise<Record<string, unknown>> {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Client-Id": clientId },
+      body: JSON.stringify(body)
+    });
+    if (!response.ok) throw new Error(await responseErrorMessage(response));
+    return (await response.json()) as Record<string, unknown>;
+  }
+
+  /** The view shown, in a file to share. */
+  async function exportLayout(): Promise<void> {
+    try {
+      const { file } = await postLayoutFile(`/api/grid/export?view=${dashboardView}`, { grid, fit });
+      layoutExported = true;
+      notice = `EXPORTED TO ${String(file)}`;
+    } catch (error) {
+      notice = `EXPORT ERROR · ${String(error)}`;
+    }
+  }
+
+  async function showLayoutFile(): Promise<void> {
+    try {
+      await postLayoutFile("/api/grid/show", {});
+    } catch (error) {
+      notice = String(error);
+    }
+  }
+
+  /** Replaces the cards of the view shown; UNDO brings them back. */
+  async function importLayout(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    if (file.size > MAX_LAYOUT_BYTES) {
+      notice = "THIS FILE IS NOT A DASHBOARD LAYOUT";
+      return;
+    }
+    try {
+      const read = readLayoutFile(await file.text(), dashboardView);
+      if ("error" in read) {
+        notice = read.error;
+      } else if (sameLayout({ grid, fit }, read.layout)) {
+        notice = "THIS LAYOUT IS ALREADY SHOWN";
+      } else {
+        cancelGridInteraction();
+        changeLayout(read.layout, "LAYOUT IMPORTED · UNDO BRINGS YOURS BACK");
+      }
+    } catch (error) {
+      notice = `IMPORT ERROR · ${String(error)}`;
+    }
   }
 
   function choosePreset(name: string): void {
@@ -2903,12 +2961,16 @@
       <button class="button" disabled={undo[dashboardView].length === 0} onclick={undoLayout}>↶ UNDO</button>
       <button class="button" class:fit-on={fit} aria-pressed={fit} title="The rows share the height of the window: no empty space under the cards, no scrolling" onclick={() => changeLayout({ fit: !fit })}>FIT TO WINDOW</button>
       <button class="button" disabled={shownPreset !== null} title="Keeps this layout under MINE, beside the ready-made ones" onclick={() => saveGrid(true)}>SAVE AS MINE</button>
+      <button class="button" disabled={grid.length === 0} title="Writes this layout in a file, to share it or keep a copy" onclick={exportLayout}>EXPORT</button>
+      {#if layoutExported}<button class="button" title="Opens the folder of the last file exported" onclick={showLayoutFile}>SHOW FILE</button>{/if}
+      <button class="button" title="Replaces the cards shown with those of a file · UNDO brings yours back" onclick={() => layoutFileInput?.click()}>IMPORT…</button>
+      <input bind:this={layoutFileInput} type="file" accept=".json,application/json" hidden onchange={(event) => importLayout(event.currentTarget)} />
       <label class="ship-images-toggle" title="Download top-view ship images from FleetYards.net and keep them on this PC">
         <input type="checkbox" checked={shipImagesEnabled} onchange={(event) => setShipImages(event.currentTarget.checked)} />
         SHIP IMAGES
       </label>
-      <span class="hint" title="Keyboard, on ⠿: arrows move, Shift+arrows resize. Esc cancels a drag.">DRAG A TITLE TO MOVE, A CORNER TO RESIZE</span>
     </div>
+    <span class="hint" title="Keyboard, on ⠿: arrows move, Shift+arrows resize. Esc cancels a drag.">DRAG A TITLE TO MOVE, A CORNER TO RESIZE</span>
     <span class="notice">{notice}</span>
   </section>
   {/if}

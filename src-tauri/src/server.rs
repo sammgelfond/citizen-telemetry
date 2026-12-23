@@ -844,6 +844,23 @@ async fn save_grid(
     Json(json!({"grid": grid, "fit": fit})).into_response()
 }
 
+/// `?view=ship|foot`: the layout on screen, in a file to share. The page reads such a file itself (IMPORT), then saves
+/// it like any other change.
+async fn export_grid(
+    State(app): State<Shared>,
+    Query(query): Query<HashMap<String, String>>,
+    Body(body): Body,
+) -> Result<Json<Value>, Failure> {
+    let view = view(&query).ok_or("Unknown dashboard view.")?;
+    let pack = settings::pack_grid(view, &body["grid"], body["fit"] == true)?;
+    let name = if view == View::Foot { "dashboard on foot" } else { "dashboard ship" };
+    Ok(Json(json!({"file": packs::export(&app, "dashboards", name, &pack)?})))
+}
+
+async fn show_grid_file(State(app): State<Shared>) -> Result<Json<Value>, Failure> {
+    packs::show(&app, "dashboards", "Export a layout first.")
+}
+
 /// OK on the NEW TELEMETRY notice.
 async fn see_new_fields(State(app): State<Shared>) -> Response {
     let seen = app.live().schema.as_ref().map(|(_, fields)| fields.clone()).unwrap_or_default();
@@ -920,6 +937,8 @@ pub fn router(app: Shared) -> Router {
         .route("/ws", get(websocket))
         .route("/api/layout", get(get_layout).post(save_layout))
         .route("/api/grid", get(get_grid).post(save_grid))
+        .route("/api/grid/export", post(export_grid))
+        .route("/api/grid/show", post(show_grid_file))
         .merge(preferences::routes())
         .merge(crate::autostart::routes())
         .merge(sounds::routes())

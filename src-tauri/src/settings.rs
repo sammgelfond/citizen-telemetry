@@ -12,6 +12,8 @@ const GRID_COLUMNS: i64 = 12;
 const GRID_MAX_ROWS: i64 = 400;
 const GRID_MAX_HEIGHT: i64 = 60;
 const GRID_VERSION: i64 = 1;
+/// Same as LAYOUT_FORMAT in dashboardCards.ts.
+const LAYOUT_FORMAT: &str = "citizen-telemetry-dashboard-layout";
 
 /// Every dashboard card.
 pub const CARDS: [&str; 24] = [
@@ -199,6 +201,19 @@ pub fn save_grid(folder: &Path, view: View, grid: &Value, fit: bool, mine: bool)
 }
 
 /// A folder of its own for one test.
+/// A file to share: one view's layout, and no setting of the player.
+pub fn pack_grid(view: View, items: &Value, fit: bool) -> Result<Value, String> {
+    let grid = validate_grid(items, view)?;
+    if grid == json!([]) {
+        return Err("This dashboard is empty: add cards before exporting it.".into());
+    }
+    let view = match view {
+        View::Ship => "ship",
+        View::Foot => "foot",
+    };
+    Ok(json!({"format": LAYOUT_FORMAT, "version": 1, "view": view, "fit": fit, "cards": grid}))
+}
+
 #[cfg(test)]
 pub fn test_folder() -> PathBuf {
     env::temp_dir().join(format!("ct-test-{}", uuid::Uuid::new_v4()))
@@ -246,6 +261,17 @@ mod tests {
         assert_eq!(shaped("fuel", "bars".into(), false.into())["title"], false);
         assert_eq!(shaped("fuel", "number".into(), true.into()), plain, "not a look of this card");
         assert_eq!(shaped("fuel", 1.into(), 0.into()), plain);
+    }
+
+    #[test]
+    fn a_shared_layout_has_the_cards_and_nothing_else() {
+        let mut flight = card("flight", 0, 0, 12, 7);
+        flight["note"] = "mine".into();
+        let pack = pack_grid(View::Ship, &json!([flight]), true).unwrap();
+        let cards = json!([{"id": "flight", "x": 0, "y": 0, "w": 12, "h": 7}]);
+        assert_eq!(pack, json!({"format": LAYOUT_FORMAT, "version": 1, "view": "ship", "fit": true, "cards": cards}));
+        assert!(pack_grid(View::Ship, &json!([]), true).is_err(), "empty");
+        assert!(pack_grid(View::Foot, &cards, true).is_err(), "not a card of this view");
     }
 
     #[test]

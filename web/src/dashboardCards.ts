@@ -2,7 +2,7 @@
 
 import type { DashboardView } from "./dashboardViews";
 import { FOOT_CARDS } from "./dashboardViews.ts";
-import type { GridItem, GridLimits } from "./gridLayout";
+import { clampItem, hasOverlap, isGridItem, type GridItem, type GridLimits } from "./gridLayout.ts";
 
 export type CardLook = {
   /** Saved with the card; null for the first look, which is not saved. */
@@ -168,6 +168,37 @@ export function cleanCard(item: GridItem): GridItem {
   if (item.look && CARD_CATALOG[id]?.looks?.some((look) => look.id === item.look)) clean.look = item.look;
   if (item.title === false) clean.title = false;
   return clean;
+}
+
+/** Files to share (EXPORT, IMPORT in EDIT LAYOUT). Same as LAYOUT_FORMAT in settings.rs. */
+export const LAYOUT_FORMAT = "citizen-telemetry-dashboard-layout";
+export const MAX_LAYOUT_BYTES = 1024 * 1024;
+
+/** The layout in a file, for the view shown; the error says what is wrong, or what the file is instead. */
+export function readLayoutFile(text: string, view: DashboardView): { layout: Layout } | { error: string } {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = null;
+  }
+  const file = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
+  if (file.format === "citizen-telemetry-cockpit-panel") return { error: "THIS FILE IS A COCKPIT PANEL: COCKPIT → + PANEL" };
+  if (file.format === "citizen-telemetry-cockpit-templates") return { error: "THIS FILE IS A TEMPLATE PACK: COCKPIT → INSERT → MINE" };
+  if (file.format === "citizen-telemetry-hud") return { error: "THIS FILE IS A HUD: HUDS → + NEW HUD" };
+  if (file.format !== LAYOUT_FORMAT) return { error: "THIS FILE IS NOT A DASHBOARD LAYOUT" };
+  const newer = { error: "MADE BY A NEWER VERSION: UPDATE THE APP FIRST" };
+  if (file.version !== 1) return newer;
+  if (file.view !== "ship" && file.view !== "foot") return { error: "THIS FILE IS DAMAGED" };
+  if (file.view !== view) {
+    return { error: `THIS LAYOUT IS FOR ${file.view === "foot" ? "ON FOOT" : "SHIP"}: PRESS DONE, SHOW THAT VIEW, THEN IMPORT IT` };
+  }
+  const items: unknown[] = Array.isArray(file.cards) ? file.cards : [];
+  if (items.length === 0 || !items.every(isGridItem)) return { error: "THIS FILE IS DAMAGED" };
+  if (items.some((item) => !cardsFor(view).includes(item.id))) return newer;
+  const grid = items.map((item) => cleanCard(clampItem(item, CARD_CATALOG)));
+  if (new Set(grid.map((item) => item.id)).size < grid.length || hasOverlap(grid)) return { error: "THIS FILE IS DAMAGED" };
+  return { layout: { grid, fit: file.fit === true } };
 }
 
 /** The card with another look (null: its usual one) or its title shown or not. */
