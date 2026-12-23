@@ -13,7 +13,7 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.4.0, the map<br/><br/>MAP card<br/>Automatic connection<br/>Wanted blueprints"]
+    NOW["🧪 <b>NOW</b><br/>2.4.1, the map<br/><br/>MAP card<br/>Automatic connection<br/>Wanted blueprints"]
     NEXT["🎯 <b>NEXT</b><br/>2.5.0<br/><br/>Fixes from your reports"]
     LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export and stats<br/>Checklists<br/>OBS, RGB lights<br/>Online backup and gallery"]
 
@@ -34,11 +34,12 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.4.0
+## 🧪 Now: 2.4.1
 
 A map of where you are, and an app that connects by itself ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
-- [ ] **MAP card**: your place and your jumps in Stanton, Pyro and Nyx, the flag of a mission, distances, and both styles.
+- [ ] **MAP card**: your place and your jumps in Stanton, Pyro and Nyx, your pin following a jump to its end, the flag of a mission, distances, and both styles.
+- [ ] **Sharing a DASHBOARD layout** ([#10](../../issues/10)): EXPORT and IMPORT… in EDIT LAYOUT.
 - [ ] **Automatic connection**: the app opened before or after the game, and the game restarted.
 - [ ] **WANTED BLUEPRINTS**: the missions, places and ranks shown for a blueprint, the strip and the chime when you accept one of those missions, and what the MISSIONS card says it can give.
 - [ ] **STREAM DECK**: installing the plugin, cockpit buttons and values on a real deck, in play.

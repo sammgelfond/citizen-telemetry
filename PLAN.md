@@ -99,6 +99,7 @@ The Python app stays the one players get until the Rust one does everything it d
   - [x] The phone, the 8 themes, `CHANGELOG.md` and the WHAT'S NEW recap.
 - [x] 18. 2.4.0 (2026-12-23): the MAP card and the map in perspective, the automatic connection. SOCIAL is paused for every
       version (`PAUSED` in `party/wrangler.jsonc`) until CIG answers cig-oss/starcitizen-sdk issue 12.
+- [x] 19. 2.4.1 (2026-12-23): DASHBOARD files and the pin in a jump. The STREAM CARD is kept out of the builds for players (`OFFERED`).
 
 ## The interface of 2.1.0
 
@@ -155,8 +156,8 @@ work, no new default over a layout the player saved.
 - [ ] STREAM CARD (2026-12-23, the user liked the mockup): `stream_card.rs` and the bottom of the HUDS tab, written, with
       banners, TEST and an end-of-stream summary (`/summary`). The card in a ship seen in OBS over the real game. To see: a real
       banner, the card on foot, and the summary after a session in the universe. Left for the release: `CHANGELOG.md`, its recap in `whatsNew.ts`, README and site.
-- [ ] DASHBOARD files (2026-12-23, issue #10): EXPORT and IMPORT in EDIT LAYOUT, written. Left for the release: `CHANGELOG.md`,
-      its recap in `whatsNew.ts`, README; then answer the issue.
+- [ ] DASHBOARD files (2026-12-23, issue #10): EXPORT and IMPORT in EDIT LAYOUT, written. Texts written
+      for 2.4.1; answer the issue once it is out.
 - [ ] The pin on the MAP card in a jump (2026-12-23): the user saw it stay in the middle. It follows the distance left now, in SOCIAL too
       (the relay has to be put online again when SOCIAL opens, `party/src/card.mjs` changed); tried
       with made-up values only: to see in a real jump.

@@ -23,8 +23,8 @@ test("only the recaps of newer versions show", () => {
   assert.ok(shown("2.0.0").includes("2.1.0"));
   assert.ok(shown("1.10.3").includes("2.1.0"));
   for (const seen of ["2.1.0", "2.1.0-rc.1", "2.1.4", "2.10.0", "3.0.0"]) assert.ok(!shown(seen).includes("2.1.0"), seen);
-  assert.deepEqual(shown("2.1.0"), ["2.4.0", "2.3.0", "2.2.0", "2.1.1"], "a fix version shows its own recap too");
-  assert.deepEqual(shown("2.1.1"), ["2.4.0", "2.3.0", "2.2.0"]);
-  assert.deepEqual(shown("2.2.0"), ["2.4.0", "2.3.0"]);
+  assert.deepEqual(shown("2.1.0"), ["2.4.1", "2.4.0", "2.3.0", "2.2.0", "2.1.1"], "a fix version shows its own recap too");
+  assert.deepEqual(shown("2.1.1"), ["2.4.1", "2.4.0", "2.3.0", "2.2.0"]);
+  assert.deepEqual(shown("2.2.0"), ["2.4.1", "2.4.0", "2.3.0"]);
   assert.ok(!shown("2.1.1").includes("2.1.1"));
 });

@@ -3,6 +3,14 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## 2.4.1 (2026-12-23)
+
+- **Share your DASHBOARD.** In **EDIT LAYOUT**, **EXPORT** writes the layout shown (SHIP or ON FOOT) in a file, to share it or
+  keep a copy; **IMPORT…** opens one, and **UNDO** brings yours back
+  ([asked by a player](https://github.com/sammgelfond/citizen-telemetry/issues/10)). The COCKPIT's panels and the HUDS already had both.
+- **Fixed: your pin on the MAP card could stay halfway during a jump.** It now follows the distance left, and never goes back.
+- The buttons of EDIT LAYOUT have more room, and its messages show whole, on a line of their own.
+
 ## 2.4.0 (2026-12-23)
 
 - **SOCIAL is paused**, in every version of the app, while we ask CIG whether players may share their telemetry in a party

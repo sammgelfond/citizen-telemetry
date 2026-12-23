@@ -10,6 +10,13 @@ export type Recap = {
 /** The newest first. Each X.Y.0 gets one before its release, and so does a fix version with something to show. */
 export const RECAPS: readonly Recap[] = [
   {
+    version: "2.4.1",
+    items: [
+      { name: "SHARE YOUR DASHBOARD", text: "EDIT LAYOUT → EXPORT writes your layout in a file, IMPORT… opens one from another player. UNDO brings yours back." },
+      { name: "YOUR JUMP ON THE MAP", text: "Your pin follows the distance left, and no longer stops halfway." }
+    ]
+  },
+  {
     version: "2.4.0",
     items: [
       { name: "MAP, A NEW CARD", text: "Your system, your place and your jump as it goes. DASHBOARD: EDIT LAYOUT → + ADD CARD. Also for your cockpit panels, the HUDs and the phone." },

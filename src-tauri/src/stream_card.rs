@@ -38,6 +38,9 @@ use crate::{
     settings, ship_images,
 };
 
+/// Not in the app for players yet: CIG has not said whether telemetry may be shown on a stream (their issue 12), and the
+/// banners are still to see in the game. Without it: no state (so no panel in the HUDS tab), no route, no port.
+const OFFERED: bool = !settings::FOR_PLAYERS;
 const PORT: u16 = 23470;
 const SETTING: &str = "stream-card.json";
 /// The port is taken: tried again.
@@ -142,6 +145,9 @@ impl StreamCard {
 
     /// For the windows.
     pub fn state(&self) -> Value {
+        if !OFFERED {
+            return Value::Null;
+        }
         let (enabled, used) = (*self.on.borrow(), self.used());
         let status = match () {
             () if !enabled => "off",
@@ -293,6 +299,9 @@ async fn session(State(app): State<Shared>) -> Json<Value> {
 
 /// Listens while it is on.
 pub async fn run(app: Shared) {
+    if !OFFERED {
+        return;
+    }
     let card = &app.stream_card;
     let mut on = card.on.subscribe();
     loop {
@@ -320,6 +329,9 @@ pub async fn run(app: Shared) {
 // --- on the PC ------------------------------------------------------------------------------------------------
 
 pub fn routes() -> Router<Shared> {
+    if !OFFERED {
+        return Router::new();
+    }
     Router::new().route("/api/stream-card", post(change)).route("/api/stream-card/test", post(test))
 }
 
@@ -359,6 +371,16 @@ mod tests {
 
     use super::*;
     use crate::keys::Sender;
+
+    /// Also run with the builds' own choice: `cargo test --features players players_do_not_get_it_yet`.
+    #[test]
+    fn players_do_not_get_it_yet() {
+        let folder = settings::test_folder();
+        settings::write(&folder.join(SETTING), &json!({"enabled": true})).unwrap();
+        let state = StreamCard::load(&folder, Arc::new(Notify::new())).state();
+        assert_eq!((state.is_null(), routes().has_routes()), (settings::FOR_PLAYERS, !settings::FOR_PLAYERS));
+        let _ = std::fs::remove_dir_all(folder);
+    }
 
     #[test]
     fn nothing_says_who_or_where() {
