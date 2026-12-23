@@ -55,6 +55,7 @@ use crate::{
     settings::{self, View},
     ship_images::{self, ShipImages},
     sounds,
+    stream_card::{self, StreamCard},
     stream_deck::{self, StreamDeck},
     telemetry::{self, End, News, Prepared, Refusal},
     updates::{self, Updates},
@@ -139,6 +140,7 @@ pub struct App {
     pub party: Party,
     pub scmdb: Scmdb,
     pub stream_deck: StreamDeck,
+    pub stream_card: StreamCard,
     pub updates: Arc<Updates>,
     /// The player picked another game folder: Game.log is looked for again.
     pub game_moved: AtomicBool,
@@ -166,7 +168,7 @@ impl Live {
         logbook: Value,
         (ship_images, images_cleared): (bool, i64),
         phone_access: Value,
-        (social, here, scmdb, stream_deck, update): (Value, Value, Value, Value, Value),
+        (social, here, scmdb, stream_deck, stream_card, update): (Value, Value, Value, Value, Value, Value),
     ) -> String {
         // The first reading takes a while: only once there is something to name.
         let named = game_tables::classes_on_screen(&self.values).next().is_some();
@@ -221,6 +223,7 @@ impl Live {
             "here": here,
             "scmdb": scmdb,
             "streamDeck": stream_deck,
+            "streamCard": stream_card,
             "update": update,
         })
         .to_string()
@@ -263,7 +266,8 @@ impl App {
         });
         let (logbook, images, phone) = (self.logbook.status(), self.ship_images.status(), self.phone.state());
         let here = self.with_player(|_, values, _, _| self.party.here(values));
-        let news = (self.party.state(), here, self.scmdb.state(), self.stream_deck.state(), self.updates.state());
+        let (deck, card) = (self.stream_deck.state(), self.stream_card.state());
+        let news = (self.party.state(), here, self.scmdb.state(), deck, card, self.updates.state());
         self.live().message(&self.tables, (windows, hud_windows), logbook, images, phone, news)
     }
 
@@ -448,6 +452,26 @@ impl App {
         let class = values.get("vehicle.state.class_name").and_then(Value::as_str);
         let ship = class.and_then(|class| self.tables.get(live.branch.as_ref()?)?.name(class)?["name"].as_str().map(str::to_owned));
         read(live.player.as_deref(), values, &live.missions, ship)
+    }
+
+    /// For the card in a stream: only the values it shows, and what the game's files say of the ship.
+    pub fn stream_card_view(&self) -> Value {
+        let (images, cleared) = self.ship_images.status();
+        let live = self.live();
+        let connected = live.connection.is_some() && live.good;
+        let none = Values::new();
+        let (values, news) = self.stream_card.view(if connected { &live.values } else { &none }, &live.missions);
+        let tables = live.branch.as_ref().filter(|_| !values.is_empty()).and_then(|branch| self.tables.get(branch));
+        json!({
+            "live": connected,
+            "itemNames": tables.as_ref().map_or_else(|| json!({}), |tables| tables.names_on_screen(&values)),
+            "shipSpecs": tables.as_ref().map_or(Value::Null, |tables| tables.specs_on_screen(&values)),
+            "values": values,
+            "news": news,
+            "shipImages": images,
+            "shipImagesCleared": cleared,
+            "appTheme": live.preferences.theme,
+        })
     }
 
     /// For the Stream Deck: how many times the cockpit changed, then the values asked for (none while the game sends
@@ -918,6 +942,7 @@ pub fn router(app: Shared) -> Router {
         .merge(worlds::routes())
         .merge(scmdb::routes())
         .merge(stream_deck::routes())
+        .merge(stream_card::routes())
         .merge(updates::routes())
         .fallback(file)
         .layer(middleware::from_fn(guard))
@@ -962,6 +987,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         party: Party::load(&folder, changed.clone()),
         scmdb: Scmdb::load(&folder, changed.clone()),
         stream_deck: StreamDeck::load(&folder, changed.clone()),
+        stream_card: StreamCard::load(&folder, changed.clone()),
         updates: Arc::new(Updates::load(&folder, changed.clone())),
         game_moved: AtomicBool::new(false),
         changed,
@@ -991,6 +1017,7 @@ pub async fn start(address: String, folder: PathBuf) -> io::Result<(String, Shar
     phone::start(&app).await;
     tokio::spawn(scmdb::run(app.clone()));
     tokio::spawn(stream_deck::run(app.clone()));
+    tokio::spawn(stream_card::run(app.clone()));
     Ok((url, app))
 }
 

@@ -125,6 +125,7 @@
   import { parseLogbookStatus, type LogbookStatus } from "./logbook";
   import { parseScmdb, SCMDB_LABELS, type ScmdbState } from "./scmdb";
   import { parseStreamDeck, type StreamDeckState } from "./streamDeck";
+  import { parseStreamCard, type StreamCardState } from "./streamCard";
   import { parseSocialStatus, type SocialStatus } from "./social";
   import FuelPanel from "./FuelPanel.svelte";
   import PowerPanel from "./PowerPanel.svelte";
@@ -533,6 +534,7 @@
   let logbookStatus: LogbookStatus | null = null;
   let scmdb: ScmdbState | null = null;
   let streamDeck: StreamDeckState | null = null;
+  let streamCard: StreamCardState | null = null;
   let socialStatus: SocialStatus | null = null;
   /** Where the player is, for the MAP cards. */
   let here: Here = NOWHERE;
@@ -1075,6 +1077,8 @@
         if (differs(scmdb, nextScmdb)) scmdb = nextScmdb;
         const nextStreamDeck = parseStreamDeck(message.streamDeck);
         if (differs(streamDeck, nextStreamDeck)) streamDeck = nextStreamDeck;
+        const nextStreamCard = parseStreamCard(message.streamCard);
+        if (differs(streamCard, nextStreamCard)) streamCard = nextStreamCard;
         const nextSocialStatus = parseSocialStatus(message.social);
         if (differs(socialStatus, nextSocialStatus)) socialStatus = nextSocialStatus;
         const nextHere = parseHere(message.here);
@@ -3096,6 +3100,7 @@
       enumLabels={ENUM_LABELS}
       ondirty={(dirty) => (hudDirty = dirty)}
       cardData={hudsCardData}
+      {streamCard}
     />
   {:else if activeTab === "alerts"}
     <div id="alerts-panel" class="sound-alerts-panel" role="tabpanel" aria-labelledby="alerts-tab" tabindex="0">

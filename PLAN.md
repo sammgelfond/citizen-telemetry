@@ -152,6 +152,9 @@ work, no new default over a layout the player saved.
       Deck software and a made-up game. To see: on a real deck or Stream Deck Mobile, and in game. (3) INSTALL THE
       PLUGIN: the plugin is in the .exe; the user installed it that way. (4) README,
       `CHANGELOG.md` and the WHAT'S NEW recap: written for 2.3.0. Left, maybe: Elgato's Marketplace.
+- [ ] STREAM CARD (2026-12-23, the user liked the mockup): `stream_card.rs` and the bottom of the HUDS tab, written, with
+      banners, TEST and an end-of-stream summary (`/summary`). The card in a ship seen in OBS over the real game. To see: a real
+      banner, the card on foot, and the summary after a session in the universe. Left for the release: `CHANGELOG.md`, its recap in `whatsNew.ts`, README and site.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

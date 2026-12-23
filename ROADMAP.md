@@ -61,6 +61,7 @@ A map of where you are, and an app that connects by itself ([what changed](CHANG
 ## 🎯 Next: 2.5.0
 
 - [ ] Fix what the 2.4 testing turns up.
+- [ ] **STREAM CARD**: your ship, its shields, speed and fuel in a corner of your stream, as a browser source for OBS.
 
 ## 💡 Later
 
@@ -73,7 +74,7 @@ A map of where you are, and an app that connects by itself ([what changed](CHANG
 | **Checklists** | A checklist card (take-off, landing…) whose lines tick themselves from the telemetry. |
 | **After-combat report** | A short summary once a fight is over: shields, hull, decoys and noise used. |
 | **Mission ending alert** | A sound when the time left on the mission you track runs out. |
-| **OBS overlay** | A source to show a HUD in your streams. |
+| **HUDs in OBS** | A source to show any of your HUDs in your streams. |
 | **RGB lights** | Lighting (iCUE, VIRPIL…) that reacts to your alert rules. |
 | **Online backup and gallery** | Back up your panels, HUDs and alerts online, and share panels with other players. |
 

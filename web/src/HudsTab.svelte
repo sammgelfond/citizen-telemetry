@@ -27,6 +27,8 @@
   } from "./huds";
   import HudFace from "./HudFace.svelte";
   import HudEditor from "./HudEditor.svelte";
+  import StreamCardPanel from "./StreamCardPanel.svelte";
+  import type { StreamCardState } from "./streamCard";
   import { TEMPLATES } from "./templates";
 
   /**
@@ -42,7 +44,8 @@
     fields,
     enumLabels,
     ondirty = () => {},
-    cardData
+    cardData,
+    streamCard
   }: {
     hudWindows: HudWindowsState;
     values: Record<string, unknown>;
@@ -57,6 +60,8 @@
     ondirty?: (dirty: boolean) => void;
     /** What dashboard cards need besides the values (ship picture, missions, fuel estimate…). */
     cardData: CardData;
+    /** The card for OBS; null until the app says. */
+    streamCard: StreamCardState | null;
   } = $props();
 
   // Every card in this tab (previews and the editor) reads it through CardFace.
@@ -506,6 +511,8 @@
       {/if}
     {/if}
   </section>
+
+  {#if streamCard}<StreamCardPanel state={streamCard} {values} data={cardData} />{/if}
   {/if}
 
   <p class="note">
