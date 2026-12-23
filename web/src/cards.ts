@@ -27,7 +27,12 @@ export type CardName =
   | "foot-status"
   | "ship-shields"
   | "map"
-  | "map-near";
+  | "map-near"
+  | "hud-shields"
+  | "hud-weapons"
+  | "hud-vitals"
+  | "hud-quantum"
+  | "hud-mission";
 export const CARDS: readonly CardName[] = [
   "ship-systems",
   "gear-vtol",
@@ -45,8 +50,16 @@ export const CARDS: readonly CardName[] = [
   "foot-status",
   "ship-shields",
   "map",
-  "map-near"
+  "map-near",
+  "hud-shields",
+  "hud-weapons",
+  "hud-vitals",
+  "hud-quantum",
+  "hud-mission"
 ];
+
+/** Made for the HUDs: they fill their widget, in their own look, and only show (cards/HudCard.svelte). */
+export const isHudCard = (card: string | null | undefined): boolean => card?.startsWith("hud-") ?? false;
 
 /**
  * What some cards need besides the game's values, worked out by the app (App.svelte) and handed
@@ -173,7 +186,12 @@ export const CARD_ZONE_LIST: Record<CardName, readonly { id: string; label: stri
   "foot-status": [],
   "ship-shields": [],
   map: [],
-  "map-near": []
+  "map-near": [],
+  "hud-shields": [],
+  "hud-weapons": [],
+  "hud-vitals": [],
+  "hud-quantum": [],
+  "hud-mission": []
 };
 
 /** Zone ids each card can have (an action with another id is never drawn). */

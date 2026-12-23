@@ -67,6 +67,7 @@ const MAX_BODY: usize = 64 * 1024 * 1024;
 const MAX_COMMAND: usize = 16 * 1024;
 /// At most 20 states a second, however fast the game sends.
 const STATE_INTERVAL: Duration = Duration::from_millis(50);
+const KEEP_HUDS_OVER_EVERY: Duration = Duration::from_secs(1);
 const PING_INTERVAL: Duration = Duration::from_secs(25);
 const NO_FRAMES_AFTER: Duration = Duration::from_secs(15);
 const RETRY_AFTER: Duration = Duration::from_secs(3);
@@ -384,6 +385,15 @@ impl App {
         if let Err(problem) = self.sync_huds() {
             say!("{problem}");
         }
+        let app = self.clone();
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(KEEP_HUDS_OVER_EVERY);
+                if let Some(windows) = app.hud_windows() {
+                    windows.keep_over(|| app.keys.find_game());
+                }
+            }
+        });
     }
 
     pub fn hud_windows(&self) -> Option<&HudWindows> {

@@ -36,7 +36,8 @@ export type WidgetType = "button" | "toggle" | "guarded" | "display" | "card" | 
 export type ControlKind = "hold-ring" | "rocker" | "rotary" | "selector" | "keypad";
 /** What a "decor" widget draws (same list as DECOR_KINDS in controls.py). */
 export type DecorKind = "frame" | "divider" | "text" | "stripe" | "plate" | "image";
-export type DisplayStyle = "number" | "bar" | "gauge" | "lamp";
+/** "strip": a title on the left, the value in words on the right (the top of a HUD). */
+export type DisplayStyle = "number" | "bar" | "gauge" | "lamp" | "strip";
 /**
  * From `from` up (compared with the number as shown: 20 for 20 %), the screen takes this colour,
  * may blink, and a status display shows the name.
@@ -54,7 +55,7 @@ export type DisplaySettings = {
   segments: number | null;
 };
 /** What the editor offers under SHOW AS: STATUS is a number with `status`, SEGMENTS a bar with `segments`. */
-export type DisplayKind = "number" | "status" | "bar" | "segments" | "gauge" | "lamp";
+export type DisplayKind = "number" | "status" | "bar" | "segments" | "gauge" | "lamp" | "strip";
 /** Place on one page of the panel's grid; null flows in order into the free cells. */
 export type WidgetPos = { page: number; x: number; y: number; w: number; h: number };
 export type TextSize = "small" | "normal" | "large" | "huge";
@@ -89,7 +90,7 @@ export type WidgetLook = { idle: LookState; active: LookState };
  */
 export type ZoneAction = { id: string; label: string; key: BoundKey | null; press: "tap" | "hold"; holdMs: number; /** In-game action sent instead of the key (5.0). */ gameAction?: string | null };
 export type GridName = "8x5" | "16x10" | "48x27";
-export type ThemeName = "standard" | "industrial" | "luxury" | "military" | "holo";
+export type ThemeName = "standard" | "industrial" | "luxury" | "military" | "holo" | "clear";
 export type Grid = { columns: number; rows: number };
 /** A button drawn as a tile (tiles.ts): its icon, and a second reading beside its state. */
 export type Tile = { icon: string | null; detail: string | null };
@@ -244,7 +245,7 @@ export const zonesOnly = (button: { type: WidgetType; control?: ControlKind | nu
 
 /** A decoration sits on its own layer: it never blocks a widget's place, and widgets never block it. */
 export const isDecor = (button: { type: WidgetType }) => button.type === "decor";
-export const DISPLAY_STYLES: readonly DisplayStyle[] = ["number", "bar", "gauge", "lamp"];
+export const DISPLAY_STYLES: readonly DisplayStyle[] = ["number", "bar", "gauge", "lamp", "strip"];
 export const MAX_UNIT_LENGTH = 8;
 /** Same as controls.py. */
 export const MAX_ACTIONS = 12;
@@ -262,7 +263,9 @@ export const PAGE_COLUMNS = 8;
 export const PAGE_ROWS = 5;
 export const MAX_PAGES = 6;
 /** Same list as THEMES in controls.py. */
-export const THEMES: readonly ThemeName[] = ["standard", "industrial", "luxury", "military", "holo"];
+export const THEMES: readonly ThemeName[] = ["standard", "industrial", "luxury", "military", "holo", "clear"];
+/** CLEAR has no faces to press: it is for the HUDs. */
+export const PANEL_THEMES: readonly ThemeName[] = THEMES.filter((theme) => theme !== "clear");
 export const DEFAULT_THEME: ThemeName = "standard";
 /** Must match PANEL_SHOW in controls.py. */
 export const PANEL_SHOW: readonly PanelShow[] = ["foot", "ship", "turret", "nav", "scm"];
@@ -357,7 +360,7 @@ export const MAX_THRESHOLD_LABEL = 12;
 export const MIN_SEGMENTS = 3;
 export const MAX_SEGMENTS = 20;
 export const DEFAULT_SEGMENTS = 10;
-export const DISPLAY_KINDS: readonly DisplayKind[] = ["number", "status", "bar", "segments", "gauge", "lamp"];
+export const DISPLAY_KINDS: readonly DisplayKind[] = ["number", "status", "bar", "segments", "gauge", "lamp", "strip"];
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 /** A display's settings, every field filled in (a template or an old file may lack the later ones). */
@@ -1129,7 +1132,9 @@ export type DisplayReading = {
 export function displayReading(
   button: CockpitButton,
   values: Record<string, unknown>,
-  format: (value: unknown) => string = String
+  format: (value: unknown) => string = String,
+  /** Whole numbers from 10 up, one decimal below: digits that do not dance on a HUD. */
+  whole = false
 ): DisplayReading {
   const raw = button.state.field ? values[button.state.field] : undefined;
   if (raw === undefined || raw === null) return { text: "—", percent: null, lit: false, missing: true, threshold: null };
@@ -1148,7 +1153,10 @@ export function displayReading(
   if (percent !== null) percent = Math.max(0, Math.min(100, percent));
   // Values given as 0–1 read better as a percentage when the unit says so.
   const shown = shownAsPercent(display) ? raw * 100 : raw;
-  const text = `${new Intl.NumberFormat("en-US", { maximumFractionDigits: Math.abs(shown) < 10 ? 2 : 1 }).format(shown)}${unit}`;
+  const small = Math.abs(shown) < 10;
+  // "|| 0": never "-0".
+  const written = whole ? (small ? Math.round(shown * 10) / 10 : Math.round(shown)) || 0 : shown;
+  const text = `${new Intl.NumberFormat("en-US", { maximumFractionDigits: small ? 2 : 1 }).format(written)}${unit}`;
   return { text, percent, lit: lamp.light === "on", missing: false, threshold: thresholdFor(display, shown) };
 }
 
@@ -1405,7 +1413,12 @@ const CARD_MIN_CELLS: Readonly<Record<CardName, Size>> = {
   "foot-status": { w: 2, h: 2 },
   "ship-shields": { w: 2, h: 2 },
   map: { w: 2, h: 2 },
-  "map-near": { w: 2, h: 2 }
+  "map-near": { w: 2, h: 2 },
+  "hud-shields": { w: 1, h: 1 },
+  "hud-weapons": { w: 1, h: 1 },
+  "hud-vitals": { w: 1, h: 1 },
+  "hud-quantum": { w: 1, h: 1 },
+  "hud-mission": { w: 1, h: 1 }
 };
 /**
  * Same for controls with several zones: each part stays at least half an 8×5 cell, big enough to

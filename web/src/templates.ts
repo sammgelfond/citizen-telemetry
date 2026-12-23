@@ -5,11 +5,13 @@
  */
 import type { CardName } from "./cards";
 import type { CockpitButton, DisplaySettings, DisplayThreshold, Grid, TemplateWidget, WidgetPos } from "./cockpit";
+import { isHudCard } from "./cards.ts";
 import { canBeTile } from "./tiles.ts";
 
-export type GalleryTab = "buttons" | "switches" | "screens" | "dashboard" | "decor" | "mine";
+export type GalleryTab = "buttons" | "switches" | "screens" | "dashboard" | "decor" | "hud" | "mine";
 
 export const GALLERY_TABS: readonly { id: GalleryTab; label: string; empty: string }[] = [
+  { id: "hud", label: "HUD", empty: "No HUD part yet." },
   { id: "buttons", label: "BUTTONS", empty: "No button yet." },
   { id: "switches", label: "SWITCHES", empty: "No switch yet." },
   { id: "screens", label: "SCREENS", empty: "No screen yet." },
@@ -45,7 +47,7 @@ const key = (code: string, label: string, mods: { ctrl?: boolean; shift?: boolea
 const watch = (field: string, activeValue: string | null = null) => ({ field, activeValue });
 const show = (
   field: string,
-  style: "number" | "bar" | "gauge" | "lamp",
+  style: DisplaySettings["style"],
   min: number | null,
   max: number | null,
   unit: string,
@@ -72,6 +74,8 @@ const G_LOAD = [band(0, GREEN, "OK"), band(5, AMBER, "HIGH"), band(7.5, RED, "DA
 const HEART = [band(0, AMBER, "LOW"), band(40, GREEN, "OK"), band(160, RED, "HIGH")];
 /** Radiation: none, then any (amber, as on the ENVIRONMENT card). */
 const RADIATION = [band(0, GREEN, "NONE"), band(0.001, AMBER, "EXPOSED")];
+/** Metres a second towards the ground (negative: going down). A rough guide, not the game's own limits. */
+const DESCENT = [band(-1000, RED, "TOO FAST", true), band(-10, AMBER, "FAST"), band(-5, GREEN, "OK")];
 type Key = ReturnType<typeof key>;
 /** A zone of a card: one part, one key (null: the player picks it). */
 const zone = (id: string, label: string, zoneKey: Key | null) => ({ id, label, key: zoneKey, press: "tap" as const, holdMs: 500 });
@@ -162,7 +166,8 @@ const TILES: Readonly<Record<string, readonly [icon: string, detail?: string]>> 
 
 /** Everything inserted that presses, and every dashboard card, is a tile; the player can put the classic look back (STYLE). */
 const tiled = (template: WidgetTemplate): WidgetTemplate => {
-  if (!canBeTile({ type: template.widget.type ?? "button" })) return template;
+  // The HUDs' cards draw their own strip.
+  if (isHudCard(template.widget.card) || !canBeTile({ type: template.widget.type ?? "button" })) return template;
   const [icon = null, detail = null] = TILES[template.id] ?? [];
   return { ...template, widget: { ...template.widget, tile: { icon, detail } } };
 };
@@ -209,6 +214,8 @@ const ALL_TEMPLATES: readonly WidgetTemplate[] = [
   { id: "hydrogen-bar", tab: "screens", name: "Hydrogen fuel", size: { w: 4, h: 1 }, widget: { label: "HYDROGEN", ...show(`${INSTRUMENTS}.hydrogen_fuel`, "bar", 0, 1, "%", { thresholds: LEVEL }) } },
   { id: "quantum-bar", tab: "screens", name: "Quantum fuel", size: { w: 4, h: 1 }, widget: { label: "QUANTUM FUEL", ...show(`${INSTRUMENTS}.quantum_fuel`, "bar", 0, 1, "%", { thresholds: LEVEL }) } },
   { id: "shields-segments", tab: "screens", name: "Shield blocks", size: { w: 4, h: 1 }, widget: { label: "SHIELDS", ...show("vehicle.state.shields.level", "bar", 0, 1, "%", { segments: 12, thresholds: LEVEL }) } },
+  { id: "hydrogen-blocks", tab: "screens", name: "Hydrogen blocks", size: { w: 4, h: 1 }, widget: { label: "HYDROGEN", ...show(`${INSTRUMENTS}.hydrogen_fuel`, "bar", 0, 1, "%", { segments: 10, thresholds: LEVEL }) } },
+  { id: "quantum-blocks", tab: "screens", name: "Quantum blocks", size: { w: 4, h: 1 }, widget: { label: "QUANTUM", ...show(`${INSTRUMENTS}.quantum_fuel`, "bar", 0, 1, "%", { segments: 10, thresholds: LEVEL }) } },
   { id: "hydrogen-status", tab: "screens", name: "Fuel status", size: { w: 2, h: 1 }, widget: { label: "FUEL", ...show(`${INSTRUMENTS}.hydrogen_fuel`, "number", 0, 1, "%", { status: true, thresholds: LEVEL }) } },
   { id: "speed", tab: "screens", name: "Speed", size: { w: 2, h: 1 }, widget: { label: "SPEED", ...show(`${INSTRUMENTS}.speed`, "number", null, null, "m/s") } },
   { id: "g-gauge", tab: "screens", name: "G-force", size: { w: 2, h: 2 }, widget: { label: "G-FORCE", ...show(`${INSTRUMENTS}.g_meter.current`, "gauge", 0, 9, "G", { thresholds: G_LOAD }) } },
@@ -321,6 +328,18 @@ const ALL_TEMPLATES: readonly WidgetTemplate[] = [
   { id: "altitude", tab: "screens", name: "Altitude", size: { w: 2, h: 1 }, widget: { label: "ALTITUDE", ...show(`${INSTRUMENTS}.altitude`, "number", null, null, "m") } },
   { id: "radar-altitude", tab: "screens", name: "Height above ground", size: { w: 2, h: 1 }, widget: { label: "GROUND", ...show(`${INSTRUMENTS}.radar_altitude`, "number", null, null, "m") } },
   { id: "vertical-speed", tab: "screens", name: "Vertical speed", size: { w: 2, h: 1 }, widget: { label: "V/S", ...show(`${INSTRUMENTS}.vertical_speed_indicator`, "number", null, null, "m/s") } },
+  { id: "descent", tab: "screens", name: "Descent, coloured", size: { w: 2, h: 1 }, widget: { label: "DESCENT", ...show(`${INSTRUMENTS}.vertical_speed_indicator`, "number", null, null, "m/s", { thresholds: DESCENT }) } },
+  { id: "g-number", tab: "screens", name: "G-force, number", size: { w: 2, h: 1 }, widget: { label: "G-FORCE", ...show(`${INSTRUMENTS}.g_meter.current`, "number", null, null, "G", { thresholds: G_LOAD }) } },
+  // The HUDs' own parts: the title strips, then the cards of cards/HudCard.svelte.
+  { id: "strip-flight", tab: "hud", name: "Title and flight mode", size: { w: 6, h: 1 }, widget: { label: "FLIGHT", ...show(`${FLIGHT}.settings.ifcs_coupled.enabled`, "strip", null, null, "") } },
+  { id: "strip-shields", tab: "hud", name: "Title and shields", size: { w: 6, h: 1 }, widget: { label: "COMBAT", ...show("vehicle.state.shields.level", "strip", null, null, "") } },
+  { id: "strip-gear", tab: "hud", name: "Title and landing gear", size: { w: 6, h: 1 }, widget: { label: "LANDING", ...show(`${FLIGHT}.state.gear`, "strip", null, null, "") } },
+  { id: "strip-air", tab: "hud", name: "Title and air", size: { w: 6, h: 1 }, widget: { label: "ON FOOT", ...show("actor.environment.breathable_atmosphere", "strip", null, null, "") } },
+  { id: "hud-shields", tab: "hud", name: "Shields and hull", size: { w: 2, h: 2 }, widget: card("hud-shields", "SHIELDS") },
+  { id: "hud-weapons", tab: "hud", name: "Weapons and decoys", size: { w: 4, h: 2 }, widget: card("hud-weapons", "WEAPONS") },
+  { id: "hud-vitals", tab: "hud", name: "Health, oxygen, food, water", size: { w: 4, h: 2 }, widget: card("hud-vitals", "VITALS") },
+  { id: "hud-quantum", tab: "hud", name: "Quantum jump", size: { w: 5, h: 2 }, widget: card("hud-quantum", "QUANTUM JUMP") },
+  { id: "hud-mission", tab: "hud", name: "Mission", size: { w: 4, h: 3 }, widget: card("hud-mission", "MISSION") },
   { id: "heading", tab: "screens", name: "Heading", size: { w: 2, h: 1 }, widget: { label: "HEADING", ...show(`${INSTRUMENTS}.heading`, "number", null, null, "°") } },
   { id: "air-density", tab: "screens", name: "Air density", size: { w: 2, h: 1 }, widget: { label: "AIR DENSITY", ...show(`${INSTRUMENTS}.atmospheric_density`, "number", null, null, "") } },
   { id: "boost", tab: "screens", name: "Boost engaged", size: { w: 1, h: 1 }, widget: { label: "BOOST", ...show(`${INSTRUMENTS}.boost.engaged`, "lamp", null, null, "") } },

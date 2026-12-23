@@ -1,5 +1,6 @@
 <script lang="ts">
   import { barSegments, displayKind, displayReading, fullDisplay, safeColor, thresholdRanges, type CockpitButton } from "../cockpit";
+  import { stripStatus } from "../hudParts";
 
   /**
    * Display: shows one telemetry value on a small instrument screen, as a number, a status name,
@@ -10,18 +11,25 @@
     button,
     label,
     values,
-    format
+    format,
+    whole = false
   }: {
     button: CockpitButton;
     /** Text shown as the name: the look's text, or the widget name. */
     label: string;
     values: Record<string, unknown>;
     format: (value: unknown) => string;
+    /** Numbers without needless decimals (displayReading). */
+    whole?: boolean;
   } = $props();
 
   const display = $derived(fullDisplay(button.display));
   const kind = $derived(displayKind(display));
-  const reading = $derived(displayReading(button, values, format));
+  const reading = $derived(displayReading(button, values, format, whole));
+  // The unit apart, for the themes that draw it smaller.
+  const unit = $derived(display.unit && reading.text.endsWith(` ${display.unit}`) ? ` ${display.unit}` : "");
+  const digits = $derived(unit ? reading.text.slice(0, -unit.length) : reading.text);
+  const strip = $derived(kind === "strip" ? stripStatus(button.state.field, values) ?? { text: reading.missing ? "" : reading.text, tone: "good" } : null);
   const percent = $derived(reading.percent ?? 0);
   // The threshold's colour replaces the accent on the reading, the fill and the lamp.
   const color = $derived(safeColor(reading.threshold?.color));
@@ -49,7 +57,13 @@
     value === null ? fallback : new Intl.NumberFormat("en-US", { maximumFractionDigits: 1, notation: "compact" }).format(value);
 </script>
 
-<div class="face" title="Shows a value from the game">
+{#if strip}
+<div class="face strip-face" title="Shows a value from the game">
+  <span class="label">{label}</span>
+  <strong class={`words ${strip.tone}`} style={tint}>{strip.text}</strong>
+</div>
+{:else}
+<div class={`face kind-${kind}`} class:on={reading.lit} title="Shows a value from the game">
   <span class="label">{label}</span>
   <div class="screen" class:missing={reading.missing} class:blink={reading.threshold?.blink} style={tint}>
     {#if display.style === "gauge"}
@@ -82,7 +96,7 @@
       <strong class="reading status" style={`--chars:${statusName.length}`}>{statusName}</strong>
       <span class="reading small" style={`--chars:${reading.text.length}`}>{reading.text}</span>
     {:else}
-      <strong class="reading" style={`--chars:${reading.text.length}`}>{reading.text}</strong>
+      <strong class="reading" style={`--chars:${reading.text.length}`}>{digits}{#if unit}<span class="unit">{unit}</span>{/if}</strong>
       {#if kind === "segments"}
         <span class="segments" aria-hidden="true">
           {#each blocks as block, index (index)}
@@ -95,8 +109,41 @@
     {/if}
   </div>
 </div>
+{/if}
 
 <style>
+  /* A strip: the title, and the value in words. The same in every theme. */
+  .face.strip-face.strip-face {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 11px;
+    border-bottom: 1px solid color-mix(in srgb, var(--widget-accent) 26%, transparent);
+    background: color-mix(in srgb, var(--widget-accent) 11%, transparent);
+    font: 700 calc(clamp(10px, 50cqh, 18px) * var(--text-scale, 1)) "Bahnschrift", "Segoe UI", sans-serif;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+  }
+
+  .face.strip-face > .label {
+    flex: none;
+    color: color-mix(in srgb, var(--widget-accent) 60%, #fff);
+    font: inherit;
+    letter-spacing: inherit;
+  }
+
+  .words {
+    overflow: hidden;
+    color: var(--reading, #86dcb6);
+    font: inherit;
+    letter-spacing: 0.05em;
+    text-overflow: ellipsis;
+  }
+
+  .words.warn { color: #f0b35f; }
+  .words.bad { color: #ff8574; }
+
   .face {
     grid-template-rows: auto minmax(0, 1fr);
   }
@@ -308,6 +355,143 @@
   .missing .big-lamp {
     background: transparent;
     box-shadow: 0 0 0 3px #3a3a33, 0 0 0 4px #000;
+  }
+
+  /*
+   * CLEAR (the HUDs): no box and no screen, the reading straight on the glass, as big as its place
+   * allows. Doubled classes win over the shared rules and the ones above, whatever the CSS order.
+   */
+  :global(.theme-clear) .face.face:not(.strip-face) {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+    gap: 1px;
+    padding: 0 clamp(5px, 8cqw, 13px);
+  }
+
+  :global(.theme-clear) .face:not(.strip-face) > .label.label {
+    flex: none;
+    color: var(--w-muted);
+    font-size: min(calc(clamp(9px, 20cqh, 13px) * var(--text-scale, 1)), calc((100cqw - 12px) / (var(--label-word, 1) * 0.68)));
+    white-space: nowrap;
+  }
+
+  :global(.theme-clear) .screen.screen {
+    flex: none;
+    justify-items: start;
+    gap: 4cqh;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  :global(.theme-clear) .screen.screen::after {
+    display: none;
+  }
+
+  :global(.theme-clear) .reading.reading {
+    --fit: calc(98cqi / (var(--chars, 1) * 0.54));
+    color: var(--reading, var(--w-text));
+    font: 700 min(calc(clamp(13px, 46cqh, 72px) * var(--text-scale, 1)), var(--fit)) / 1.05 "Bahnschrift", "Segoe UI", sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    text-shadow: none;
+  }
+
+  :global(.theme-clear) .missing .reading.reading {
+    color: var(--w-muted);
+  }
+
+  :global(.theme-clear) .unit {
+    white-space: pre;
+    color: var(--w-muted);
+    font-size: 0.5em;
+  }
+
+  /* One colour for the whole bar: the reading's. */
+  :global(.theme-clear) .segments.segments {
+    gap: 2px;
+    height: clamp(5px, 12cqh, 14px);
+  }
+
+  :global(.theme-clear) .segments.segments i {
+    background: #ffffff24;
+    box-shadow: none;
+  }
+
+  :global(.theme-clear) .segments.segments i.lit {
+    background: var(--tint);
+  }
+
+  :global(.theme-clear) .bar.bar {
+    background: #ffffff24;
+  }
+
+  :global(.theme-clear) .bar.bar b {
+    box-shadow: none;
+  }
+
+  :global(.theme-clear) .bar.bar::after {
+    display: none;
+  }
+
+  /* A short bar is a row: name, blocks, number. */
+  @container (max-height: 44px) and (min-width: 130px) {
+    :global(.theme-clear) .face.face:is(.kind-segments, .kind-bar) {
+      flex-direction: row;
+      justify-content: flex-start;
+      align-items: center;
+      gap: 9px;
+    }
+
+    :global(.theme-clear) .face:is(.kind-segments, .kind-bar) > .label.label {
+      width: 46%;
+      letter-spacing: 0.04em;
+      font-size: calc(clamp(9px, 42cqh, 14px) * var(--text-scale, 1));
+    }
+
+    :global(.theme-clear) .face:is(.kind-segments, .kind-bar) .screen.screen {
+      flex: 1;
+      grid-template-columns: minmax(0, 1fr) 2.7rem;
+      align-items: center;
+      gap: 6px;
+    }
+
+    :global(.theme-clear) :is(.kind-segments, .kind-bar) .reading.reading {
+      order: 2;
+      justify-self: end;
+      font-size: calc(clamp(11px, 56cqh, 18px) * var(--text-scale, 1));
+    }
+
+    :global(.theme-clear) .segments.segments,
+    :global(.theme-clear) .bar.bar {
+      height: clamp(5px, 30cqh, 10px);
+    }
+  }
+
+  /* A lamp is its name, lit or not. */
+  :global(.theme-clear) .face.kind-lamp .screen.screen {
+    display: none;
+  }
+
+  :global(.theme-clear) .face.face.kind-lamp {
+    align-items: flex-start;
+  }
+
+  :global(.theme-clear) .face.kind-lamp:not(.strip-face) > .label.label {
+    padding: 0.25em 0.7em;
+    border: 1px solid #ffffff38;
+    border-radius: 4px;
+    font-size: calc(clamp(9px, 26cqh, 15px) * var(--text-scale, 1));
+  }
+
+  :global(.theme-clear) .face.kind-lamp.on > .label.label {
+    border-color: #73c9a48c;
+    background: #73c9a433;
+    color: #a5ecca;
   }
 
   @media (prefers-reduced-motion: reduce) {

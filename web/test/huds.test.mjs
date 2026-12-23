@@ -16,6 +16,10 @@ import {
   hudFreeRect,
   hudIds,
   hudProblem,
+  hudSpot,
+  newHudPlace,
+  parseScreens,
+  ANY_SCREEN,
   hudVisible,
   showText,
   MAX_NAME,
@@ -26,6 +30,9 @@ import {
   scalePos,
   withEditedHud
 } from "../src/huds.ts";
+import { readFileSync } from "node:fs";
+import { fromTemplate } from "../src/cockpit.ts";
+import { litBlocks, stripStatus, vitalBars } from "../src/hudParts.ts";
 import { TEMPLATES } from "../src/templates.ts";
 
 const hud = {
@@ -102,9 +109,12 @@ test("a ready-made HUD gets fresh ids and keeps its places", () => {
   const make = (id) => ({ id: "x", type: "display", label: id, pos: null });
   const hud = hudFromPreset(HUD_PRESETS[1], make, taken);
   assert.equal(hud.shown, false);
-  assert.equal(hud.buttons.length, 4);
-  assert.equal(new Set(hud.buttons.map((button) => button.id)).size, 4);
-  assert.deepEqual(hud.buttons[1].pos, { page: 0, x: 12, y: 0, w: 12, h: 27 });
+  assert.equal(hud.theme, "clear");
+  assert.equal(hud.buttons.length, 6);
+  assert.equal(new Set(hud.buttons.map((button) => button.id)).size, 6);
+  assert.deepEqual(hud.buttons[1].pos, { page: 0, x: 0, y: 8, w: 11, h: 19 });
+  const landing = hudFromPreset(HUD_PRESETS.find((preset) => preset.id === "landing"), make, new Set());
+  assert.equal(landing.buttons[1].label, "ABOVE GROUND", "a name of its own");
   assert.ok(taken.has(hud.id));
 });
 
@@ -124,7 +134,9 @@ test("ready-made activity HUDs come with a hint and their show rule", () => {
   }
   const shows = Object.fromEntries(HUD_PRESETS.map((preset) => [preset.id, preset.show?.when ?? "always"]));
   assert.equal(shows["combat"], "ship");
-  assert.equal(shows["landing"], "ship");
+  assert.equal(shows["flight"], "ship");
+  assert.equal(shows["landing"], "value");
+  assert.equal(shows["quantum"], "value");
   assert.equal(shows["on-foot"], "foot");
   assert.equal(shows["mission"], "always");
   // The HUD gets its own copy of the rule.
@@ -249,4 +261,84 @@ test("the show condition is read safely and said in words", () => {
   assert.equal(showText({ when: "value", field: "a.b.gear", equals: null }), "when gear is on");
   assert.equal(showText({ when: "value", field: "a.mode", equals: "NAV" }, () => "MODE", (value) => value.toLowerCase()), "when MODE is nav");
   assert.match(hudProblem({ name: "HUD", buttons: [], show: { when: "value", field: null, equals: null } }), /value/);
+});
+
+test("the QUANTUM and LANDING HUDs come and go with the ship", () => {
+  const rule = (id) => HUD_PRESETS.find((preset) => preset.id === id).show;
+  const seated = { "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_SEATED" };
+  const foot = { "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT" };
+  const jump = "vehicle.state.quantum_travel.state";
+  assert.equal(hudVisible(rule("quantum"), { ...seated, [jump]: "QUANTUM_TRAVEL_STATE_TRAVELING" }), true);
+  assert.equal(hudVisible(rule("quantum"), { ...seated, [jump]: "QUANTUM_TRAVEL_STATE_IDLE" }), false);
+  const gear = "vehicle.state.flight.state.gear";
+  assert.equal(hudVisible(rule("landing"), { ...seated, [gear]: "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED" }), true);
+  assert.equal(hudVisible(rule("landing"), { ...seated, [gear]: "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED" }), false);
+  // On foot the game sends no ship: nothing to wait for.
+  assert.equal(hudVisible(rule("landing"), foot), false);
+  assert.equal(hudVisible(rule("quantum"), foot), false);
+  assert.equal(hudVisible(rule("quantum"), {}), true, "before the first values, the player sees it waiting");
+});
+
+test("a title strip says its value in words", () => {
+  const status = (field, value, more = {}) => stripStatus(field, { [field]: value, ...more });
+  assert.deepEqual(status("vehicle.state.flight.settings.ifcs_coupled.enabled", true), { text: "COUPLED", tone: "good" });
+  assert.equal(status("vehicle.state.flight.state.gear", "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED").text, "GEAR DOWN");
+  assert.equal(status("vehicle.state.flight.state.gear", "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING").text, "GEAR MOVING");
+  assert.equal(status("actor.environment.breathable_atmosphere", false).text, "NO BREATHABLE AIR");
+  const shields = "vehicle.state.shields.level";
+  assert.equal(status(shields, 1).text, "SHIELDS UP");
+  // One weak side is enough, whatever the whole level says.
+  assert.deepEqual(status(shields, 0.8, { "vehicle.state.shields.faces.0": 1, "vehicle.state.shields.faces.3": 0.1 }), { text: "SHIELD LOW", tone: "bad" });
+  assert.equal(stripStatus(shields, {}), null);
+  assert.equal(stripStatus(null, {}), null);
+  assert.equal(stripStatus("vehicle.state.name", { "vehicle.state.name": "X" }), null);
+});
+
+test("HUD blocks and vitals", () => {
+  assert.equal(litBlocks(50, 10).filter(Boolean).length, 5);
+  assert.equal(litBlocks(1, 10).filter(Boolean).length, 1, "something left always shows");
+  assert.equal(litBlocks(0, 10).filter(Boolean).length, 0);
+  assert.equal(litBlocks(null, 10).filter(Boolean).length, 0);
+  const vitals = vitalBars({ "actor.vitals.health.current": 50, "actor.vitals.health.max": 100, "actor.vitals.thirst.current": 10, "actor.vitals.thirst.max": 100 });
+  assert.deepEqual(vitals.map((vital) => [vital.label, vital.percent, vital.tone]), [["HEALTH", 50, "good"], ["OXYGEN", null, "muted"], ["FOOD", null, "muted"], ["WATER", 10, "bad"]]);
+});
+
+test("the HUD a new player finds is the FLIGHT one", () => {
+  const saved = JSON.parse(readFileSync(new URL("../../src-tauri/src/default_huds.json", import.meta.url), "utf-8")).huds;
+  const flight = HUD_PRESETS.find((preset) => preset.id === "flight");
+  const make = (id) => fromTemplate(TEMPLATES.find((item) => item.id === id).widget, []);
+  const made = hudFromPreset(flight, make, new Set());
+  const plain = (hud) => ({ ...hud, id: "", buttons: hud.buttons.map((button) => ({ ...button, id: "" })) });
+  assert.deepEqual(saved.map(plain), [plain(JSON.parse(JSON.stringify(made)))]);
+});
+
+test("the screen's picture puts each HUD where its window is", () => {
+  const main = { x: 0, y: 0, width: 2560, height: 1440, scale: 1.25, primary: true };
+  const left = { x: -1920, y: 100, width: 1920, height: 1080, scale: 1, primary: false };
+  assert.deepEqual(parseScreens({ screens: [left, main, { x: 0 }] }), [main, left], "the main one first, bad ones out");
+  assert.deepEqual(parseScreens(null), [ANY_SCREEN]);
+  const small = { width: 400, height: 100 };
+  assert.deepEqual(hudSpot({ ...small, x: -1900, y: 150 }, [main, left]), { screen: 1, x: 20, y: 50, width: 400, height: 100 });
+  assert.deepEqual(hudSpot({ ...small, x: 100, y: 200 }, [main, left]), { screen: 0, x: 100, y: 200, width: 500, height: 125 });
+  // Never moved, or its screen is gone: the top of the main one, as the app does.
+  const top = { screen: 0, x: 1030, y: 32, width: 500, height: 125 };
+  assert.deepEqual(hudSpot({ ...small, x: null, y: null }, [main, left]), top);
+  assert.deepEqual(hudSpot({ ...small, x: 9000, y: 9000 }, [main, left]), top);
+});
+
+test("a new HUD opens clear of the others", () => {
+  const screens = [ANY_SCREEN];
+  const shown = [];
+  for (const preset of HUD_PRESETS.filter((item) => item.widgets.length)) {
+    const place = newHudPlace(preset, shown, screens);
+    assert.ok(place, preset.id);
+    const box = hudSpot({ ...preset, ...place }, screens);
+    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= 1920 && box.y + box.height <= 1080, preset.id);
+    for (const other of shown) {
+      const spot = hudSpot(other, screens);
+      assert.ok(!overlaps({ x: box.x, y: box.y, w: box.width, h: box.height }, { x: spot.x, y: spot.y, w: spot.width, h: spot.height }), preset.id);
+    }
+    shown.push({ ...preset, ...place });
+  }
+  assert.equal(newHudPlace({ width: 1900, height: 1070 }, shown, screens), null, "no room");
 });

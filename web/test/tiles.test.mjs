@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { isHudCard } from "../src/cards.ts";
 
 import { newButton, withControl, withType } from "../src/cockpit.ts";
 import { TEMPLATES } from "../src/templates.ts";
@@ -17,7 +18,8 @@ test("tiles: a new button is a classic one, as the app's own defaults", () => {
 test("tiles: every template that presses, and every card, is one, with an icon this version draws", () => {
   for (const { id, widget } of TEMPLATES) {
     const type = widget.type ?? "button";
-    assert.equal(!!widget.tile, canBeTile({ type }), id);
+    // The HUDs' own cards draw their strip themselves.
+    assert.equal(!!widget.tile, canBeTile({ type }) && !isHudCard(widget.card), id);
     if (widget.tile?.icon) assert.ok(iconPaths(widget.tile.icon).length > 0, `${id}: ${widget.tile.icon}`);
   }
 });

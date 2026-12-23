@@ -5,37 +5,37 @@
    "id": "hud-flight",
    "name": "FLIGHT HUD",
    "shown": false,
-   "width": 520,
-   "height": 76,
+   "width": 560,
+   "height": 84,
    "background": "glass",
-   "opacity": 90,
+   "opacity": 100,
    "x": null,
    "y": null,
-   "theme": "standard",
+   "theme": "clear",
    "show": {
-    "when": "always",
+    "when": "ship",
     "field": null,
     "equals": null
    },
    "buttons": [
     {
-     "id": "hud-speed",
-     "type": "display",
-     "label": "SPEED",
+     "id": "hud-title",
+     "label": "FLIGHT",
      "key": null,
      "press": "tap",
      "holdMs": 500,
      "gameAction": null,
      "steps": [],
      "state": {
-      "field": "vehicle.state.flight.instruments.speed",
+      "field": "vehicle.state.flight.settings.ifcs_coupled.enabled",
       "activeValue": null
      },
+     "type": "display",
      "display": {
-      "style": "number",
+      "style": "strip",
       "min": null,
       "max": null,
-      "unit": "m/s",
+      "unit": "",
       "thresholds": [],
       "status": false,
       "segments": null
@@ -44,8 +44,8 @@
       "page": 0,
       "x": 0,
       "y": 0,
-      "w": 12,
-      "h": 27
+      "w": 48,
+      "h": 8
      },
      "style": {
       "accent": null,
@@ -59,11 +59,99 @@
      "decor": null,
      "control": null,
      "hidden": false,
-     "locked": false
+     "locked": false,
+     "tile": null
+    },
+    {
+     "id": "hud-speed",
+     "label": "SPEED",
+     "key": null,
+     "press": "tap",
+     "holdMs": 500,
+     "gameAction": null,
+     "steps": [],
+     "state": {
+      "field": "vehicle.state.flight.instruments.speed",
+      "activeValue": null
+     },
+     "type": "display",
+     "display": {
+      "style": "number",
+      "min": null,
+      "max": null,
+      "unit": "m/s",
+      "thresholds": [],
+      "status": false,
+      "segments": null
+     },
+     "pos": {
+      "page": 0,
+      "x": 0,
+      "y": 8,
+      "w": 11,
+      "h": 19
+     },
+     "style": {
+      "accent": null,
+      "backlight": null,
+      "textSize": "normal",
+      "shape": "rounded"
+     },
+     "look": null,
+     "actions": [],
+     "card": null,
+     "decor": null,
+     "control": null,
+     "hidden": false,
+     "locked": false,
+     "tile": null
+    },
+    {
+     "id": "hud-altitude",
+     "label": "ALTITUDE",
+     "key": null,
+     "press": "tap",
+     "holdMs": 500,
+     "gameAction": null,
+     "steps": [],
+     "state": {
+      "field": "vehicle.state.flight.instruments.altitude",
+      "activeValue": null
+     },
+     "type": "display",
+     "display": {
+      "style": "number",
+      "min": null,
+      "max": null,
+      "unit": "m",
+      "thresholds": [],
+      "status": false,
+      "segments": null
+     },
+     "pos": {
+      "page": 0,
+      "x": 11,
+      "y": 8,
+      "w": 12,
+      "h": 19
+     },
+     "style": {
+      "accent": null,
+      "backlight": null,
+      "textSize": "normal",
+      "shape": "rounded"
+     },
+     "look": null,
+     "actions": [],
+     "card": null,
+     "decor": null,
+     "control": null,
+     "hidden": false,
+     "locked": false,
+     "tile": null
     },
     {
      "id": "hud-g",
-     "type": "display",
      "label": "G-FORCE",
      "key": null,
      "press": "tap",
@@ -74,6 +162,7 @@
       "field": "vehicle.state.flight.instruments.g_meter.current",
       "activeValue": null
      },
+     "type": "display",
      "display": {
       "style": "number",
       "min": null,
@@ -104,10 +193,10 @@
      },
      "pos": {
       "page": 0,
-      "x": 12,
-      "y": 0,
-      "w": 12,
-      "h": 27
+      "x": 23,
+      "y": 8,
+      "w": 8,
+      "h": 19
      },
      "style": {
       "accent": null,
@@ -121,11 +210,11 @@
      "decor": null,
      "control": null,
      "hidden": false,
-     "locked": false
+     "locked": false,
+     "tile": null
     },
     {
      "id": "hud-hydrogen",
-     "type": "display",
      "label": "HYDROGEN",
      "key": null,
      "press": "tap",
@@ -136,6 +225,7 @@
       "field": "vehicle.state.flight.instruments.hydrogen_fuel",
       "activeValue": null
      },
+     "type": "display",
      "display": {
       "style": "bar",
       "min": 0,
@@ -162,14 +252,14 @@
        }
       ],
       "status": false,
-      "segments": null
+      "segments": 10
      },
      "pos": {
       "page": 0,
-      "x": 24,
-      "y": 0,
-      "w": 12,
-      "h": 27
+      "x": 31,
+      "y": 8,
+      "w": 17,
+      "h": 10
      },
      "style": {
       "accent": null,
@@ -183,12 +273,12 @@
      "decor": null,
      "control": null,
      "hidden": false,
-     "locked": false
+     "locked": false,
+     "tile": null
     },
     {
      "id": "hud-quantum",
-     "type": "display",
-     "label": "QUANTUM FUEL",
+     "label": "QUANTUM",
      "key": null,
      "press": "tap",
      "holdMs": 500,
@@ -198,6 +288,7 @@
       "field": "vehicle.state.flight.instruments.quantum_fuel",
       "activeValue": null
      },
+     "type": "display",
      "display": {
       "style": "bar",
       "min": 0,
@@ -224,14 +315,14 @@
        }
       ],
       "status": false,
-      "segments": null
+      "segments": 10
      },
      "pos": {
       "page": 0,
-      "x": 36,
-      "y": 0,
-      "w": 12,
-      "h": 27
+      "x": 31,
+      "y": 18,
+      "w": 17,
+      "h": 9
      },
      "style": {
       "accent": null,
@@ -245,7 +336,8 @@
      "decor": null,
      "control": null,
      "hidden": false,
-     "locked": false
+     "locked": false,
+     "tile": null
     }
    ]
   }

@@ -54,15 +54,18 @@
   }
 
   const widgets = $derived(hud.buttons.filter((button) => !button.hidden && hudArea(button) !== null));
+  const clear = $derived(hud.theme === "clear");
+  /** CLEAR: a thin line between two readings side by side. */
+  const ruled = (button: Hud["buttons"][number]) => clear && button.type !== "decor" && (button.pos?.x ?? 0) > 0;
   // Decorations first: they sit under the widgets, as on the cockpit pages.
   const ordered = $derived([...widgets.filter((button) => button.type === "decor"), ...widgets.filter((button) => button.type !== "decor")]);
 </script>
 
-<div class={`hud background-${hud.background}`} class:moving class:waiting={!live} style={`opacity:${hud.opacity / 100}`}>
+<div class={`hud background-${hud.background}`} class:clear class:moving class:waiting={!live} style={`opacity:${hud.opacity / 100}`}>
   <div class={`grid theme-${hud.theme}`}>
     {#each ordered as button (button.id)}
-      <div class="cell" style={`grid-area:${hudArea(button)}`}>
-        <CockpitWidget {button} {values} format={formatHudValue} editing={false} keyLabel="" onpress={() => {}} onselect={() => {}} />
+      <div class="cell" class:ruled={ruled(button)} style={`grid-area:${hudArea(button)}`}>
+        <CockpitWidget {button} {values} format={formatHudValue} editing={false} whole={clear} keyLabel="" onpress={() => {}} onselect={() => {}} />
       </div>
     {/each}
   </div>
@@ -106,6 +109,26 @@
   .background-solid {
     border-color: var(--edge);
     background: var(--panel);
+  }
+
+  /* CLEAR: dark glass whatever the app's theme, and widgets edge to edge. */
+  .clear {
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .clear.background-glass {
+    border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+    background: color-mix(in srgb, color-mix(in srgb, var(--accent) 4%, #11120e) 82%, transparent);
+  }
+
+  .clear.background-solid {
+    border-color: color-mix(in srgb, var(--accent) 42%, #11120e);
+    background: color-mix(in srgb, var(--accent) 4%, #11120e);
+  }
+
+  .ruled {
+    border-left: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
   }
 
   .grid {

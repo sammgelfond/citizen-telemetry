@@ -19,7 +19,7 @@ use windows_sys::Win32::{
     UI::{
         HiDpi::GetDpiForWindow,
         WindowsAndMessaging::{
-            GWL_EXSTYLE, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, LWA_ALPHA, SM_CXSCREEN,
+            GW_HWNDPREV, GWL_EXSTYLE, GetSystemMetrics, GetWindow, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, LWA_ALPHA, SM_CXSCREEN,
             SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetLayeredWindowAttributes, SetWindowLongPtrW,
             SetWindowPos, ShowWindow, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
             WS_EX_TRANSPARENT,
@@ -91,6 +91,29 @@ fn set_size(hwnd: HWND, (width, height): (i32, i32)) {
     }
 }
 
+/// Whether `other` is drawn over `hwnd`.
+fn is_under(hwnd: HWND, other: HWND) -> bool {
+    let mut above = hwnd;
+    // Windows may reorder them meanwhile: never walk forever.
+    for _ in 0..2000 {
+        // SAFETY: no pointer involved; a window that is gone answers null.
+        above = unsafe { GetWindow(above, GW_HWNDPREV) };
+        if above.is_null() {
+            return false;
+        }
+        if above == other {
+            return true;
+        }
+    }
+    false
+}
+
+/// Back over the others, without moving nor taking the focus.
+fn raise(hwnd: HWND) {
+    // SAFETY: see set_styles().
+    unsafe { SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+}
+
 fn on_screen((x, y): (i32, i32)) -> bool {
     // SAFETY: no pointer involved.
     !unsafe { MonitorFromPoint(POINT { x: x + 20, y: y + 10 }, MONITOR_DEFAULTTONULL) }.is_null()
@@ -114,6 +137,20 @@ impl HudWindows {
         let mut open: Vec<_> = windows.open.keys().collect();
         open.sort();
         json!({"available": true, "open": open, "moving": windows.moving, "off": windows.off})
+    }
+
+    /// Each screen's place and size in physical pixels, and its scale.
+    pub fn screens(&self) -> Vec<Value> {
+        let main = self.app.primary_monitor().ok().flatten().map(|screen| *screen.position());
+        let screens = self.app.available_monitors().unwrap_or_default();
+        let view = screens.iter().map(|screen| {
+            let (place, size) = (screen.position(), screen.size());
+            json!({
+                "x": place.x, "y": place.y, "width": size.width, "height": size.height,
+                "scale": screen.scale_factor(), "primary": main == Some(*place),
+            })
+        });
+        view.collect()
     }
 
     /// Open the shown HUDs, close the others, follow size changes.
@@ -179,6 +216,21 @@ impl HudWindows {
         Ok(window)
     }
 
+    /// The game may come over the HUDs when it takes the front again (Alt+Tab, a loading): put them back.
+    /// Only the HUDs under the game move, so that another overlay is not fought with.
+    pub fn keep_over(&self, find_game: impl FnOnce() -> Option<isize>) {
+        let windows = self.windows();
+        if windows.open.is_empty() {
+            return;
+        }
+        let Some(game) = find_game() else { return };
+        for hwnd in windows.open.values().filter_map(|open| hwnd(&open.window)) {
+            if is_under(hwnd, game as HWND) {
+                raise(hwnd);
+            }
+        }
+    }
+
     /// Every HUD hidden for now, or shown again. Not saved: they are on at each start.
     pub fn set_off(&self, off: bool) {
         self.windows().off = off;
@@ -218,6 +270,48 @@ impl HudWindows {
             open.size = size;
             if let Some(hwnd) = hwnd(&open.window) {
                 set_size(hwnd, size);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ptr;
+
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, WS_EX_TOPMOST, WS_POPUP,
+    };
+
+    use super::*;
+
+    /// Never shown: the order of windows is kept for hidden ones too.
+    fn hidden_window(style: u32) -> HWND {
+        let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+        // SAFETY: `class` ends with a zero; no other pointer.
+        let window = unsafe {
+            CreateWindowExW(
+                style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, class.as_ptr(), ptr::null(), WS_POPUP, 0, 0, 10, 10,
+                ptr::null_mut(), ptr::null_mut(), ptr::null_mut(), ptr::null(),
+            )
+        };
+        assert!(!window.is_null());
+        window
+    }
+
+    #[test]
+    fn a_hud_under_the_game_comes_back_over_it() {
+        for game_style in [0, WS_EX_TOPMOST] {
+            let (hud, game) = (hidden_window(WS_EX_TOPMOST), hidden_window(game_style));
+            raise(game); // the game took the front, as a full screen window may
+            assert!(is_under(hud, game));
+            raise(hud);
+            assert!(!is_under(hud, game));
+            assert!(is_under(game, hud));
+            // SAFETY: windows of this test, on its thread.
+            unsafe {
+                DestroyWindow(hud);
+                DestroyWindow(game);
             }
         }
     }

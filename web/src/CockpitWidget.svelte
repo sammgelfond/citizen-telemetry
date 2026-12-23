@@ -39,6 +39,7 @@
     visible = true,
     keyLabel,
     previewLight,
+    whole = false,
     onpress,
     onselect
   }: {
@@ -60,6 +61,8 @@
     keyLabel: string;
     /** The look editor's preview: shows the widget with this light, whatever the game says. */
     previewLight?: Light;
+    /** Numbers without needless decimals (the HUDs in CLEAR). */
+    whole?: boolean;
     onpress: (action: string) => void;
     onselect: () => void;
   } = $props();
@@ -116,7 +119,7 @@
   {#if button.type === "decor"}
     <DecorFace {button} {label} {editing} picture={look.image !== null} />
   {:else if button.type === "display"}
-    <DisplayFace {button} {label} {values} {format} />
+    <DisplayFace {button} {label} {values} {format} {whole} />
   {:else if button.type === "card"}
     <CardFace {button} {label} {values} {format} {editing} busy={!editing && disabled} {press} />
   {:else if button.tile && (button.type === "toggle" || (button.type === "button" && !button.control))}

@@ -13,10 +13,11 @@
   import ShipShieldsPanel from "../ShipShieldsPanel.svelte";
   import VitalsPanel from "../VitalsPanel.svelte";
   import WeaponsPanel from "../WeaponsPanel.svelte";
+  import HudCard from "../cards/HudCard.svelte";
   import GearVtol from "../cards/GearVtol.svelte";
   import Shields from "../cards/Shields.svelte";
   import ShipSystems from "../cards/ShipSystems.svelte";
-  import { CARD_DATA, CARD_LAYOUT_WIDTH, NO_CARD_DATA, type CardData } from "../cards";
+  import { CARD_DATA, CARD_LAYOUT_WIDTH, isHudCard, NO_CARD_DATA, type CardData } from "../cards";
   import { specsFor } from "../shipSpecs";
   import { textScale } from "../textSize";
   import { keyText, gameActionLabel, canPress, type CockpitButton } from "../cockpit";
@@ -80,6 +81,9 @@
   const formatShown = $derived(format as (value: string | number | boolean | null | undefined) => string);
 </script>
 
+{#if button.card && isHudCard(button.card)}
+<div class="face hud-face"><HudCard card={button.card} {label} {values} {data} /></div>
+{:else}
 <div class="face card-face" class:dashboard-card={button.card !== "ship-systems" && button.card !== "gear-vtol"}>
   <span class="label">{label}</span>
   {#if button.card === "ship-systems"}
@@ -124,8 +128,24 @@
     </div>
   {/if}
 </div>
+{/if}
 
 <style>
+  .face.hud-face.hud-face {
+    display: block;
+    padding: 0;
+  }
+
+  /* A dashboard card on a CLEAR HUD: its name in the same strip as the others. */
+  :global(.theme-clear .widget.tile.zones) .face.card-face > .label {
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+    background: color-mix(in srgb, var(--accent) 11%, transparent);
+    color: color-mix(in srgb, var(--accent) 60%, #fff);
+    height: clamp(18px, 8cqh, 28px);
+    font-size: clamp(10px, 4.2cqh, 15px);
+    line-height: clamp(18px, 8cqh, 28px);
+  }
+
   /* Doubled class: wins over the shared face rule (justify-items: start) whatever the CSS order. */
   .face.card-face {
     grid-template-rows: auto minmax(0, 1fr);

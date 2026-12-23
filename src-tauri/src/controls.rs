@@ -24,10 +24,10 @@ const MAX_SEQUENCE_MS: i64 = 10_000;
 const MAX_ACTIONS: usize = 12;
 const WIDGET_TYPES: [&str; 6] = ["button", "toggle", "guarded", "display", "card", "decor"];
 /// Dashboard cards a "card" widget can draw (web/src/cards.ts).
-const CARDS: [&str; 17] = [
+const CARDS: [&str; 22] = [
     "ship-systems", "gear-vtol", "flight", "ship", "shields", "fuel", "power", "weapons", "vitals", "environment",
     "flight-settings", "events", "missions", "foot-status", "ship-shields", "map",
-    "map-near",
+    "map-near", "hud-shields", "hud-weapons", "hud-vitals", "hud-quantum", "hud-mission",
 ];
 /// A "button" drawn as another control; all but "hold-ring" have no key of their own, only zones.
 const CONTROL_KINDS: [&str; 5] = ["hold-ring", "rocker", "rotary", "selector", "keypad"];
@@ -35,7 +35,7 @@ const ZONE_ONLY_CONTROLS: [&str; 4] = ["rocker", "rotary", "selector", "keypad"]
 /// The types that can be drawn as a tile: what presses, and a dashboard card (its name in a strip).
 const TILE_TYPES: [&str; 4] = ["button", "toggle", "guarded", "card"];
 const DECOR_KINDS: [&str; 6] = ["frame", "divider", "text", "stripe", "plate", "image"];
-const DISPLAY_STYLES: [&str; 4] = ["number", "bar", "gauge", "lamp"];
+const DISPLAY_STYLES: [&str; 5] = ["number", "bar", "gauge", "lamp", "strip"];
 const MAX_UNIT: usize = 8;
 const MAX_THRESHOLDS: usize = 6;
 const MAX_THRESHOLD_LABEL: usize = 12;
@@ -45,7 +45,7 @@ const MAX_SEGMENTS: i64 = 20;
 const GRIDS: [(&str, i64, i64); 3] = [("8x5", 8, 5), ("16x10", 16, 10), ("48x27", 48, 27)];
 const DEFAULT_GRID: &str = "8x5";
 const MAX_PAGES: i64 = 6;
-const THEMES: [&str; 5] = ["standard", "industrial", "luxury", "military", "holo"];
+const THEMES: [&str; 6] = ["standard", "industrial", "luxury", "military", "holo", "clear"];
 pub const DEFAULT_THEME: &str = "standard";
 /// When the cockpit turns to a page by itself. Must match PANEL_SHOW in cockpit.ts.
 const PANEL_SHOW: [&str; 5] = ["foot", "ship", "turret", "nav", "scm"];

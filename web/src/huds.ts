@@ -17,6 +17,7 @@ export type HudShowWhen = (typeof HUD_SHOW)[number];
 export type HudShow = { when: HudShowWhen; field: string | null; equals: string | null };
 export const SHOW_ALWAYS: HudShow = { when: "always", field: null, equals: null };
 const LOCOMOTION = "actor.state.locomotion";
+const OUT_OF_A_SEAT = ["ACTOR_LOCOMOTION_STATE_ON_FOOT", "ACTOR_LOCOMOTION_STATE_EVA"];
 
 export type Hud = {
   id: string;
@@ -86,18 +87,19 @@ function parseShow(raw: unknown): HudShow {
 
 /**
  * Whether the HUD shows now. A value the game does not send (no stream yet, or this game version
- * lacks it) shows it: the player then sees it waiting rather than wonder where it went.
+ * lacks it) shows it: the player then sees it waiting rather than wonder where it went. But out of
+ * a seat no ship is sent at all: a HUD that follows one of its values goes.
  */
 export function hudVisible(show: HudShow, values: Record<string, unknown>): boolean {
   if (show.when === "always") return true;
   if (show.when === "ship" || show.when === "foot") {
     const state = values[LOCOMOTION];
     if (state === "ACTOR_LOCOMOTION_STATE_SEATED") return show.when === "ship";
-    if (state === "ACTOR_LOCOMOTION_STATE_ON_FOOT" || state === "ACTOR_LOCOMOTION_STATE_EVA") return show.when === "foot";
+    if (OUT_OF_A_SEAT.includes(String(state))) return show.when === "foot";
     return true;
   }
   const value = show.field ? values[show.field] : undefined;
-  if (value === undefined || value === null) return true;
+  if (value === undefined || value === null) return !(show.field?.startsWith("vehicle.") && OUT_OF_A_SEAT.includes(String(values[LOCOMOTION])));
   if (show.equals !== null) return String(value) === show.equals;
   if (typeof value === "boolean") return value;
   if (typeof value === "number") return value !== 0 && Math.abs(value) < 1e30;
@@ -166,10 +168,10 @@ export const MIN_OPACITY = 30;
 export const HUD_WIDGET_TYPES = ["display", "card", "decor"] as const;
 
 /** A widget of a ready-made HUD: an INSERT template (templates.ts) at a place on the 48×27 grid. */
-type PresetWidget = { template: string; x: number; y: number; w: number; h: number };
+type PresetWidget = { template: string; x: number; y: number; w: number; h: number; /** Instead of the template's name. */ label?: string };
 /**
- * `kind`: "shape" (a layout of flight values to change at will) or "activity" (one moment of play,
- * with its SHOW rule already set and a `hint` for the button). A missing `show` means always.
+ * `kind`: "shape" (EMPTY, to fill at will) or "activity" (one moment of play, with its SHOW rule
+ * already set and a `hint` for the button). A missing `show` means always.
  */
 export type HudPreset = {
   id: string;
@@ -183,109 +185,99 @@ export type HudPreset = {
   widgets: PresetWidget[];
 };
 
-/** + NEW HUD starting points; every one opens in the HUD editor to be changed at will. */
+const IN_A_SHIP: HudShow = { when: "ship", field: null, equals: null };
+
+/** + NEW HUD starting points, all in the CLEAR theme; every one opens in the HUD editor to be changed at will. */
 export const HUD_PRESETS: readonly HudPreset[] = [
   { id: "empty", name: "NEW HUD", kind: "shape", width: 400, height: 120, background: "glass", widgets: [] },
   {
-    id: "strip",
-    name: "STRIP HUD",
-    kind: "shape",
-    width: 520,
-    height: 76,
+    id: "flight",
+    name: "FLIGHT HUD",
+    kind: "activity",
+    hint: "Speed, altitude, G-force and both fuels in one line. Shows in a ship.",
+    width: 560,
+    height: 84,
     background: "glass",
+    show: IN_A_SHIP,
     widgets: [
-      { template: "speed", x: 0, y: 0, w: 12, h: 27 },
-      { template: "altitude", x: 12, y: 0, w: 12, h: 27 },
-      { template: "hydrogen-bar", x: 24, y: 0, w: 12, h: 27 },
-      { template: "quantum-bar", x: 36, y: 0, w: 12, h: 27 }
-    ]
-  },
-  {
-    id: "tiles",
-    name: "TILES HUD",
-    kind: "shape",
-    width: 300,
-    height: 200,
-    background: "solid",
-    widgets: [
-      { template: "speed", x: 0, y: 0, w: 24, h: 13 },
-      { template: "g-gauge", x: 24, y: 0, w: 24, h: 13 },
-      { template: "hydrogen-bar", x: 0, y: 13, w: 24, h: 14 },
-      { template: "quantum-bar", x: 24, y: 13, w: 24, h: 14 }
-    ]
-  },
-  {
-    id: "column",
-    name: "COLUMN HUD",
-    kind: "shape",
-    width: 170,
-    height: 300,
-    background: "glass",
-    widgets: [
-      { template: "speed", x: 0, y: 0, w: 48, h: 7 },
-      { template: "altitude", x: 0, y: 7, w: 48, h: 7 },
-      { template: "hydrogen-bar", x: 0, y: 14, w: 48, h: 7 },
-      { template: "quantum-bar", x: 0, y: 21, w: 48, h: 6 }
+      { template: "strip-flight", x: 0, y: 0, w: 48, h: 8 },
+      { template: "speed", x: 0, y: 8, w: 11, h: 19 },
+      { template: "altitude", x: 11, y: 8, w: 12, h: 19 },
+      { template: "g-number", x: 23, y: 8, w: 8, h: 19 },
+      { template: "hydrogen-blocks", x: 31, y: 8, w: 17, h: 10 },
+      { template: "quantum-blocks", x: 31, y: 18, w: 17, h: 9 }
     ]
   },
   {
     id: "combat",
     name: "COMBAT HUD",
     kind: "activity",
-    hint: "Weapons, countermeasures, speed, G-force, shields and hull. Shows in a ship.",
+    hint: "The four shields around the hull, weapons ready, decoys, noise, speed and G-force. Shows in a ship.",
     width: 600,
-    height: 270,
+    height: 150,
     background: "glass",
-    show: { when: "ship", field: null, equals: null },
+    show: IN_A_SHIP,
     widgets: [
-      { template: "card-weapons", x: 0, y: 0, w: 30, h: 27 },
-      { template: "speed", x: 30, y: 0, w: 18, h: 7 },
-      { template: "g-gauge", x: 30, y: 7, w: 18, h: 9 },
-      { template: "shields-segments", x: 30, y: 16, w: 18, h: 5 },
-      { template: "hull-bar", x: 30, y: 21, w: 18, h: 6 }
+      { template: "strip-shields", x: 0, y: 0, w: 48, h: 5 },
+      { template: "hud-shields", x: 0, y: 5, w: 12, h: 22 },
+      { template: "hud-weapons", x: 12, y: 5, w: 24, h: 22 },
+      { template: "speed", x: 36, y: 5, w: 12, h: 11 },
+      { template: "g-number", x: 36, y: 16, w: 12, h: 11 }
     ]
+  },
+  {
+    id: "quantum",
+    name: "QUANTUM HUD",
+    kind: "activity",
+    hint: "Where you are going, the time and distance left, and the quantum fuel. Shows during a jump.",
+    width: 460,
+    height: 112,
+    background: "glass",
+    show: { when: "value", field: "vehicle.state.quantum_travel.state", equals: "QUANTUM_TRAVEL_STATE_TRAVELING" },
+    widgets: [{ template: "hud-quantum", x: 0, y: 0, w: 48, h: 27 }]
   },
   {
     id: "landing",
     name: "LANDING HUD",
     kind: "activity",
-    hint: "Height above the ground, vertical speed, speed and LANDED. Shows in a ship.",
-    width: 520,
-    height: 76,
+    hint: "Height above the ground in big digits, descent, speed and LANDED. Shows when the gear is down.",
+    width: 430,
+    height: 128,
     background: "glass",
-    show: { when: "ship", field: null, equals: null },
+    show: { when: "value", field: "vehicle.state.flight.state.gear", equals: "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED" },
     widgets: [
-      { template: "radar-altitude", x: 0, y: 0, w: 14, h: 27 },
-      { template: "vertical-speed", x: 14, y: 0, w: 13, h: 27 },
-      { template: "speed", x: 27, y: 0, w: 12, h: 27 },
-      { template: "landed", x: 39, y: 0, w: 9, h: 27 }
+      { template: "strip-gear", x: 0, y: 0, w: 48, h: 5 },
+      { template: "radar-altitude", label: "ABOVE GROUND", x: 0, y: 5, w: 19, h: 22 },
+      { template: "descent", x: 19, y: 5, w: 16, h: 22 },
+      { template: "speed", x: 35, y: 5, w: 13, h: 12 },
+      { template: "landed", x: 35, y: 17, w: 13, h: 10 }
     ]
   },
   {
     id: "on-foot",
     name: "ON FOOT HUD",
     kind: "activity",
-    hint: "ON FOOT STATUS (health, oxygen, food, water, where you are), then radiation, outside temperature, breathable air. Shows on foot and in EVA.",
-    width: 390,
-    height: 320,
+    hint: "Health, oxygen, food and water, breathable air, outside temperature and heart rate. Shows on foot and in EVA.",
+    width: 330,
+    height: 200,
     background: "glass",
     show: { when: "foot", field: null, equals: null },
     widgets: [
-      { template: "card-foot-status", x: 0, y: 0, w: 48, h: 21 },
-      { template: "radiation", x: 0, y: 21, w: 16, h: 6 },
-      { template: "outside-temp", x: 16, y: 21, w: 16, h: 6 },
-      { template: "breathable", x: 32, y: 21, w: 16, h: 6 }
+      { template: "strip-air", x: 0, y: 0, w: 48, h: 3 },
+      { template: "hud-vitals", x: 0, y: 3, w: 48, h: 17 },
+      { template: "outside-temp", x: 0, y: 20, w: 24, h: 7 },
+      { template: "heart-rate", x: 24, y: 20, w: 24, h: 7 }
     ]
   },
   {
     id: "mission",
     name: "MISSION HUD",
     kind: "activity",
-    hint: "The mission you track and its objectives. Always shown.",
-    width: 300,
-    height: 280,
+    hint: "The mission you track, its next objective and the time left. Always shown.",
+    width: 350,
+    height: 150,
     background: "glass",
-    widgets: [{ template: "card-missions", x: 0, y: 0, w: 48, h: 27 }]
+    widgets: [{ template: "hud-mission", x: 0, y: 0, w: 48, h: 27 }]
   },
   {
     id: "map",
@@ -315,7 +307,7 @@ export function freshId(prefix: string, taken: Set<string>): string {
 }
 
 function blankHud(name: string, width: number, height: number, background: HudBackground, taken: Set<string>): Hud {
-  return { id: freshId("hud", taken), name, shown: false, width, height, background, opacity: 90, x: null, y: null, theme: "standard", show: SHOW_ALWAYS, buttons: [] };
+  return { id: freshId("hud", taken), name, shown: false, width, height, background, opacity: 100, x: null, y: null, theme: "clear", show: SHOW_ALWAYS, buttons: [] };
 }
 
 /**
@@ -324,10 +316,10 @@ function blankHud(name: string, width: number, height: number, background: HudBa
  */
 export function hudFromPreset(preset: HudPreset, make: (template: string) => CockpitButton | null, taken: Set<string>): Hud {
   const hud = { ...blankHud(preset.name, preset.width, preset.height, preset.background, taken), show: { ...(preset.show ?? SHOW_ALWAYS) } };
-  for (const { template, x, y, w, h } of preset.widgets) {
+  for (const { template, label, x, y, w, h } of preset.widgets) {
     const button = make(template);
     if (!button) continue;
-    hud.buttons.push({ ...button, id: freshId("button", taken), pos: { page: 0, x, y, w, h } });
+    hud.buttons.push({ ...button, label: label ?? button.label, id: freshId("button", taken), pos: { page: 0, x, y, w, h } });
   }
   return hud;
 }
@@ -344,6 +336,57 @@ export function duplicateHud(hud: Hud, taken: Set<string>): Hud {
     y: null,
     buttons: hud.buttons.map((button) => ({ ...structuredClone(button), id: freshId("button", taken) }))
   };
+}
+
+/** A screen of the PC: its place and size in physical pixels, and Windows' scale. */
+export type Screen = { x: number; y: number; width: number; height: number; scale: number; primary: boolean };
+/** Until the app says, and outside it. */
+export const ANY_SCREEN: Screen = { x: 0, y: 0, width: 1920, height: 1080, scale: 1, primary: true };
+
+/** The screens from GET /api/huds/screens, the main one first; always at least one. */
+export function parseScreens(raw: unknown): Screen[] {
+  const list = (raw as { screens?: unknown } | null)?.screens;
+  const size = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value > 0;
+  const good = (Array.isArray(list) ? list : []).filter(
+    (one): one is Screen => one && Number.isFinite(one.x) && Number.isFinite(one.y) && size(one.width) && size(one.height) && size(one.scale)
+  );
+  return good.length ? good.map((one) => ({ ...one, primary: one.primary === true })).sort((a, b) => Number(b.primary) - Number(a.primary)) : [ANY_SCREEN];
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+/** Space above a HUD never moved (TOP_MARGIN in hud_windows.rs). */
+const TOP_MARGIN = 32;
+
+/** Where a HUD is: its screen (an index), and its box in physical pixels from that screen's corner. As hud_windows.rs places it. */
+export function hudSpot(hud: Pick<Hud, "x" | "y" | "width" | "height">, screens: readonly Screen[]): { screen: number } & Box {
+  const { x, y } = hud;
+  const within = (one: Screen) => x !== null && y !== null && x + 20 >= one.x && x + 20 < one.x + one.width && y + 10 >= one.y && y + 10 < one.y + one.height;
+  const found = screens.findIndex(within);
+  const screen = Math.max(0, found);
+  const on = screens[screen];
+  const size = { width: hud.width * on.scale, height: hud.height * on.scale };
+  if (found < 0 || x === null || y === null) return { screen, x: Math.max(0, (on.width - size.width) / 2), y: TOP_MARGIN, ...size };
+  return { screen, x: x - on.x, y: y - on.y, ...size };
+}
+
+/**
+ * A place for a new HUD on the main screen, clear of those shown: from the top, in the middle, then on the left, then
+ * on the right. Null when there is no room (it then opens at the top, over the others).
+ */
+export function newHudPlace(hud: Pick<Hud, "width" | "height">, shown: readonly Hud[], screens: readonly Screen[]): { x: number; y: number } | null {
+  const GAP = 12;
+  const on = screens[0];
+  const others = shown.map((one) => hudSpot(one, screens)).filter((spot) => spot.screen === 0);
+  const width = hud.width * on.scale;
+  const height = hud.height * on.scale;
+  const free = (x: number, y: number) =>
+    others.every((box) => x + width + GAP <= box.x || box.x + box.width + GAP <= x || y + height + GAP <= box.y || box.y + box.height + GAP <= y);
+  for (let y = TOP_MARGIN; y + height + GAP <= on.height; y += 8) {
+    for (const x of [(on.width - width) / 2, 2 * GAP, on.width - width - 2 * GAP]) {
+      if (x >= 0 && free(x, y)) return { x: Math.round(on.x + x), y: Math.round(on.y + y) };
+    }
+  }
+  return null;
 }
 
 /** A widget place on another grid: edges scaled and rounded (the HUD grid is finer than any page). */
@@ -370,7 +413,7 @@ export function hudFromPage(
   theme: string,
   taken: Set<string>
 ): Hud {
-  const hud = { ...blankHud(name.slice(0, MAX_NAME), 660, 300, "solid", taken), theme };
+  const hud = { ...blankHud(name.slice(0, MAX_NAME), 660, 300, "solid", taken), opacity: 90, theme };
   for (const { button, pos } of placed) {
     if (!showsOnly(button)) continue;
     hud.buttons.push({ ...structuredClone(button), id: freshId("button", taken), actions: [], hidden: false, locked: false, pos: scalePos(pos, grid) });

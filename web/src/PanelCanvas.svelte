@@ -408,6 +408,7 @@
             {values}
             {format}
             editing={true}
+            whole={panel.theme === "clear"}
             selected={selectedId === button.id}
             keyLabel={keyLabel(button)}
             onpress={() => {}}

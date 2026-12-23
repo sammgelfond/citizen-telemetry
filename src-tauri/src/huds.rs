@@ -44,6 +44,7 @@ pub struct HudWindow {
 pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/api/huds", get(get_huds).post(save_huds))
+        .route("/api/huds/screens", get(get_screens))
         .route("/api/huds/export", post(export_hud))
         .route("/api/huds/import", post(import_hud))
         .route("/api/huds/show", post(show_hud_file))
@@ -197,6 +198,18 @@ pub fn with_place(data: &Value, id: &str, (x, y): (i32, i32)) -> Result<Value, F
     })
 }
 
+/// A HUD shown or hidden. `place` is for one that never had any: it then opens clear of the others.
+fn with_shown(data: &Value, id: &str, shown: bool, place: (&Value, &Value)) -> Result<Value, Failure> {
+    let (x, y) = (coordinate(place.0)?, coordinate(place.1)?);
+    with(data, id, |hud| {
+        hud["shown"] = shown.into();
+        if hud["x"].is_null() && hud["y"].is_null() && x.is_i64() && y.is_i64() {
+            hud["x"] = x.clone();
+            hud["y"] = y.clone();
+        }
+    })
+}
+
 /// The list a window sends, with the places the HUDs already have here: only MOVE HUDS moves them, and
 /// the list on screen may be older than the last move.
 fn keep_places(current: &Value, mut incoming: Value) -> Value {
@@ -266,6 +279,13 @@ async fn get_huds(State(app): State<Shared>) -> Json<Value> {
     Json(app.huds().clone())
 }
 
+/// The PC's screens, for the picture of where the HUDs are. None outside the desktop app.
+async fn get_screens(State(app): State<Shared>) -> Answer {
+    let screens = tokio::task::spawn_blocking(move || app.hud_windows().map(|windows| windows.screens()).unwrap_or_default());
+    let screens = screens.await.map_err(|_| Failure::broken("Could not read the screens", "Windows did not answer"))?;
+    Ok(Json(json!({"screens": screens})))
+}
+
 /// A change to the HUDs' file, then to their windows; answers with the HUDs.
 async fn change(
     app: Shared,
@@ -309,7 +329,7 @@ async fn show_hud(State(app): State<Shared>, headers: HeaderMap, Body(body): Bod
     let (Some(id), Some(shown)) = (body["id"].as_str().map(str::to_owned), body["shown"].as_bool()) else {
         return Err("Give a HUD 'id' and 'shown' true or false.".into());
     };
-    change(app, headers, move |huds| with(huds, &id, |hud| hud["shown"] = shown.into())).await
+    change(app, headers, move |huds| with_shown(huds, &id, shown, (&body["x"], &body["y"]))).await
 }
 
 async fn move_huds(State(app): State<Shared>, Body(body): Body) -> Answer {
@@ -389,7 +409,7 @@ mod tests {
             };
             assert_eq!(answer, case["answer"], "{}", case["name"]);
         }
-        assert_eq!(default(), data["defaultHuds"]);
+        // The default HUD is no longer the Python app's (2.5.0): huds.test.mjs checks it.
     }
 
     #[test]
@@ -398,8 +418,20 @@ mod tests {
         assert!(shown(&data).is_empty());
         let data = with(&data, "hud-flight", |hud| hud["shown"] = true.into()).unwrap();
         let data = with_place(&data, "hud-flight", (-5, 30)).unwrap();
-        assert_eq!(shown(&data), [HudWindow { id: "hud-flight".into(), size: (520, 76), place: Some((-5, 30)) }]);
+        assert_eq!(shown(&data), [HudWindow { id: "hud-flight".into(), size: (560, 84), place: Some((-5, 30)) }]);
         assert!(with(&data, "nope", |_| {}).is_err());
+    }
+
+    #[test]
+    fn a_hud_never_placed_takes_the_place_given_when_shown() {
+        let place = |data: &Value| (data["huds"][0]["x"].clone(), data["huds"][0]["y"].clone());
+        let none = with_shown(&default(), "hud-flight", true, (&Value::Null, &Value::Null)).unwrap();
+        assert_eq!((place(&none), &none["huds"][0]["shown"]), ((Value::Null, Value::Null), &json!(true)));
+        let placed = with_shown(&default(), "hud-flight", true, (&json!(40), &json!(-60))).unwrap();
+        assert_eq!(place(&placed), (json!(40), json!(-60)));
+        let again = with_shown(&placed, "hud-flight", true, (&json!(1), &json!(2))).unwrap();
+        assert_eq!(place(&again), (json!(40), json!(-60)), "only MOVE HUDS moves it then");
+        assert!(with_shown(&default(), "hud-flight", true, (&json!("here"), &json!(2))).is_err());
     }
 
     #[test]

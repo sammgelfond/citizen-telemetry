@@ -107,3 +107,21 @@
   --w-screen: #031018;
   --p-bg: radial-gradient(ellipse at 50% 30%, #0a2433, #02080c 75%);
 }
+
+/* Clear: made for the HUDs. No face at all, big digits straight on the HUD's glass (DisplayFace). */
+.theme-clear {
+  --w-top: transparent;
+  --w-bottom: transparent;
+  --w-border: transparent;
+  --w-bevel: 0 0 #0000;
+  --w-radius: 0px;
+  --w-text: #fff8e8;
+  --w-muted: #b9b5a8;
+  --w-label-spacing: 0.07em;
+  --w-screen: transparent;
+  --p-bg: #11120e;
+}
+
+.theme-clear .widget.tile {
+  box-shadow: none;
+}

@@ -20,7 +20,7 @@
     busy = false,
     onpick,
     ondrag = () => {},
-    allow = () => true,
+    allow = (template) => template.tab !== "hud",
     keys = true
   }: {
     theme: ThemeName;
@@ -39,7 +39,7 @@
     busy?: boolean;
     onpick: (template: WidgetTemplate) => void;
     ondrag?: (template: WidgetTemplate | null) => void;
-    /** Only these templates are offered, in every tab (MINE too); tabs left empty are not shown. */
+    /** Only these templates are offered, in every tab (MINE too); tabs left empty are not shown. By default all but the HUDs' own. */
     allow?: (template: WidgetTemplate) => boolean;
     /** The widgets press keys (the cockpit): say that READY ones use the game's default keys. */
     keys?: boolean;

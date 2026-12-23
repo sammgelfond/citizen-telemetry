@@ -157,8 +157,8 @@ test("templates: every dashboard card fits its minimum size, and the zones match
     assert.ok(template.size.w >= min.w && template.size.h >= min.h, `${card}: ${JSON.stringify(template.size)} < ${JSON.stringify(min)}`);
   }
   // Every DASHBOARD card has a narrowest layout width, below which it scales down (CardFace).
-  const { CARD_LAYOUT_WIDTH } = await import("../src/cards.ts");
-  for (const card of CARDS.filter((name) => name !== "ship-systems" && name !== "gear-vtol")) {
+  const { CARD_LAYOUT_WIDTH, isHudCard } = await import("../src/cards.ts");
+  for (const card of CARDS.filter((name) => name !== "ship-systems" && name !== "gear-vtol" && !isHudCard(name))) {
     assert.ok(CARD_LAYOUT_WIDTH[card] >= 200, `${card} has a layout width`);
   }
   // The panels draw these zone ids (WeaponsPanel, FlightSettingsPanel).

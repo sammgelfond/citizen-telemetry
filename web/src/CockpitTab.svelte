@@ -109,7 +109,7 @@
     pageLayout,
     SHAPES,
     TEXT_SIZES,
-    THEMES,
+    PANEL_THEMES,
     vibrationFor,
     gameActionLabel,
     canPress,
@@ -1490,7 +1490,7 @@
                 aria-label="Panel name"
               />
               <select class="theme-select" bind:value={panel.theme} aria-label="Panel theme" title="Look of every button in this panel">
-                {#each THEMES as theme (theme)}<option value={theme}>{theme.toUpperCase()}</option>{/each}
+                {#each PANEL_THEMES as theme (theme)}<option value={theme}>{theme.toUpperCase()}</option>{/each}
               </select>
               <div class="panel-tools">
                 {#if panel.buttons.some((button) => canBeTile(button) && !button.tile)}
