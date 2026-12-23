@@ -73,6 +73,7 @@
   import { RECAPS, unseenRecaps, type Recap } from "./whatsNew";
   import WhatsNewScreen from "./WhatsNewScreen.svelte";
   import { applyAppTheme, appTheme, DEFAULT_APP_THEME } from "./appThemes";
+  import { mapStyle, mapStyleOf, type MapStyleId } from "./mapStyle";
   import { applyTextSize, textSize, type TextSizeId } from "./textSize";
   import { cardFlashes, motionMode, type CardFlash, type FlashTone } from "./motion";
   import { NO_HUD_WINDOWS, parseHudWindows, type HudWindowsState } from "./huds";
@@ -128,7 +129,9 @@
   import FuelPanel from "./FuelPanel.svelte";
   import PowerPanel from "./PowerPanel.svelte";
   import ActivityPanel from "./ActivityPanel.svelte";
+  import MapPanel from "./MapPanel.svelte";
   import MissionPanel from "./MissionPanel.svelte";
+  import { NOWHERE, parseHere, type Here } from "./whereabouts";
   import { parseInjuries, type BodyPart, type Injury } from "./injuries";
   import { NO_MISSIONS, parseMissions, wantedNews, type MissionsState, type WantedNews } from "./missions";
   import { gameStatus, performanceParts, SHOWN_PATHS } from "./gameState";
@@ -423,6 +426,7 @@
   /** SETTINGS → TEXT SIZE (the state's `textSize`), on the PC only: a phone has its own. */
   let textSizeId: TextSizeId = "normal";
   let textSizeSaving = 0;
+  let mapStyleSaving = 0;
   const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
   let reducedBySystem = window.matchMedia(REDUCED_MOTION_QUERY).matches;
   $: motion = motionMode(animationsEnabled, reducedBySystem);
@@ -454,6 +458,8 @@
   let statusTone = "warning";
   let logActive = false;
   let connectionActive = false;
+  /** Not connected, but the app connects by itself once the game answers. */
+  let waitingForGame = false;
   /** No telemetry for a while: the address and CONNECT show under the bar. */
   let offline = false;
   let offlineTimer: number | undefined;
@@ -528,6 +534,8 @@
   let scmdb: ScmdbState | null = null;
   let streamDeck: StreamDeckState | null = null;
   let socialStatus: SocialStatus | null = null;
+  /** Where the player is, for the MAP cards. */
+  let here: Here = NOWHERE;
   let telemetrySeenSaving = false;
   let updateInstalling = false;
   let updateError = "";
@@ -618,12 +626,12 @@
   // The HUDS tab's previews and editor draw cards too: same data, only while it is shown.
   let hudsCardData: CardData = { ...cardDataNow(), ship: null };
   $: if (activeTab === "huds" && !shownTabDetached) {
-    void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs];
+    void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs, here, socialStatus];
     hudsCardData = { ...cardDataNow(), ship: shipProfile.ship };
   }
   let cockpitCardData = cardDataNow();
   $: if (cockpitShown) {
-    void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs];
+    void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs, here, socialStatus];
     cockpitCardData = cardDataNow();
   }
   $: legacySoundAlerts = SOUND_ALERTS.filter((alert) => hasSound(savedSounds[alert.id]));
@@ -692,7 +700,7 @@
   });
 
   $: isPhone = clientMode === "phone";
-  $: watchConnection(statusTone === "good", socketConnected && !connectionActive);
+  $: watchConnection(statusTone === "good", socketConnected && !connectionActive && !waitingForGame);
   $: usesSounds = !isPhone && (!detachedView || detachedView === "alerts");
   $: shownTabDetached = !detachedView && !isPhone && detachedTabs.includes(activeTab);
   $: activeTabDirty =
@@ -814,6 +822,23 @@
       console.warn("Could not save the text size.", problem);
     } finally {
       textSizeSaving -= 1;
+    }
+  }
+
+  async function setMapStyle(id: MapStyleId): Promise<void> {
+    mapStyle.set(id);
+    mapStyleSaving += 1;
+    try {
+      const response = await fetch("/api/map-style", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ style: id })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (problem) {
+      console.warn("Could not save the map style.", problem);
+    } finally {
+      mapStyleSaving -= 1;
     }
   }
 
@@ -1035,6 +1060,7 @@
         statusTone = nextStatusTone;
         logActive = message.logActive === true;
         connectionActive = message.connectionActive === true;
+        waitingForGame = message.waitingForGame === true;
         windowsAvailable = message.windowsAvailable === true;
         const nextHudWindows = parseHudWindows(message.hudWindows);
         if (differs(hudWindows, nextHudWindows)) hudWindows = nextHudWindows;
@@ -1051,6 +1077,8 @@
         if (differs(streamDeck, nextStreamDeck)) streamDeck = nextStreamDeck;
         const nextSocialStatus = parseSocialStatus(message.social);
         if (differs(socialStatus, nextSocialStatus)) socialStatus = nextSocialStatus;
+        const nextHere = parseHere(message.here);
+        if (differs(here, nextHere)) here = nextHere;
         const nextTelemetrySchema = parseTelemetrySchema(message.telemetrySchema);
         if (differs(telemetrySchema, nextTelemetrySchema)) telemetrySchema = nextTelemetrySchema;
         shipImagesEnabled = message.shipImages !== false;
@@ -1069,6 +1097,7 @@
         if (tipsSaving === 0 && differs(tips, nextTips)) tips = nextTips;
         if (animationsSaving === 0 && typeof message.animations === "boolean" && message.animations !== animationsEnabled) showAnimations(message.animations);
         if (!isPhone && textSizeSaving === 0 && textSize(message.textSize) !== textSizeId) showTextSize(textSize(message.textSize));
+        if (mapStyleSaving === 0) mapStyle.set(mapStyleOf(message.mapStyle));
         if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
         shipImagesCleared = typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0;
         // Unchanged objects are kept, so what depends on them is not redrawn 20 times a second.
@@ -1117,6 +1146,7 @@
     socket.addEventListener("close", () => {
       socketConnected = false;
       connectionActive = false;
+      waitingForGame = false;
       stopAllRepeatingSounds();
       statusText = isPhone ? "PC NOT REACHABLE" : "LOCAL SERVER DISCONNECTED";
       statusTone = "warning";
@@ -1766,7 +1796,7 @@
 
   /** What the cockpit's dashboard cards need besides the values. */
   function cardDataNow() {
-    return { live: statusTone === "good", fuelEstimate, shipImages: shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs };
+    return { live: statusTone === "good", fuelEstimate, shipImages: shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs, here, members: socialStatus?.members ?? null };
   }
 
   /** Assigning an equal object would still redraw what depends on it (legacy reactivity). */
@@ -2489,6 +2519,7 @@
     onnews={() => { showSettings = false; news = RECAPS.slice(0, 1); }}
     {textSizeId}
     ontextsize={(id) => void setTextSize(id)}
+    onmapstyle={(id) => void setMapStyle(id)}
     sessionEnd={sessionEndEnabled}
     onsessionend={(enabled) => void setSessionEnd(enabled)}
     ontips={() => void setTips([...TIP_IDS])}
@@ -2509,6 +2540,7 @@
     {statusText}
     {frameCount}
     {connectionActive}
+    {waitingForGame}
     phonesPaired={phoneAccess.paired}
     onconnect={connectTelemetry}
     onphone={() => (showPhonePanel = true)}
@@ -2561,6 +2593,9 @@
       <button class="button" onclick={disconnectTelemetry} disabled={!socketConnected}>DISCONNECT</button>
     {:else}
       <button class="button accent-button" onclick={connectTelemetry} disabled={!socketConnected}>CONNECT</button>
+      {#if waitingForGame}
+        <button class="button" title="Until you press CONNECT or restart the app" onclick={disconnectTelemetry} disabled={!socketConnected}>STOP WAITING</button>
+      {/if}
     {/if}
   </div>
 {/snippet}
@@ -3002,6 +3037,8 @@
                 <ActivityPanel {values} format={formatValue} />
               {:else if cardId === "missions"}
                 <MissionPanel {missions} />
+              {:else if cardId === "map"}
+                <MapPanel {here} {missions} members={socialStatus?.members ?? null} look={item.look} moves={!editLayout} />
               {:else if cardId === "vitals"}
                 <VitalsPanel {values} look={item.look} />
               {:else if cardId === "foot_status"}
@@ -3012,7 +3049,7 @@
                 <FlightSettingsPanel {values} />
               {/if}
 
-              {#if !definition.number && !["weapons", "ship", "ship_shields", "systems", "session", "power", "events", "missions", "fuel", "flight", "vitals", "foot_status", "environment", "flight_settings"].includes(cardId)}
+              {#if !definition.number && !["weapons", "ship", "ship_shields", "systems", "session", "power", "events", "missions", "map", "fuel", "flight", "vitals", "foot_status", "environment", "flight_settings"].includes(cardId)}
                 {@const rows = cardValues(cardId, values)}
                 {#if rows.length || !VISUAL_CARDS.has(cardId)}
                   <div class="value-list">

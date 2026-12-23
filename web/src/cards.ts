@@ -7,6 +7,7 @@ import type { Injury } from "./injuries";
 import type { MissionsState } from "./missions";
 import type { ItemNames } from "./weapons";
 import type { ShipSpecs } from "./shipSpecs";
+import type { Here } from "./whereabouts";
 
 /** Same list as CARDS in controls.py (checked by the tests). */
 export type CardName =
@@ -24,7 +25,9 @@ export type CardName =
   | "events"
   | "missions"
   | "foot-status"
-  | "ship-shields";
+  | "ship-shields"
+  | "map"
+  | "map-near";
 export const CARDS: readonly CardName[] = [
   "ship-systems",
   "gear-vtol",
@@ -40,7 +43,9 @@ export const CARDS: readonly CardName[] = [
   "events",
   "missions",
   "foot-status",
-  "ship-shields"
+  "ship-shields",
+  "map",
+  "map-near"
 ];
 
 /**
@@ -66,6 +71,9 @@ export type CardData = {
   itemNames: ItemNames;
   /** The flown ship's own specs (SHIP, FLIGHT and FUEL cards). */
   shipSpecs: ShipSpecs | null;
+  /** Where the player is, and how many are in their party (null: none), for the MAP cards. */
+  here: Here;
+  members: number | null;
 };
 export const NO_CARD_DATA: CardData = {
   live: false,
@@ -77,7 +85,9 @@ export const NO_CARD_DATA: CardData = {
   missions: { available: false, branch: null, gameClosed: false, trackedId: null, trackedBy: "log", missions: [], received: [], wantedLeft: 0 },
   injuries: [],
   itemNames: {},
-  shipSpecs: null
+  shipSpecs: null,
+  here: {},
+  members: null
 };
 
 /**
@@ -99,7 +109,9 @@ export const CARD_LAYOUT_WIDTH: Partial<Record<CardName, number>> = {
   events: 240,
   missions: 280,
   "foot-status": 300,
-  "ship-shields": 260
+  "ship-shields": 260,
+  map: 200,
+  "map-near": 200
 };
 
 /**
@@ -159,7 +171,9 @@ export const CARD_ZONE_LIST: Record<CardName, readonly { id: string; label: stri
   events: [],
   missions: [],
   "foot-status": [],
-  "ship-shields": []
+  "ship-shields": [],
+  map: [],
+  "map-near": []
 };
 
 /** Zone ids each card can have (an action with another id is never drawn). */

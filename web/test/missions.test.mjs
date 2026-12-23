@@ -131,6 +131,12 @@ test("game identifiers are made readable", () => {
   assert.equal(missionKind(mission("a", { type: null, organization: null })), "");
 });
 
+test("the game's colour marks are never shown", () => {
+  const marked = { title: "Clear the Board <EM4>[175 Rep] [BP]</EM4>", objective: "Go to <EM2>Levski</EM2>", giver: "<EM4></EM4>", objectives: [{ text: "Go to <EM2>Levski</EM2>" }] };
+  const [read] = parseMissions({ missions: [mission("a", marked)] }).missions;
+  assert.deepEqual([read.title, read.objective, read.giver, read.objectives[0].text], ["Clear the Board [175 Rep] [BP]", "Go to Levski", null, "Go to Levski"]);
+});
+
 test("a mission without a title shows its contract, readable", () => {
   assert.equal(missionTitle(mission("a")), "Contract a");
   assert.equal(missionTitle(mission("a", { title: null, contract: "TestGuild_DefendShip_H_0" })), "Test Guild Defend Ship H");

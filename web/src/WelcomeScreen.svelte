@@ -8,6 +8,7 @@
     statusText,
     frameCount,
     connectionActive,
+    waitingForGame,
     phonesPaired,
     onconnect,
     onphone,
@@ -17,6 +18,8 @@
     statusText: string;
     frameCount: number;
     connectionActive: boolean;
+    /** The app connects by itself once the game answers. */
+    waitingForGame: boolean;
     phonesPaired: number;
     onconnect: () => void;
     /** Opens the PHONE panel (pairing). */
@@ -30,7 +33,7 @@
   let folderMessage = $state("");
 
   const game = $derived(gameStep(installs));
-  const telemetry = $derived(telemetryStep(statusTone, statusText, frameCount, connectionActive));
+  const telemetry = $derived(telemetryStep(statusTone, statusText, frameCount, connectionActive || waitingForGame));
   const phone = $derived(phoneStep(phonesPaired));
 
   // ANIMATIONS: a badge pops when its step turns green while the screen is open (not on opening).
@@ -118,7 +121,7 @@
       <li>
         <div class="step-head"><h3><i>2</i> TELEMETRY</h3>{@render badge(telemetry, pops.telemetry)}</div>
         {#if telemetry.state !== "ok"}
-          <p class="muted">Turn on the game's telemetry, start Star Citizen and spawn your character, then connect. The values arrive once you are in the game. Since Star Citizen 5.0 the game asks apps for a passphrase: the app reads it from the game's settings, so there is nothing to copy.</p>
+          <p class="muted">Turn on the game's telemetry, start Star Citizen and spawn your character: the app connects by itself. The values arrive once you are in the game. Since Star Citizen 5.0 the game asks apps for a passphrase: the app reads it from the game's settings, so there is nothing to copy.</p>
           <div class="row">
             <button class="button accent-button" disabled={connectionActive} onclick={onconnect}>{connectionActive ? "CONNECTING…" : "CONNECT"}</button>
             <a class="button" href={TELEMETRY_HELP_URL} target="_blank" rel="noreferrer">HOW TO TURN IT ON</a>

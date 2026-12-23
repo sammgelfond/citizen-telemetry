@@ -76,7 +76,7 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `updates.rs`, `moving_in.rs` | `app_updates.py` | updates; the first start after the Python app |
 | `feedback.rs` | | the FEEDBACK window: what is sent, to the Worker in `feedback/` |
 | `party.rs`, `party_news.rs` | | the SOCIAL tab: a party by code, through the Worker in `party/` |
-| `worlds.rs` | | the SOCIAL map's planets, read in the player's `Data.p4k` |
+| `worlds.rs` | | the map's planets (SOCIAL, MAP card), read in the player's `Data.p4k`; painted by `web/src/worlds.ts` |
 | `rewards.rs` | | the missions that give blueprints, and those the player wants |
 | `scmdb.rs` | | missions and blueprints for scmdb.net, on a port of its own, for that site only |
 | `stream_deck.rs` | | the Stream Deck plugin (`stream-deck/`): a port of its own, a token, presses and values |

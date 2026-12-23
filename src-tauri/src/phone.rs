@@ -31,9 +31,9 @@ use tokio::{
 };
 
 use crate::{
-    cockpit, game_tables, logbook, packs, press,
+    cockpit, game_tables, logbook, packs, party, press,
     server::{self, Body, Failure, Shared, error},
-    settings, ship_images,
+    settings, ship_images, worlds,
 };
 
 const PORT: u16 = 2950;
@@ -394,6 +394,9 @@ fn router(app: Shared) -> Router {
         .route("/api/cockpit-images/{name}", get(packs::get_picture))
         .route("/api/logbook", get(logbook::get_logbook))
         .route("/api/blueprints", get(game_tables::get_blueprints))
+        // For the MAP card: the party as dots without names, and the planets' pictures. The rest of SOCIAL stays on the PC.
+        .route("/api/social/dots", get(party::get_dots))
+        .route("/api/social/world/{name}", get(worlds::get_world))
         .route_layer(middleware::from_fn_with_state(app.clone(), paired_only))
         // What follows is open to a phone not paired yet.
         .route("/api/remote/whoami", get(who_am_i))
@@ -839,7 +842,7 @@ mod tests {
     /// Every route of the sources is tried: a new one is closed to phones unless it is listed here.
     #[tokio::test]
     async fn a_phone_reaches_nothing_else() {
-        const OPEN: [(&str, &str); 10] = [
+        const OPEN: [(&str, &str); 12] = [
             ("GET", "/ws"),
             ("GET", "/api/grid"),
             ("GET", "/api/controls"),
@@ -848,6 +851,8 @@ mod tests {
             ("GET", "/api/cockpit-images/{name}"),
             ("GET", "/api/logbook"),
             ("GET", "/api/blueprints"),
+            ("GET", "/api/social/dots"),
+            ("GET", "/api/social/world/{name}"),
             ("GET", "/api/remote/whoami"),
             ("POST", "/api/remote/pair"),
         ];
@@ -873,6 +878,8 @@ mod tests {
         }
         assert_eq!(home.get("/api/grid?view=foot").await.status, 200);
         assert_eq!(home.get("/api/logbook").await.status, 200);
+        let dots = home.get("/api/social/dots").await;
+        assert_eq!((dots.status, &dots.body["party"]), (200, &Value::Null));
     }
 
     #[tokio::test]

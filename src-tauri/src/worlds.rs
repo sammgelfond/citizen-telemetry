@@ -1,7 +1,7 @@
-//! What the planets, moons and stations look like, for the SOCIAL tab's map: the pictures and the small shapes of the
-//! game's own star map, and the rocks Delamar is made of. Read in `Data.p4k` the first time the map asks, then kept in the settings folder until
-//! the archive changes. Handed out as they are: `web/src/worlds.ts` draws them. Nothing from the game is ever in this
-//! repository.
+//! What the planets, moons and stations look like, for the map (SOCIAL, and the MAP card): the pictures and the small shapes of the
+//! game's own star map (it has none of Delamar, which the interface draws alone). Read in `Data.p4k` the first time the map asks,
+//! then kept in the settings folder until the archive changes. Handed out as they are: `web/src/worlds.ts` draws them. Nothing
+//! from the game is ever in this repository.
 
 use std::{
     fs,
@@ -20,12 +20,12 @@ use serde_json::Value;
 
 use crate::{game, p4k, server::Shared, settings};
 
-/// Bump when the list changes: what is kept is then read again.
+/// Bump when something is added to the list: what is kept is then read again.
 const READER_VERSION: u64 = 2;
 /// The largest one is 256 KB.
 const MAX_FILE: u64 = 4 * 1024 * 1024;
 /// Planets at 1024 x 512, moons at 512 x 256.
-const WORLDS: [(&str, &str); 41] = [
+const WORLDS: [(&str, &str); 38] = [
     ("nyx_1", r"Data\UI\starmap\textures\Nyx\ui_sm_nyx_1.dds.5"),
     ("pyro_1", r"Data\UI\starmap\textures\Pyro\ui_sm_pyro_1.dds.5"),
     ("pyro_2", r"Data\UI\starmap\textures\Pyro\ui_sm_pyro_2.dds.5"),
@@ -55,9 +55,6 @@ const WORLDS: [(&str, &str); 41] = [
     ("stanton_4a_microtech_calliope", r"Data\UI\starmap\textures\Stanton\ui_sm_stanton_4a_microtech_calliope.dds.4"),
     ("stanton_4b_microtech_clio", r"Data\UI\starmap\textures\Stanton\ui_sm_stanton_4b_microtech_clio.dds.4"),
     ("stanton_4c_microtech_euterpe", r"Data\UI\starmap\textures\Stanton\ui_sm_stanton_4c_microtech_euterpe.dds.4"),
-    ("delamar_1", r"Data\Objects\space\3d\asteroid\angular_smooth_01\angular_smooth_01_03400_01_lp_lod4.cgfm"),
-    ("delamar_2", r"Data\Objects\space\3d\asteroid\angular_smooth_01\angular_smooth_01_03500_cluster_01_lod4.cgfm"),
-    ("delamar_3", r"Data\Objects\space\3d\asteroid\angular_smooth_01\angular_smooth_01_03900_column_01_lod4.cgfm"),
     ("station_cluster", r"Data\Objects\UI\Starmap\stations\smap_asteroid_cluster_a.cgfm"),
     ("station_small", r"Data\Objects\UI\Starmap\stations\smap_station_reststop_sm_a.cgfm"),
     ("station_ring_spike", r"Data\Objects\UI\Starmap\stations\smap_station_reststop_util_ring_spike_a.cgfm"),
@@ -116,7 +113,7 @@ pub fn routes() -> Router<Shared> {
     Router::new().route("/api/social/world/{name}", get(get_world))
 }
 
-async fn get_world(State(app): State<Shared>, Segment(name): Segment<String>) -> Response {
+pub async fn get_world(State(app): State<Shared>, Segment(name): Segment<String>) -> Response {
     let read = move || {
         let branch = app.followed_branch().or_else(|| {
             let branches = game::branches(&game::folders(&app.folder));

@@ -14,15 +14,15 @@ const GRID_MAX_HEIGHT: i64 = 60;
 const GRID_VERSION: i64 = 1;
 
 /// Every dashboard card.
-pub const CARDS: [&str; 23] = [
+pub const CARDS: [&str; 24] = [
     "flight", "ship", "shields", "landing_gear", "fuel", "power", "weapons", "vitals", "environment", "flight_settings",
     "events", "missions", "foot_status", "force_feedback", "turret", "other", "ship_shields", "systems", "session",
-    "speed", "ground", "g_force", "heading",
+    "speed", "ground", "g_force", "heading", "map",
 ];
 /// Keep in step with FOOT_CARDS in web/src/dashboardViews.ts.
-const FOOT_CARDS: [&str; 6] = ["vitals", "environment", "events", "missions", "foot_status", "session"];
+const FOOT_CARDS: [&str; 7] = ["vitals", "environment", "events", "missions", "foot_status", "session", "map"];
 /// The second look of a card ("card:look"); the first one is not written. Keep in step with web/src/dashboardCards.ts.
-const LOOKS: [&str; 4] = ["flight:number", "ship_shields:ship", "fuel:bars", "vitals:bars"];
+const LOOKS: [&str; 5] = ["flight:number", "ship_shields:ship", "fuel:bars", "vitals:bars", "map:near"];
 
 /// Built by tools/build_app.sh. A build made while working on the app never touches the player's settings, nor
 /// installs updates.

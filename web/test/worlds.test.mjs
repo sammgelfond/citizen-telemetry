@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DELAMAR } from "../src/delamar.ts";
+import { asteroid } from "../src/asteroid.ts";
 import { SYSTEMS } from "../src/partyMap.ts";
-import { globe, hasLook, rock, shape, station, stationLook, unpacked } from "../src/worlds.ts";
+import { ball, BALL, hasLook, shape, station, stationLook, unpacked } from "../src/worlds.ts";
 
 test("every planet and moon of the map has its picture", () => {
   for (const body of SYSTEMS.flatMap((system) => system.bodies)) for (const { name } of [body, ...body.moons]) assert.ok(hasLook(name), name);
@@ -21,13 +21,26 @@ test("a picture in blocks is unpacked, a broken one refused", () => {
   for (const size of [0, 5, 24, 1000]) assert.equal(unpacked(new Uint8Array(size)), null);
 });
 
-test("a globe is round, north up", () => {
+test("a planet is a ball, north up, lit from its star, with its air around it", () => {
   // White above the equator, black below.
   const pixels = new Uint8Array(64 * 32 * 3).fill(255, 0, 64 * 16 * 3);
-  const out = globe({ width: 64, pixels }, 32);
-  const at = (x, y) => [...out.slice((y * 32 + x) * 4, (y * 32 + x) * 4 + 4)];
-  assert.deepEqual([at(0, 0)[3], at(31, 31)[3]], [0, 0]);
-  assert.deepEqual([at(16, 6), at(16, 26)], [[255, 255, 255, 255], [0, 0, 0, 255]]);
+  const paint = (more) => {
+    const out = ball({ width: 64, pixels }, 64, { light: [-1, 0, 0.3], ...more });
+    return (x, y) => [...out.slice((y * 64 + x) * 4, (y * 64 + x) * 4 + 4)];
+  };
+  const [bare, aired] = [paint({}), paint({ air: "#88aaff" })];
+  assert.deepEqual([bare(0, 0)[3], bare(63, 63)[3], aired(0, 0)[3]], [0, 0, 0]);
+  const edge = Math.ceil(32 - 32 * BALL);
+  assert.equal(bare(edge - 2, 32)[3], 0);
+  assert.equal(bare(edge + 2, 32)[3], 255);
+  assert.ok(aired(edge - 2, 32)[3] > 0 && aired(65 - edge, 32)[3] < aired(edge - 2, 32)[3], "its air shows on the lit side");
+  assert.ok(bare(20, 16)[0] > 150 && bare(20, 50)[0] < 90, "north up");
+  assert.ok(bare(16, 20)[0] > bare(48, 20)[0] + 80, "its night side");
+});
+
+test("a dark planet is lit more than a light one", () => {
+  const middle = (value) => ball({ width: 64, pixels: new Uint8Array(64 * 32 * 3).fill(value) }, 32, { light: [0, 0, 1] })[(16 * 32 + 16) * 4] / value;
+  assert.ok(middle(60) > middle(200));
 });
 
 /** A made-up shape in the game's format: a square, 2000 m wide. */
@@ -47,15 +60,10 @@ function made() {
   return data;
 }
 
-test("a rock is read and drawn, a broken one refused", () => {
+test("a shape is read, a broken one refused", () => {
   const read = shape(made());
   assert.deepEqual([...read.points.slice(0, 6)], [-1000, 0, -1000, 1000, 0, -1000]);
   assert.deepEqual([...read.corners], [0, 1, 2, 0, 2, 3]);
-  const out = rock([read, read, read], 64, { x: 1, y: -1 });
-  const seen = Array.from({ length: 64 * 64 }, (_, index) => out[index * 4 + 3]);
-  assert.ok(seen.some((one) => one === 255));
-  // Whole: nothing of it past the picture's edges.
-  for (let at = 0; at < 64; at++) for (const index of [at, 63 * 64 + at, at * 64, at * 64 + 63]) assert.equal(seen[index], 0);
   for (const broken of [new Uint8Array(0), new Uint8Array(200), made().slice(0, 130)]) assert.equal(shape(broken), null);
   const wild = made();
   wild[0x68] = 9;
@@ -72,6 +80,22 @@ test("every station has a shape, whole in its picture", () => {
   for (let at = 0; at < 32; at++) for (const index of [at, 31 * 32 + at, at * 32, at * 32 + 31]) assert.equal(seen[index], 0);
 });
 
-test("Delamar's rocks are all of a known shape", () => {
-  for (const rock of DELAMAR) assert.ok(rock.length === 13 && [0, 1, 2].includes(rock[0]) && rock.every(Number.isFinite));
+test("Delamar is one asteroid, whole in its picture, lit from its star, always the same", () => {
+  const [size, light] = [96, [0.64, -0.22, 0.06]];
+  const out = asteroid(size, light);
+  assert.deepEqual(asteroid(size, light), out);
+  const at = (x, y) => out.slice((y * size + x) * 4, (y * size + x) * 4 + 4);
+  for (let edge = 0; edge < size; edge++) for (const [x, y] of [[edge, 0], [edge, size - 1], [0, edge], [size - 1, edge]]) assert.equal(at(x, y)[3], 0);
+  // No hole in it, longer than high, brighter on the star's side.
+  const rows = Array.from({ length: size }, (_, y) => Array.from({ length: size }, (_, x) => at(x, y)[3] > 0));
+  // Its edge is jagged: all that is empty is outside, reached from a corner.
+  const outside = new Set([0]);
+  for (const spot of outside) {
+    const [x, y] = [spot % size, Math.floor(spot / size)];
+    for (const [i, j] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) if (rows[j]?.[i] === false) outside.add(j * size + i);
+  }
+  assert.equal(outside.size, rows.flat().filter((rock) => !rock).length);
+  const long = Math.max(...rows.map((row) => row.lastIndexOf(true) - row.indexOf(true)));
+  assert.ok(long > rows.filter((row) => row.includes(true)).length);
+  assert.ok(at(76, 48)[0] > at(16, 60)[0] + 40);
 });

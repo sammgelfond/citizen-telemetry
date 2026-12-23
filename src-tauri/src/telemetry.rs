@@ -10,7 +10,7 @@ use tonic::{
     client::Grpc,
     codec::{Codec, DecodeBuf, Decoder, EncodeBuf, Encoder},
     metadata::AsciiMetadataValue,
-    transport::{Channel, Endpoint},
+    transport::{Channel, Endpoint, Uri},
 };
 
 use crate::{
@@ -136,6 +136,16 @@ impl Decoder for DynamicDecoder {
     }
 }
 
+pub fn is_address(address: &str) -> bool {
+    format!("http://{address}").parse::<Uri>().is_ok_and(|uri| uri.port().is_some())
+}
+
+/// Whether something listens there: one light try, nothing sent.
+pub async fn answers(address: &str) -> bool {
+    let connected = tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(address)).await;
+    connected.is_ok_and(|stream| stream.is_ok())
+}
+
 async fn open(address: &str) -> Result<Channel, String> {
     let endpoint = Endpoint::from_shared(format!("http://{address}")).map_err(|_| format!("Not a host:port address: {address}"))?;
     // The game may be about to open its port: try for a while, not once.
@@ -258,6 +268,17 @@ mod tests {
         assert_eq!(read("Too many wrong telemetry passphrases. Retry after one second.", true), Some(Refusal::TooMany));
         assert_eq!(read("Client disconnected: the passphrase changed (id=3)", true), Some(Refusal::Changed));
         assert_eq!(Refusal::read(&Status::unavailable("Socket closed"), true), None);
+    }
+
+    #[tokio::test]
+    async fn an_open_port_answers() {
+        let game = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let address = game.local_addr().unwrap().to_string();
+        assert!(answers(&address).await);
+        drop(game);
+        assert!(!answers(&address).await);
+        assert!(is_address(&address) && is_address("gaming-pc:2942"));
+        assert!(!is_address("gaming-pc") && !is_address("not an address:1") && !is_address(""));
     }
 
     #[test]

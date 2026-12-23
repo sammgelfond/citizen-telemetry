@@ -1,8 +1,8 @@
 <script module lang="ts">
-  import type { Position } from "./partyMap";
+  import { Travels } from "./whereabouts";
 
   /** Where each one was before their jump, for its line on the map. Kept while another tab is open. */
-  const lastPlaces = new Map<string, { trail: string[]; position?: Position }>();
+  const travels = new Travels();
 </script>
 
 <script lang="ts">
@@ -11,19 +11,16 @@
   import MemberCardView from "./MemberCard.svelte";
   import PartyMap from "./PartyMap.svelte";
   import TeamsPanel from "./TeamsPanel.svelte";
-  import { locate, type Traveller } from "./partyMap";
+  import type { Traveller } from "./partyMap";
   import {
-    awayText,
     clockText,
     codeText,
-    jumpView,
     MAX_MEMBERS,
     MAX_NAME,
     MY_COLOUR,
     onMyMission,
     partyColours,
     SHARES,
-    silentText,
     teamColour,
     teamViews,
     togetherText,
@@ -71,34 +68,8 @@
   const travellers = $derived.by((): Traveller[] => {
     if (!social) return [];
     const { now } = social;
-    return everyone(social).map(({ id, card, seen }) => {
-      const flying = card.jump?.phase === "traveling" ? jumpView(card, seen, now) : null;
-      return {
-        id,
-        name: card.name,
-        colour: colours[id],
-        team: teamOf(id),
-        away: awayText(card)?.title,
-        you: id === "me",
-        old: silentText(seen, now) !== null,
-        trail: card.place ?? [],
-        position: card.pos,
-        to: flying ? (card.jump?.to ?? "") : null,
-        left: flying?.left ?? "",
-        from: lastPlaces.get(id)?.trail ?? card.place ?? [],
-        fromPosition: lastPlaces.get(id)?.position
-      };
-    });
+    return everyone(social).map((one) => travels.traveller(one, now, colours[one.id], teamOf(one.id)));
   });
-
-  function rememberPlaces(now: Social) {
-    const here = everyone(now);
-    for (const id of lastPlaces.keys()) if (!here.some((one) => one.id === id)) lastPlaces.delete(id);
-    for (const { id, card } of here) {
-      if (!card.place) lastPlaces.delete(id);
-      else if (card.jump?.phase !== "traveling" && (card.pos || locate(card.place))) lastPlaces.set(id, { trail: card.place, position: card.pos });
-    }
-  }
 
   /** Counts the requests: the answer to an older one is dropped. */
   let asked = 0;
@@ -125,7 +96,7 @@
     if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : `Request failed (${response.status}).`);
     if (turn !== asked) return;
     if (!social) name = data.choices.name ?? "";
-    rememberPlaces(data);
+    travels.follow(everyone(data));
     social = data;
   }
 

@@ -22,6 +22,8 @@ export type MissionInfo = {
   contract: string | null;
   type: string | null;
   organization: string | null;
+  /** The planet or moon of its last marker, as the game's files name it ("nyx1"); null in space, or when not known. */
+  world: string | null;
   state: MissionState;
   /** The mission tracked in the mobiGlas (a guess: the game writes no line for it). */
   tracked: boolean;
@@ -85,6 +87,9 @@ const STATES: readonly MissionState[] = ["active", "completed", "failed", "aband
 
 const text = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value : null);
 
+/** "Find Mason <EM4>[BP]</EM4>": without the game's own marks for its colours, which mods add too (StarStrings). */
+const plain = (value: unknown): string | null => text(text(value)?.replace(/<\/?EM\d*>/gi, "").trim());
+
 function parseMission(value: unknown): MissionInfo | null {
   if (typeof value !== "object" || value === null) return null;
   const raw = value as Record<string, unknown>;
@@ -93,24 +98,25 @@ function parseMission(value: unknown): MissionInfo | null {
   const objectives = Array.isArray(raw.objectives)
     ? raw.objectives.flatMap((item) => {
         const objective = item as Record<string, unknown> | null;
-        const objectiveText = text(objective?.text);
+        const objectiveText = plain(objective?.text);
         return objectiveText === null ? [] : [{ text: objectiveText, state: text(objective?.state) ?? "active" }];
       })
     : [];
   return {
     id,
-    title: text(raw.title),
+    title: plain(raw.title),
     contract: text(raw.contract),
     type: text(raw.type),
     organization: text(raw.organization),
+    world: text(raw.world),
     state: STATES.includes(raw.state as MissionState) ? (raw.state as MissionState) : "ended",
     tracked: raw.tracked === true,
     acceptedAt: text(raw.acceptedAt),
     endedAt: text(raw.endedAt),
-    objective: text(raw.objective),
+    objective: plain(raw.objective),
     objectives,
     description: text(raw.description),
-    giver: text(raw.giver),
+    giver: plain(raw.giver),
     progress: parseProgress(raw.progress),
     endsAt: text(raw.endsAt),
     rewards: Array.isArray(raw.rewards) ? raw.rewards.flatMap((item) => parseReward(item) ?? []) : null
@@ -172,9 +178,7 @@ export function words(id: string | null): string | null {
 
 /** The contract's name, or its game identifier made readable when the log gave no title. */
 export function missionTitle(mission: MissionInfo): string {
-  // "Find Mason <EM4>[BP]</EM4>": the game's own marks for its colours.
-  const title = mission.title?.replace(/<\/?EM\d*>/gi, "").trim();
-  if (title) return title;
+  if (mission.title) return mission.title;
   if (mission.contract) return words(mission.contract.replace(/_\d+$/, "")) ?? mission.contract;
   return "UNKNOWN CONTRACT";
 }

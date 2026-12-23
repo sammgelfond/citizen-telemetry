@@ -94,6 +94,10 @@ impl Sender {
         Self { keyboard, pressing: Mutex::new(()), closing: AtomicBool::new(false) }
     }
 
+    pub fn game_is_open(&self) -> bool {
+        self.keyboard.find_game().is_some()
+    }
+
     /// Presses a saved key in the game, for a tap, the two quick taps of a `doubleTap` key, or `hold_ms`. `only_in_front`: not if the player uses
     /// another window. Blocks until the key is up again.
     pub fn press(&self, key: &Value, hold_ms: Option<i64>, only_in_front: bool) -> Result<(), Problem> {

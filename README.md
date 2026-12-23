@@ -102,7 +102,7 @@ What the game sends today decides what shows. For Star Citizen LIVE 5.0:
 
 **Rather not install?** Download `CitizenTelemetry-VERSION-windows.zip` instead, unzip it anywhere (not in `Program Files`) and double-click `CitizenTelemetry.exe`. Both update themselves the same way.
 
-3. Turn on the game's telemetry (see below), then enter the game. Data normally becomes available after your character spawns.
+3. Turn on the game's telemetry (see below), then enter the game. The app connects by itself, whichever of the two you start first. Data normally becomes available after your character spawns.
 
 ### Turn on the game's telemetry
 
@@ -113,7 +113,7 @@ The game sends no telemetry until you turn it on:
 
 The game then makes a **passphrase** that apps must send. Citizen Telemetry reads it from the game's settings on its own at each connection, so there is nothing to copy; if it ever cannot, paste it in **⚙ SETTINGS → TELEMETRY**. After **Regenerate** in the game, the app tries again on its own.
 
-If the app still says "No gRPC server responded" while you are in the game, also turn on the switch that game versions before 5.0 needed. In PowerShell, run this once, then close and reopen the RSI Launcher (only programs started afterwards see it):
+If the app still says "THE GAME IS OPEN · WAITING FOR ITS TELEMETRY" while you are in the game, also turn on the switch that game versions before 5.0 needed. In PowerShell, run this once, then close and reopen the RSI Launcher (only programs started afterwards see it):
 
 ```powershell
 setx GRPC_CLIENT_SERVER_ENABLED true

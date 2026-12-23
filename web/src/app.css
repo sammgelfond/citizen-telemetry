@@ -3166,6 +3166,11 @@ input:focus-visible {
     flex: none;
   }
 
+  .dashboard-grid #card-map {
+    height: min(100vw, 420px);
+    flex: none;
+  }
+
   .grid-guides {
     display: none;
   }

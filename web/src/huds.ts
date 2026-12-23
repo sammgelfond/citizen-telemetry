@@ -286,6 +286,16 @@ export const HUD_PRESETS: readonly HudPreset[] = [
     height: 280,
     background: "glass",
     widgets: [{ template: "card-missions", x: 0, y: 0, w: 48, h: 27 }]
+  },
+  {
+    id: "map",
+    name: "MAP HUD",
+    kind: "activity",
+    hint: "The map of the system you are in, your jump, and your party as plain dots without names. Always shown.",
+    width: 420,
+    height: 330,
+    background: "glass",
+    widgets: [{ template: "card-map", x: 0, y: 0, w: 48, h: 27 }]
   }
 ];
 

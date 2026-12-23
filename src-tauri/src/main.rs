@@ -1,3 +1,4 @@
+#![recursion_limit = "256"] // the state message is one large json!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod actions;

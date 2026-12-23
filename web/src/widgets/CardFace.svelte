@@ -6,6 +6,7 @@
   import FlightSettingsPanel from "../FlightSettingsPanel.svelte";
   import FootStatusPanel from "../FootStatusPanel.svelte";
   import FuelPanel from "../FuelPanel.svelte";
+  import MapPanel from "../MapPanel.svelte";
   import MissionPanel from "../MissionPanel.svelte";
   import PowerPanel from "../PowerPanel.svelte";
   import ShipPanel from "../ShipPanel.svelte";
@@ -116,6 +117,8 @@
         {:else if button.card === "missions"}
           <!-- No brief: it would make the whole card, title and objectives too, scale down. -->
           <MissionPanel missions={data.missions} brief={false} />
+        {:else if button.card === "map" || button.card === "map-near"}
+          <MapPanel here={data.here} members={data.members} missions={data.missions} look={button.card === "map-near" ? "near" : null} />
         {/if}
       </div>
     </div>
@@ -178,6 +181,11 @@
   /* It fills what it is given, and here the height comes from the content: as tall as the widget, or enough to read. */
   .card-panel :global(.ship-shields) {
     height: max(var(--panel-height, 0px), 330px);
+  }
+
+  /* The map is drawn at the size it gets. */
+  .card-panel :global(.map-panel) {
+    height: max(var(--panel-height, 0px), 90px);
   }
 
   /* The gear drawing takes the whole height left under the name. */

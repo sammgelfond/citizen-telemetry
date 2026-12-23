@@ -15,6 +15,7 @@ test("game step lists each branch once", () => {
 test("telemetry step is done only once values arrive", () => {
   assert.deepEqual(telemetryStep("good", "LIVE TELEMETRY", 3, true), { state: "ok", text: "RECEIVING DATA" });
   assert.equal(telemetryStep("good", "SERVER CONNECTED · WAITING FOR FRAMES", 0, true).state, "wait");
+  assert.equal(telemetryStep("warning", "WAITING FOR THE GAME", 0, true).state, "wait");
   assert.deepEqual(telemetryStep("warning", "DISCONNECTED", 0, false), { state: "todo", text: "DISCONNECTED" });
 });
 

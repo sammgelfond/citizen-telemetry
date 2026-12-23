@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { draw, groups, labels, locate, MAP, placeKind, positionText, stopPoint, systemOf, SYSTEMS, systemsShown, WHOLE, zoomed } from "../src/partyMap.ts";
+import { bodyPoint, bodyRadius, distanceNotes, draw, groups, labels, locate, MAP, moonOrbit, MOONS_FLAT, onPlane, orbitShape, placeKind, positionText, stopPoint, systemOf, SYSTEMS, systemsShown, WHOLE, zoomed } from "../src/partyMap.ts";
 
 import { REAL } from "../src/partyPlaces.ts";
 
@@ -53,9 +53,32 @@ test("everything stays on the map, and no two bodies touch", () => {
       assert.equal(pins.length + more.count, 15);
       assert.ok([...pins, more].every(inside), `${system.name} ${trail}`);
     }
-    const bodies = system.bodies.map((body) => ({ ...draw(system.name, [who("a", [system.name, body.name])]).clusters[0].pins[0], size: body.radius + (body.moons.length ? 20 : 4) }));
-    bodies.forEach((a, index) => bodies.slice(index + 1).forEach((b) => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > a.size + b.size, `${system.name}: ${index}`)));
+    // With the circles of their moons, which are flatter.
+    const bodies = system.bodies.map((body) => ({ ...bodyPoint(body), size: body.moons.length ? moonOrbit(body) + 4 : bodyRadius(body) * (body.wide ?? 1) + 4 }));
+    bodies.forEach((a, index) => bodies.slice(index + 1).forEach((b) => assert.ok(Math.hypot(a.x - b.x, (a.y - b.y) / MOONS_FLAT) > a.size + b.size, `${system.name}: ${index}`)));
   }
+});
+
+test("the orbits are seen in perspective: what is in front is larger, lower and farther from the star", () => {
+  const [front, side, back] = [90, 0, -90].map((angle) => onPlane(200, angle));
+  assert.ok(front.depth > side.depth && side.depth === 1 && back.depth < 1);
+  assert.ok(front.y - MAP.y > 1.5 * (MAP.y - back.y) && back.y < MAP.y);
+  // A place of an orbit is on the ellipse drawn for it.
+  const { cx, cy, rx, ry } = orbitShape(200);
+  for (let angle = 0; angle < 360; angle += 15) {
+    const { x, y } = onPlane(200, angle);
+    assert.ok(Math.abs(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 - 1) < 1e-9, `${angle}`);
+  }
+});
+
+test("each planet says how far it is, in a few letters", () => {
+  const [stanton] = SYSTEMS;
+  const me = (trail, more) => who("me", trail, { you: true, ...more });
+  assert.deepEqual(distanceNotes(stanton, me(["Stanton", "Hurston", "Lorville"])), { Hurston: "You are here", Crusader: "32M km", ArcCorp: "23M km", microTech: "38M km" });
+  assert.equal(distanceNotes(stanton, me(["Stanton", "Hurston"]), true).microTech, "38 Gm");
+  // From one of its moons, the planet is too close to say it.
+  assert.deepEqual(Object.keys(distanceNotes(stanton, me(["Stanton", "Crusader", "Daymar"]))), ["Hurston", "ArcCorp", "microTech"]);
+  for (const one of [undefined, me(["Pyro", "Bloom"]), me(["Stanton"]), me([]), me(["Stanton", "Hurston"], { to: "ArcCorp" })]) assert.deepEqual(distanceNotes(stanton, one), {});
 });
 
 test("a jump goes from the last known place to where it ends", () => {
@@ -91,14 +114,16 @@ test("stations come with the zoom, their names never over one another", () => {
   // Where somebody is: always named, once.
   const there = [who("a", ["Stanton", "Crusader", "Yela", "Grim HEX"])];
   for (const zoom of [1, 6]) assert.equal(text("Stanton", zoom, there).filter((one) => one === "Grim HEX").length, 1);
-  for (const system of SYSTEMS) {
+  for (const system of SYSTEMS) for (const game of [false, true]) {
+    // With what is written under the planets, too.
+    const notes = Object.fromEntries(system.bodies.map((body) => [body.name, "You are here"]));
     for (const zoom of [1, 1.5, 2.25, 3.375, 5.0625, 6]) {
-      const found = labels(system, zoom, draw(system.name, []));
+      const found = labels(system, zoom, draw(system.name, []), undefined, undefined, undefined, { game, notes });
       assert.equal(new Set(found.map((one) => one.key)).size, found.length);
       assert.ok(system.bodies.every((body) => found.some((one) => one.key === body.name)), `${system.name} ${zoom}`);
-      const boxes = found.map(({ x, y, text: { length }, size, anchor }) => {
-        const wide = length * size * 0.6;
-        return { left: anchor === "start" ? x : anchor === "end" ? x - wide : x - wide / 2, wide, top: y - size * 0.8, size };
+      const boxes = found.map(({ x, y, text: { length }, size, anchor, note }) => {
+        const wide = Math.max(length * 0.6, note ? note.length * 0.42 : 0) * size;
+        return { left: anchor === "start" ? x : anchor === "end" ? x - wide : x - wide / 2, wide, top: y - size * 0.8, size: note ? size * 2.1 : size };
       });
       boxes.forEach((a, index) => boxes.slice(index + 1).forEach((b, more) => assert.ok(a.left + a.wide <= b.left || b.left + b.wide <= a.left || a.top + a.size <= b.top || b.top + b.size <= a.top, `${system.name} ${zoom}: ${found[index].text}, ${found[index + 1 + more].text}`)));
     }
@@ -113,9 +138,8 @@ test("a station is drawn on its real side of the star", () => {
     for (const stop of system.stops.filter((one) => !one.beside)) {
       const real = REAL[system.name][stop.on ?? stop.name];
       assert.ok(real, stop.name);
-      const { x, y } = stopPoint(system, stop);
-      const off = Math.atan2((y - MAP.y) / 0.76, x - MAP.x) + Math.atan2(real[1], real[0]);
-      assert.ok(Math.abs(Math.sin(off / 2)) < 0.02, stop.name);
+      const [drawn, there] = [stopPoint(system, stop), onPlane(150, (-Math.atan2(real[1], real[0]) * 180) / Math.PI)].map(({ x, y }) => Math.atan2(y - MAP.y, x - MAP.x));
+      assert.ok(Math.abs(Math.sin((drawn - there) / 2)) < 0.02, stop.name);
     }
   }
 });
@@ -159,10 +183,10 @@ test("a jump leaves from the position given before it", () => {
 test("the map zooms around the mouse, and never past its edges", () => {
   const at = { x: 300, y: 200 };
   const near = zoomed(WHOLE, 2, at);
-  assert.deepEqual(near, { x: 275, y: 205, zoom: 2 });
+  assert.deepEqual(near, { x: 275, y: 175, zoom: 2 });
   assert.deepEqual(zoomed(near, 0.5, at), WHOLE);
   assert.equal(zoomed(WHOLE, 100).zoom, 6);
-  assert.deepEqual(zoomed(WHOLE, 2, { x: 0, y: 0 }), { x: 125, y: 105, zoom: 2 });
+  assert.deepEqual(zoomed(WHOLE, 2, { x: 0, y: 0 }), { x: 125, y: 75, zoom: 2 });
   assert.deepEqual(zoomed(zoomed(WHOLE, 4, { x: 0, y: 0 }), 0.01), WHOLE);
 });
 

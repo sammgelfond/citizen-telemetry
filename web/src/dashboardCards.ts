@@ -38,6 +38,7 @@ export const CARD_CATALOG: Readonly<Record<string, CardDefinition>> = {
   session: { title: "MY SESSION", minW: 2, minH: 3, size: { w: 2, h: 5 } },
   events: { title: "ACTIVITY", minW: 2, minH: 4 },
   missions: { title: "MISSIONS", minW: 2, minH: 5 },
+  map: { title: "MAP", minW: 2, minH: 5, size: { w: 4, h: 12 }, looks: [{ id: null, name: "SYSTEM" }, { id: "near", name: "NEAR ME" }] },
   foot_status: { title: "ON FOOT STATUS", minW: 3, minH: 5 },
   force_feedback: { title: "FORCE FEEDBACK", minW: 2, minH: 3 },
   turret: { title: "TURRET", minW: 2, minH: 3 },

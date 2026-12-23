@@ -43,6 +43,8 @@ patterns! {
         r"<CLocalMissionPhaseMarker::CreateMarker> .*?missionId \[(?P<id>GUID)\], generator name \[(?P<generator>[^\]]*)\], ",
         r"contract \[(?P<contract>[^\]]*)\], contractDefinitionId\[(?P<definition>GUID)\], objectiveId \[(?P<objective>[^\]]*)\]",
     );
+    MARKER_ZONE = r" zoneHostId \[(?P<zone>\d+)\]";
+    PLANET = r"> Planet '(?P<name>[A-Za-z]+\d[a-z]?)' \(entity (?P<zone>\d+)\)";
     NOTIFICATION = concat!(
         r#"(?s)Added notification "(?P<text>.*?)" \[\d+\] to queue\..*?MissionId: \[(?P<id>GUID)\], "#,
         r"ObjectiveId: \[(?P<objective>[^\]]*)\]",
@@ -92,6 +94,8 @@ pub struct Mission {
     pub definition_id: Option<String>,
     pub kind: Option<String>,
     pub organization: Option<String>,
+    /// The planet or moon of its last marker, as the game's files name it ("nyx1", "stanton2c"). None in space.
+    world: Option<String>,
     /// "active", or how it ended.
     pub state: &'static str,
     pub accepted_at: Option<String>,
@@ -160,6 +164,7 @@ impl Mission {
             definition_id: None,
             kind: None,
             organization: None,
+            world: None,
             state: "active",
             accepted_at: None,
             ended_at: None,
@@ -190,6 +195,7 @@ impl Mission {
         fill(&mut self.definition_id, old.definition_id.as_deref());
         fill(&mut self.kind, old.kind.as_deref());
         fill(&mut self.organization, old.organization.as_deref());
+        fill(&mut self.world, old.world.as_deref());
         fill(&mut self.accepted_at, old.accepted_at.as_deref());
         for objective in self.objectives.iter_mut().filter(|objective| objective.text.is_none()) {
             objective.text = old.objectives.iter().find(|known| known.id == objective.id).and_then(|known| known.text.clone());
@@ -214,7 +220,7 @@ impl Mission {
                 json!({"text": text, "state": state})
             })
             .collect();
-        json!({
+        let mut view = json!({
             "id": self.id,
             "title": self.title.as_deref().filter(|title| !title.is_empty()).or_else(stand_in),
             "contract": self.contract,
@@ -228,7 +234,11 @@ impl Mission {
             "objectives": objectives,
             "description": brief.and_then(|brief| brief.description.as_deref()),
             "definitionId": self.definition_id,
-        })
+        });
+        if let Some(world) = self.world.as_ref().filter(|_| self.active()) {
+            view["world"] = json!(world);
+        }
+        view
     }
 }
 
@@ -256,6 +266,8 @@ pub struct MissionTracker {
     /// The mission of each objective.
     owners: HashMap<String, String>,
     tracked: Option<String>,
+    /// The planets and moons by the number markers call them: another one on each server.
+    worlds: HashMap<String, String>,
     /// The game quit at the end of this log.
     pub closed: bool,
     pub injuries: InjuryTracker,
@@ -342,7 +354,10 @@ impl MissionTracker {
             }
         } else if body.contains("<CLocalMissionPhaseMarker::CreateMarker>") {
             if let Some(found) = MARKER.captures(body) {
+                // A marker inside a building or a ship is in a zone of its own: the planet said before stays.
+                let world = MARKER_ZONE.captures(body).and_then(|zone| self.worlds.get(&zone["zone"]).cloned());
                 let mission = self.mission(&found["id"]);
+                mission.world = world.or(mission.world.take());
                 if !found["contract"].is_empty() {
                     mission.contract = Some(found["contract"].into());
                 }
@@ -376,6 +391,10 @@ impl MissionTracker {
                 let mission = self.mission(&found["id"]);
                 mission.end(state, time);
                 mission.ending = Some((found["type"].into(), found["reason"].into()));
+            }
+        } else if body.contains("> Planet '") {
+            if let Some(found) = PLANET.captures(body) {
+                self.worlds.insert(found["zone"].into(), found["name"].to_lowercase());
             }
         } else if body.contains("<MED BED HEAL>") {
             self.injuries.surgery(body);
@@ -598,6 +617,29 @@ mod tests {
         for line in ["", "<", "2030", "<2030-01-01T10:00:00>", "<2030-01-01TZ>", "<2030-01-0éT10Z>", "<2030-01-01 10:00Z>", "<EM4>x"] {
             assert_eq!(timestamp(line), None, "{line}");
         }
+    }
+
+    #[test]
+    fn a_marker_says_the_planet_of_its_mission() {
+        let mut tracker = MissionTracker::default();
+        let id = "11111111-2222-3333-4444-555555555555";
+        let marker = |zone: u32| {
+            format!(
+                "<2030-01-01T10:00:02.000Z> [Notice] <CLocalMissionPhaseMarker::CreateMarker> Creating objective marker: missionId [{id}], \
+                 generator name [Board], contract [Test], contractDefinitionId[{id}], objectiveId [go], markerEntityId [7], \
+                 zoneHostId [{zone}], position [x: 1.5, y: -2.5, z: 3.5]"
+            )
+        };
+        let world = |tracker: &MissionTracker| tracker.snapshot(None).1[0].get("world").cloned();
+        tracker.feed(&marker(41));
+        assert_eq!(world(&tracker), None, "a zone nothing names");
+        tracker.feed("<2030-01-01T10:00:03.000Z> [Notice] <Planet CPU Maps Loaded> Planet 'pyro5e' (entity 42) CPU maps: splat 4096x2048");
+        tracker.feed(&marker(42));
+        assert_eq!(world(&tracker), Some("pyro5e".into()));
+        tracker.feed(&marker(43));
+        assert_eq!(world(&tracker), Some("pyro5e".into()), "in a building there");
+        tracker.feed(&format!("<2030-01-01T10:00:04.000Z> [Notice] <MissionEnded> x mission_id {id} - mission_state MISSION_STATE_COMPLETED"));
+        assert_eq!(world(&tracker), None, "over");
     }
 
     #[test]

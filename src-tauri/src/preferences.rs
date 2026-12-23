@@ -28,12 +28,15 @@ const THEMES: [&str; 8] = ["brass", "salvage", "frontline", "strike", "explorer"
 
 /// Keep in step with TEXT_SIZES in web/src/textSize.ts (a test checks it).
 const TEXT_SIZES: [&str; 3] = ["normal", "large", "larger"];
+/// Keep in step with MAP_STYLES in web/src/mapStyle.ts (a test checks it).
+const MAP_STYLES: [&str; 2] = ["night", "starmap"];
 
 const DASHBOARD_AUTO: &str = "dashboard-views.json";
 const COCKPIT_AUTO: &str = "cockpit-auto.json";
 const ANIMATIONS: &str = "animations.json";
 const THEME: &str = "app-theme.json";
 const TEXT_SIZE: &str = "text-size.json";
+const MAP_STYLE: &str = "map-style.json";
 const WELCOME: &str = "welcome.json";
 const NEWS: &str = "whats-new.json";
 const SESSION_END: &str = "session-end.json";
@@ -53,6 +56,7 @@ pub struct Preferences {
     pub animations: bool,
     pub theme: &'static str,
     pub text_size: &'static str,
+    pub map_style: &'static str,
     pub welcome: bool,
     /// The version of the last WHAT'S NEW seen; None: the player comes from a version without it.
     pub news_seen: Option<String>,
@@ -79,6 +83,7 @@ impl Preferences {
             animations: on(ANIMATIONS, "enabled"),
             theme: saved(THEME)["theme"].as_str().and_then(|name| theme(if name == "starliner" { "crimson" } else { name })).unwrap_or(THEMES[0]),
             text_size: saved(TEXT_SIZE)["size"].as_str().and_then(text_size).unwrap_or(TEXT_SIZES[0]),
+            map_style: saved(MAP_STYLE)["style"].as_str().and_then(map_style).unwrap_or(MAP_STYLES[0]),
             welcome: load_welcome(folder, new_player),
             news_seen: load_news(folder, new_player),
             session_end: on(SESSION_END, "enabled"),
@@ -95,6 +100,10 @@ fn theme(name: &str) -> Option<&'static str> {
 
 fn text_size(name: &str) -> Option<&'static str> {
     TEXT_SIZES.into_iter().find(|known| *known == name)
+}
+
+fn map_style(name: &str) -> Option<&'static str> {
+    MAP_STYLES.into_iter().find(|known| *known == name)
 }
 
 /// No settings here yet.
@@ -156,6 +165,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/animations", post(set_animations))
         .route("/api/app-theme", post(set_theme))
         .route("/api/text-size", post(set_text_size))
+        .route("/api/map-style", post(set_map_style))
         .route("/api/welcome", post(set_welcome))
         .route("/api/whats-new", post(set_news_seen))
         .route("/api/session-end", post(set_session_end))
@@ -260,6 +270,17 @@ async fn set_text_size(State(app): State<Shared>, Body(body): Body) -> Response 
     }
     app.update(|live| live.preferences.text_size = size);
     Json(json!({"size": size})).into_response()
+}
+
+async fn set_map_style(State(app): State<Shared>, Body(body): Body) -> Response {
+    let Some(style) = body["style"].as_str().and_then(map_style) else {
+        return error(StatusCode::BAD_REQUEST, "Unknown map style.");
+    };
+    if let Err(problem) = settings::write(&app.folder.join(MAP_STYLE), &json!({"style": style})) {
+        return read_error(format!("Could not save the setting: {problem}"));
+    }
+    app.update(|live| live.preferences.map_style = style);
+    Json(json!({"style": style})).into_response()
 }
 
 async fn set_theme(State(app): State<Shared>, Body(body): Body) -> Response {
@@ -443,6 +464,11 @@ mod tests {
         assert_eq!(load().text_size, "normal");
         settings::write(&folder.join(TEXT_SIZE), &json!({"size": "large"})).unwrap();
         assert_eq!(load().text_size, "large");
+        assert_eq!(load().map_style, "night");
+        settings::write(&folder.join(MAP_STYLE), &json!({"style": "nope"})).unwrap();
+        assert_eq!(load().map_style, "night");
+        settings::write(&folder.join(MAP_STYLE), &json!({"style": "starmap"})).unwrap();
+        assert_eq!(load().map_style, "starmap");
         fs::remove_dir_all(folder).unwrap();
     }
 }

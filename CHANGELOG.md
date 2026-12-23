@@ -3,6 +3,25 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## Unreleased
+
+- **The app connects by itself.** No more CONNECT at each start: open the app and the game in any order, it connects once the
+  game's telemetry answers, and again when you restart the game. **DISCONNECT** (or **STOP WAITING**) stops that until you
+  press CONNECT or restart the app.
+- **MAP, a new card** for the DASHBOARD, the COCKPIT (on the phone too) and the HUDS: the system you are in, your place, and
+  your jump as it goes. Whole system, or **NEAR ME**. In a party, your teammates are coloured dots, without names.
+- **Click a place on the map to know how far it is**, on the DASHBOARD and in SOCIAL. "About" from the place the game names, to
+  the kilometre after **MY POSITION**.
+- **Zoom with the mouse wheel**, around the mouse, or with + and −; drag to move.
+- **Look at another system**: **STANTON**, **PYRO** and **NYX** at the top of the map.
+- **Your missions on the MAP card**: a flag at the planet or moon a mission sends you to, when the game marks it on one.
+- **The map is redrawn in 3D**, in SOCIAL too: the system seen in perspective, planets in relief lit by their star, with their
+  night side and their air. Delamar is a small dark asteroid, with Levski's borehole. Under each planet, how far it is from you.
+  Stations stay small dots until you zoom.
+- **Two styles for the map**, in **⚙ SETTINGS → APPEARANCE → Map style**: **NIGHT SKY**, in the colours of your theme, or
+  **STAR MAP**, like the game's own. It is the same for every map, on the phone too.
+- **Fixed: `<EM4>` in mission titles in SOCIAL**, seen with texts changed by a mod such as StarStrings.
+
 ## 2.3.0 (2026-12-22)
 
 - **WANTED BLUEPRINTS.** In **LOGBOOK → BLUEPRINTS**, click the ☆ of a blueprint you want: the app shows the missions that

@@ -2,7 +2,8 @@
 //! nothing. Outside a party nothing is sent; alone in one, only the name; with others, only what WHAT I SHARE says.
 //!
 //! The names stay between the party's members: never in the state message (a phone gets it), the log or a bug report.
-//! The windows only learn there that something changed, and ask `/api/social`, which a phone cannot.
+//! The windows only learn there that something changed, and ask `/api/social`, which a phone cannot: it only gets
+//! `/api/social/dots`, where the others are, without any name.
 
 use std::{
     collections::BTreeMap,
@@ -37,6 +38,7 @@ use crate::{
     frame::Values,
     http_get,
     injuries::BODY_PARTS,
+    logbook::plain_title,
     missions,
     server::{Body, Failure, Shared},
     settings,
@@ -222,7 +224,9 @@ impl Card {
         self.place = self.place.iter().filter_map(|step| line(step, MAX_TEXT)).take(MAX_PLACES).collect();
         self.pos = self.pos.filter(|pos| !self.place.is_empty() && [pos.x, pos.y, pos.z].iter().all(|away| (-MAX_AWAY..=MAX_AWAY).contains(away)));
         self.jump = self.jump.and_then(|jump| Some(Jump { phase: line(&jump.phase, MAX_TEXT)?, to: short(jump.to), ..jump }));
-        self.mission = self.mission.and_then(|mission| Some(Mission { title: line(&mission.title, MAX_TEXT)?, ..mission }));
+        // Without the game's colour marks and what is in them, which mods add to ("… <EM4>[175 Rep]</EM4>"): the same
+        // mission has the same title for everyone, and an older app still sends them.
+        self.mission = self.mission.and_then(|mission| Some(Mission { title: line(&plain_title(&mission.title)?, MAX_TEXT)?, ..mission }));
         Some(self)
     }
 
@@ -447,7 +451,7 @@ fn own_card(
         let tracked = all.find(|mission| mission["tracked"] == true && mission["state"] == "active");
         card.mission = tracked.and_then(|mission| {
             let count = |key: &str| mission["progress"][key].as_u64().filter(|count| *count <= 999).map(|count| count as u16);
-            Some(Mission { title: line(mission["title"].as_str()?, MAX_TEXT)?, done: count("done"), total: count("total") })
+            Some(Mission { title: mission["title"].as_str()?.to_owned(), done: count("done"), total: count("total") })
         });
     }
     card.checked()
@@ -577,6 +581,8 @@ struct Session {
 struct Inner {
     choices: Choices,
     arrival: Arrival,
+    /// The same for the player's own map, whatever they share.
+    own_arrival: Arrival,
     session: Option<Session>,
     /// Why the last party ended, when the player did not leave it.
     lost: Option<&'static str>,
@@ -614,6 +620,29 @@ impl Party {
         let inner = self.inner();
         let members = inner.session.as_ref().map(|session| session.members.len() + 1);
         json!({"revision": inner.revision, "members": members})
+    }
+
+    /// Where the player is, for the map in their own windows: the state's `here`. Without a name, and never sent to the party.
+    pub fn here(&self, values: &Values) -> Value {
+        let mut card = place_card(values);
+        self.inner().own_arrival.follow(&mut card);
+        json!({"place": card.place, "pos": card.pos, "jump": card.jump})
+    }
+
+    /// The others on the MAP card, phones included: where they are, and what gives their colour. No name, no team's
+    /// name, no code.
+    fn dots(&self) -> Value {
+        let inner = self.inner();
+        let party = inner.session.as_ref().map(|session| {
+            let team = |id: &str| session.teams.places.get(id);
+            let members = session.members.iter().map(|Member { id, card, seen }| {
+                let card = json!({"game": card.game, "place": card.place, "pos": card.pos, "jump": card.jump});
+                json!({"id": id, "card": card, "seen": seen, "team": team(id)})
+            });
+            let teams = session.teams.list.iter().map(|team| json!({"id": team.id}));
+            json!({"members": members.collect::<Vec<_>>(), "teams": teams.collect::<Vec<_>>(), "team": team(&session.id)})
+        });
+        json!({"party": party, "now": now()})
     }
 
     fn change<T>(&self, change: impl FnOnce(&mut Inner) -> T) -> T {
@@ -735,6 +764,12 @@ fn server_in(file: &Value) -> Option<String> {
     let host = server.strip_prefix("wss://")?;
     let plain = |byte: u8| byte.is_ascii_alphanumeric() || b".-:".contains(&byte);
     ((1..=200).contains(&host.len()) && host.bytes().all(plain)).then(|| server.to_owned())
+}
+
+/// Only where the player is.
+fn place_card(values: &Values) -> Card {
+    let only = Choices { name: Some("-".into()), ship: false, state: false, seat: false, place: true, mission: false };
+    own_card(&only, None, values, &Value::Null, Value::Null, None).unwrap_or_default()
 }
 
 fn own(app: &Shared) -> Option<Card> {
@@ -961,6 +996,7 @@ pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/api/social", get(show))
         .route("/api/social/create", post(create))
+        .route("/api/social/dots", get(get_dots))
         .route("/api/social/join", post(join))
         .route("/api/social/leave", post(leave))
         .route("/api/social/position", post(position))
@@ -995,6 +1031,11 @@ fn view(app: &Shared) -> Json<Value> {
         })
     });
     Json(json!({"choices": inner.choices, "gameName": game_name, "me": me, "party": party, "placeKinds": kinds, "lost": inner.lost, "now": now()}))
+}
+
+/// For the MAP card.
+pub async fn get_dots(State(app): State<Shared>) -> Json<Value> {
+    Json(app.party.dots())
 }
 
 async fn show(State(app): State<Shared>) -> Json<Value> {
@@ -1036,7 +1077,11 @@ async fn position(State(app): State<Shared>, Body(_): Body) -> Result<Json<Value
     const NOT_THERE: &str = "No position copied: type /showlocation in the game's chat, then press this again.";
     let position = clipboard::short_text(200).and_then(|text| position_in(&text, now())).ok_or(NOT_THERE)?;
     let card = own(&app).ok_or("Write your name first.")?;
-    app.party.change(|inner| inner.arrival.fix(&card, position))?;
+    let here = app.with_player(|_, values, _, _| place_card(values));
+    app.party.change(|inner| {
+        inner.arrival.fix(&card, position)?;
+        inner.own_arrival.fix(&here, position)
+    })?;
     Ok(view(&app))
 }
 
@@ -1244,6 +1289,8 @@ mod tests {
         let read = |card: Value| serde_json::from_value::<Card>(card).ok().and_then(Card::checked);
         assert_eq!(read(json!({"name": "\u{202e}\u{200b} "})), None);
         assert_eq!(read(json!({"name": "A", "hull": "full"})), None);
+        let mission = json!({"title": "Made-up Patrol <EM4>[175 Rep] [BP]</EM4>", "done": null, "total": null});
+        assert_eq!(json!(read(json!({"name": "A", "mission": mission})))["mission"]["title"], "Made-up Patrol");
         let hurt = json!([{"part": "torso", "tier": 2}, {"part": "torso", "tier": 1}, {"part": "tail", "tier": 1}, {"part": "head", "tier": 9}]);
         assert_eq!(json!(read(json!({"name": "A", "injuries": hurt})))["injuries"], json!([{"part": "torso", "tier": 2}]));
         let card = read(json!({"name": "é".repeat(50), "hull": 200, "place": vec!["x".repeat(500); 20], "extra": 1})).unwrap();
@@ -1387,6 +1434,16 @@ mod tests {
         assert!(view(&app).0["party"]["team"].is_null(), "not before the relay says so");
         socket.send(teams(json!({"me": 0, "b": 0}), false)).await.unwrap();
         until(&|party| party["team"] == 0 && party["members"][0]["team"] == 0).await;
+
+        // The MAP card, on a phone too: where the others are, and nothing that says who.
+        let shown = json!({"name": "Moth", "health": 48, "ship": {"class": "TEST_Hauler", "name": "Hauler"},
+            "place": ["Stanton System", "Hurston"], "mission": {"title": "Secret", "done": null, "total": null}});
+        socket.send(Message::text(json!({"type": "card", "id": "b", "card": shown}).to_string())).await.unwrap();
+        until(&|party| party["members"][0]["card"]["place"][1] == "Hurston").await;
+        let dots = app.party.dots();
+        let card = json!({"game": null, "place": ["Stanton System", "Hurston"], "pos": null, "jump": null});
+        assert_eq!((&dots["party"]["members"][0]["card"], &dots["party"]["members"][0]["team"]), (&card, &json!(0)));
+        assert!(["Kestrel", "Moth", "K7QM", "Alpha", "Hauler", "Secret"].iter().all(|private| !dots.to_string().contains(private)));
 
         // Cut off: it comes back alone, in its place.
         drop(socket);

@@ -70,6 +70,12 @@ const PING_INTERVAL: Duration = Duration::from_secs(25);
 const NO_FRAMES_AFTER: Duration = Duration::from_secs(15);
 const RETRY_AFTER: Duration = Duration::from_secs(3);
 const MAX_RETRIES: u32 = 5;
+/// After MAX_RETRIES failures of a port that is open: whatever answers there, it is not ready soon.
+const SLOW_RETRY: Duration = Duration::from_secs(30);
+/// How often the game's port is tried while the app waits for it.
+const LOOK_EVERY: Duration = Duration::from_secs(5);
+const NO_GAME_STATUS: &str = "WAITING FOR THE GAME";
+const NO_TELEMETRY_STATUS: &str = "THE GAME IS OPEN · WAITING FOR ITS TELEMETRY";
 const NO_FRAMES_STATUS: &str = "SERVER REACHABLE · NO FRAMES YET, SPAWN IN GAME";
 
 #[derive(rust_embed::RustEmbed)]
@@ -85,7 +91,10 @@ pub struct Live {
     /// Where the last connection's schema came from, and the values only the game's has.
     schema: Option<(&'static str, Vec<String>)>,
     seen_fields: Vec<String>,
+    /// Connections that ended without a frame since the port last opened.
     retries: u32,
+    /// The app connects by itself once the game answers.
+    waiting: bool,
     pub preferences: Preferences,
     log: LogWriter,
     /// The ship the player was last in, and the cockpit profile in use.
@@ -157,7 +166,7 @@ impl Live {
         logbook: Value,
         (ship_images, images_cleared): (bool, i64),
         phone_access: Value,
-        (social, scmdb, stream_deck, update): (Value, Value, Value, Value),
+        (social, here, scmdb, stream_deck, update): (Value, Value, Value, Value, Value),
     ) -> String {
         // The first reading takes a while: only once there is something to name.
         let named = game_tables::classes_on_screen(&self.values).next().is_some();
@@ -177,6 +186,7 @@ impl Live {
             "frameCount": self.frames,
             "address": self.address,
             "connectionActive": self.connection.is_some(),
+            "waitingForGame": self.waiting,
             "telemetrySchema": self.schema_state(),
             "hudWindows": hud_windows,
             "shipProfile": {"ship": self.ship, "controls": self.profile},
@@ -188,6 +198,7 @@ impl Live {
             "cockpitAutoSwitch": self.preferences.cockpit_auto,
             "appTheme": self.preferences.theme,
             "textSize": self.preferences.text_size,
+            "mapStyle": self.preferences.map_style,
             "welcome": self.preferences.welcome,
             "whatsNewSeen": self.preferences.news_seen,
             "sessionEnd": self.preferences.session_end,
@@ -207,6 +218,7 @@ impl Live {
             "fullscreenWindows": windows["fullscreen"],
             "phoneAccess": phone_access,
             "social": social,
+            "here": here,
             "scmdb": scmdb,
             "streamDeck": stream_deck,
             "update": update,
@@ -250,7 +262,8 @@ impl App {
             "fullscreen": windows.map(Windows::fullscreen).unwrap_or_default(),
         });
         let (logbook, images, phone) = (self.logbook.status(), self.ship_images.status(), self.phone.state());
-        let news = (self.party.state(), self.scmdb.state(), self.stream_deck.state(), self.updates.state());
+        let here = self.with_player(|_, values, _, _| self.party.here(values));
+        let news = (self.party.state(), here, self.scmdb.state(), self.stream_deck.state(), self.updates.state());
         self.live().message(&self.tables, (windows, hud_windows), logbook, images, phone, news)
     }
 
@@ -274,6 +287,7 @@ impl App {
         live.frames = 0;
         live.game_actions = actions::none_listed();
         live.connection_number += 1;
+        live.waiting = false;
         live.warn(format!("CONNECTING TO {}…", live.address));
         let (app, files, number) = (self.clone(), self.clone(), live.connection_number);
         // The task's first news waits for the caller's lock, so `connection` is set before it.
@@ -283,37 +297,60 @@ impl App {
         })));
     }
 
-    /// After a connection ended by itself: try again soon when the game is about to accept it (a new
-    /// passphrase, or one it saves late), a few times at most.
+    /// Connects once the game answers: from the app's start, and after a connection that ended by itself.
+    /// CONNECT and DISCONNECT end the wait.
+    fn wait_for_game(self: &Arc<Self>, live: &mut Live, first_look: Duration) {
+        live.waiting = true;
+        let (app, address, number) = (self.clone(), live.address.clone(), live.connection_number);
+        tokio::spawn(async move {
+            tokio::time::sleep(first_look).await;
+            while app.still_waits(number, telemetry::answers(&address).await) {
+                tokio::time::sleep(LOOK_EVERY).await;
+            }
+        });
+    }
+
+    /// One look at the game's port is done. False once the wait is over.
+    fn still_waits(self: &Arc<Self>, number: u64, answers: bool) -> bool {
+        let status = if self.keys.game_is_open() { NO_TELEMETRY_STATUS } else { NO_GAME_STATUS };
+        let mut live = self.live();
+        if !live.waiting || live.connection_number != number {
+            return false;
+        }
+        if answers {
+            self.open_connection(&mut live);
+        } else {
+            live.retries = 0;
+            if live.status == status {
+                return true;
+            }
+            // The game is gone, and so are its last values.
+            live.values.clear();
+            live.frames = 0;
+            live.game_actions = actions::none_listed();
+            live.warn(status);
+        }
+        drop(live);
+        self.changed.notify_one();
+        !answers
+    }
+
+    /// After a connection ended by itself: wait for the game again. A refused passphrase is sent again only when the
+    /// game may be about to save the new one, a few times at most: too many wrong ones and it refuses them all.
     fn finish(self: &Arc<Self>, live: &mut Live, end: End) {
         live.connection = None;
         live.warn(end.status);
         say!("{}", live.status);
-        let again = match end.refusal {
-            Some(refusal) => refusal.passes() || (refusal == Refusal::Wrong && live.retries > 0),
-            None => end.passphrase_sent && end.streamed,
-        };
-        if !again {
+        let refused = end.refusal.is_some_and(|refusal| !refusal.passes());
+        if (refused && !(1..MAX_RETRIES).contains(&live.retries)) || !telemetry::is_address(&live.address) {
             return;
         }
-        if end.refusal.is_none() {
+        if end.streamed && end.refusal.is_none() {
             live.status = "THE TELEMETRY STOPPED · RECONNECTING…".into();
         }
-        if live.retries >= MAX_RETRIES {
-            let problem = live.status.rsplit_once(" · ").map_or(live.status.as_str(), |(problem, _)| problem);
-            live.status = format!("{problem} · PRESS CONNECT");
-            return;
-        }
-        live.retries += 1;
-        let (app, number) = (self.clone(), live.connection_number);
-        tokio::spawn(async move {
-            tokio::time::sleep(RETRY_AFTER).await;
-            app.update(|live| {
-                if live.connection_number == number && live.connection.is_none() {
-                    app.open_connection(live);
-                }
-            });
-        });
+        // However long the game took to make its passphrase, it may still save it late.
+        live.retries = if end.refusal == Some(Refusal::NotYet) { 1 } else { live.retries + 1 };
+        self.wait_for_game(live, if live.retries > MAX_RETRIES { SLOW_RETRY } else { RETRY_AFTER });
     }
 
     pub fn main_window(&self) -> Option<WebviewWindow> {
@@ -504,6 +541,7 @@ impl App {
             "settings": {
                 "appTheme": live.preferences.theme,
                 "textSize": live.preferences.text_size,
+                "mapStyle": live.preferences.map_style,
                 "animations": live.preferences.animations,
                 "shipImages": ship_images,
                 "dashboardAutoSwitch": live.preferences.dashboard_auto,
@@ -548,6 +586,7 @@ impl App {
                 task.abort();
             }
             live.connection_number += 1;
+            live.waiting = false;
             live.warn("DISCONNECTED");
         });
     }
@@ -899,6 +938,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
             schema: None,
             seen_fields: settings::seen_fields(&folder),
             retries: 0,
+            waiting: false,
             preferences: Preferences::load(&folder),
             log: LogWriter::default(),
             ship: None,
@@ -945,6 +985,7 @@ pub async fn start(address: String, folder: PathBuf) -> io::Result<(String, Shar
     tokio::spawn(app.clone().publish());
     game_log::start(&app);
     app.updates.start();
+    app.update(|live| app.wait_for_game(live, Duration::ZERO));
     let routes = router(app.clone());
     tokio::spawn(async move { axum::serve(listener, routes).await });
     phone::start(&app).await;
@@ -980,6 +1021,82 @@ mod tests {
         app.receive(0, News::Player(Some("Kestrel".into())));
         assert_eq!(app.with_player(|name, _, _, _| name.map(str::to_owned)).as_deref(), Some("Kestrel"));
         assert!(!app.message().contains("Kestrel") && !app.diagnostic(Value::Null).to_string().contains("Kestrel"));
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    /// Nothing here may let a connection's task run: it would read the player's own game files.
+    #[tokio::test]
+    async fn the_app_connects_once_the_game_answers() {
+        let folder = settings::test_folder();
+        let keys = Sender::with(Box::new(Arc::new(crate::keys::tests::Fake::default())));
+        let app = app("127.0.0.1:1".into(), folder.clone(), keys);
+        let state = || serde_json::from_str::<Value>(&app.message()).unwrap();
+        app.update(|live| {
+            live.values.insert("vehicle.state.class_name".into(), "TEST_Hauler".into());
+            app.wait_for_game(live, Duration::from_secs(600));
+        });
+        let number = app.live().connection_number;
+
+        assert!(app.still_waits(number, false), "no game yet");
+        assert_eq!((&state()["waitingForGame"], &state()["values"]), (&json!(true), &json!({})));
+        assert_eq!(state()["statusText"], NO_TELEMETRY_STATUS, "the made-up game has a window");
+
+        assert!(!app.still_waits(number, true), "it answers: the wait is over");
+        assert_eq!((&state()["waitingForGame"], &state()["connectionActive"]), (&json!(false), &json!(true)));
+
+        app.disconnect();
+        assert!(!app.still_waits(number, true) && !app.still_waits(number + 2, true), "DISCONNECT holds");
+        assert_eq!((&state()["statusText"], &state()["connectionActive"]), (&json!("DISCONNECTED"), &json!(false)));
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[tokio::test]
+    async fn a_refused_passphrase_is_not_sent_again_and_again() {
+        let folder = settings::test_folder();
+        let app = app("127.0.0.1:1".into(), folder.clone(), Sender::with(Box::new(Arc::new(crate::keys::tests::Fake::default()))));
+        // What the app does after an end: whether it waits for the game again.
+        let waits = |refusal: Option<Refusal>, streamed: bool| {
+            app.update(|live| {
+                live.waiting = false;
+                app.finish(live, End { status: "OVER".into(), refusal, passphrase_sent: true, streamed });
+                live.waiting
+            })
+        };
+        assert!(!waits(Some(Refusal::Wrong), false) && !waits(Some(Refusal::Missing), false));
+        assert!(waits(None, false), "the game closed, or did not answer");
+
+        // REGENERATE: the stream stops, then the game may save its new passphrase late.
+        app.update(|live| live.retries = 0);
+        assert!(waits(None, true));
+        let sent = (0..20).take_while(|_| waits(Some(Refusal::Wrong), false)).count();
+        assert_eq!(sent as u32, MAX_RETRIES - 1);
+
+        for _ in 0..20 {
+            assert!(waits(Some(Refusal::NotYet), false), "the game is still loading");
+        }
+        assert!(waits(Some(Refusal::Missing), false));
+
+        app.update(|live| (live.address, live.retries) = ("not an address".into(), 0));
+        assert!(!waits(None, false));
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[tokio::test]
+    async fn the_map_says_where_the_player_is_whatever_they_share() {
+        let folder = settings::test_folder();
+        settings::write(&folder.join("social.json"), &json!({"place": false})).unwrap();
+        let app = app(String::new(), folder.clone(), Sender::new());
+        let here = || serde_json::from_str::<Value>(&app.message()).unwrap()["here"].clone();
+        assert_eq!(here(), json!({"place": [], "pos": null, "jump": null}));
+        app.pretend_connected();
+        app.receive(0, News::Player(Some("Kestrel".into())));
+        app.receive_values(json!({
+            "game.state": "GAME_STATE_IN_GAME",
+            "actor.state.location.hierarchy.0.display_name": "Stanton",
+            "actor.state.location.hierarchy.1.display_name": "Hurston",
+        }));
+        assert_eq!(here(), json!({"place": ["Stanton", "Hurston"], "pos": null, "jump": null}));
+        assert!(!app.message().contains("Kestrel"));
         let _ = std::fs::remove_dir_all(folder);
     }
 

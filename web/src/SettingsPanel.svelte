@@ -10,6 +10,7 @@
   import { APP_THEMES, type AppTheme } from "./appThemes";
   import { updateStatusText, type UpdateState } from "./updates";
   import { telemetrySchemaText, type TelemetrySchemaState } from "./telemetrySchema";
+  import { MAP_STYLES, mapStyle, type MapStyleId } from "./mapStyle";
   import { TEXT_SIZES, type TextSizeId } from "./textSize";
   import { SETTINGS_SECTIONS, sectionBadge, stepSection } from "./settingsSections";
   import { STREAM_DECK_LABELS, streamDeckHint, type StreamDeckState } from "./streamDeck";
@@ -39,6 +40,7 @@
     onnews,
     textSizeId,
     ontextsize,
+    onmapstyle,
     animations,
     onanimations,
     sessionEnd,
@@ -82,6 +84,7 @@
     onnews: () => void;
     textSizeId: TextSizeId;
     ontextsize: (id: TextSizeId) => void;
+    onmapstyle: (id: MapStyleId) => void;
     /** ANIMATIONS: panels, tabs, the cards powering up and flashing on game events. */
     animations: boolean;
     onanimations: (enabled: boolean) => void;
@@ -548,6 +551,18 @@
             </span>
           </div>
 
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-name">Map style</span>
+              <span class="setting-hint">For every map: the MAP cards, the cockpit, the HUDs and SOCIAL. NIGHT SKY has the colours of the theme, STAR MAP looks like the game's own.</span>
+            </div>
+            <span class="choice" role="radiogroup" aria-label="Map style">
+              {#each MAP_STYLES as style (style.id)}
+                <button role="radio" aria-checked={style.id === $mapStyle} class:active={style.id === $mapStyle} onclick={() => onmapstyle(style.id)}>{style.label}</button>
+              {/each}
+            </span>
+          </div>
+
           <label class="setting">
             <span class="setting-text">
               <span class="setting-name">Animations</span>
@@ -633,7 +648,7 @@
           <div class="setting block">
             <div class="setting-text">
               <span class="setting-name">Connection</span>
-              <span class="setting-hint">Where the game sends its telemetry. Once connected, the app tries again by itself when the link is cut.</span>
+              <span class="setting-hint">Where the game sends its telemetry. The app connects by itself when the game starts, and again when it comes back. DISCONNECT stops that until you press CONNECT or restart the app.</span>
             </div>
             {@render connection()}
           </div>

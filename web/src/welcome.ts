@@ -15,10 +15,10 @@ export function gameStep(installs: GameInstall[] | null): Step {
   return { state: "ok", text: `FOUND · ${branches.join(" · ")}` };
 }
 
-/** TELEMETRY: the game answers and sends values. */
-export function telemetryStep(statusTone: string, statusText: string, frameCount: number, connectionActive: boolean): Step {
+/** TELEMETRY: the game answers and sends values. `trying`: connected, or waiting for the game. */
+export function telemetryStep(statusTone: string, statusText: string, frameCount: number, trying: boolean): Step {
   if (statusTone === "good" && frameCount > 0) return { state: "ok", text: "RECEIVING DATA" };
-  if (connectionActive) return { state: "wait", text: statusText };
+  if (trying) return { state: "wait", text: statusText };
   return { state: "todo", text: statusText };
 }
 

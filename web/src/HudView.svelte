@@ -7,8 +7,11 @@
   import { parseMissions } from "./missions";
   import { parseShipProfile } from "./profiles";
   import { parseShipSpecs } from "./shipSpecs";
+  import { parseSocialStatus } from "./social";
   import { parseItemNames } from "./weapons";
+  import { parseHere } from "./whereabouts";
   import { applyAppTheme } from "./appThemes";
+  import { mapStyle, mapStyleOf } from "./mapStyle";
   import HudFace from "./HudFace.svelte";
   import { hudVisible, parseHuds, parseHudWindows, type Hud } from "./huds";
 
@@ -48,7 +51,9 @@
       missions: parseMissions(message.missions),
       injuries: parseInjuries(message.injuries),
       itemNames: parseItemNames(message.itemNames),
-      shipSpecs: parseShipSpecs(message.shipSpecs)
+      shipSpecs: parseShipSpecs(message.shipSpecs),
+      here: parseHere(message.here),
+      members: parseSocialStatus(message.social)?.members ?? null
     };
     if (JSON.stringify(data) !== JSON.stringify(cardData)) cardData = data;
   }
@@ -123,6 +128,7 @@
     moving = windows.moving;
     off = windows.off;
     if (typeof next === "object" && next !== null) updateCardData(message, next as Record<string, unknown>);
+    mapStyle.set(mapStyleOf(message.mapStyle));
     if (typeof message.appTheme === "string" && message.appTheme !== themeId) {
       themeId = message.appTheme;
       applyAppTheme(document.documentElement, themeId);

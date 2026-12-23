@@ -4,10 +4,13 @@
  */
 
 import { REAL } from "./partyPlaces.ts";
+import { SKY } from "./sky.ts";
 
-export const MAP = { width: 500, height: 420, x: 250, y: 208 };
-/** The orbits are drawn a little from the side. */
-const FLAT = 0.76;
+export const MAP = { width: 500, height: 300, x: 250, y: 112 };
+/** The orbits lie flat and are seen from above their edge: what is in front is lower, larger and farther apart. */
+const TILT = (28 * Math.PI) / 180;
+const EYE = 546;
+const SCALE = 0.93;
 
 type Point = { x: number; y: number };
 export type Moon = { name: string; angle: number };
@@ -20,6 +23,8 @@ export type Body = {
   colour: string;
   /** Its air, seen around it. */
   air?: string;
+  /** No globe: this much wider than its radius. */
+  wide?: number;
   /** A gas giant: in bands. */
   gas?: true;
   moons: Moon[];
@@ -34,9 +39,10 @@ export type StarSystem = {
   /** Jump points, by their station's name, and the points ships stop at on their way around a belt. */
   gates: Gate[];
   stops: Stop[];
-  /** The star's colour (G, K and F: the game's three are not alike), and the sky's behind it. */
+  /** The star's colour (G, K and F: the game's three are not alike), and the sky's behind it: its clouds, and their hearts. */
   star: string;
   sky: string;
+  glow: string;
   /** Asteroid belts. `names`: what their places are called; `angle`: where the people there are drawn. */
   belts: Belt[];
 };
@@ -69,13 +75,14 @@ export const SYSTEMS: readonly StarSystem[] = [
   {
     name: "Stanton",
     star: "#ffd98a",
-    sky: "#3d5f8f",
+    sky: "#3a62a0",
+    glow: "#9a78b8",
     bodies: [
-      { name: "Hurston", orbit: 72, angle: 0, radius: 14, colour: "#9a8a68", air: "#cdb68c", code: "HUR", places: ["Lorville"], moons: moons(["Arial", "Aberdeen", "Magda", "Ita"], [37, -37, 128, -100]) },
-      { name: "Crusader", orbit: 134, angle: 172, radius: 18, colour: "#dba6b2", air: "#f3cfd6", gas: true, code: "CRU", places: ["Orison"], moons: moons(["Cellin", "Daymar", "Yela"], [120, -60, -140]) },
-      { name: "ArcCorp", orbit: 166, angle: 50, radius: 12, colour: "#7f7069", air: "#d79a6c", code: "ARC", places: ["Area18"], moons: moons(["Lyria", "Wala"], [-15, -144]) },
+      { name: "Hurston", orbit: 72, angle: 0, radius: 16, colour: "#9a8a68", air: "#cdb68c", code: "HUR", places: ["Lorville"], moons: moons(["Arial", "Aberdeen", "Magda", "Ita"], [37, -37, 128, -100]) },
+      { name: "Crusader", orbit: 134, angle: 172, radius: 22, colour: "#dba6b2", air: "#f3cfd6", gas: true, code: "CRU", places: ["Orison"], moons: moons(["Cellin", "Daymar", "Yela"], [120, -60, -140]) },
+      { name: "ArcCorp", orbit: 166, angle: 50, radius: 15, colour: "#7f7069", air: "#d79a6c", code: "ARC", places: ["Area18"], moons: moons(["Lyria", "Wala"], [-15, -144]) },
       // Clio and Euterpe are 5° apart in the game: too close to be told apart here.
-      { name: "microTech", orbit: 200, angle: -59, radius: 13, colour: "#dcd5cc", air: "#d4e7f5", code: "MIC", places: ["New Babbage"], moons: moons(["Calliope", "Clio", "Euterpe"], [165, 100, 58]) }
+      { name: "microTech", orbit: 200, angle: -59, radius: 16, colour: "#dcd5cc", air: "#d4e7f5", code: "MIC", places: ["New Babbage"], moons: moons(["Calliope", "Clio", "Euterpe"], [165, 100, 58]) }
     ],
     gates: [{ name: "Pyro Gateway", orbit: 162, angle: 83 }, { name: "Terra Gateway", orbit: 236, angle: 6 }, { name: "Nyx Gateway", orbit: 236, angle: -159 }],
     stops: [
@@ -92,16 +99,17 @@ export const SYSTEMS: readonly StarSystem[] = [
   {
     name: "Pyro",
     star: "#ff9d57",
-    sky: "#8f4a2c",
+    sky: "#8a3a22",
+    glow: "#e08a3c",
     bodies: [
-      { name: "Pyro I", orbit: 70, angle: 78, radius: 8, colour: "#1f4478", code: "PYR1", places: [], moons: [] },
-      { name: "Monox", orbit: 98, angle: -30, radius: 11, colour: "#94484a", air: "#c98a78", code: "PYR2", places: [], moons: [] },
-      { name: "Bloom", orbit: 126, angle: 120, radius: 12, colour: "#6d6a72", air: "#b9c4d4", code: "PYR3", places: [], moons: [] },
+      { name: "Pyro I", orbit: 70, angle: 78, radius: 10, colour: "#1f4478", code: "PYR1", places: [], moons: [] },
+      { name: "Monox", orbit: 98, angle: -30, radius: 13, colour: "#94484a", air: "#c98a78", code: "PYR2", places: [], moons: [] },
+      { name: "Bloom", orbit: 126, angle: 120, radius: 14, colour: "#6d6a72", air: "#b9c4d4", code: "PYR3", places: [], moons: [] },
       {
-        name: "Pyro V", orbit: 162, angle: 10, radius: 20, colour: "#c3cc42", air: "#dfe58a", gas: true, code: "PYR5", places: [],
+        name: "Pyro V", orbit: 162, angle: 10, radius: 24, colour: "#c3cc42", air: "#dfe58a", gas: true, code: "PYR5", places: [],
         moons: moons(["Ignis", "Vatra", "Adir", "Fairo", "Fuego", "Vuur", "Pyro IV"], [78, -158, -102, 20, -58, 133, -29])
       },
-      { name: "Terminus", orbit: 222, angle: 140, radius: 13, colour: "#738682", air: "#a9c6c4", code: "PYR6", places: [], moons: [] }
+      { name: "Terminus", orbit: 222, angle: 140, radius: 16, colour: "#738682", air: "#a9c6c4", code: "PYR6", places: [], moons: [] }
     ],
     gates: [{ name: "Stanton Gateway", orbit: 200, angle: -135 }, { name: "Nyx Gateway", orbit: 196, angle: 49 }],
     stops: [
@@ -115,10 +123,11 @@ export const SYSTEMS: readonly StarSystem[] = [
   {
     name: "Nyx",
     star: "#e6efff",
-    sky: "#2f6670",
+    sky: "#24606e",
+    glow: "#6fb8a8",
     bodies: [
-      { name: "Nyx I", orbit: 84, angle: 30, radius: 12, colour: "#6b7168", air: "#9fb2d0", code: "NYX1", places: [], moons: [] },
-      { name: "Delamar", orbit: 128, angle: 130, radius: 11, colour: "#8f8a80", code: "DEL", places: ["Levski"], moons: [] }
+      { name: "Nyx I", orbit: 84, angle: 30, radius: 15, colour: "#6b7168", air: "#9fb2d0", code: "NYX1", places: [], moons: [] },
+      { name: "Delamar", orbit: 128, angle: 130, radius: 8, wide: 1.2, colour: "#66727f", code: "DEL", places: ["Levski"], moons: [] }
     ],
     gates: [
       { name: "Pyro Gateway", orbit: 172, angle: -120 }, { name: "Stanton Gateway", orbit: 190, angle: 120 },
@@ -155,6 +164,10 @@ export function zoomed(view: View, times: number, at: Point = view): View {
   const part = view.zoom / zoom;
   return kept({ x: at.x + (view.x - at.x) * part, y: at.y + (view.y - at.y) * part, zoom });
 }
+
+/** The part of the map around `at`: a place with what is near it. */
+export const NEAR_ZOOM = 2.6;
+export const nearView = (at: Point): View => kept({ ...at, zoom: NEAR_ZOOM });
 
 /** Where on a map: a body, one of its moons or of its Lagrange points, a gate, a belt, or somewhere. */
 export type Spot = { system: string; key: string; label: string; /** Its own point on the map, for a position given. */ at?: Point };
@@ -216,21 +229,45 @@ const around = (centre: Point, radius: number, degrees: number, flat = 1): Point
 };
 const STAR: Point = { x: MAP.x, y: MAP.y };
 
-export const orbitHeight = (orbit: number) => orbit * FLAT;
-export const bodyPoint = (body: Body): Point => around(STAR, body.orbit, body.angle, FLAT);
-export const moonOrbit = (body: Body): number => body.radius + 16;
-export const moonPoint = (body: Body, moon: Moon): Point => around(bodyPoint(body), moonOrbit(body), moon.angle);
-export const gatePoint = (gate: Gate): Point => around(STAR, gate.orbit, gate.angle, FLAT);
-export const beltPoint = (belt: Belt): Point => around(STAR, belt.orbit, belt.angle, FLAT);
+/** A place on the orbits' plane, as it is seen. `depth`: how much larger things are there than beside the star. */
+export function onPlane(orbit: number, degrees: number): Point & { depth: number } {
+  const angle = (degrees * Math.PI) / 180;
+  const front = orbit * Math.sin(angle);
+  const depth = EYE / (EYE - front * Math.cos(TILT));
+  return { x: STAR.x + orbit * Math.cos(angle) * depth * SCALE, y: STAR.y + front * Math.sin(TILT) * depth * SCALE, depth };
+}
+
+/** A whole orbit: seen like this it is still an ellipse, but its middle is in front of the star. */
+export function orbitShape(orbit: number): { cx: number; cy: number; rx: number; ry: number } {
+  const [back, front] = [onPlane(orbit, -90).y, onPlane(orbit, 90).y];
+  return { cx: STAR.x, cy: (back + front) / 2, rx: (orbit * SCALE) / Math.sqrt(1 - ((orbit * Math.cos(TILT)) / EYE) ** 2), ry: (front - back) / 2 };
+}
+
+export const bodyPoint = (body: Body) => onPlane(body.orbit, body.angle);
+export const bodyRadius = (body: Body): number => body.radius * 1.14 * bodyPoint(body).depth;
+/** The moons' own circle, less flat than the orbits: none is hidden behind its planet. */
+export const MOONS_FLAT = 0.72;
+export const moonOrbit = (body: Body): number => bodyRadius(body) + 17;
+export const moonRadius = (body: Body): number => 3.6 * bodyPoint(body).depth;
+export const moonPoint = (body: Body, moon: Moon): Point => around(bodyPoint(body), moonOrbit(body), moon.angle, MOONS_FLAT);
+/** Half of a gate's width. */
+export const GATE = 7.5;
+export const gatePoint = (gate: Gate): Point => onPlane(gate.orbit, gate.angle);
+export const beltPoint = (belt: Belt): Point => onPlane(belt.orbit, belt.angle);
 
 /** The five points of a body: before it, behind it, across the star, ahead and behind; those three where the game has them. */
 export function lagrangePoint(system: string, body: Body, number: number): Point {
-  // Past its moons.
-  const gap = body.radius + 26;
-  if (number === 1) return around(STAR, body.orbit - gap, body.angle, FLAT);
-  if (number === 2) return around(STAR, Math.min(248, body.orbit + gap), body.angle, FLAT);
+  if (number === 1 || number === 2) {
+    // On its line to the star, past its moons.
+    const at = bodyPoint(body);
+    const far = Math.hypot(at.x - STAR.x, at.y - STAR.y);
+    const [x, y] = [(at.x - STAR.x) / far, (at.y - STAR.y) / far];
+    const gap = body.moons.length ? moonOrbit(body) / Math.hypot(x, y / MOONS_FLAT) + 5 : bodyRadius(body) + 12;
+    const by = number === 1 ? -Math.min(gap, far - 16) : gap;
+    return { x: at.x + x * by, y: at.y + y * by };
+  }
   const real = REAL[system]?.[`${body.name}/L${number}`];
-  return around(STAR, body.orbit, real ? direction(real[0], real[1]) : body.angle + (number === 3 ? 180 : number === 4 ? -60 : 60), FLAT);
+  return onPlane(body.orbit, real ? direction(real[0], real[1]) : body.angle + (number === 3 ? 180 : number === 4 ? -60 : 60));
 }
 
 /** On the map, from the game's x and y: it counts its angles the other way. */
@@ -242,9 +279,9 @@ export function stopPoint(system: StarSystem, stop: Stop): Point {
   if (body && stop.on) return lagrangePoint(system.name, body, Number(part.slice(1)));
   if (body && stop.beside) {
     const moon = body.moons.find((one) => one.name === part);
-    return around(moon ? moonPoint(body, moon) : bodyPoint(body), stop.beside[2], stop.beside[1]);
+    return moon ? around(moonPoint(body, moon), stop.beside[2], stop.beside[1]) : around(bodyPoint(body), bodyRadius(body) + stop.beside[2] - body.radius, stop.beside[1]);
   }
-  return around(STAR, stop.orbit ?? 0, stop.angle ?? 0, FLAT);
+  return onPlane(stop.orbit ?? 0, stop.angle ?? 0);
 }
 
 /** What somebody gave with MY POSITION: km from the star, and when. */
@@ -271,14 +308,81 @@ export function nearest(system: string, { x, y, z }: Position): { key: string; l
   return { ...best, label: (place && (place.short ?? place.name)) ?? point ?? `the centre of ${part ?? name}` };
 }
 
-const kmText = (km: number) =>
-  km < 10_000 ? `${Math.round(km).toLocaleString("en-US")} km` : km < 1e6 ? `${Math.round(km / 1000).toLocaleString("en-US")},000 km` : `${(km / 1e6).toFixed(1)} million km`;
+/** `game`: in Gm, a million km, as the game's own star map says it. */
+const kmText = (km: number, game = false) =>
+  km < 10_000 ? `${Math.round(km).toLocaleString("en-US")} km` : km < 1e6 ? `${Math.round(km / 1000).toLocaleString("en-US")},000 km` : `${(km / 1e6).toFixed(1)} ${game ? "Gm" : "million km"}`;
 
 /** "30 km from Transit Bravo"; "" without a position, or in a system the map does not know. */
 export function positionText(trail: readonly string[], position: Position | undefined): string {
   const system = systemNamed(trail[0]);
   const near = system && position ? nearest(system.name, position) : null;
   return near ? `${kmText(near.km)} from ${near.label}` : "";
+}
+
+/** Something of the map to ask the distance of. `radius`: as drawn. */
+export type Place = Point & { key: string; name: string; radius: number; body: boolean };
+
+/** Every place with a point of its own: a belt has none. The small stations only once drawn, unless `all`. */
+export function placesOf(system: StarSystem, zoom: number, k = shrunk(zoom), all = false): Place[] {
+  const stops = system.stops.filter((stop) => all || !stop.small || zoom >= stop.zoom);
+  return [
+    ...system.bodies.map((body) => ({ ...bodyPoint(body), key: body.name, name: body.name, radius: bodyRadius(body), body: true })),
+    ...system.bodies.flatMap((body) => body.moons.map((moon) => ({ ...moonPoint(body, moon), key: `${body.name}/${moon.name}`, name: moon.name, radius: moonRadius(body), body: true }))),
+    ...system.gates.map((gate) => ({ ...gatePoint(gate), key: gate.name, name: gate.name, radius: GATE * k, body: false })),
+    ...stops.map((stop) => ({ ...stopPoint(system, stop), key: stop.on ?? stop.name, name: stop.short ?? stop.name, radius: zoom >= SHAPES ? stationSize(zoom) * 0.75 : 3.5 * k, body: false }))
+  ];
+}
+
+/** The place under a point of the map, or within `reach` of it. */
+export function placeAt(places: readonly Place[], at: Point, reach: number): Place | null {
+  const far = (place: Place) => Math.hypot(place.x - at.x, place.y - at.y) - place.radius;
+  const nearestOne = [...places].sort((a, b) => far(a) - far(b))[0];
+  return nearestOne && far(nearestOne) <= reach ? nearestOne : null;
+}
+
+/** Nearer than this to a place known only by its planet, in km, a distance would say nothing. */
+const TOO_NEAR = 5_000;
+
+/**
+ * How far a place is from the player, in a straight line. To the km from MY POSITION; else from the place the game names,
+ * and "about": it says a planet or a station, not where on it.
+ */
+export function distanceText(system: StarSystem, place: Pick<Place, "key" | "body">, me: Traveller | undefined, game = false): string {
+  const mine = me ? systemOf(me) : null;
+  if (!me || !mine || me.away) return "Shows once your place is known";
+  if (mine !== system.name) return `You are in ${mine}`;
+  if (me.to !== null) return "Shows at the end of your jump";
+  const far = distance(system, place, me);
+  if (far === HERE) return "You are here";
+  if (!far) return "The game does not say where you are here";
+  if (!far.exact && far.km < TOO_NEAR) return "Close to you";
+  return `${far.exact ? "" : "About "}${kmText(far.km, game)} from ${far.exact && place.body && far.km <= AT ? "its centre" : "you"}`;
+}
+
+const HERE = "here";
+
+/** In km. `exact`: from MY POSITION, to a place whose own position is known. Null when nothing says where the player is. */
+function distance(system: StarSystem, place: Pick<Place, "key">, me: Traveller): typeof HERE | { km: number; exact: boolean } | null {
+  // A station beside a planet or a moon is taken where that one is.
+  const real = (key: string) => REAL[system.name][key] ?? REAL[system.name][system.stops.find((one) => one.name === key)?.beside?.[0] ?? ""];
+  const [to, from] = [real(place.key), me.position ? null : locate(me.trail)?.key];
+  const start = me.position ? [me.position.x, me.position.y, me.position.z] : from && real(from);
+  if (from === place.key) return HERE;
+  return to && start ? { km: away(start, to), exact: me.position !== undefined && REAL[system.name][place.key] !== undefined } : null;
+}
+
+/** What is written under each planet: how far it is, in a few letters. Nothing for one too close to say it. */
+export function distanceNotes(system: StarSystem, me: Traveller | undefined, game = false): Record<string, string> {
+  if (!me || me.away || me.to !== null || systemOf(me) !== system.name) return {};
+  return Object.fromEntries(
+    system.bodies.flatMap(({ name }) => {
+      const far = distance(system, { key: name }, me);
+      if (far === HERE) return [[name, "You are here"]];
+      if (!far || far.km < 1e6) return [];
+      const count = (far.km / 1e6).toFixed(far.km < 1e7 ? 1 : 0);
+      return [[name, `${count}${game ? " Gm" : "M km"}`]];
+    })
+  );
 }
 
 /** Closer than this to a place, in km, somebody is drawn at it; and around a planet, up to this. */
@@ -296,7 +400,7 @@ function spotAt(system: StarSystem, position: Position, id: string): Spot | null
   const body = system.bodies.find((one) => one.name === (beside ?? near.key).split("/")[0]);
   const [bx, by] = body ? real[body.name] : [0, 0];
   if (body && Math.hypot(position.x - bx, position.y - by) <= AROUND) {
-    return own(around(bodyPoint(body), moonOrbit(body) + 14, direction(position.x - bx, position.y - by)));
+    return own(around(bodyPoint(body), moonOrbit(body) + 14, direction(position.x - bx, position.y - by), MOONS_FLAT));
   }
   // Between the two places drawn nearer to and farther from the star.
   const steps = [...system.bodies, ...system.gates].map((one) => [Math.hypot(real[one.name][0], real[one.name][1]), one.orbit]);
@@ -307,13 +411,13 @@ function spotAt(system: StarSystem, position: Position, id: string): Spot | null
   const after = steps.findIndex(([km]) => km >= far);
   const [low, high] = after > 0 ? [steps[after - 1], steps[after]] : [steps[steps.length - 1], steps[steps.length - 1]];
   const part = high[0] > low[0] ? (far - low[0]) / (high[0] - low[0]) : 0;
-  return own(around(STAR, low[1] + (Math.max(low[1], high[1]) - low[1]) * part, direction(position.x, position.y), FLAT));
+  return own(onPlane(low[1] + (Math.max(low[1], high[1]) - low[1]) * part, direction(position.x, position.y)));
 }
 
 /** Where a spot is; `side` is where its name and its next pins go: away from the body for a moon. */
 function placeOf(spot: Spot): Point & { kind: "body" | "moon" | "point"; side: 1 | -1 } {
   if (spot.at) return { ...spot.at, kind: "point", side: 1 };
-  if (spot.key === SOMEWHERE) return { x: 62, y: 385, kind: "point", side: 1 };
+  if (spot.key === SOMEWHERE) return { x: 436, y: 268, kind: "point", side: 1 };
   const system = SYSTEMS.find((one) => one.name === spot.system) ?? SYSTEMS[0];
   const stop = system.stops.find((one) => one.name === spot.key);
   if (stop) return { ...stopPoint(system, stop), kind: "point", side: 1 };
@@ -330,7 +434,7 @@ function placeOf(spot: Spot): Point & { kind: "body" | "moon" | "point"; side: 1
 }
 
 /** Somebody to draw. `from`: the last trail that said where they were, for a jump; `fromPosition`: MY POSITION, given there. */
-export type Traveller = { id: string; name: string; colour: string; team?: string; /** Why they are nowhere: "At the main menu". */ away?: string; you: boolean; old: boolean; trail: readonly string[]; position?: Position; to: string | null; left: string; from: readonly string[]; fromPosition?: Position };
+export type Traveller = { id: string; name: string; colour: string; team?: string; /** Why they are nowhere: "At the main menu". */ away?: string; you: boolean; old: boolean; trail: readonly string[]; position?: Position; to: string | null; left: string; /** How much of the jump is behind, from 0 to 1. */ done?: number; from: readonly string[]; fromPosition?: Position };
 export type Pin = Point & { id: string; name: string; colour: string; you: boolean; old: boolean };
 export type Cluster = { key: string; label: string; pins: Pin[]; more: (Point & { count: number }) | null; /** Its name is not on the map without them. */ named: boolean; side: 1 | -1 };
 export type Hop = { pin: Pin; path: string; left: string };
@@ -353,7 +457,9 @@ function cluster(spot: Spot, people: readonly Traveller[]): Cluster {
   const place = placeOf(spot);
   const system = SYSTEMS.find((one) => one.name === spot.system);
   // On its upper edge: the planet, or the moon, stays in sight.
-  if (place.kind === "body") place.y -= (system?.bodies.find((one) => one.name === spot.key)?.radius ?? 0) + 4;
+  const body = place.kind === "body" ? system?.bodies.find((one) => one.name === spot.key) : null;
+  // On its upper edge; clear of Delamar, small enough to be hidden by it.
+  if (body) place.y -= bodyRadius(body) + (body.wide ? 8 : 4);
   if (place.kind === "moon") place.y -= 8;
   if (system?.stops.some((one) => (one.on ?? one.name) === spot.key)) place.y -= 9;
   const most = place.kind === "moon" ? MOST_ON_A_MOON : MOST;
@@ -361,6 +467,8 @@ function cluster(spot: Spot, people: readonly Traveller[]): Cluster {
   const slots = Math.min(people.length, most);
   // Two by two on a planet: its moons are close.
   const wide = place.kind === "body" ? 2 : 3;
+  // Room for its rows, near the top of the map.
+  place.y = Math.max(place.y, EDGE + (place.kind === "moon" ? 0 : Math.ceil(slots / wide) - 1) * STEP);
   const slot = (index: number): Point => {
     // In a line away from the planet, or in rows growing upwards: the moons are below.
     if (place.kind === "moon") return { x: place.x + place.side * STEP * index, y: place.y };
@@ -394,7 +502,10 @@ function hop(person: Traveller, to: Spot): Hop {
     return { x: point.x + (control.x - point.x) * part, y: point.y + (control.y - point.y) * part };
   };
   const [a, b] = [short(start, known ? 24 : 0), short(end, 24)];
-  const top = { x: (a.x + 2 * control.x + b.x) / 4, y: (a.y + 2 * control.y + b.y) / 4 };
+  // On its line, as far as the jump is; in the middle when nothing says it.
+  const part = Math.min(0.88, Math.max(0.2, person.done ?? 0.5));
+  const along = (axis: "x" | "y") => (1 - part) ** 2 * a[axis] + 2 * part * (1 - part) * control[axis] + part ** 2 * b[axis];
+  const top = { x: along("x"), y: along("y") };
   const at = (point: Point) => `${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
   return { pin: pinOf(person, top), path: `M${at(a)}Q${at(control)} ${at(b)}`, left: person.left };
 }
@@ -493,58 +604,85 @@ export function groups(people: readonly Traveller[], known: Record<string, Place
 export const shrunk = (zoom: number) => zoom ** -0.7;
 
 export type LabelKind = "planet" | "star" | "moon" | "gate" | "stop" | "belt" | "spot" | "left";
-export type Label = Point & { key: string; text: string; kind: LabelKind; size: number; anchor: "start" | "middle" | "end" };
-type Box = [number, number, number, number];
+/** `note`: a second line, smaller. */
+export type Label = Point & { key: string; text: string; kind: LabelKind; size: number; anchor: "start" | "middle" | "end"; note?: string };
+export type Box = [number, number, number, number];
 type Side = "below" | "above" | "right" | "left";
 
-const SIZES: Record<LabelKind, number> = { planet: 10, star: 8.5, moon: 8, gate: 8.5, stop: 8.5, belt: 8.5, spot: 9.5, left: 9 };
+const SIZES: Record<LabelKind, number> = { planet: 11.8, star: 8.6, moon: 8.6, gate: 8.4, stop: 8.6, belt: 8.4, spot: 10, left: 9.6 };
+/** In capitals: they are wider. */
+const CAPITALS: readonly LabelKind[] = ["planet", "star", "gate", "belt"];
+export const NOTE = 0.8;
+/** How far around the player's planet the game's ring is. */
+export const RING = 6;
 
 /**
  * The names on the map at this zoom, the most useful first, each where it covers nothing: one without room waits for
- * more zoom. The planets, and the places where somebody is, are always there.
+ * more zoom. The planets, and the places where somebody is, are always there. `seen`: the part on screen, where names stay
+ * whole; `covered`: what is written over the map; `notes`: under the planets' names; `game`: as on the game's star map,
+ * the system's name in large above its star, a ring around the player's place and an arrow over it; `mark`: the size of the
+ * pins and gates, when it is not the names'; `few`: a small card, with the names of the planets and of the people's places only.
  */
-export function labels(system: StarSystem, zoom: number, { clusters, hops }: Drawn): Label[] {
-  const k = shrunk(zoom);
+export function labels(system: StarSystem, zoom: number, { clusters, hops }: Drawn, k = shrunk(zoom), seen: Box = [0, 0, MAP.width, MAP.height], covered: readonly Box[] = [], { notes = {}, game = false, mark = k, few = false }: { notes?: Record<string, string>; game?: boolean; mark?: number; few?: boolean } = {}): Label[] {
   const found: Label[] = [];
   const square = ({ x, y }: Point, half: number): Box => [x - half, y - half, x + half, y + half];
   const pins = [...clusters.flatMap((one) => [...one.pins, ...(one.more ? [one.more] : [])]), ...hops.map((hop) => hop.pin)];
-  const taken: Box[] = [...system.bodies.map((body) => square(bodyPoint(body), body.radius)), square(STAR, 16), ...pins.map((pin) => square(pin, 10 * k))];
+  const over = ([a, b, c, d]: Box, [e, f, g, h]: Box) => c >= e && a <= g && d >= f && b <= h;
+  const taken: Box[] = [...covered, ...system.bodies.map((body) => square(bodyPoint(body), bodyRadius(body))), square(STAR, 11), ...pins.map((pin): Box => (game && "you" in pin && pin.you ? [pin.x - 7 * mark, pin.y - 19 * mark, pin.x + 7 * mark, pin.y - 3 * mark] : square(pin, 10 * mark)))];
   const stops = system.stops.filter((stop) => !stop.small || zoom >= stop.zoom);
-  const half = zoom >= SHAPES ? stationSize(zoom) * 0.75 : 3.5 * k;
-  taken.push(...system.gates.map((gate) => square(gatePoint(gate), 3.5 * k)), ...stops.map((stop) => square(stopPoint(system, stop), half)));
-  if (zoom >= SMALL) taken.push(...system.bodies.flatMap((body) => body.moons.map((moon) => square(moonPoint(body, moon), 3))));
+  const half = zoom >= SHAPES ? stationSize(zoom) * 0.75 : 3.5 * mark;
+  // A station still too far for its name is a faint dot: a name may cover it.
+  taken.push(...system.gates.map((gate) => square(gatePoint(gate), GATE * mark)), ...stops.filter((stop) => zoom >= stop.zoom).map((stop) => square(stopPoint(system, stop), half)));
+  if (zoom >= SMALL) taken.push(...system.bodies.flatMap((body) => body.moons.map((moon) => square(moonPoint(body, moon), moonRadius(body)))));
   const busy = (point: Point) => pins.some((pin) => Math.hypot(pin.x - point.x, pin.y - point.y) < 3);
 
-  const put = (kind: LabelKind, key: string, text: string, at: Point, gap: number, sides: Side[], always = false) => {
-    const size = SIZES[kind] * k;
-    const wide = [...text].length * size * (kind === "planet" || kind === "star" || kind === "belt" ? 0.7 : 0.61);
-    const places = sides.map((side) => {
+  /** `beside`: the gap on its left and right, when it is another one. */
+  const put = (kind: LabelKind, key: string, text: string, at: Point, gap: number, sides: Side[], always = false, beside = gap) => {
+    const size = SIZES[kind] * k * (game && kind === "star" ? 1.5 : 1);
+    const note = kind === "planet" ? notes[key] : undefined;
+    const under = note ? size : 0;
+    const wide = Math.max([...text].length * (CAPITALS.includes(kind) ? 0.7 : 0.61), [...(note ?? "")].length * 0.56 * NOTE) * size;
+    // Off the screen, a place has no name: a piece of it would show at the edge.
+    const [low, top, high, bottom] = seen;
+    if (at.x < low || at.x > high || at.y < top || at.y > bottom) return;
+    // One that must be there may also go a little farther.
+    const places = (always ? [0, size] : [0]).flatMap((more) => sides.map((side) => {
       const middle = side === "below" || side === "above";
-      const x = middle ? Math.max(wide / 2 + 3, Math.min(MAP.width - wide / 2 - 3, at.x)) : at.x + (side === "right" ? 1 : -1) * (gap + 3 * k);
-      const y = side === "below" ? at.y + gap + size : side === "above" ? at.y - gap - size * 0.35 : at.y + size * 0.35;
+      const x = middle ? Math.max(low + wide / 2 + 5 * k, Math.min(high - wide / 2 - 5 * k, at.x)) : at.x + (side === "right" ? 1 : -1) * (beside + more + 3 * k);
+      const y = side === "below" ? at.y + gap + more + size : side === "above" ? at.y - gap - more - size * 0.35 - under : at.y + size * 0.35 - under / 2;
       const left = middle ? x - wide / 2 : side === "right" ? x : x - wide;
       const anchor = middle ? "middle" : side === "right" ? "start" : "end";
-      return { label: { key, text, kind, size, x, y, anchor } as Label, box: [left, y - size * 0.85, left + wide, y + size * 0.25] as Box };
-    });
-    const free = places.find(({ box: [a, b, c, d] }) => a > 1 && c < MAP.width - 1 && b > 1 && d < MAP.height - 1 && taken.every(([e, f, g, h]) => c < e || a > g || d < f || b > h));
-    const chosen = free ?? (always ? places[0] : null);
+      return { label: { key, text, kind, size, x, y, anchor, ...(note ? { note } : {}) } as Label, box: [left, y - size * 0.85, left + wide, y + size * 0.25 + under] as Box };
+    }));
+    const whole = places.filter(({ box: [a, b, c, d] }) => a > low + k && c < high - k && b > top + k && d < bottom - k);
+    // Without room, one that must be there goes where it covers the least, and never under what is written over the map.
+    const crossed = ({ box }: { box: Box }) => taken.filter((one) => over(box, one)).length + 100 * covered.filter((one) => over(box, one)).length;
+    const best = [...whole].sort((a, b) => crossed(a) - crossed(b))[0];
+    const chosen = best && !crossed(best) ? best : always ? (best ?? places[0]) : null;
     if (!chosen) return;
     found.push(chosen.label);
     taken.push(chosen.box);
   };
 
+  const mine = game ? clusters.find((one) => one.pins.some((pin) => pin.you))?.key : null;
   for (const { key, label, pins: here, more, named, side } of clusters) {
     if (!named) continue;
-    const last = more ?? here[here.length - 1];
-    put("spot", key, label, last, 10 * k, side < 0 ? ["left", "below", "above", "right"] : key.includes("/") && !/\/L\d$/.test(key) ? ["right", "below", "above", "left"] : ["below", "above", "right", "left"], true);
+    const ringed = key === mine ? placesOf(system, zoom, mark, true).find((one) => one.key === key) : undefined;
+    const last = ringed ?? more ?? here[here.length - 1];
+    put("spot", key, label, last, ringed ? ringed.radius + RING * mark + 2 : 10 * mark, side < 0 ? ["left", "below", "above", "right"] : ringed ? ["right", "left", "below", "above"] : key.includes("/") && !/\/L\d$/.test(key) ? ["right", "below", "above", "left"] : ["below", "above", "right", "left"], true);
   }
-  for (const hop of hops) if (hop.left) put("left", `left:${hop.pin.id}`, hop.left, hop.pin, 10 * k, ["below", "right", "above", "left"], true);
-  for (const body of system.bodies) put("planet", body.name, body.name.toUpperCase(), bodyPoint(body), body.moons.length ? moonOrbit(body) + 4 : body.radius + 2, ["below", "above", "right", "left"], true);
-  put("star", "star", system.name.toUpperCase(), STAR, 20, ["below", "above"]);
+  for (const hop of hops) if (hop.left) put("left", `left:${hop.pin.id}`, hop.left, hop.pin, 10 * mark, ["below", "right", "above", "left"], true);
+  for (const body of system.bodies) {
+    const [radius, ring] = [bodyRadius(body), body.name === mine ? RING * mark : 0];
+    const [below, beside] = body.moons.length ? [moonOrbit(body) * MOONS_FLAT + 5, moonOrbit(body) + 4] : [radius + 3, radius * (body.wide ?? 1) + 3];
+    put("planet", body.name, body.name.toUpperCase(), bodyPoint(body), Math.max(below, radius + ring + 3), ["below", "right", "left", "above"], true, Math.max(beside, radius + ring + 2));
+  }
+  if (few) return found;
+  put("star", "star", system.name.toUpperCase(), STAR, 15, game ? ["above", "below"] : ["below", "above"]);
   const spots = new Set(clusters.filter((one) => one.named).map((one) => one.key));
   for (const gate of system.gates) {
     const at = gatePoint(gate);
-    put("gate", gate.name, gate.short ?? gate.name, at, (busy(at) ? 10 : 6) * k, ["below", "above", "right", "left"]);
+    put("gate", gate.name, (gate.short ?? gate.name).toUpperCase(), at, (busy(at) ? 10 : GATE + 3.5) * mark, ["below", "above", "right", "left"]);
   }
   for (const small of [false, true]) {
     for (const stop of stops) {
@@ -554,12 +692,12 @@ export function labels(system: StarSystem, zoom: number, { clusters, hops }: Dra
   }
   if (zoom >= SMALL) {
     for (const body of system.bodies) {
-      for (const moon of body.moons) if (!spots.has(`${body.name}/${moon.name}`)) put("moon", `${body.name}/${moon.name}`, moon.name, moonPoint(body, moon), 4.5, ["right", "left", "below", "above"]);
+      for (const moon of body.moons) if (!spots.has(`${body.name}/${moon.name}`)) put("moon", `${body.name}/${moon.name}`, moon.name, moonPoint(body, moon), moonRadius(body) + 1.5, ["right", "left", "below", "above"]);
     }
   }
   for (const belt of system.belts) {
     const at = beltPoint(belt);
-    put("belt", belt.name, belt.name.toUpperCase(), at, busy(at) ? 10 * k : 5, ["below", "above"]);
+    put("belt", belt.name, belt.name.toUpperCase(), at, busy(at) ? 10 * mark : 5, ["below", "above"]);
   }
   return found;
 }
@@ -573,16 +711,36 @@ function scatter(seed: number): () => number {
 /** Dots, as one path: drawn with a round line end, whatever their number. */
 const dots = (points: Point[]) => points.map(({ x, y }) => `M${x.toFixed(1)} ${y.toFixed(1)}h0`).join("");
 
-/** The sky behind: many faint stars, a few bright ones. */
-export function skyDots(system: StarSystem): { faint: string; bright: string } {
+/** The sky behind: many faint stars, some brighter ones, cold or warm. */
+export function skyDots(system: StarSystem): { faint: string; cold: string; warm: string } {
   const next = scatter(system.name.length * 7919 + system.name.charCodeAt(0));
-  const some = (count: number) => dots(Array.from({ length: count }, () => ({ x: next() * MAP.width, y: next() * MAP.height })));
-  return { faint: some(170), bright: some(26) };
+  const some = (count: number) => Array.from({ length: count }, () => ({ x: SKY.x + next() * SKY.width, y: SKY.y + next() * SKY.height }));
+  return { faint: dots(some(900)), cold: dots(some(110)), warm: dots(some(60)) };
 }
 
-/** The rocks of a belt, thicker in its middle. */
-export function beltDots(belt: Belt): { small: string; big: string } {
+/** An orbit's bright part, behind its body as it goes: short arcs, the last ones hardly seen. */
+export function orbitTrail({ orbit, angle }: Body): { path: string; light: number }[] {
+  const [steps, wide] = [16, 7.5];
+  const { rx, ry } = orbitShape(orbit);
+  const at = (degrees: number) => {
+    const { x, y } = onPlane(orbit, degrees);
+    return `${x.toFixed(1)} ${y.toFixed(1)}`;
+  };
+  // The game's planets turn the other way from the map's angles.
+  return Array.from({ length: steps }, (_, step) => ({
+    path: `M${at(angle + step * wide)}A${rx.toFixed(1)} ${ry.toFixed(1)} 0 0 1 ${at(angle + (step + 1) * wide)}`,
+    light: (1 - step / steps) ** 1.6
+  }));
+}
+
+/** The rocks of a belt, thicker in its middle: small and faint behind the star, larger and brighter in front. */
+export function beltDots(belt: Belt): { path: string; size: number; light: number }[] {
   const next = scatter(belt.orbit * 31 + belt.name.length);
-  const some = (count: number, wide: number) => dots(Array.from({ length: count }, () => around(STAR, belt.orbit + (next() + next() - 1) * wide, next() * 360, FLAT)));
-  return { small: some(420, 9), big: some(90, 6) };
+  const parts = [0.8, 1.05, 1.4].flatMap((size, step) => [1, 1.7].map((more) => ({ rocks: [] as Point[], size: size * more, light: 0.3 + step * 0.2 + (more - 1) * 0.25 })));
+  for (let rock = 0; rock < 1000; rock++) {
+    const at = onPlane(belt.orbit + (next() + next() - 1) * 9, next() * 360);
+    const step = at.depth < 0.85 ? 0 : at.depth < 1.2 ? 1 : 2;
+    parts[step * 2 + (next() < 0.14 ? 1 : 0)].rocks.push(at);
+  }
+  return parts.map(({ rocks, size, light }) => ({ path: dots(rocks), size, light }));
 }

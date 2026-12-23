@@ -2,7 +2,7 @@ import { PART_NAMES, type BodyPart, type InjuryTier } from "./injuries.ts";
 
 /** SOCIAL: the party the app is in, and what each member shows (party.rs). Data only. */
 
-/** The state's `social`: the names and the code only come from GET /api/social, which a phone cannot ask. */
+/** The state's `social`: the names and the code only come from GET /api/social, which a phone cannot ask (it has `PartyDots`). */
 export type SocialStatus = { revision: number; members: number | null };
 
 export type MemberCard = {
@@ -230,8 +230,24 @@ export function nextTeamName(teams: readonly Team[]): string {
   return TEAM_NAMES.find((name) => !taken.has(name.toLowerCase())) ?? "New team";
 }
 
+type DotCard = { [field in "game" | "place" | "pos" | "jump"]?: MemberCard[field] | null };
+/** GET /api/social/dots, for the MAP card, on a phone too: where the others are, without any name. */
+export type PartyDots = {
+  party: { members: { id: string; card: DotCard; seen: number; team: number | null }[]; teams: { id: number }[]; team: number | null } | null;
+  now: number;
+};
+
+/** As the map takes them: everyone is "Teammate". */
+export function dotPeople({ party }: PartyDots): Person[] {
+  return (party?.members ?? []).map(({ id, seen, card: { game, place, pos, jump } }) => ({
+    id,
+    seen,
+    card: { name: "Teammate", game: game ?? undefined, place: place ?? undefined, pos: pos ?? undefined, jump: jump ?? undefined }
+  }));
+}
+
 /** Everyone's colour: their team's once there are teams, their own before. "me" is the player. */
-export function partyColours(party: SocialParty): Record<string, string> {
+export function partyColours(party: SocialParty | NonNullable<PartyDots["party"]>): Record<string, string> {
   if (party.teams.length === 0) return { ...memberColours(party.members.map((member) => member.id)), me: MY_COLOUR };
   return { ...Object.fromEntries(party.members.map(({ id, team }) => [id, teamColour(team)])), me: teamColour(party.team) };
 }

@@ -1,10 +1,11 @@
 /**
  * The planets and moons of WHERE EVERYONE IS as the game shows them: its own star map's pictures, read by the app in the
- * player's game (`worlds.rs`), drawn here once as small round pictures. Delamar is no globe: it is drawn from its rocks.
+ * player's game (`worlds.rs`), painted here once on balls in the star's light. Delamar is no globe: `asteroid.ts` draws it.
  * Stations are that star map's small shapes: many share one, as in the game.
  */
 
-import { DELAMAR } from "./delamar.ts";
+import { asteroid } from "./asteroid.ts";
+import { LINEAR, onScreen } from "./light.ts";
 
 /** Its picture's name in `worlds.rs`. */
 const LOOKS: Record<string, string> = {
@@ -16,9 +17,10 @@ const LOOKS: Record<string, string> = {
   ArcCorp: "stanton_3_arccorp", Lyria: "stanton_3a_arccorp_lyria", Wala: "stanton_3b_arccorp_wala",
   microTech: "stanton_4_microtech", Calliope: "stanton_4a_microtech_calliope", Clio: "stanton_4b_microtech_clio", Euterpe: "stanton_4c_microtech_euterpe"
 };
+/** The planet or moon Game.log calls "nyx1" or "stanton2c". */
+export const worldNamed = (code: string): string | null => Object.keys(LOOKS).find((name) => LOOKS[name].split("_").slice(0, 2).join("") === code) ?? null;
 /** Not a globe. */
 export const ROCK = "Delamar";
-const ROCKS = ["delamar_1", "delamar_2", "delamar_3"];
 
 /** The game's shape for each station of the map; an asteroid cluster for the rest (Wikelo, the Keeger Belt's). */
 const STATIONS: Record<string, readonly string[]> = {
@@ -71,31 +73,111 @@ export function unpacked(data: Uint8Array): { width: number; pixels: Uint8Array 
   return { width, pixels };
 }
 
-/** That map of a planet, around a globe seen from the front. */
-export function globe({ width, pixels }: { width: number; pixels: Uint8Array }, size: number): Pixels {
+/** How much of its picture a ball fills: the rest is for its air. */
+export const BALL = 0.84;
+/** Turned to show another side than the others: the face of Hurston is plain from the front. */
+const TURNED: Record<string, number> = { Hurston: 215 };
+const TILTED = (16 * Math.PI) / 180;
+/** `light`: where it comes from (across, down, towards us). `air`: its colour. `gas`: no ground, so no relief. `turn`: in degrees. */
+export type Ball = { light: readonly number[]; air?: string; gas?: boolean; turn?: number };
+
+/** That map of a planet, on a ball in the star's light: its ground in relief, its night side, the air around it. */
+export function ball({ width, pixels }: { width: number; pixels: Uint8Array }, size: number, { light, air, gas = false, turn = 40 }: Ball): Pixels {
   const out = new Uint8ClampedArray(size * size * 4);
   const height = width / 2;
-  const mean = Math.max(1, Math.round(height / size));
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const [across, down] = [((x + 0.5) / size) * 2 - 1, ((y + 0.5) / size) * 2 - 1];
-      const away = Math.hypot(across, down);
-      const edge = ((1 - away) * size) / 2 + 0.5;
-      if (edge <= 0) continue;
-      const front = Math.sqrt(Math.max(0, 1 - away * away));
-      const column = Math.floor((Math.atan2(across, front) / (2 * Math.PI) + 0.5) * width);
-      const line = Math.floor((Math.asin(Math.max(-1, Math.min(1, down))) / Math.PI + 0.5) * height);
-      const sum = [0, 0, 0];
-      for (let j = 0; j < mean; j++) {
-        for (let i = 0; i < mean; i++) {
-          const from = (Math.min(height - 1, line + j) * width + ((column + i) % width)) * 3;
-          for (let part = 0; part < 3; part++) sum[part] += pixels[from + part];
-        }
+  // How light its ground is: the slopes are read in it.
+  const bright = new Float32Array(width * height);
+  let whole = 0;
+  for (let at = 0, from = 0; at < bright.length; at++, from += 3) {
+    const one = LINEAR[pixels[from]] * 0.3 + LINEAR[pixels[from + 1]] * 0.59 + LINEAR[pixels[from + 2]] * 0.11;
+    whole += one;
+    bright[at] = Math.sqrt(one);
+  }
+  const ground = gas ? bright : softened(bright, width, height);
+  // A dark planet is lit more: all of them can be told apart.
+  const lamp = Math.min(2.6, Math.max(1.35, 1.35 * (0.49 / Math.max(0.001, whole / bright.length)) ** 0.35)) * 1.55;
+  const long = Math.hypot(...light) || 1;
+  const [lx, ly, lz] = light.map((one) => one / long);
+  const sky = air ? [1, 3, 5].map((at) => LINEAR[parseInt(air.slice(at, at + 2), 16)]) : [0, 0, 0];
+  const [cos, sin] = [Math.cos(TILTED), Math.sin(TILTED)];
+  const half = size / 2;
+  const radius = half * BALL;
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      const x = (i + 0.5 - half) / radius;
+      const y = (j + 0.5 - half) / radius;
+      const far = Math.sqrt(x * x + y * y);
+      const to = (j * size + i) * 4;
+      if (far >= 1) {
+        if (!air || far > 1 / BALL) continue;
+        // The air past its edge, on the lit side, gone before the picture ends.
+        const side = (x * lx + y * ly) / far;
+        const thick = Math.min(1, Math.exp(-(far - 1) * 26) * Math.max(0, 0.25 + 0.75 * side) * 0.8 * Math.min(1, (1 / BALL - far) * 12));
+        if (thick <= 0.003) continue;
+        for (let part = 0; part < 3; part++) out[to + part] = onScreen(sky[part] * 1.5);
+        out[to + 3] = thick * 255;
+        continue;
       }
-      const to = (y * size + x) * 4;
-      for (let part = 0; part < 3; part++) out[to + part] = sum[part] / (mean * mean);
-      out[to + 3] = Math.min(1, edge) * 255;
+      const z = Math.sqrt(1 - far * far);
+      // Its own axis leans.
+      const across = x * cos + y * sin;
+      const u = Math.atan2(across, z) / (2 * Math.PI) + turn / 360;
+      const v = Math.asin(Math.max(-1, Math.min(1, y * cos - x * sin))) / Math.PI + 0.5;
+      const column = (u - Math.floor(u)) * width - 0.5;
+      const line = Math.min(height - 1.01, Math.max(0, v * height - 0.5));
+      const left = Math.floor(column);
+      const top = Math.floor(line);
+      let nx = x;
+      let ny = y;
+      let nz = z;
+      if (!gas) {
+        const row = Math.round(line) * width;
+        const middle = Math.round(column) + width;
+        const east = (ground[row + ((middle + 2) % width)] - ground[row + ((middle - 2) % width)]) * 1.5;
+        const south = (ground[Math.min(height - 1, top + 2) * width + (middle % width)] - ground[Math.max(0, top - 2) * width + (middle % width)]) * 1.5;
+        const flat = Math.sqrt(z * z + across * across) || 1;
+        nx -= (east * z * cos) / flat - sin * south;
+        ny -= (east * z * sin) / flat + cos * south;
+        nz += (east * across) / flat;
+        const slope = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        nx /= slope;
+        ny /= slope;
+        nz /= slope;
+      }
+      const day = x * lx + y * ly + z * lz;
+      const facing = Math.max(0, nx * lx + ny * ly + nz * lz);
+      const lit = facing * Math.min(1, Math.max(0, day * 5 + 0.5)) * lamp + 0.018;
+      const shine = day > 0 ? Math.max(0, 2 * facing * nz - lz) ** 28 * (gas ? 0.05 : 0.16) : 0;
+      const dusk = air ? Math.exp(-((day - 0.06) ** 2) / 0.012) * 0.05 : 0;
+      const rim = air ? (1 - z) ** 2.6 * Math.max(0, day + 0.22) * 1.25 : 0;
+      // Between the four points of the picture around it.
+      const [right, low] = [column - left, line - top];
+      const [a, b] = [(top * width + ((left + width) % width)) * 3, (top * width + ((left + 1) % width)) * 3];
+      const under = width * 3;
+      for (let part = 0; part < 3; part++) {
+        const upper = LINEAR[pixels[a + part]] * (1 - right) + LINEAR[pixels[b + part]] * right;
+        const lower = LINEAR[pixels[a + under + part]] * (1 - right) + LINEAR[pixels[b + under + part]] * right;
+        const value = (upper * (1 - low) + lower * low) * lit + shine + dusk * DUSK[part] + sky[part] * rim;
+        out[to + part] = onScreen(value / (1 + value * 0.35));
+      }
+      out[to + 3] = air ? 255 : 255 * Math.min(1, (1 - far) * radius + 0.5);
     }
+  }
+  return out;
+}
+
+const DUSK = [1, 0.42, 0.16];
+
+/** Each point with its eight neighbours, around the planet: across, then down. */
+function softened(from: Float32Array, width: number, height: number): Float32Array {
+  const rows = new Float32Array(from.length);
+  const out = new Float32Array(from.length);
+  for (let start = 0; start < from.length; start += width) {
+    for (let x = 0; x < width; x++) rows[start + x] = from[start + (x ? x - 1 : width - 1)] + from[start + x] + from[start + (x + 1 < width ? x + 1 : 0)];
+  }
+  for (let y = 0; y < height; y++) {
+    const [up, here, down] = [Math.max(0, y - 1) * width, y * width, Math.min(height - 1, y + 1) * width];
+    for (let x = 0; x < width; x++) out[here + x] = (rows[up + x] + rows[here + x] + rows[down + x]) / 9;
   }
   return out;
 }
@@ -130,9 +212,6 @@ export function shape(data: Uint8Array): Shape | null {
 type Light = { x: number; y: number };
 /** `reach`: half of the picture's side, in the shapes' unit. `turn`, `above`: from where it is seen, in degrees. */
 type Look = { size: number; light: Light; reach: number; turn: number; above: number; colour: readonly number[] };
-
-/** Delamar, lit from `light` (across, down: where the star is on the map). */
-export const rock = (shapes: Shape[], size: number, light: Light) => solid(DELAMAR, shapes, { size, light, reach: 6800, turn: 300, above: 10, colour: [186, 176, 162] });
 
 /** A station, whole in its picture. Drawn larger, then made smaller: its arms are thin. */
 export function station(one: Shape, size: number, colour: readonly number[], turn = 120, above = 30): Pixels {
@@ -239,12 +318,10 @@ async function file(name: string): Promise<Uint8Array | null> {
 const STEEL = [205, 210, 216];
 const STONE = [196, 186, 170];
 
-async function draw(name: string, size: number, light: Light): Promise<string | null> {
+async function draw(name: string, size: number, lit: Ball): Promise<string | null> {
   let pixels: Pixels;
   if (name === ROCK) {
-    const shapes = (await Promise.all(ROCKS.map(file))).map((data) => data && shape(data));
-    if (!shapes.every((one) => one !== null)) return null;
-    pixels = rock(shapes, size, light);
+    pixels = asteroid(size, lit.light);
   } else if (name.startsWith(STATION)) {
     const data = await file(name);
     const one = data && shape(data);
@@ -254,7 +331,9 @@ async function draw(name: string, size: number, light: Light): Promise<string | 
     const data = await file(LOOKS[name]);
     const map = data && unpacked(data);
     if (!map) return null;
-    pixels = globe(map, size);
+    // One at a time: the page stays quick while they are painted.
+    await new Promise((done) => setTimeout(done));
+    pixels = ball(map, size, { turn: TURNED[name], ...lit });
   }
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
@@ -264,10 +343,10 @@ async function draw(name: string, size: number, light: Light): Promise<string | 
 }
 
 /** Its picture's address, drawn the first time only. Null without the game: the map then keeps its plain colour. */
-export function look(name: string, size: number, light: Light): Promise<string | null> {
+export function look(name: string, size: number, lit: Ball): Promise<string | null> {
   let found = drawn.get(name);
   if (!found) {
-    found = draw(name, size, light).catch(() => null);
+    found = draw(name, size, lit).catch(() => null);
     drawn.set(name, found);
     void found.then((picture) => {
       if (!picture) drawn.delete(name);
