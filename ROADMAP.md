@@ -13,7 +13,7 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.3.0, blueprints<br/><br/>Wanted blueprints<br/>Stream Deck<br/>SOCIAL with friends"]
+    NOW["🧪 <b>NOW</b><br/>2.3.0, blueprints<br/><br/>Wanted blueprints<br/>Stream Deck"]
     NEXT["🎯 <b>NEXT</b><br/>2.4.0<br/><br/>Fixes from your reports"]
     LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export and stats<br/>Checklists<br/>OBS, RGB lights<br/>Online backup and gallery"]
 
@@ -40,7 +40,7 @@ The blueprints you want and the missions that give them, and your cockpit on a S
 
 - [ ] **WANTED BLUEPRINTS**: the missions, places and ranks shown for a blueprint, the strip and the chime when you accept one of those missions, and what the MISSIONS card says it can give.
 - [ ] **STREAM DECK**: installing the plugin, cockpit buttons and values on a real deck, in play.
-- [ ] **SOCIAL with your friends**: creating and joining a party, the cards, teams, the map and MY POSITION, the latest news, and WHAT I SHARE.
+- ⏸️ **SOCIAL is paused**, in every version, while we [ask CIG](https://github.com/cig-oss/starcitizen-sdk/issues/12) whether players may share their telemetry in a party. Nothing to test there for now.
 - [ ] **SCMDB**: CONNECT TO SCMDB with the site open, and EXPORT PAST MISSIONS.
 - [ ] **FEEDBACK** and **START WITH WINDOWS**.
 - [ ] **The new top bar and dashboard**: the ready-made layouts, FIT TO WINDOW on your screen, and the frames that turn orange or red.

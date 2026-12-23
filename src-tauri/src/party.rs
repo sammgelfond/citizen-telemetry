@@ -806,6 +806,7 @@ enum Refused {
     Full,
     Taken,
     Limit,
+    Paused,
     NoAnswer,
 }
 
@@ -816,6 +817,7 @@ impl Refused {
             Self::Full => "This party is full.",
             Self::Taken => "This code is in use. Try again.",
             Self::Limit => "Too many tries. Wait a minute.",
+            Self::Paused => "SOCIAL is paused while we ask CIG whether players may share their telemetry in a party. Nothing is sent.",
             Self::NoAnswer => "The party server does not answer. Try again later.",
         }
     }
@@ -850,6 +852,7 @@ impl Way {
                     Some("full") => Refused::Full,
                     Some("taken") => Refused::Taken,
                     Some("limit") => Refused::Limit,
+                    Some("paused") => Refused::Paused,
                     _ => {
                         say!("The party server answered {}.", answer.status());
                         Refused::NoAnswer
@@ -944,6 +947,7 @@ async fn stay(app: Shared, number: u64, way: Way, mut socket: Socket, mut said: 
             wait = (wait * 2).min(LONGEST_WAIT);
             match result {
                 Ok(socket) => break socket,
+                Err(Refused::Paused) => return app.party.lose(number, Refused::Paused.text()),
                 Err(Refused::Full) => return app.party.lose(number, "You were cut off, and the party is full now."),
                 Err(_) => {}
             }

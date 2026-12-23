@@ -4,6 +4,9 @@
   "main": "src/worker.mjs",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
+  // SOCIAL is paused until CIG says whether a party may share telemetry (cig-oss/starcitizen-sdk, issue 12).
+  // false, then a deployment, opens it again for every version of the app.
+  "vars": { "PAUSED": true },
   "preview_urls": false,
   "durable_objects": { "bindings": [{ "name": "PARTY", "class_name": "Party" }] },
   "exports": { "Party": { "type": "durable-object", "storage": "sqlite" } },

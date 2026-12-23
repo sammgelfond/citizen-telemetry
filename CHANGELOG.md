@@ -5,6 +5,8 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **SOCIAL is paused**, in every version of the app, while we ask CIG whether players may share their telemetry in a party
+  ([the question](https://github.com/cig-oss/starcitizen-sdk/issues/12)). Nothing is sent. It can open again without an update.
 - **The app connects by itself.** No more CONNECT at each start: open the app and the game in any order, it connects once the
   game's telemetry answers, and again when you restart the game. **DISCONNECT** (or **STOP WAITING**) stops that until you
   press CONNECT or restart the app.

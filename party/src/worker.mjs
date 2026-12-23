@@ -32,6 +32,8 @@ export default {
     const url = new URL(request.url);
     const code = PATH.exec(url.pathname)?.[1];
     if (!code) return refuse(404, "not-found");
+    // Before anything else is read or passed on. An app older than this answer says the server does not answer.
+    if (env.PAUSED) return refuse(503, "paused");
     // A web page sends its Origin; the app has none.
     if (request.headers.has("Origin")) return refuse(403, "origin");
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return refuse(426, "websocket");
