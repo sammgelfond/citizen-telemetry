@@ -153,6 +153,9 @@ struct Jump {
     phase: String,
     to: Option<String>,
     eta: Option<u32>,
+    /// The km left.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    distance: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -223,7 +226,7 @@ impl Card {
         self.injuries = BODY_PARTS.iter().filter_map(known).collect();
         self.place = self.place.iter().filter_map(|step| line(step, MAX_TEXT)).take(MAX_PLACES).collect();
         self.pos = self.pos.filter(|pos| !self.place.is_empty() && [pos.x, pos.y, pos.z].iter().all(|away| (-MAX_AWAY..=MAX_AWAY).contains(away)));
-        self.jump = self.jump.and_then(|jump| Some(Jump { phase: line(&jump.phase, MAX_TEXT)?, to: short(jump.to), ..jump }));
+        self.jump = self.jump.and_then(|jump| Some(Jump { phase: line(&jump.phase, MAX_TEXT)?, to: short(jump.to), distance: jump.distance.filter(|km| *km <= MAX_AWAY as u64), ..jump }));
         // Without the game's colour marks and what is in them, which mods add to ("… <EM4>[175 Rep]</EM4>"): the same
         // mission has the same title for everyone, and an older app still sends them.
         self.mission = self.mission.and_then(|mission| Some(Mission { title: line(&plain_title(&mission.title)?, MAX_TEXT)?, ..mission }));
@@ -235,12 +238,15 @@ impl Card {
         Self { name: self.name, ..Self::default() }
     }
 
-    /// The time left in a jump changes all the time: alone, it is sent every 10 s only.
+    /// What is left of a jump changes all the time: alone, the time is sent every 10 s only, and the distance each time
+    /// it is halved, when the game says no time.
     fn same_to_send(&self, other: &Self) -> bool {
         let rough = |card: &Self| {
             let mut card = card.clone();
-            if let Some(eta) = card.jump.as_mut().and_then(|jump| jump.eta.as_mut()) {
-                *eta /= 10;
+            if let Some(jump) = card.jump.as_mut() {
+                let timed = jump.eta.is_some_and(|eta| eta > 0);
+                jump.eta = jump.eta.map(|eta| eta / 10);
+                jump.distance = jump.distance.filter(|_| !timed).map(|km| km.checked_ilog2().unwrap_or(0).into());
             }
             card
         };
@@ -443,6 +449,9 @@ fn own_card(
             eta: number("vehicle.state.quantum_travel.eta_seconds")
                 .filter(|eta| phase == "traveling" && (0.0..=86_400.0).contains(eta))
                 .map(|eta| eta.round() as u32),
+            distance: number("vehicle.state.quantum_travel.remaining_distance_m")
+                .filter(|metres| phase == "traveling" && *metres >= 0.0)
+                .map(|metres| (metres / 1000.0).round() as u64),
         });
     }
     if choices.mission {
@@ -1127,7 +1136,7 @@ mod tests {
             "vehicle.state.shields.faces.0": 0.92, "vehicle.state.shields.faces.1": 0.0,
             "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_NAVIGATION",
             "vehicle.state.quantum_travel.state": "QUANTUM_TRAVEL_STATE_TRAVELING",
-            "vehicle.state.quantum_travel.eta_seconds": 42.6, "vehicle.state.quantum_travel.destination.display_name": "ArcCorp",
+            "vehicle.state.quantum_travel.eta_seconds": 42.6, "vehicle.state.quantum_travel.remaining_distance_m": 12_400_600.0, "vehicle.state.quantum_travel.destination.display_name": "ArcCorp",
         });
         values.as_object().unwrap().clone()
     }
@@ -1144,7 +1153,7 @@ mod tests {
             "name": "Kestrel", "ship": {"class": "TEST_Hauler", "name": "Hauler"}, "posture": "seated", "role": "pilot", "mode": "NAV",
             "shields": 84, "faces": [92, 0], "hull": 98, "health": 90, "food": 64, "water": 23, "place": ["Stanton", "Hurston"],
             "injuries": [{"part": "head", "tier": 3}, {"part": "right-leg", "tier": 1}],
-            "jump": {"phase": "traveling", "to": "ArcCorp", "eta": 43}, "mission": {"title": "Made-up Patrol", "done": 1, "total": 3},
+            "jump": {"phase": "traveling", "to": "ArcCorp", "eta": 43, "distance": 12_401}, "mission": {"title": "Made-up Patrol", "done": 1, "total": 3},
         });
         assert_eq!(card(&all, &flying()), expected);
         let hidden = |choices: Choices| {
@@ -1176,10 +1185,21 @@ mod tests {
     }
 
     #[test]
+    fn the_distance_left_in_a_jump_is_said() {
+        let party = Party::load(Path::new("made-up"), Arc::new(Notify::new()));
+        let mut values = Values::new();
+        values.insert("vehicle.state.quantum_travel.state".into(), "QUANTUM_TRAVEL_STATE_TRAVELING".into());
+        values.insert("vehicle.state.quantum_travel.remaining_distance_m".into(), json!(12_400_600.0));
+        assert_eq!(party.here(&values)["jump"], json!({"phase": "traveling", "to": null, "eta": null, "distance": 12_401}));
+        values.insert("vehicle.state.quantum_travel.state".into(), "QUANTUM_TRAVEL_STATE_COOLDOWN".into());
+        assert!(party.here(&values)["jump"].get("distance").is_none());
+    }
+
+    #[test]
     fn a_jump_that_ends_in_open_space_says_near_what() {
         let mut arrival = Arrival::default();
         let mut place = |steps: &[&str], jump: Option<(&str, Option<u32>)>| {
-            let jump = jump.map(|(to, eta)| Jump { phase: "traveling".into(), to: Some(to.into()), eta });
+            let jump = jump.map(|(to, eta)| Jump { phase: "traveling".into(), to: Some(to.into()), eta, distance: None });
             let mut card = Card { place: steps.iter().map(|step| step.to_string()).collect(), jump, ..Card::default() };
             arrival.follow(&mut card);
             card.place.join(" › ")
@@ -1216,7 +1236,7 @@ mod tests {
         let position = Position { x: 1, y: 2, z: 3, at: 4 };
         let card = |steps: &[&str], phase: Option<&str>| Card {
             place: steps.iter().map(|step| step.to_string()).collect(),
-            jump: phase.map(|phase| Jump { phase: phase.into(), to: Some("Bravo".into()), eta: Some(1) }),
+            jump: phase.map(|phase| Jump { phase: phase.into(), to: Some("Bravo".into()), eta: Some(1), distance: None }),
             ..Card::default()
         };
         let mut arrival = Arrival::default();
@@ -1254,6 +1274,11 @@ mod tests {
         let at = |eta| Card { name: "A".into(), jump: Some(Jump { eta: Some(eta), ..Jump::default() }), ..Card::default() };
         assert!(at(48).same_to_send(&at(42)) && !at(48).same_to_send(&at(38)));
         assert!(!at(48).same_to_send(&Card { hull: Some(5), ..at(48) }));
+        let far = |eta, km| Card { jump: Some(Jump { eta, distance: Some(km), ..Jump::default() }), ..at(0) };
+        assert!(far(Some(48), 9000).same_to_send(&far(Some(42), 100)), "the time is enough");
+        for eta in [None, Some(0)] {
+            assert!(far(eta, 9000).same_to_send(&far(eta, 8500)) && !far(eta, 9000).same_to_send(&far(eta, 4000)));
+        }
     }
 
     #[test]

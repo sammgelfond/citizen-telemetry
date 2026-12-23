@@ -52,3 +52,9 @@ test("a card kept beside its connection fits in Cloudflare's 16 KB", () => {
   assert.ok(new TextEncoder().encode(JSON.stringify(card)).length < 15_000);
   assert.ok(JSON.stringify(CARD).length < MAX_MESSAGE / 4);
 });
+
+test("the distance left in a jump is passed on, when there is one", () => {
+  const jump = (distance) => checked({ name: "A", jump: { phase: "traveling", to: "ArcCorp", eta: 40, distance } }).jump;
+  assert.equal(jump(12401).distance, 12401);
+  for (const wrong of [undefined, null, -1, 0.5, "9", 1e12]) assert.ok(!("distance" in jump(wrong)), String(wrong));
+});

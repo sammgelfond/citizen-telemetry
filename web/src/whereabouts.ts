@@ -34,7 +34,8 @@ export function missionMarks({ missions }: Pick<MissionsState, "missions">): Mis
 /** Remembers where each one was before their jump, and how long it was, for its line on the map. */
 export class Travels {
   #places = new Map<string, { trail: string[]; position?: Position }>();
-  #jumps = new Map<string, { to: string; longest: number }>();
+  /** `eta`, `distance`: the most seen of each. `done`: how far along the line, 0 to 1, once something said it. */
+  #jumps = new Map<string, { to: string; eta: number; distance: number; done?: number }>();
 
   follow(people: readonly Person[]): void {
     for (const known of [this.#places, this.#jumps]) {
@@ -45,18 +46,36 @@ export class Travels {
       if (!card.place) this.#places.delete(id);
       else if (!flying && (card.pos || locate(card.place))) this.#places.set(id, { trail: card.place, position: card.pos });
       if (!flying) this.#jumps.delete(id);
-      else if (card.jump?.eta) {
-        const [to, eta] = [card.jump.to ?? "", card.jump.eta];
-        const known = this.#jumps.get(id);
-        this.#jumps.set(id, { to, longest: known?.to === to ? Math.max(known.longest, eta) : eta });
+      else if (card.jump) {
+        const { eta, distance } = card.jump;
+        const before = this.#jumps.get(id);
+        const to = card.jump.to ?? before?.to ?? "";
+        const known = before && (before.to === to || !before.to) ? before : { eta: 0, distance: 0 };
+        this.#jumps.set(id, { ...known, to, eta: Math.max(known.eta, eta ?? 0), distance: Math.max(known.distance, distance ?? 0) });
       }
     }
   }
 
+  /**
+   * How far a jump is: by the distance left, else by the time left (a ship speeds up, then slows down, so time says it
+   * less well). Never backwards, and the last one known when the game says nothing: the pin does not go back to the middle.
+   */
+  #done(id: string, distance: number | undefined, left: number | null): number | undefined {
+    const jump = this.#jumps.get(id);
+    if (!jump) return undefined;
+    const by = (rest: number | null | undefined, most: number) => (typeof rest === "number" && most > 0 ? 1 - rest / most : undefined);
+    const done = by(distance, jump.distance) ?? by(left, jump.eta);
+    if (done !== undefined) jump.done = Math.max(jump.done ?? 0, done);
+    return jump.done;
+  }
+
   traveller({ id, card, seen }: Person, now: number, colour: string, team = ""): Traveller {
     const flying = card.jump?.phase === "traveling" ? jumpView(card, seen, now) : null;
-    const [last, jump] = [this.#places.get(id), this.#jumps.get(id)];
-    const left = flying && card.jump?.eta ? Math.max(0, card.jump.eta - (now - seen) / 1000) : null;
+    const last = this.#places.get(id);
+    const left = typeof card.jump?.eta === "number" ? Math.max(0, card.jump.eta - (now - seen) / 1000) : null;
+    // Between two cards of somebody else, the distance goes down with the time.
+    const { eta, distance: km } = card.jump ?? {};
+    const distance = km !== undefined && eta && left !== null ? (km * left) / eta : km;
     return {
       id,
       name: card.name,
@@ -69,7 +88,7 @@ export class Travels {
       position: card.pos,
       to: flying ? (card.jump?.to ?? "") : null,
       left: flying?.left ?? "",
-      done: jump && left !== null ? 1 - left / jump.longest : undefined,
+      done: flying ? this.#done(id, distance, left) : undefined,
       from: last?.trail ?? card.place ?? [],
       fromPosition: last?.position
     };

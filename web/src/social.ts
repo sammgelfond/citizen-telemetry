@@ -25,7 +25,8 @@ export type MemberCard = {
   place?: string[];
   /** MY POSITION: km from the star, and when they said it. */
   pos?: { x: number; y: number; z: number; at: number };
-  jump?: { phase: string; to: string | null; eta: number | null };
+  /** `distance`: the km left; not from apps up to 2.4.0. */
+  jump?: { phase: string; to: string | null; eta: number | null; distance?: number };
   mission?: { title: string; done: number | null; total: number | null };
 };
 
@@ -75,7 +76,7 @@ export const SHARES: readonly { id: ShareId; label: string; hint: string }[] = [
   { id: "ship", label: "My ship", hint: "Its name and picture" },
   { id: "state", label: "Its state and mine", hint: "Shields, hull, my health and injuries, food and water" },
   { id: "seat", label: "My role", hint: "Pilot, gunner or on foot; SCM or NAV; at the menu or not in game" },
-  { id: "place", label: "Where I am", hint: "The place's name, my quantum jump, and MY POSITION when I give it" },
+  { id: "place", label: "Where I am", hint: "The place's name, my quantum jump with what is left of it, and MY POSITION when I give it" },
   { id: "mission", label: "The mission I track", hint: "Its title, and how far it is" }
 ];
 

@@ -43,6 +43,28 @@ test("a jump starts where the player was, and moves along its line", () => {
   assert.equal(seen({ place: ["Stanton", "ArcCorp"] }).done, undefined);
 });
 
+test("a jump follows the distance left, and its pin never goes back to the middle", () => {
+  const travels = new Travels();
+  const done = (eta, distance, to = "ArcCorp") => {
+    const one = me({ place: ["Stanton"], jump: { phase: "traveling", to, eta, distance } });
+    travels.follow([one]);
+    return travels.traveller(one, 0, "#fff").done;
+  };
+  // The first time said is far too long, as the ship has hardly any speed.
+  assert.deepEqual([done(9000, 1000), done(40, 750), done(5, 100)], [0, 0.25, 0.9]);
+  assert.equal(done(null, undefined), 0.9, "nothing said: where it was");
+  assert.equal(done(null, 50, null), 0.95, "still the same jump");
+  assert.equal(done(0, 0), 1);
+  assert.equal(done(60, undefined, "Crusader"), 0, "another jump, without a distance");
+  assert.equal(done(15, undefined, "Crusader"), 0.75);
+  assert.equal(done(0, undefined, "Crusader"), 1, "no time left is the end, not the middle");
+
+  // Somebody else in SOCIAL: a card every 10 s, and the pin goes on between two.
+  const friend = { id: "b", card: { name: "Moth", place: ["Stanton"], jump: { phase: "traveling", to: "ArcCorp", eta: 40, distance: 800 } }, seen: 0 };
+  travels.follow([friend]);
+  assert.deepEqual([0, 10_000, 20_000].map((now) => travels.traveller(friend, now, "#fff").done), [0, 0.25, 0.5]);
+});
+
 test("around the player, the map never shows past its edges", () => {
   const { x, y, zoom } = nearView({ x: 0, y: 0 });
   assert.ok(zoom > 1 && x > 0 && y > 0);

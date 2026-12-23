@@ -157,6 +157,9 @@ work, no new default over a layout the player saved.
       banner, the card on foot, and the summary after a session in the universe. Left for the release: `CHANGELOG.md`, its recap in `whatsNew.ts`, README and site.
 - [ ] DASHBOARD files (2026-12-23, issue #10): EXPORT and IMPORT in EDIT LAYOUT, written. Left for the release: `CHANGELOG.md`,
       its recap in `whatsNew.ts`, README; then answer the issue.
+- [ ] The pin on the MAP card in a jump (2026-12-23): the user saw it stay in the middle. It follows the distance left now, in SOCIAL too
+      (the relay has to be put online again when SOCIAL opens, `party/src/card.mjs` changed); tried
+      with made-up values only: to see in a real jump.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

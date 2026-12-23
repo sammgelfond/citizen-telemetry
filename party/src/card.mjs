@@ -60,7 +60,12 @@ export function checked(data) {
     card.pos = { x: pos.x, y: pos.y, z: pos.z, at: pos.at };
   }
   const phase = oneOf(object(data.jump)?.phase, PHASES);
-  if (phase) card.jump = { phase, to: line(data.jump.to), eta: whole(data.jump.eta, 86_400) };
+  if (phase) {
+    card.jump = { phase, to: line(data.jump.to), eta: whole(data.jump.eta, 86_400) };
+    // The km left. Apps up to 2.4.0 do not send it.
+    const distance = whole(data.jump.distance, MAX_AWAY);
+    if (distance !== null) card.jump.distance = distance;
+  }
   const title = line(object(data.mission)?.title);
   if (title) card.mission = { title, done: whole(data.mission.done, 999), total: whole(data.mission.total, 999) };
   return card;
