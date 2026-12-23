@@ -3,6 +3,27 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## 2.5.0 (2026-12-23)
+
+- **HUDS: a new page, and seven HUDs redrawn.** See your screen with each HUD where it really is, switch them on and off, and pick
+  one from its picture: **+ ADD** puts it over the game at once. FLIGHT, COMBAT, QUANTUM, LANDING, ON FOOT, MISSION and MAP have
+  big digits and less around them. The HUDs you already have do not change.
+- **Fixed: a HUD could end up behind the game.** The app now puts it back on top, with the game in **Borderless** window mode.
+- **DASHBOARD: a second style, BRIDGE**, with the **STYLE** button. The flight in a band on top, and a **NOW** card that follows the
+  moment: a fight, a jump, a landing, or your next objective. ORIGINAL stays the default, and each style keeps its own layout.
+  The phone shows ORIGINAL.
+- **ALERTS & SOUNDS redone.** Twelve alerts ready to add in one click (shields low, fuel low, gear down, touchdown, oxygen low…),
+  your list with the value of now and when each last played, and one editor beside it. **SOUNDS ON** turns them all off at once.
+  Your alerts are kept.
+- **LOGBOOK → STATS.** Your hours a week, the ships you fly most, your missions done and failed, and your best sessions.
+- **STREAM CARD, for OBS.** At the bottom of **HUDS**, **COPY OBS LINK** gives a browser source: your ship in its shields, speed and
+  fuel, with banners for a mission, a blueprint or a jump, and a summary for the end of the stream. Off until you turn it on. It never
+  shows your name; a mission's title can say where you are, so that banner is off at first.
+- **SOCIAL says it is paused** as soon as you open it, still while we wait for
+  [CIG's answer](https://github.com/cig-oss/starcitizen-sdk/issues/12).
+- **MAP: two planets' names no longer cover each other** in a small card.
+- The smallest texts are a little larger, and in the editors LAYERS stays folded until you need it.
+
 ## 2.4.1 (2026-12-23)
 
 - **Share your DASHBOARD.** In **EDIT LAYOUT**, **EXPORT** writes the layout shown (SHIP or ON FOOT) in a file, to share it or

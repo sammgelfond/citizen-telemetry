@@ -13,9 +13,9 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.4.1, the map<br/><br/>MAP card<br/>Automatic connection<br/>Wanted blueprints"]
-    NEXT["🎯 <b>NEXT</b><br/>2.5.0<br/><br/>Fixes from your reports"]
-    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export and stats<br/>Checklists<br/>OBS, RGB lights<br/>Online backup and gallery"]
+    NOW["🧪 <b>NOW</b><br/>2.5.0<br/><br/>HUDs redrawn<br/>BRIDGE dashboard<br/>Ready-made alerts<br/>Stream card"]
+    NEXT["🎯 <b>NEXT</b><br/>2.6.0<br/><br/>Fixes from your reports"]
+    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>Checklists<br/>HUDs in OBS, RGB lights<br/>Online backup and gallery"]
 
     NOW --> NEXT --> LATER
 
@@ -34,10 +34,15 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.4.1
+## 🧪 Now: 2.5.0
 
-A map of where you are, and an app that connects by itself ([what changed](CHANGELOG.md)). Your reports count most on these parts:
+HUDs redrawn, a second dashboard and alerts in one click ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
+- [ ] **HUDS**: the seven new HUDs in play, and HUDs that stay over the game.
+- [ ] **BRIDGE**, the second dashboard: above all its NOW card, in a fight and at landing.
+- [ ] **Ready-made alerts**: TOUCHDOWN, FUEL LOW and OXYGEN LOW at the right moment.
+- [ ] **LOGBOOK STATS** with your own sessions.
+- [ ] **STREAM CARD** in OBS: the card, its banners, and the summary at the end.
 - [ ] **MAP card**: your place and your jumps in Stanton, Pyro and Nyx, your pin following a jump to its end, the flag of a mission, distances, and both styles.
 - [ ] **Sharing a DASHBOARD layout** ([#10](../../issues/10)): EXPORT and IMPORT… in EDIT LAYOUT.
 - [ ] **Automatic connection**: the app opened before or after the game, and the game restarted.
@@ -59,17 +64,15 @@ A map of where you are, and an app that connects by itself ([what changed](CHANG
 - [ ] **LOGBOOK** with your own past sessions: restarts joined, the blueprints you received and those still to get, aUEC won or spent, and the summary when you quit the game.
 - [ ] **Cockpit buttons on a double-tap bind**, and **ground vehicles** such as the Ursa.
 
-## 🎯 Next: 2.5.0
+## 🎯 Next: 2.6.0
 
-- [ ] Fix what the 2.4 testing turns up.
-- [ ] **STREAM CARD**: your ship, its shields, speed and fuel in a corner of your stream, as a browser source for OBS.
+- [ ] Fix what the 2.5 testing turns up.
 
 ## 💡 Later
 
 | Idea | What it does |
 | --- | --- |
 | **LOGBOOK export** | Save all your sessions to a file. Copying one session for Discord is in 2.1.0. |
-| **LOGBOOK stats** | Hours played per week, the ships you fly most, missions completed and failed by type. |
 | **Phone vibration** | A short buzz when you press a cockpit button on the phone, with a switch to turn it off. |
 | **Flight charts** | Curves of a recorded flight (speed, fuel, quantum jumps), read from RECORD TELEMETRY files. |
 | **Checklists** | A checklist card (take-off, landing…) whose lines tick themselves from the telemetry. |

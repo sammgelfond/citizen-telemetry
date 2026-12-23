@@ -324,7 +324,12 @@ PICTURES = {
     "sound-alert-rule": ("alerts", 900, ["Edit Gear down"], ".editor"),
     "huds": ("huds", 1290, ["Add the COMBAT HUD", "Add the LANDING HUD", "Add the MISSION HUD", TICK], None),
     "logbook": ("logbook", 1100, ["Marauder · Gladiator"], None),
+    "logbook-stats": ("logbook", 900, ["STATS"], None),
+    # The last one: the style chosen stays.
+    "dashboard-bridge": ("dashboard", 900, ["STYLE", "BRIDGE"], None),
 }
+# SCALE=1.5 for the site's pictures: sharper, the same page.
+SCALE = float(os.environ.get("SCALE", "1"))
 
 
 async def shoot(url: str, work: Path, names: list[str]) -> None:
@@ -343,7 +348,7 @@ async def shoot(url: str, work: Path, names: list[str]) -> None:
                 target = await new_tab(web)
                 async with web.ws_connect(target["webSocketDebuggerUrl"], max_msg_size=0) as socket:
                     page = Page(socket)
-                    await page.send("Emulation.setDeviceMetricsOverride", width=WIDTH, height=height, deviceScaleFactor=1, mobile=False)
+                    await page.send("Emulation.setDeviceMetricsOverride", width=WIDTH, height=height, deviceScaleFactor=SCALE, mobile=False)
                     await page.send("Emulation.setScrollbarsHidden", hidden=True)
                     await page.send("Page.navigate", url=f"{url}/#{tab}")
                     await asyncio.sleep(5)
