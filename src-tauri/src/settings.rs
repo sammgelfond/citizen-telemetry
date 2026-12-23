@@ -16,15 +16,15 @@ const GRID_VERSION: i64 = 1;
 const LAYOUT_FORMAT: &str = "citizen-telemetry-dashboard-layout";
 
 /// Every dashboard card.
-pub const CARDS: [&str; 24] = [
+pub const CARDS: [&str; 29] = [
     "flight", "ship", "shields", "landing_gear", "fuel", "power", "weapons", "vitals", "environment", "flight_settings",
     "events", "missions", "foot_status", "force_feedback", "turret", "other", "ship_shields", "systems", "session",
-    "speed", "ground", "g_force", "heading", "map",
+    "speed", "ground", "g_force", "heading", "map", "flight_band", "now", "systems_power", "pilot_air", "body",
 ];
 /// Keep in step with FOOT_CARDS in web/src/dashboardViews.ts.
-const FOOT_CARDS: [&str; 7] = ["vitals", "environment", "events", "missions", "foot_status", "session", "map"];
+const FOOT_CARDS: [&str; 8] = ["vitals", "environment", "events", "missions", "foot_status", "session", "map", "body"];
 /// The second look of a card ("card:look"); the first one is not written. Keep in step with web/src/dashboardCards.ts.
-const LOOKS: [&str; 5] = ["flight:number", "ship_shields:ship", "fuel:bars", "vitals:bars", "map:near"];
+const LOOKS: [&str; 7] = ["flight:number", "ship_shields:ship", "ship_shields:strip", "weapons:compact", "fuel:bars", "vitals:bars", "map:near"];
 
 /// Built by tools/build_app.sh. A build made while working on the app never touches the player's settings, nor
 /// installs updates.
@@ -123,19 +123,41 @@ impl View {
         }
     }
 
-    fn path(self, folder: &Path) -> PathBuf {
-        folder.join(match self {
-            Self::Ship => "dashboard-grid.json",
-            Self::Foot => "dashboard-grid-foot.json",
+    fn path(self, folder: &Path, style: Style) -> PathBuf {
+        folder.join(match (style, self) {
+            (Style::Original, Self::Ship) => "dashboard-grid.json",
+            (Style::Original, Self::Foot) => "dashboard-grid-foot.json",
+            (Style::Bridge, Self::Ship) => "dashboard-bridge.json",
+            (Style::Bridge, Self::Foot) => "dashboard-bridge-foot.json",
         })
     }
 
     /// SAVE AS MINE.
-    fn mine(self, folder: &Path) -> PathBuf {
-        folder.join(match self {
-            Self::Ship => "dashboard-mine.json",
-            Self::Foot => "dashboard-mine-foot.json",
+    fn mine(self, folder: &Path, style: Style) -> PathBuf {
+        folder.join(match (style, self) {
+            (Style::Original, Self::Ship) => "dashboard-mine.json",
+            (Style::Original, Self::Foot) => "dashboard-mine-foot.json",
+            (Style::Bridge, Self::Ship) => "dashboard-bridge-mine.json",
+            (Style::Bridge, Self::Foot) => "dashboard-bridge-mine-foot.json",
         })
+    }
+}
+
+/// STYLE: each one keeps its own layouts, so that trying one never touches the other's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Style {
+    Original,
+    Bridge,
+}
+
+impl Style {
+    /// The names are DASHBOARD_STYLES in preferences.rs.
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "original" => Some(Self::Original),
+            "bridge" => Some(Self::Bridge),
+            _ => None,
+        }
     }
 }
 
@@ -185,18 +207,18 @@ fn read_grid(path: &Path, view: View) -> Result<Value, String> {
 
 /// `{"grid", "fit", "mine"}`: the saved layout and the player's own preset. `grid` is null when the player never
 /// saved one, `mine` too, or when its file cannot be read: it must not take the dashboard with it.
-pub fn load_grid(folder: &Path, view: View) -> Result<Value, String> {
-    let mut layout = read_grid(&view.path(folder), view)?;
+pub fn load_grid(folder: &Path, view: View, style: Style) -> Result<Value, String> {
+    let mut layout = read_grid(&view.path(folder, style), view)?;
     if layout.is_null() {
         layout = json!({"grid": null, "fit": false});
     }
-    layout["mine"] = read_grid(&view.mine(folder), view).unwrap_or_default();
+    layout["mine"] = read_grid(&view.mine(folder, style), view).unwrap_or_default();
     Ok(layout)
 }
 
 /// `grid` is validate_grid()'s. `fit` (FIT TO WINDOW): the rows share the height of the window.
-pub fn save_grid(folder: &Path, view: View, grid: &Value, fit: bool, mine: bool) -> io::Result<()> {
-    let path = if mine { view.mine(folder) } else { view.path(folder) };
+pub fn save_grid(folder: &Path, view: View, style: Style, grid: &Value, fit: bool, mine: bool) -> io::Result<()> {
+    let path = if mine { view.mine(folder, style) } else { view.path(folder, style) };
     write(&path, &json!({"version": GRID_VERSION, "cards": grid, "fit": fit}))
 }
 
@@ -231,21 +253,39 @@ mod tests {
     fn a_grid_is_kept_and_read_again() {
         let folder = test_folder();
         let nothing = json!({"grid": null, "fit": false, "mine": null});
-        assert_eq!(load_grid(&folder, View::Ship), Ok(nothing.clone()));
+        assert_eq!(load_grid(&folder, View::Ship, Style::Original), Ok(nothing.clone()));
         let grid = validate_grid(&json!([card("flight", 0, 0, 12, 5)]), View::Ship).unwrap();
         assert!(grid[0].get("other").is_none());
-        save_grid(&folder, View::Ship, &grid, false, false).unwrap();
-        assert_eq!(load_grid(&folder, View::Ship), Ok(json!({"grid": grid, "fit": false, "mine": null})));
-        assert_eq!(load_grid(&folder, View::Foot), Ok(nothing));
-        save_grid(&folder, View::Ship, &json!([]), true, true).unwrap();
+        save_grid(&folder, View::Ship, Style::Original, &grid, false, false).unwrap();
+        assert_eq!(load_grid(&folder, View::Ship, Style::Original), Ok(json!({"grid": grid, "fit": false, "mine": null})));
+        assert_eq!(load_grid(&folder, View::Foot, Style::Original), Ok(nothing));
+        save_grid(&folder, View::Ship, Style::Original, &json!([]), true, true).unwrap();
         let all = json!({"grid": grid, "fit": false, "mine": {"grid": [], "fit": true}});
-        assert_eq!(load_grid(&folder, View::Ship), Ok(all));
+        assert_eq!(load_grid(&folder, View::Ship, Style::Original), Ok(all));
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 2, "no temporary file left");
 
         // A layout of 2.0.0 has no "fit"; a broken preset does not take the dashboard with it.
-        write(&View::Ship.path(&folder), &json!({"version": 1, "cards": grid})).unwrap();
-        fs::write(View::Ship.mine(&folder), "{").unwrap();
-        assert_eq!(load_grid(&folder, View::Ship), Ok(json!({"grid": grid, "fit": false, "mine": null})));
+        write(&View::Ship.path(&folder, Style::Original), &json!({"version": 1, "cards": grid})).unwrap();
+        fs::write(View::Ship.mine(&folder, Style::Original), "{").unwrap();
+        assert_eq!(load_grid(&folder, View::Ship, Style::Original), Ok(json!({"grid": grid, "fit": false, "mine": null})));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn each_style_keeps_its_own_layouts() {
+        let folder = test_folder();
+        let grid = |id: &str| json!([{"id": id, "x": 0, "y": 0, "w": 12, "h": 5}]);
+        let all = [(View::Ship, Style::Original), (View::Ship, Style::Bridge), (View::Foot, Style::Original), (View::Foot, Style::Bridge)];
+        let cards = ["vitals", "map", "events", "body"];
+        for ((view, style), id) in all.into_iter().zip(cards) {
+            save_grid(&folder, view, style, &grid(id), true, false).unwrap();
+            save_grid(&folder, view, style, &grid(id), false, true).unwrap();
+        }
+        for ((view, style), id) in all.into_iter().zip(cards) {
+            let expected = json!({"grid": grid(id), "fit": true, "mine": {"grid": grid(id), "fit": false}});
+            assert_eq!(load_grid(&folder, view, style), Ok(expected));
+        }
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 8);
         fs::remove_dir_all(folder).unwrap();
     }
 

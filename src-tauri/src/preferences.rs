@@ -30,6 +30,8 @@ const THEMES: [&str; 8] = ["brass", "salvage", "frontline", "strike", "explorer"
 const TEXT_SIZES: [&str; 3] = ["normal", "large", "larger"];
 /// Keep in step with MAP_STYLES in web/src/mapStyle.ts (a test checks it).
 const MAP_STYLES: [&str; 2] = ["night", "starmap"];
+/// The DASHBOARD's STYLE. Keep in step with DASHBOARD_STYLES in web/src/dashboardStyle.ts (a test checks it).
+const DASHBOARD_STYLES: [&str; 2] = ["original", "bridge"];
 
 const DASHBOARD_AUTO: &str = "dashboard-views.json";
 const COCKPIT_AUTO: &str = "cockpit-auto.json";
@@ -37,10 +39,12 @@ const ANIMATIONS: &str = "animations.json";
 const THEME: &str = "app-theme.json";
 const TEXT_SIZE: &str = "text-size.json";
 const MAP_STYLE: &str = "map-style.json";
+const DASHBOARD_STYLE: &str = "dashboard-style.json";
 const WELCOME: &str = "welcome.json";
 const NEWS: &str = "whats-new.json";
 const SESSION_END: &str = "session-end.json";
 const WANTED_SOUND: &str = "wanted-sound.json";
+const ALERT_SOUNDS: &str = "alert-sounds.json";
 const TIPS_LEFT: &str = "tips.json";
 const KEY_CHECK: &str = "key-check.json";
 
@@ -57,6 +61,7 @@ pub struct Preferences {
     pub theme: &'static str,
     pub text_size: &'static str,
     pub map_style: &'static str,
+    pub dashboard_style: &'static str,
     pub welcome: bool,
     /// The version of the last WHAT'S NEW seen; None: the player comes from a version without it.
     pub news_seen: Option<String>,
@@ -68,6 +73,8 @@ pub struct Preferences {
     pub wanted: Vec<String>,
     /// A chime when an accepted mission can give one of them.
     pub wanted_sound: bool,
+    /// ALERTS & SOUNDS: SOUNDS ON; off, the app makes no sound by itself.
+    pub alert_sounds: bool,
 }
 
 impl Preferences {
@@ -84,12 +91,14 @@ impl Preferences {
             theme: saved(THEME)["theme"].as_str().and_then(|name| theme(if name == "starliner" { "crimson" } else { name })).unwrap_or(THEMES[0]),
             text_size: saved(TEXT_SIZE)["size"].as_str().and_then(text_size).unwrap_or(TEXT_SIZES[0]),
             map_style: saved(MAP_STYLE)["style"].as_str().and_then(map_style).unwrap_or(MAP_STYLES[0]),
+            dashboard_style: saved(DASHBOARD_STYLE)["style"].as_str().and_then(dashboard_style).unwrap_or(DASHBOARD_STYLES[0]),
             welcome: load_welcome(folder, new_player),
             news_seen: load_news(folder, new_player),
             session_end: on(SESSION_END, "enabled"),
             tips: load_tips(folder, new_player),
             wanted: rewards::load_wanted(folder),
             wanted_sound: on(WANTED_SOUND, "enabled"),
+            alert_sounds: on(ALERT_SOUNDS, "enabled"),
         }
     }
 }
@@ -104,6 +113,10 @@ fn text_size(name: &str) -> Option<&'static str> {
 
 fn map_style(name: &str) -> Option<&'static str> {
     MAP_STYLES.into_iter().find(|known| *known == name)
+}
+
+fn dashboard_style(name: &str) -> Option<&'static str> {
+    DASHBOARD_STYLES.into_iter().find(|known| *known == name)
 }
 
 /// No settings here yet.
@@ -166,10 +179,12 @@ pub fn routes() -> Router<Shared> {
         .route("/api/app-theme", post(set_theme))
         .route("/api/text-size", post(set_text_size))
         .route("/api/map-style", post(set_map_style))
+        .route("/api/dashboard-style", post(set_dashboard_style))
         .route("/api/welcome", post(set_welcome))
         .route("/api/whats-new", post(set_news_seen))
         .route("/api/session-end", post(set_session_end))
         .route("/api/wanted-sound", post(set_wanted_sound))
+        .route("/api/alert-sounds", post(set_alert_sounds))
         .route("/api/tips", post(set_tips))
         .route("/api/key-check", get(get_key_check).post(set_key_check))
         .route("/api/game-folder", get(get_game_folder).post(set_game_folder))
@@ -223,6 +238,10 @@ async fn set_session_end(State(app): State<Shared>, Body(body): Body) -> Respons
 
 async fn set_wanted_sound(State(app): State<Shared>, Body(body): Body) -> Response {
     set_flag(&app, &body, WANTED_SOUND, "enabled", |preferences, on| preferences.wanted_sound = on)
+}
+
+async fn set_alert_sounds(State(app): State<Shared>, Body(body): Body) -> Response {
+    set_flag(&app, &body, ALERT_SOUNDS, "enabled", |preferences, on| preferences.alert_sounds = on)
 }
 
 /// The tips still to show.
@@ -280,6 +299,17 @@ async fn set_map_style(State(app): State<Shared>, Body(body): Body) -> Response 
         return read_error(format!("Could not save the setting: {problem}"));
     }
     app.update(|live| live.preferences.map_style = style);
+    Json(json!({"style": style})).into_response()
+}
+
+async fn set_dashboard_style(State(app): State<Shared>, Body(body): Body) -> Response {
+    let Some(style) = body["style"].as_str().and_then(dashboard_style) else {
+        return error(StatusCode::BAD_REQUEST, "Unknown dashboard style.");
+    };
+    if let Err(problem) = settings::write(&app.folder.join(DASHBOARD_STYLE), &json!({"style": style})) {
+        return read_error(format!("Could not save the setting: {problem}"));
+    }
+    app.update(|live| live.preferences.dashboard_style = style);
     Json(json!({"style": style})).into_response()
 }
 
@@ -469,6 +499,12 @@ mod tests {
         assert_eq!(load().map_style, "night");
         settings::write(&folder.join(MAP_STYLE), &json!({"style": "starmap"})).unwrap();
         assert_eq!(load().map_style, "starmap");
+        assert_eq!(load().dashboard_style, "original");
+        settings::write(&folder.join(DASHBOARD_STYLE), &json!({"style": "nope"})).unwrap();
+        assert_eq!(load().dashboard_style, "original");
+        settings::write(&folder.join(DASHBOARD_STYLE), &json!({"style": "bridge"})).unwrap();
+        assert_eq!(load().dashboard_style, "bridge");
+        assert!(DASHBOARD_STYLES.iter().all(|name| settings::Style::named(name).is_some()));
         fs::remove_dir_all(folder).unwrap();
     }
 }

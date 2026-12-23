@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { cardProblem, worst } from "../src/cardProblems.ts";
-import { CARD_CATALOG, PRESETS, addedSize, cardsFor, cleanCard, LAYOUT_FORMAT, presetLayout, presetShown, readLayoutFile, sameLayout, shapeCard } from "../src/dashboardCards.ts";
+import { CARD_CATALOG, PRESETS, addedSize, cardsFor, cleanCard, LAYOUT_FORMAT, presetLayout, presetsFor, presetShown, readLayoutFile, sameLayout, shapeCard } from "../src/dashboardCards.ts";
 import { FOOT_CARDS } from "../src/dashboardViews.ts";
 import { clampItem, findFreeSpot, hasOverlap, isGridItem, placeItem, portraitGrid } from "../src/gridLayout.ts";
 import * as server from "./server.mjs";
@@ -16,8 +16,8 @@ test("the cards and their looks are the server's", () => {
 });
 
 test("the ready-made layouts hold: no overlap, no card too small, nothing out of its view", () => {
-  for (const view of ["ship", "foot"]) {
-    for (const [name, { grid }] of Object.entries(PRESETS[view])) {
+  for (const [style, view] of ["original", "bridge"].flatMap((style) => ["ship", "foot"].map((view) => [style, view]))) {
+    for (const [name, { grid }] of Object.entries(presetsFor(style)[view])) {
       assert.equal(hasOverlap(grid), false, name);
       for (const item of grid) {
         assert.ok(isGridItem(item) && cardsFor(view).includes(item.id), `${name} ${item.id}`);

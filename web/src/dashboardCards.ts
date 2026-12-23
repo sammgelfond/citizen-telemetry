@@ -1,5 +1,6 @@
 /** The DASHBOARD's cards (names, smallest sizes, looks) and its ready-made layouts. */
 
+import type { DashboardStyleId } from "./dashboardStyle";
 import type { DashboardView } from "./dashboardViews";
 import { FOOT_CARDS } from "./dashboardViews.ts";
 import { clampItem, hasOverlap, isGridItem, type GridItem, type GridLimits } from "./gridLayout.ts";
@@ -26,11 +27,11 @@ export const CARD_CATALOG: Readonly<Record<string, CardDefinition>> = {
   flight: { title: "FLIGHT & INSTRUMENTS", minW: 4, minH: 7, looks: [{ id: null, name: "DIAL" }, { id: "number", name: "NUMBER" }] },
   ship: { title: "SHIP & SYSTEMS", minW: 5, minH: 8 },
   shields: { title: "SHIELDS", minW: 3, minH: 6 },
-  ship_shields: { title: "SHIP & SHIELDS", minW: 2, minH: 7, size: { w: 4, h: 15 }, looks: [{ id: null, name: "SHIELDS" }, { id: "ship", name: "SHIP ONLY" }] },
+  ship_shields: { title: "SHIP & SHIELDS", minW: 2, minH: 7, size: { w: 4, h: 15 }, looks: [{ id: null, name: "SHIELDS" }, { id: "ship", name: "SHIP ONLY" }, { id: "strip", name: "NAME BELOW" }] },
   landing_gear: { title: "GEAR & VTOL", minW: 2, minH: 5 },
   fuel: { title: "FUEL", minW: 2, minH: 6, looks: [{ id: null, name: "COLUMNS" }, { id: "bars", name: "BARS" }] },
   power: { title: "POWER", minW: 2, minH: 6 },
-  weapons: { title: "WEAPONS", minW: 3, minH: 6 },
+  weapons: { title: "WEAPONS", minW: 3, minH: 6, looks: [{ id: null, name: "FULL" }, { id: "compact", name: "COMPACT" }] },
   vitals: { title: "PILOT STATUS", minW: 2, minH: 5, looks: [{ id: null, name: "RINGS" }, { id: "bars", name: "BARS" }] },
   environment: { title: "ENVIRONMENT", minW: 2, minH: 3 },
   flight_settings: { title: "FLIGHT SETTINGS", minW: 3, minH: 3 },
@@ -46,7 +47,12 @@ export const CARD_CATALOG: Readonly<Record<string, CardDefinition>> = {
   speed: { title: "SPEED", ...NUMBER },
   ground: { title: "GROUND", ...NUMBER },
   g_force: { title: "G-FORCE", ...NUMBER },
-  heading: { title: "HEADING", ...NUMBER }
+  heading: { title: "HEADING", ...NUMBER },
+  flight_band: { title: "FLIGHT", minW: 6, minH: 3, size: { w: 12, h: 4 } },
+  now: { title: "NOW", minW: 2, minH: 6, size: { w: 3, h: 8 } },
+  systems_power: { title: "SYSTEMS & POWER", minW: 3, minH: 5, size: { w: 5, h: 7 } },
+  pilot_air: { title: "PILOT & AIR", minW: 3, minH: 6, size: { w: 4, h: 8 } },
+  body: { title: "YOU", minW: 3, minH: 9, size: { w: 5, h: 15 } }
 };
 
 /** A layout as it is saved: the cards, and whether their rows share the height of the window (FIT TO WINDOW). */
@@ -127,10 +133,43 @@ export const PRESETS: Readonly<Record<DashboardView, Readonly<Record<string, Lay
   }
 };
 
+/** BRIDGE's (STYLE): the flight in a band, what matters now, the ship in the middle. */
+const BRIDGE_PRESETS: typeof PRESETS = {
+  ship: {
+    STANDARD: {
+      fit: true,
+      grid: cards(
+        ["flight_band", 0, 0, 12, 4],
+        ["now", 0, 4, 3, 7],
+        ["map", 0, 11, 3, 7],
+        ["ship_shields", 3, 4, 5, 14, "strip"],
+        ["weapons", 8, 4, 4, 7, "compact"],
+        ["pilot_air", 8, 11, 4, 7],
+        ["systems_power", 0, 18, 4, 6],
+        ["landing_gear", 4, 18, 2, 6],
+        ["fuel", 6, 18, 2, 6],
+        ["missions", 8, 18, 2, 6],
+        ["session", 10, 18, 2, 6]
+      )
+    }
+  },
+  foot: {
+    STANDARD: {
+      fit: true,
+      grid: cards(["body", 0, 0, 5, 15], ["map", 5, 0, 7, 15], ["environment", 0, 15, 4, 7], ["missions", 4, 15, 4, 7], ["events", 8, 15, 4, 7])
+    }
+  }
+};
+
+/** The ready-made layouts a style offers, STANDARD first. */
+export function presetsFor(style: DashboardStyleId): typeof PRESETS {
+  return style === "bridge" ? BRIDGE_PRESETS : PRESETS;
+}
+
 const copy = ({ grid, fit }: Layout): Layout => ({ grid: grid.map((item) => ({ ...item })), fit });
 
-export function presetLayout(view: DashboardView, name = "STANDARD"): Layout {
-  return copy(PRESETS[view][name]);
+export function presetLayout(view: DashboardView, name = "STANDARD", style: DashboardStyleId = "original"): Layout {
+  return copy(presetsFor(style)[view][name]);
 }
 
 /** Cards a view may show: every card on SHIP, FOOT_CARDS on ON FOOT. */
@@ -156,9 +195,10 @@ export function sameLayout(left: Layout, right: Layout): boolean {
 }
 
 /** The preset shown now (MINE is the player's own), or null once the player changed something. */
-export function presetShown(view: DashboardView, shown: Layout, mine: Layout | null): string | null {
+export function presetShown(view: DashboardView, shown: Layout, mine: Layout | null, style: DashboardStyleId = "original"): string | null {
   if (mine && sameLayout(shown, mine)) return "MINE";
-  return Object.keys(PRESETS[view]).find((name) => sameLayout(shown, PRESETS[view][name])) ?? null;
+  const presets = presetsFor(style)[view];
+  return Object.keys(presets).find((name) => sameLayout(shown, presets[name])) ?? null;
 }
 
 /** Looks and titles a card can have; anything else in a saved card is left out. */

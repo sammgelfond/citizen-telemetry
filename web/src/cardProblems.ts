@@ -34,9 +34,14 @@ function hull(values: Values): Problem {
   return health !== null && health > 0 ? ofLevel(percent(health)) : null;
 }
 
-/** Shields that are off (in NAV, or without power) are not a problem. */
-function shields(values: Values, eachFace = true): Problem {
-  if (values[MASTER_MODE] === "VEHICLE_MASTER_MODE_NAVIGATION" || values[SHIELD_POWER] === false) return null;
+/** NAV turns the shields off, and so does a generator without power. */
+export function shieldsOff(values: Values): boolean {
+  return values[MASTER_MODE] === "VEHICLE_MASTER_MODE_NAVIGATION" || values[SHIELD_POWER] === false;
+}
+
+/** Shields that are off are not a problem. */
+export function shieldsProblem(values: Values, eachFace = true): Problem {
+  if (shieldsOff(values)) return null;
   const faces = eachFace ? shieldFaces(values) : [];
   return worst(...(faces.length ? faces : [shieldPercent(values["vehicle.state.shields.level"])]).map(ofLevel));
 }
@@ -70,18 +75,18 @@ function pilot(values: Values): Problem {
 }
 
 /**
- * WEAPONS says it itself (`weapons`): only its card knows how many decoys this ship had. SHIP & SHIELDS without its
+ * NOW is judged by `nowProblem()` (now.ts). WEAPONS says it itself (`weapons`): only its card knows how many decoys this ship had. SHIP & SHIELDS without its
  * ring (`look`) is judged on the whole shield, the only one it shows.
  */
 export function cardProblem(card: string, values: Values, weapons: Problem = null, look: string | null = null): Problem {
-  if (card === "flight") return worst(gForce(values), boost(values));
+  if (card === "flight" || card === "flight_band") return worst(gForce(values), boost(values));
   if (card === "g_force") return gForce(values);
-  if (card === "ship") return worst(hull(values), shields(values), systems(values));
-  if (card === "ship_shields") return worst(hull(values), shields(values, look !== "ship"));
-  if (card === "shields") return shields(values);
+  if (card === "ship") return worst(hull(values), shieldsProblem(values), systems(values));
+  if (card === "ship_shields") return worst(hull(values), shieldsProblem(values, look !== "ship"));
+  if (card === "shields") return shieldsProblem(values);
   if (card === "fuel") return worst(below(percent(values[HYDROGEN_PATH]), 25, 10), below(percent(values[QUANTUM_PATH]), 15, 5));
-  if (card === "systems") return systems(values);
-  if (card === "vitals" || card === "foot_status") return pilot(values);
+  if (card === "systems" || card === "systems_power") return systems(values);
+  if (["vitals", "foot_status", "pilot_air", "body"].includes(card)) return pilot(values);
   if (card === "weapons") return weapons;
   return null;
 }

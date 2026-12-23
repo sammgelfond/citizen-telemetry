@@ -4,6 +4,7 @@
   import { gameName, type ItemNames } from "./weapons";
   import { roleLine, specsFor, specsLine, type ShipSpecs } from "./shipSpecs";
   import ShipHolo from "./visuals/ShipHolo.svelte";
+  import { shieldsOff } from "./cardProblems";
   import VehicleSilhouette from "./visuals/VehicleSilhouette.svelte";
 
   /**
@@ -28,7 +29,7 @@
     /** The game's own ship names, when the PC app has read them. */
     names?: ItemNames;
     specs?: ShipSpecs | null;
-    /** "ship": no ring, the ship takes its place. */
+    /** "ship": no ring, the ship takes its place. "strip": the name and the bars in one line under the drawing. */
     look?: string | null;
     format: (value: string | number | boolean | null | undefined) => string;
   } = $props();
@@ -67,6 +68,10 @@
   let failedImage = $state<string | null>(null);
   const showImage = $derived(image !== null && failedImage !== image);
 
+  // NAV turns the shields off: an empty ring is then no alarm.
+  const off = $derived(look === "strip" && shieldsOff(values));
+  const toneOf = (level: number | null) => (off && level === 0 ? "none" : levelTone(level));
+
   const text = (value: number | null) => (value === null ? "—" : `${Math.round(value)}%`);
 </script>
 
@@ -74,12 +79,12 @@
   <div class="bar">
     <span>{label}</span>
     <div class="track"><i class={`tone-${levelTone(level)}`} style={`width:${level ?? 0}%`}></i></div>
-    <b class={`tone-${levelTone(level)}`}>{text(level)}</b>
+    <b class={`tone-${toneOf(level)}`}>{text(level)}</b>
   </div>
 {/snippet}
 
 <div class="ship-shields">
-  <div class="layout">
+  <div class="layout" class:strip={look === "strip"}>
     <div class="stage">
       <div class="drawing" role="img" aria-label={`${name}, shields ${text(shields)}, hull ${text(hull)}`}>
         {#if showImage && image}
@@ -106,7 +111,7 @@
             {#if level}
               <circle class={`tone-${levelTone(level)}`} cx={CENTRE} cy={CENTRE} r={RING} pathLength="360" stroke-dasharray={`${left.span} 360`} transform={`rotate(${left.start - 90} ${CENTRE} ${CENTRE})`} />
             {/if}
-            <text class={`tone-${levelTone(level)}`} x={labels[arc.index].x} y={labels[arc.index].y + 6}>{text(level)}</text>
+            <text class={`tone-${toneOf(level)}`} x={labels[arc.index].x} y={labels[arc.index].y + 6}>{text(level)}</text>
           {/each}
         </svg>
         {/if}
@@ -310,6 +315,79 @@
     color: var(--error);
   }
 
+  /* One line under the drawing: the name over its maker, then the two bars. */
+  .strip {
+    gap: 6px;
+  }
+
+  .strip .identity {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 1px 20px;
+    padding-top: 8px;
+    border-top: 1px solid var(--edge);
+    text-align: left;
+  }
+
+  .strip .identity > :is(strong, .more) {
+    grid-column: 1;
+  }
+
+  .strip .most {
+    display: none;
+  }
+
+  .strip .bar {
+    grid-template-columns: auto minmax(0, 1fr) 3.4rem;
+    grid-row: 1 / span 2;
+  }
+
+  /* Their columns are said: left to the grid, the bars took the name's. */
+  .strip .bar:nth-last-child(2) {
+    grid-column: 2;
+  }
+
+  .strip .bar:last-child {
+    grid-column: 3;
+  }
+
+  .strip .bar > b {
+    font: 700 1.15rem var(--font-ui);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .strip .track {
+    height: 8px;
+  }
+
+  @container ship-shields (max-width: 520px) {
+    .strip .identity {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .strip .identity > :is(strong, .more) {
+      grid-column: 1 / -1;
+    }
+
+    .strip .bar {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-row: 3;
+    }
+
+    .strip .bar:nth-last-child(2) {
+      grid-column: 1;
+    }
+
+    .strip .bar:last-child {
+      grid-column: 2;
+    }
+
+    .strip .bar .track {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+  }
+
   .credit {
     position: absolute;
     top: 0;
@@ -344,17 +422,17 @@
 
   /* Wide: the text goes beside the drawing, with room for everything again. */
   @container ship-shields (min-aspect-ratio: 7/5) and (min-width: 380px) {
-    .layout {
+    .layout:not(.strip) {
       flex-direction: row;
       align-items: center;
       gap: 18px;
     }
 
-    .stage {
+    .layout:not(.strip) .stage {
       height: 100%;
     }
 
-    .identity {
+    .layout:not(.strip) .identity {
       flex: 0 1 44%;
       gap: 7px;
       text-align: left;
@@ -365,7 +443,7 @@
     }
 
     .more,
-    .most {
+    .layout:not(.strip) .most {
       display: block;
     }
 

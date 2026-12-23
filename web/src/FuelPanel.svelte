@@ -9,7 +9,8 @@
     live,
     estimate,
     specs = null,
-    look = null
+    look = null,
+    footer = true
   }: {
     values: Record<string, unknown>;
     /** The stream is live (not standby). */
@@ -19,6 +20,8 @@
     specs?: ShipSpecs | null;
     /** "bars": lying bars instead of the tubes. */
     look?: string | null;
+    /** The line under the tubes: only says LIVE or STANDBY. */
+    footer?: boolean;
   } = $props();
 
   const capacity = (path: string) => (path === HYDROGEN_PATH ? specs?.hydrogen ?? null : path === QUANTUM_PATH ? specs?.quantum ?? null : null);
@@ -57,5 +60,5 @@
     </div>
   {/each}
 </div>
-<div class="fuel-footer"><span>FUEL RESERVES</span><i></i><strong>{live ? "LIVE" : "STANDBY"}</strong></div>
+{#if footer}<div class="fuel-footer"><span>FUEL RESERVES</span><i></i><strong>{live ? "LIVE" : "STANDBY"}</strong></div>{/if}
 {/if}

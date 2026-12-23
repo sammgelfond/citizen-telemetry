@@ -10,6 +10,7 @@
   import { APP_THEMES, type AppTheme } from "./appThemes";
   import { updateStatusText, type UpdateState } from "./updates";
   import { telemetrySchemaText, type TelemetrySchemaState } from "./telemetrySchema";
+  import { DASHBOARD_STYLES, type DashboardStyleId } from "./dashboardStyle";
   import { MAP_STYLES, mapStyle, type MapStyleId } from "./mapStyle";
   import { TEXT_SIZES, type TextSizeId } from "./textSize";
   import { SETTINGS_SECTIONS, sectionBadge, stepSection } from "./settingsSections";
@@ -41,6 +42,8 @@
     textSizeId,
     ontextsize,
     onmapstyle,
+    dashboardStyle,
+    ondashboardstyle,
     animations,
     onanimations,
     sessionEnd,
@@ -85,6 +88,8 @@
     textSizeId: TextSizeId;
     ontextsize: (id: TextSizeId) => void;
     onmapstyle: (id: MapStyleId) => void;
+    dashboardStyle: DashboardStyleId;
+    ondashboardstyle: (id: DashboardStyleId) => void;
     /** ANIMATIONS: panels, tabs, the cards powering up and flashing on game events. */
     animations: boolean;
     onanimations: (enabled: boolean) => void;
@@ -547,6 +552,18 @@
             <span class="choice" role="radiogroup" aria-label="Text size">
               {#each TEXT_SIZES as size (size.id)}
                 <button role="radio" aria-checked={size.id === textSizeId} class:active={size.id === textSizeId} onclick={() => ontextsize(size.id)}>{size.label}</button>
+              {/each}
+            </span>
+          </div>
+
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-name">Dashboard style</span>
+              <span class="setting-hint">BRIDGE has the flight in a band on top and a card that follows the moment. Each style keeps its own layout: yours stays as it is. A phone always shows ORIGINAL.</span>
+            </div>
+            <span class="choice" role="radiogroup" aria-label="Dashboard style">
+              {#each DASHBOARD_STYLES as style (style.id)}
+                <button role="radio" aria-checked={style.id === dashboardStyle} class:active={style.id === dashboardStyle} onclick={() => ondashboardstyle(style.id)}>{style.label}</button>
               {/each}
             </span>
           </div>

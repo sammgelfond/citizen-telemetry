@@ -11,22 +11,19 @@
     replaceSoundAlerts,
     saveSoundAlert,
     isMyVoiceLines,
-    VOICES_TOOL_URL,
     soundName,
     voiceLine,
     type MyVoiceLine,
     voiceUrl,
     type VoiceChoice,
-    SOUND_ALERTS,
     type SoundAlertId,
-    type SoundAlertSourceType,
     type StoredSoundAlert,
-    type TelemetryValueKind,
-    type ThresholdOperator
+    type TelemetryValueKind
   } from "./soundAlerts";
   import { createShieldWatch } from "./shieldWatch";
   import { createVoicePlayer } from "./voicePlayer";
-  import VoicePicker from "./VoicePicker.svelte";
+  import AlertsTab from "./AlertsTab.svelte";
+  import { telemetryUnit, type AlertField } from "./alertRules";
   import {
     GRID_COLUMNS,
     bottomRow,
@@ -42,7 +39,7 @@
   import {
     CARD_CATALOG,
     CLASSIC_GRID,
-    PRESETS,
+    presetsFor,
     addedSize,
     cardsFor,
     cleanCard,
@@ -75,6 +72,14 @@
   import { RECAPS, unseenRecaps, type Recap } from "./whatsNew";
   import WhatsNewScreen from "./WhatsNewScreen.svelte";
   import { applyAppTheme, appTheme, DEFAULT_APP_THEME } from "./appThemes";
+  import { DASHBOARD_STYLES, dashboardStyleOf, storedDashboardStyle, storeDashboardStyle, type DashboardStyleId } from "./dashboardStyle";
+  import { cardStatus, type CardStatus } from "./cardStatus";
+  import { nowProblem } from "./now";
+  import FlightBand from "./FlightBand.svelte";
+  import NowPanel from "./NowPanel.svelte";
+  import SystemsPowerPanel from "./SystemsPowerPanel.svelte";
+  import PilotAirPanel from "./PilotAirPanel.svelte";
+  import BodyPanel from "./BodyPanel.svelte";
   import { mapStyle, mapStyleOf, type MapStyleId } from "./mapStyle";
   import { applyTextSize, textSize, type TextSizeId } from "./textSize";
   import { cardFlashes, motionMode, type CardFlash, type FlashTone } from "./motion";
@@ -161,15 +166,7 @@
     columnStep: number;
     rowStep: number;
   };
-  type TelemetryField = {
-    path: string;
-    label: string;
-    unit: string;
-    kind: TelemetryValueKind;
-  };
-  type AlertSourceOption =
-    | { id: string; label: string; kind: "field"; field: TelemetryField }
-    | { id: string; label: string; kind: "event"; sourceType: Exclude<SoundAlertSourceType, "field"> };
+  type TelemetryField = AlertField;
 
   /** Grid geometry: 12 columns, rows of GRID_ROW_HEIGHT px separated by GRID_GAP px. */
   const GRID_ROW_HEIGHT = 24;
@@ -203,7 +200,7 @@
   };
 
   /** Cards whose content spreads over the height they are given (.card-body.fill). */
-  const FILLING_CARDS = new Set(["flight", "fuel", "power", "vitals", "environment", "systems"]);
+  const FILLING_CARDS = new Set(["flight_band", "now", "systems_power", "pilot_air", "body", "flight", "fuel", "power", "vitals", "environment", "systems"]);
   const VISUAL_CARDS = new Set(["flight", "shields", "landing_gear", "vitals"]);
 
   const KNOWN_NUMERIC_FIELDS = [
@@ -327,18 +324,6 @@
     "actor.state.seat_name"
   ];
 
-  const EVENT_ALERT_SOURCES: {
-    id: string;
-    label: string;
-    sourceType: Exclude<SoundAlertSourceType, "field">;
-  }[] = [
-    { id: "preset:gear_deployed", label: "Landing gear · Deployed", sourceType: "gear_deployed" },
-    { id: "preset:gear_retracted", label: "Landing gear · Retracted", sourceType: "gear_retracted" },
-    { id: "preset:proximity_warning", label: "Proximity warning", sourceType: "proximity_warning" },
-    { id: "preset:major_system_alert", label: "Major system warning", sourceType: "major_system_alert" },
-    { id: "preset:pilot_death", label: "Pilot death", sourceType: "pilot_death" }
-  ];
-
   const FIELD_LABELS: Record<string, string> = {
     active: "Active",
     altitude: "Altitude",
@@ -401,9 +386,13 @@
   let values: TelemetryValues = {};
   const fuelTracker = new FuelTracker();
   let fuelEstimate: FuelEstimate = fuelTracker.estimate();
+  /** STYLE: which of the two dashboards; it changes only once its layouts are here. A phone keeps ORIGINAL. */
+  let dashboardStyle: DashboardStyleId = storedDashboardStyle();
+  let wantedStyle = dashboardStyle;
+  let dashboardStyleSaving = 0;
   /** SHIP or ON FOOT. `grid` and `fit` are always the shown view's layout; `layouts` keeps both. */
   let dashboardView: DashboardView = "ship";
-  let layouts: Record<DashboardView, Layout> = { ship: presetLayout("ship"), foot: presetLayout("foot") };
+  let layouts: Record<DashboardView, Layout> = standardLayouts(dashboardStyle);
   let grid: GridItem[] = layouts.ship.grid;
   /** FIT TO WINDOW: the rows share the height of the window. */
   let fit = layouts.ship.fit;
@@ -500,6 +489,9 @@
   let wantedBlueprints: string[] = [];
   let wantedSound = true;
   let wantedSoundSaving = 0;
+  // SOUNDS OFF: no alert nor chime plays by itself.
+  let soundsOn = true;
+  let soundsOnSaving = 0;
   /** The missions just accepted that can give a wanted blueprint, until closed or ended, and the wanted ones just
    * received, until closed; then all those looked at. */
   let wantedStrips: WantedNews[] = [];
@@ -553,16 +545,10 @@
   let soundSync: Promise<void> = Promise.resolve();
   let soundStatus = "LOADING SAVED ALERTS…";
   let soundStatusTone = "muted";
-  let soundProfileName = "Star Citizen Alerts";
   let soundProfiles: SoundProfileSummary[] = [];
   let selectedSoundProfileId = "";
   let savingSoundProfile = false;
   let loadingSoundProfile = false;
-  let customRuleName = "G-force alert";
-  let customRuleSourceId = "field:vehicle.state.flight.instruments.g_meter.current";
-  let customRuleOperator: ThresholdOperator = "above";
-  let customRuleThreshold = 1;
-  let customRuleExpectedValue = "";
   let frameCount = 0;
   let socket: WebSocket | null = null;
   let socketConnected = false;
@@ -572,6 +558,14 @@
   const voicePlayer = createVoicePlayer((message) => setSoundStatus(`COULD NOT PLAY VOICE · ${message}`, true));
   const repeatTimers = new Map<SoundAlertId, number>();
   let activeRepeatAlertIds = new Set<SoundAlertId>();
+  // When each alert last played by itself. Only the main window plays them: it tells the page open in its own window.
+  let alertsPlayed: Record<SoundAlertId, number> = {};
+  const playedChannel = new BroadcastChannel("alerts-played");
+  playedChannel.onmessage = ({ data }) => {
+    if (detachedView) {
+      if (data !== "ask") alertsPlayed = data;
+    } else if (data === "ask") playedChannel.postMessage(alertsPlayed);
+  };
   // NAV mode turns the shields off: the low-shield alerts wait.
   const shieldWatch = createShieldWatch();
 
@@ -588,11 +582,16 @@
   // FULL SCREEN always fills the screen.
   $: fitted = fit && !dashboardFull && gridInteraction === null;
   $: gridRows = Math.max(1, bottomRow(shownGrid) + (editLayout && !fitted ? EDIT_SPARE_ROWS : 0));
-  $: shownPreset = presetShown(dashboardView, { grid, fit }, mine[dashboardView]);
+  $: shownPreset = presetShown(dashboardView, { grid, fit }, mine[dashboardView], dashboardStyle);
   $: problems =
     statusTone === "good" && !editLayout
-      ? new Map(shownGrid.map((item) => [item.id, cardProblem(item.id, values, weaponsProblem, item.look)]))
+      ? new Map(shownGrid.map((item) => [item.id, item.id === "now" ? nowProblem(values) : cardProblem(item.id, values, weaponsProblem, item.look)]))
       : new Map<string, Problem>();
+  // BRIDGE says in a card's title how it stands.
+  $: statuses =
+    statusTone === "good" && !editLayout && dashboardStyle === "bridge"
+      ? new Map(shownGrid.map((item) => [item.id, cardStatus(item.id, values, { missions, injuries, fuel: fuelEstimate, here, now: Date.now() })]))
+      : new Map<string, CardStatus | null>();
   $: fieldCount = Object.keys(values).length;
   // From the game's `game` frame (PTU and later): nothing in LIVE.
   $: gameChip = gameStatus(values);
@@ -606,11 +605,6 @@
   let telemetryFields: TelemetryField[] = [];
   let telemetryFieldsKey = "";
   $: refreshTelemetryFields(values, customSoundRules);
-  $: alertSourceOptions = getAlertSourceOptions(telemetryFields);
-  $: selectedRuleSource = alertSourceOptions.find((source) => source.id === customRuleSourceId);
-  // Same categories as the cockpit picker: warnings, gear, shields, ship, flight, weapons, pilot…
-  // The search box matches the name and the field path. The labels show the live values,
-  // so the groups are built only while the ALERTS tab is shown.
   $: alertsShown = activeTab === "alerts" && !shownTabDetached;
   // MY LINES (Citizen Telemetry Voices writes them): read again each time ALERTS & SOUNDS shows,
   // and when the window comes back to the front (the player may have just made one).
@@ -625,7 +619,6 @@
       // The list stays as it was; a chosen line still plays.
     }
   }
-  $: alertSourceGroups = alertsShown ? getAlertSourceGroups(telemetryFields, values) : [];
   // The hidden cockpit stays mounted (unsaved edits) but does not follow the stream.
   $: cockpitShown = activeTab === "cockpit" && !shownTabDetached;
   let cockpitValues: TelemetryValues = {};
@@ -641,7 +634,6 @@
     void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs, here, socialStatus];
     cockpitCardData = cardDataNow();
   }
-  $: legacySoundAlerts = SOUND_ALERTS.filter((alert) => hasSound(savedSounds[alert.id]));
 
   async function detectClientMode(): Promise<ClientMode> {
     // On the PC a failure can only mean the app is closing; a phone keeps asking until it gets an answer.
@@ -662,6 +654,7 @@
     if (clientMode === "pair") return;
     if (clientMode === "phone") {
       // A phone shows the dashboard and the cockpit buttons; everything else stays on the PC.
+      wantedStyle = "original";
       activeTab = location.hash === "#dashboard" ? "dashboard" : location.hash === "#logbook" ? "logbook" : "cockpit";
       void loadGrid();
       connectSocket();
@@ -680,6 +673,7 @@
       void loadSavedSounds();
       void refreshSoundProfiles();
     }
+    if (detachedView === "alerts") playedChannel.postMessage("ask");
     connectSocket();
   }
 
@@ -703,6 +697,7 @@
       stopAllRepeatingSounds();
       socket?.close();
       stopPlayingSounds();
+      playedChannel.close();
     };
   });
 
@@ -1025,12 +1020,14 @@
         const nextValues = isTelemetryValues(message.values) ? message.values : {};
         const nextFrameCount = typeof message.frameCount === "number" ? message.frameCount : frameCount;
         const nextStatusTone = typeof message.statusTone === "string" ? message.statusTone : statusTone;
+        // Before the alerts: the first message already says whether they may play.
+        if (soundsOnSaving === 0) showSoundsOn(message.alertSounds !== false);
         // Alert sounds only play from the main window on the PC, never twice.
         if (detachedView || isPhone) {
           // no alert playback here
         } else if (nextStatusTone === "good" && nextFrameCount > frameCount) {
           shieldWatch.update(nextValues);
-          if (!loadingSoundProfile) {
+          if (soundsOn && !loadingSoundProfile) {
             const soundRules = Object.values(savedSounds);
             updateRepeatingAlerts(nextValues, soundRules);
             for (const alertId of detectSoundAlerts(values, nextValues, soundRules)) {
@@ -1039,7 +1036,7 @@
                 sound?.enabled &&
                 !shieldWatch.quiet(sound) &&
                 !(sound.repeat && isSoundAlertConditionActive(nextValues, sound))
-              ) playSound(alertId);
+              ) soundAlert(alertId);
             }
           }
         } else if (nextStatusTone !== "good") {
@@ -1107,6 +1104,7 @@
         if (animationsSaving === 0 && typeof message.animations === "boolean" && message.animations !== animationsEnabled) showAnimations(message.animations);
         if (!isPhone && textSizeSaving === 0 && textSize(message.textSize) !== textSizeId) showTextSize(textSize(message.textSize));
         if (mapStyleSaving === 0) mapStyle.set(mapStyleOf(message.mapStyle));
+        if (!isPhone && dashboardStyleSaving === 0) showDashboardStyle(dashboardStyleOf(message.dashboardStyle));
         if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
         shipImagesCleared = typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0;
         // Unchanged objects are kept, so what depends on them is not redrawn 20 times a second.
@@ -1207,7 +1205,7 @@
       return;
     }
     const soundCount = sounds.filter(hasSound).length;
-    setSoundStatus(soundCount ? `${soundCount} CUSTOM SOUND(S) LOADED` : "NO CUSTOM SOUNDS ASSIGNED");
+    setSoundStatus(soundCount ? `${soundCount} ${soundCount === 1 ? "ALERT" : "ALERTS"} LOADED` : "");
   }
 
   function queueSoundSync(): void {
@@ -1297,44 +1295,20 @@
     }
   }
 
-  function selectSoundProfile(event: Event): void {
-    const input = event.currentTarget;
-    if (!(input instanceof HTMLSelectElement)) return;
-    selectedSoundProfileId = input.value;
-    const selected = soundProfiles.find((profile) => profile.id === selectedSoundProfileId);
-    if (selected) soundProfileName = selected.name;
-  }
-
-  function setSoundVolume(alertId: SoundAlertId, event: Event): void {
-    const input = event.currentTarget;
-    if (!(input instanceof HTMLInputElement)) return;
-    const sound = savedSounds[alertId];
-    if (!sound) return;
-    const rawVolume = Number(input.value);
-    if (!Number.isFinite(rawVolume)) return;
-    const volume = Math.max(0, Math.min(100, Math.round(rawVolume)));
-    const updated = { ...sound, volume };
-    savedSounds = { ...savedSounds, [alertId]: updated };
-    void storeSound(updated)
-      .then(() => setSoundStatus(`VOLUME SAVED · ${sound.label ?? (soundName(sound, myVoiceLines) || alertId)} · ${volume}%`))
-      .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE VOLUME · ${String(error)}`, true));
-  }
-
-  async function saveSoundProfile(): Promise<void> {
+  /** With a name: a new profile. Without: over the one chosen. */
+  async function saveSoundProfile(newName?: string): Promise<void> {
+    const chosen = soundProfiles.find((profile) => profile.id === selectedSoundProfileId);
+    const name = newName ?? chosen?.name;
+    if (!name) return;
     try {
-      if (
-        selectedSoundProfileId &&
-        !window.confirm(`Update the saved profile "${soundProfileName.trim()}"?`)
-      ) {
-        return;
-      }
+      if (newName === undefined && !window.confirm(`Update the saved profile "${name}"?`)) return;
       savingSoundProfile = true;
-      const profile = await createSoundProfileData(soundProfileName, Object.values(savedSounds));
+      const profile = await createSoundProfileData(name, Object.values(savedSounds));
       const response = await fetch("/api/sound-profiles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          id: selectedSoundProfileId || undefined,
+          id: newName === undefined ? selectedSoundProfileId : undefined,
           profile
         })
       });
@@ -1348,7 +1322,6 @@
         throw new Error("The local server returned an invalid saved profile.");
       }
       selectedSoundProfileId = savedProfile.id;
-      soundProfileName = savedProfile.name;
       soundProfiles = [
         ...soundProfiles.filter((profileEntry) => profileEntry.id !== savedProfile.id),
         savedProfile
@@ -1386,7 +1359,6 @@
       for (const alert of profile.alerts) next[alert.id] = alert;
       savedSounds = next;
       queueSoundSync();
-      soundProfileName = profile.name;
       setSoundStatus(`PROFILE LOADED · ${profile.name}`);
     } catch (error) {
       setSoundStatus(`COULD NOT LOAD PROFILE · ${String(error)}`, true);
@@ -1395,14 +1367,9 @@
     }
   }
 
-  function selectSound(alertId: SoundAlertId, event: Event): void {
-    const input = event.currentTarget;
-    if (!(input instanceof HTMLInputElement)) return;
-    const file = input.files?.[0];
-    if (!file) return;
+  function selectSound(alertId: SoundAlertId, file: File): void {
     if (file.type && !file.type.startsWith("audio/")) {
       setSoundStatus("PLEASE CHOOSE AN AUDIO FILE", true);
-      input.value = "";
       return;
     }
 
@@ -1411,7 +1378,7 @@
       id: alertId,
       fileName: file.name,
       audio: file,
-      enabled: true
+      enabled: enabledWithSound(alertId)
     };
     delete sound.voice;
     savedSounds = { ...savedSounds, [alertId]: sound };
@@ -1420,59 +1387,48 @@
       .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE SOUND · ${String(error)}`, true));
   }
 
-  /** A spoken line replaces the audio file; null goes back to no sound (pick a file again). */
-  function setSoundVoice(alertId: SoundAlertId, voice: VoiceChoice | null): void {
+  /** The first sound turns an alert on; another one leaves its switch as it is. */
+  function enabledWithSound(alertId: SoundAlertId): boolean {
     const sound = savedSounds[alertId];
-    if (!sound && !voice) return;
-    stopRepeatingSound(alertId);
-    const updated: StoredSoundAlert = { ...sound, id: alertId, enabled: voice ? true : (sound?.enabled ?? false) };
-    if (voice) {
-      updated.voice = voice;
-      delete updated.audio;
-      delete updated.fileName;
-    } else {
-      delete updated.voice;
-      if (!updated.audio) updated.enabled = false;
-    }
-    savedSounds = { ...savedSounds, [alertId]: updated };
-    void storeSound(updated)
-      .then(() => {
-        setSoundStatus(voice ? `VOICE SAVED · ${soundName(updated, myVoiceLines)}` : "VOICE OFF · CHOOSE AN AUDIO FILE");
-        if (voice) playSound(alertId);
-      })
-      .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE VOICE · ${String(error)}`, true));
+    return !hasSound(sound) || sound.enabled;
   }
 
-  function setSoundEnabled(alertId: SoundAlertId, enabled: boolean): void {
-    const sound = savedSounds[alertId];
-    if (!hasSound(sound)) return;
-    if (!enabled) stopRepeatingSound(alertId);
-    const updated = { ...sound, enabled };
-    savedSounds = { ...savedSounds, [alertId]: updated };
-    void storeSound(updated)
-      .then(() => setSoundStatus(`${enabled ? "ENABLED" : "DISABLED"} · ${soundName(sound, myVoiceLines)}`))
-      .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE SOUND SETTING · ${String(error)}`, true));
+  /** A spoken line replaces the audio file. */
+  function setSoundVoice(alertId: SoundAlertId, voice: VoiceChoice): void {
+    const updated: StoredSoundAlert = { ...savedSounds[alertId], id: alertId, voice, enabled: enabledWithSound(alertId) };
+    delete updated.audio;
+    delete updated.fileName;
+    persistSoundRule(updated, `VOICE SAVED · ${soundName(updated, myVoiceLines)}`);
+    playSound(updated);
   }
 
-  function deleteSound(alertId: SoundAlertId): void {
-    const sound = savedSounds[alertId];
-    if (!sound) return;
-    stopRepeatingSound(alertId);
-    void deleteStoredSound(alertId)
-      .then(() => {
-        const next = { ...savedSounds };
-        delete next[alertId];
-        savedSounds = next;
-        setSoundStatus("SOUND REMOVED");
-      })
-      .catch((error: unknown) => setSoundStatus(`COULD NOT REMOVE SOUND · ${String(error)}`, true));
+  function showSoundsOn(on: boolean): void {
+    if (on === soundsOn) return;
+    soundsOn = on;
+    if (on) return;
+    stopAllRepeatingSounds();
+    stopPlayingSounds();
   }
 
-  function playSound(alertId: SoundAlertId): void {
-    const sound = savedSounds[alertId];
-    if (sound?.voice) {
+  async function setSoundsOn(on: boolean): Promise<void> {
+    showSoundsOn(on);
+    soundsOnSaving += 1;
+    await saveChoice("/api/alert-sounds", { enabled: on });
+    soundsOnSaving -= 1;
+  }
+
+  /** An alert that plays by itself, not one the player listens to. */
+  function soundAlert(alertId: SoundAlertId): void {
+    if (!hasSound(savedSounds[alertId])) return;
+    alertsPlayed = { ...alertsPlayed, [alertId]: Date.now() };
+    playedChannel.postMessage(alertsPlayed);
+    playSound(savedSounds[alertId]);
+  }
+
+  function playSound(sound: StoredSoundAlert): void {
+    if (sound.voice) {
       voicePlayer.play({
-        key: alertId,
+        key: sound.id,
         url: voiceUrl(sound.voice),
         level: voiceLine(sound.voice.line)?.level ?? "info",
         style: sound.voice.style,
@@ -1482,7 +1438,7 @@
       setSoundStatus(`PLAYING · ${soundName(sound, myVoiceLines)}`);
       return;
     }
-    if (!sound?.audio) return;
+    if (!sound.audio) return;
     const url = URL.createObjectURL(sound.audio);
     const audio = new Audio(url);
     audio.volume = (sound.volume ?? 80) / 100;
@@ -1545,7 +1501,7 @@
         stopRepeatingSound(alertId);
         return;
       }
-      playSound(alertId);
+      soundAlert(alertId);
       scheduleSoundRepeat(alertId);
     }, intervalSeconds * 1000);
     repeatTimers.set(alertId, timer);
@@ -1572,233 +1528,28 @@
     activeRepeatAlertIds = activeIds;
     for (const rule of activeRules) {
       if (repeatTimers.has(rule.id)) continue;
-      playSound(rule.id);
+      soundAlert(rule.id);
       scheduleSoundRepeat(rule.id);
     }
   }
 
   function persistSoundRule(rule: StoredSoundAlert, successMessage: string): void {
+    // Its timer starts again with what was changed.
+    stopRepeatingSound(rule.id);
     savedSounds = { ...savedSounds, [rule.id]: rule };
     void storeSound(rule)
       .then(() => setSoundStatus(successMessage))
       .catch((error: unknown) => setSoundStatus(`COULD NOT SAVE ALERT · ${String(error)}`, true));
   }
 
-  function addCustomSoundRule(): void {
-    const label = customRuleName.trim();
-    const source = selectedRuleSource;
-    if (!label || !source) return;
-    const rule: StoredSoundAlert = {
-      id: `custom-${crypto.randomUUID()}`,
-      custom: true,
-      label,
-      enabled: false
-    };
-    if (source.kind === "event") {
-      rule.sourceType = source.sourceType;
-    } else {
-      rule.sourceType = "field";
-      rule.fieldPath = source.field.path;
-      rule.valueKind = source.field.kind;
-      rule.operator = customRuleOperator;
-      if (source.field.kind === "number") {
-        if (customRuleOperator === "below" || customRuleOperator === "above" || customRuleOperator === "equals") {
-          rule.threshold = customRuleThreshold;
-        }
-      } else if (customRuleOperator === "equals") {
-        rule.matchValue =
-          source.field.kind === "boolean" ? customRuleExpectedValue === "true" : customRuleExpectedValue;
-      }
-    }
-    persistSoundRule(rule, `ALERT ADDED · ${label}`);
-  }
-
-  function setNewRuleSource(sourceId: string): void {
-    customRuleSourceId = sourceId;
-    const source = alertSourceOptions.find((option) => option.id === sourceId);
-    if (source?.kind !== "field") return;
-    if (source.field.kind === "number") {
-      customRuleOperator = telemetryUnit(source.field.path) === "%" ? "below" : "above";
-      customRuleThreshold = suggestedThreshold(source.field.path);
-      return;
-    }
-    customRuleOperator = "changes";
-    const current = values[source.field.path];
-    customRuleExpectedValue = typeof current === "boolean" ? String(current) : String(current ?? "");
-  }
-
-  function updateCustomRule(
-    ruleId: SoundAlertId,
-    patch: Partial<
-      Pick<
-        StoredSoundAlert,
-        | "label"
-        | "sourceType"
-        | "fieldPath"
-        | "valueKind"
-        | "operator"
-        | "threshold"
-        | "matchValue"
-        | "repeat"
-        | "repeatIntervalSeconds"
-      >
-    >
-  ): void {
-    const existing = savedSounds[ruleId];
-    if (!existing?.custom) return;
-    const updated = { ...existing, ...patch };
-    if (
-      updated.repeat !== true ||
-      updated.operator === "changes" ||
-      (updated.sourceType !== undefined && updated.sourceType !== "field")
-    ) stopRepeatingSound(ruleId);
-    persistSoundRule(updated, `ALERT UPDATED · ${updated.label}`);
-  }
-
-  function updateCustomRuleSource(rule: StoredSoundAlert & { custom: true }, sourceId: string): void {
-    const source = alertSourceOptions.find((option) => option.id === sourceId);
-    if (!source) return;
-    if (source.kind === "event") {
-      updateCustomRule(rule.id, {
-        label: rule.label,
-        sourceType: source.sourceType,
-        fieldPath: undefined,
-        valueKind: undefined,
-        operator: undefined,
-        threshold: undefined,
-        matchValue: undefined,
-        repeat: false
-      });
-      return;
-    }
-
-    const operator: ThresholdOperator = source.field.kind === "number"
-      ? telemetryUnit(source.field.path) === "%" ? "below" : "above"
-      : "changes";
-    updateCustomRule(rule.id, {
-      label: rule.label,
-      sourceType: "field",
-      fieldPath: source.field.path,
-      valueKind: source.field.kind,
-      operator,
-      threshold: source.field.kind === "number" ? suggestedThreshold(source.field.path) : undefined,
-      matchValue: undefined,
-      repeat: false
-    });
-  }
-
-  function telemetryFieldForRule(rule: StoredSoundAlert): TelemetryField | undefined {
-    return rule.fieldPath ? telemetryFields.find((field) => field.path === rule.fieldPath) : undefined;
-  }
-
-  function sourceOptionId(rule: StoredSoundAlert): string {
-    return rule.sourceType && rule.sourceType !== "field"
-      ? `preset:${rule.sourceType}`
-      : `field:${rule.fieldPath ?? ""}`;
-  }
-
-  function setCustomRuleOperator(rule: StoredSoundAlert & { custom: true }, event: Event): void {
-    const select = event.currentTarget;
-    if (!(select instanceof HTMLSelectElement)) return;
-    if (!isThresholdOperator(select.value)) return;
-    const matchValue =
-      select.value === "equals" && rule.valueKind !== "number"
-        ? rule.matchValue ?? (rule.valueKind === "boolean" ? false : "")
-        : rule.matchValue;
-    updateCustomRule(rule.id, {
-      label: rule.label,
-      sourceType: rule.sourceType ?? "field",
-      fieldPath: rule.fieldPath,
-      valueKind: rule.valueKind,
-      operator: select.value,
-      threshold:
-        rule.valueKind === "number" && (select.value === "below" || select.value === "above" || select.value === "equals")
-          ? rule.threshold ?? (rule.fieldPath ? suggestedThreshold(rule.fieldPath) : undefined)
-          : rule.threshold,
-      matchValue,
-      repeat: select.value === "changes" ? false : rule.repeat,
-      repeatIntervalSeconds: rule.repeatIntervalSeconds
-    });
-  }
-
-  function setCustomRuleRepeat(rule: StoredSoundAlert & { custom: true }, event: Event): void {
-    const input = event.currentTarget;
-    if (!(input instanceof HTMLInputElement)) return;
-    updateCustomRule(rule.id, {
-      repeat: input.checked,
-      repeatIntervalSeconds: input.checked ? rule.repeatIntervalSeconds ?? 5 : rule.repeatIntervalSeconds
-    });
-  }
-
-  function setCustomRuleRepeatInterval(rule: StoredSoundAlert & { custom: true }, event: Event): void {
-    const input = event.currentTarget;
-    if (!(input instanceof HTMLInputElement)) return;
-    const rawInterval = Number(input.value);
-    if (!Number.isFinite(rawInterval)) return;
-    const intervalSeconds = Math.max(1, Math.min(60, Math.round(rawInterval)));
-    input.value = String(intervalSeconds);
-    updateCustomRule(rule.id, { repeatIntervalSeconds: intervalSeconds });
-  }
-
-  function updateCustomRuleLabel(rule: StoredSoundAlert & { custom: true }, event: Event): void {
-    const input = event.currentTarget;
-    if (!(input instanceof HTMLInputElement)) return;
-    const label = input.value.trim();
-    if (!label) {
-      input.value = rule.label ?? "Custom alert";
-      return;
-    }
-    updateCustomRule(rule.id, {
-      label,
-      sourceType: rule.sourceType ?? "field",
-      fieldPath: rule.fieldPath,
-      valueKind: rule.valueKind,
-      operator: rule.operator,
-      threshold: rule.threshold,
-      matchValue: rule.matchValue
-    });
-  }
-
-  function updateCustomRuleThreshold(rule: StoredSoundAlert & { custom: true }, event: Event): void {
-    const input = event.currentTarget;
-    if (!(input instanceof HTMLInputElement)) return;
-    const threshold = Number(input.value);
-    if (!Number.isFinite(threshold)) return;
-    updateCustomRule(rule.id, {
-      label: rule.label,
-      sourceType: rule.sourceType ?? "field",
-      fieldPath: rule.fieldPath,
-      valueKind: rule.valueKind,
-      operator: rule.operator ?? "below",
-      threshold,
-      matchValue: rule.matchValue
-    });
-  }
-
-  function updateCustomRuleMatchValue(rule: StoredSoundAlert & { custom: true }, event: Event): void {
-    const input = event.currentTarget;
-    if (!(input instanceof HTMLInputElement) && !(input instanceof HTMLSelectElement)) return;
-    const valueKind = rule.valueKind ?? "string";
-    const matchValue = valueKind === "boolean" ? input.value === "true" : input.value;
-    updateCustomRule(rule.id, {
-      label: rule.label,
-      sourceType: rule.sourceType ?? "field",
-      fieldPath: rule.fieldPath,
-      valueKind,
-      operator: rule.operator ?? "equals",
-      threshold: rule.threshold,
-      matchValue
-    });
-  }
-
-  function removeCustomRule(ruleId: SoundAlertId): void {
+  function deleteSound(ruleId: SoundAlertId): void {
     stopRepeatingSound(ruleId);
     void deleteStoredSound(ruleId)
       .then(() => {
         const next = { ...savedSounds };
         delete next[ruleId];
         savedSounds = next;
-        setSoundStatus("CUSTOM ALERT REMOVED");
+        setSoundStatus("ALERT DELETED");
       })
       .catch((error: unknown) => setSoundStatus(`COULD NOT REMOVE ALERT · ${String(error)}`, true));
   }
@@ -1848,117 +1599,6 @@
     return kinds;
   }
 
-  // `currentValues` is passed so the labels follow the stream while the ALERTS tab is shown.
-  function getAlertSourceGroups(fields: TelemetryField[], currentValues: TelemetryValues): SearchGroup[] {
-    void currentValues;
-    return [
-      ...groupFields(fields).map((group) => ({
-        label: group.label,
-        options: group.fields.map((field) => ({ value: `field:${field.path}`, label: fieldOptionLabel(field), search: field.path }))
-      })),
-      { label: "Game events", options: EVENT_ALERT_SOURCES.map((source) => ({ value: source.id, label: source.label })) }
-    ];
-  }
-
-  function getAlertSourceOptions(fields: TelemetryField[]): AlertSourceOption[] {
-    const fieldOptions: AlertSourceOption[] = fields.map((field) => ({
-      id: `field:${field.path}`,
-      label: `${field.label}${field.unit ? ` (${field.unit})` : ""} · ${field.path}`,
-      kind: "field",
-      field
-    }));
-    const eventOptions: AlertSourceOption[] = EVENT_ALERT_SOURCES.map((source) => ({
-      ...source,
-      kind: "event"
-    }));
-    return [...fieldOptions, ...eventOptions];
-  }
-
-  function isThresholdOperator(value: string): value is ThresholdOperator {
-    return value === "below" || value === "above" || value === "changes" || value === "equals";
-  }
-
-  function telemetryUnit(path: string): string {
-    if (path === "vehicle.state.flight.instruments.g_meter.current" || path === "vehicle.state.flight.instruments.g_meter.max") return "G";
-    if (path.includes("altitude")) return "m";
-    if (path === "vehicle.state.shields.level" || path === "vehicle.state.health" || path === "actor.vitals.health.current") return "%";
-    return "";
-  }
-
-  /** A number the game really reported: not its "no value" float (about 3.4e38, sent in space). */
-  function reported(raw: Scalar | undefined): number | null {
-    return typeof raw === "number" && Number.isFinite(raw) && Math.abs(raw) < 1e30 ? raw : null;
-  }
-
-  function thresholdBounds(path: string): { min: number; max: number; step: number } {
-    const unit = telemetryUnit(path);
-    if (unit === "%") return { min: 0, max: 100, step: 1 };
-    if (unit === "G") return { min: 0, max: 100, step: 0.1 };
-    if (unit === "m") return { min: -100000, max: 100000, step: 1 };
-    const current = reported(values[path]);
-    const scale = Math.max(100, current !== null ? Math.ceil(Math.abs(current) * 2) : 1000);
-    return { min: -scale, max: scale, step: 0.1 };
-  }
-
-  function suggestedThreshold(path: string): number {
-    const unit = telemetryUnit(path);
-    if (unit === "%") return 25;
-    if (unit === "G") return 1;
-    if (unit === "m") return 100;
-    return reported(values[path]) ?? 0;
-  }
-
-  function fieldOptionLabel(field: TelemetryField): string {
-    const current = values[field.path];
-    const suffix = current === undefined || current === null ? "" : ` — ${fieldValueLabel(field.path)}`;
-    return `${field.label}${field.unit ? ` (${field.unit})` : ""}${suffix}`;
-  }
-
-  function sourceHint(sourceId: string, currentValues: TelemetryValues): string {
-    if (sourceId.startsWith("preset:")) return "GAME EVENT · plays once each time it happens";
-    const path = sourceId.slice("field:".length);
-    const current = currentValues[path];
-    return `${path} · NOW ${current === undefined || current === null ? "WAITING FOR DATA" : fieldValueLabel(path)}`;
-  }
-
-  function fieldValueLabel(path: string): string {
-    const value = values[path];
-    if (value === undefined || value === null) return "WAITING FOR DATA";
-    if (typeof value !== "number") return formatValue(value);
-    if (reported(value) === null) return "NO VALUE";
-    const unit = telemetryUnit(path);
-    const displayedValue = displayThresholdValue(path, value);
-    return `${formatMetric(displayedValue ?? value)}${unit ? ` ${unit}` : ""}`;
-  }
-
-  function describeCustomRule(rule: StoredSoundAlert): string {
-    if (rule.sourceType && rule.sourceType !== "field") {
-      return EVENT_ALERT_SOURCES.find((source) => source.sourceType === rule.sourceType)?.label ?? rule.sourceType;
-    }
-    const path = rule.fieldPath ?? "";
-    const operator = rule.operator ?? "changes";
-    if (operator === "changes") return `${fieldLabel(path)} · ANY CHANGE`;
-    if (operator === "equals") {
-      const expected = typeof rule.threshold === "number" ? rule.threshold : rule.matchValue;
-      return `${fieldLabel(path)} · EQUALS ${String(expected ?? "")}${telemetryUnit(path)}`;
-    }
-    return `${fieldLabel(path)} · ${operator.toUpperCase()} ${formatMetric(rule.threshold ?? 0)}${telemetryUnit(path)}`;
-  }
-
-  function displayThresholdValue(path: string, value: number | null): number | null {
-    if (value === null) return null;
-    if (path === "vehicle.state.shields.level" || path === "vehicle.state.health") {
-      return Math.max(0, Math.min(100, Math.abs(value) <= 1 ? value * 100 : value));
-    }
-    if (path === "actor.vitals.health.current") {
-      const maximum = values["actor.vitals.health.max"];
-      if (typeof maximum === "number" && maximum > 0) {
-        return Math.max(0, Math.min(100, (value / maximum) * 100));
-      }
-    }
-    return value;
-  }
-
   function isTelemetryValues(value: unknown): value is TelemetryValues {
     if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
     return Object.values(value).every(
@@ -1974,9 +1614,13 @@
     socket.send(JSON.stringify({ command, ...extra }));
   }
 
+  function standardLayouts(style: DashboardStyleId): Record<DashboardView, Layout> {
+    return { ship: presetLayout("ship", "STANDARD", style), foot: presetLayout("foot", "STANDARD", style) };
+  }
+
   /** The saved layout of a view and the player's own preset; null for the one never saved. */
-  async function fetchLayout(view: DashboardView): Promise<{ saved: Layout | null; mine: Layout | null }> {
-    const response = await fetch(`/api/grid?view=${view}`);
+  async function fetchLayout(view: DashboardView, style: DashboardStyleId): Promise<{ saved: Layout | null; mine: Layout | null }> {
+    const response = await fetch(`/api/grid?view=${view}&style=${style}`);
     if (!response.ok) throw new Error(await responseErrorMessage(response));
     const data = (await response.json()) as { mine?: unknown };
     const allowed = cardsFor(view);
@@ -1989,20 +1633,56 @@
     return { saved: read(data), mine: read(data.mine) };
   }
 
-  /** Both views; each fills its own slot, and `grid` follows the view shown. */
+  /** Both views of the wanted style; each fills its own slot, and `grid` follows the view shown. */
   async function loadGrid(): Promise<void> {
+    const style = wantedStyle;
+    const standard = standardLayouts(style);
+    let next = { layouts: standard, mine: { ship: null, foot: null } as Record<DashboardView, Layout | null>, notice: "" };
     try {
-      const [ship, foot] = await Promise.all([fetchLayout("ship"), fetchLayout("foot")]);
-      layouts = {
-        ship: ship.saved ?? (await loadLegacyLayout()) ?? presetLayout("ship"),
-        foot: foot.saved ?? presetLayout("foot")
+      const [ship, foot] = await Promise.all([fetchLayout("ship", style), fetchLayout("foot", style)]);
+      const older = ship.saved || style !== "original" ? null : await loadLegacyLayout();
+      next = {
+        layouts: { ship: ship.saved ?? older ?? standard.ship, foot: foot.saved ?? standard.foot },
+        mine: { ship: ship.mine, foot: foot.mine },
+        notice: ship.saved || foot.saved ? "LAYOUT LOADED" : ""
       };
-      mine = { ship: ship.mine, foot: foot.mine };
-      undo = { ship: [], foot: [] };
-      ({ grid, fit } = layouts[dashboardView]);
-      if (ship.saved || foot.saved) notice = "LAYOUT LOADED";
     } catch (error) {
       notice = `DEFAULT LAYOUT · ${String(error)}`;
+      // The same style again (a change made elsewhere): what is shown is better than nothing.
+      if (style === dashboardStyle) return;
+    }
+    if (style !== wantedStyle) return; // another one was chosen meanwhile
+    dashboardStyle = style;
+    ({ layouts, mine } = next);
+    undo = { ship: [], foot: [] };
+    ({ grid, fit } = layouts[dashboardView]);
+    if (next.notice) notice = next.notice;
+  }
+
+  /** Shows a style: its layouts are read first, so the cards of one never show in the other. */
+  function showDashboardStyle(id: DashboardStyleId): void {
+    if (id === wantedStyle) return;
+    wantedStyle = id;
+    storeDashboardStyle(id);
+    // Chosen in another window while this one was being edited: every change is saved already.
+    if (editLayout) toggleEditLayout();
+    if (!detachedView || detachedView === "dashboard") void loadGrid();
+  }
+
+  async function setDashboardStyle(id: DashboardStyleId): Promise<void> {
+    showDashboardStyle(id);
+    dashboardStyleSaving += 1;
+    try {
+      const response = await fetch("/api/dashboard-style", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ style: id })
+      });
+      if (!response.ok) throw new Error(await responseErrorMessage(response));
+    } catch (problem) {
+      notice = `STYLE · ${String(problem instanceof Error ? problem.message : problem)}`;
+    } finally {
+      dashboardStyleSaving -= 1;
     }
   }
 
@@ -2025,7 +1705,7 @@
     if (asMine) mine = { ...mine, [view]: layout };
     else layouts = { ...layouts, [view]: layout };
     try {
-      const response = await fetch(`/api/grid?view=${view}${asMine ? "&mine=1" : ""}`, {
+      const response = await fetch(`/api/grid?view=${view}&style=${dashboardStyle}${asMine ? "&mine=1" : ""}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Client-Id": clientId },
         body: JSON.stringify(layout)
@@ -2112,7 +1792,7 @@
 
   function choosePreset(name: string): void {
     const own = mine[dashboardView];
-    if (name !== "MINE") changeLayout(presetLayout(dashboardView, name));
+    if (name !== "MINE") changeLayout(presetLayout(dashboardView, name, dashboardStyle));
     else if (own) changeLayout(own);
   }
 
@@ -2282,7 +1962,7 @@
     const kept = wantedStrips.filter((strip) => strip.received || active.has(strip.id));
     if (found.length || kept.length < wantedStrips.length) wantedStrips = [...kept, ...found];
     // The game says itself that a blueprint came.
-    if (wantedSound && found.some((strip) => !strip.received)) playWantedChime();
+    if (wantedSound && soundsOn && found.some((strip) => !strip.received)) playWantedChime();
   }
 
   function playWantedChime(): void {
@@ -2518,11 +2198,6 @@
     return label.charAt(0).toUpperCase() + label.slice(1);
   }
 
-  function formatMetric(value: number): string {
-    const rounded = Math.abs(value) < 0.005 ? 0 : value;
-    return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(rounded);
-  }
-
   function value(path: string, currentValues: TelemetryValues): Scalar | undefined {
     return currentValues[path];
   }
@@ -2582,6 +2257,8 @@
     {textSizeId}
     ontextsize={(id) => void setTextSize(id)}
     onmapstyle={(id) => void setMapStyle(id)}
+    dashboardStyle={wantedStyle}
+    ondashboardstyle={(id) => void setDashboardStyle(id)}
     sessionEnd={sessionEndEnabled}
     onsessionend={(enabled) => void setSessionEnd(enabled)}
     ontips={() => void setTips([...TIP_IDS])}
@@ -2663,7 +2340,7 @@
 {/snippet}
 
 {#snippet tabMark(tab: Tab)}
-  {#if tab === "alerts" && enabledSoundCount > 0}<span class="tab-count" title="Alerts turned on">{enabledSoundCount}</span>{/if}
+  {#if tab === "alerts" && !soundsOn}<span class="tab-count" title="SOUNDS OFF: no alert plays">OFF</span>{:else if tab === "alerts" && enabledSoundCount > 0}<span class="tab-count" title="Alerts turned on">{enabledSoundCount}</span>{/if}
   {#if tab === "huds" && hudWindows.open.length}<span class="tab-count" title="HUDs over the game">{hudWindows.open.length}</span>{/if}
   {#if tab === "logbook" && logbookStatus?.importing}<span class="tab-count" title="Reading past sessions">…</span>{/if}
   {#if tab === "logbook" && scmdb?.enabled}<span class={`scmdb-mark ${scmdb.status}`} title={`SCMDB: ${SCMDB_LABELS[scmdb.status].toLowerCase()}`}></span>{/if}
@@ -2721,6 +2398,19 @@
           title="Show ON FOOT when you leave your seat and SHIP when you sit down"
           onclick={() => void setAutoSwitch(!dashboardAutoSwitch)}
         >AUTO</button>
+        <button class="button style-button" popovertarget="style-menu" aria-label="Dashboard style" title="Two dashboards to choose from; each keeps its own layout">STYLE<span class="wide-only">&nbsp;▾</span></button>
+        <div class="card-options style-menu" id="style-menu" popover onbeforetoggle={placeOptions}>
+          {#each DASHBOARD_STYLES as style (style.id)}
+            <button
+              class:active={style.id === wantedStyle}
+              aria-pressed={style.id === wantedStyle}
+              onclick={() => {
+                document.getElementById("style-menu")?.hidePopover();
+                void setDashboardStyle(style.id);
+              }}
+            ><strong>{style.label}</strong><small>{style.hint}</small></button>
+          {/each}
+        </div>
       {/if}
       <button
         class="button"
@@ -2935,7 +2625,7 @@
   <section class="layout-bar editing" aria-label="Dashboard customization">
     <div class="layout-actions">
       <span class="choice" role="group" aria-label="Ready-made layouts">
-        {#each [...Object.keys(PRESETS[dashboardView]), ...(mine[dashboardView] ? ["MINE"] : [])] as name (name)}
+        {#each [...Object.keys(presetsFor(dashboardStyle)[dashboardView]), ...(mine[dashboardView] ? ["MINE"] : [])] as name (name)}
           <button class:active={shownPreset === name} aria-pressed={shownPreset === name} title={name === "MINE" ? "The layout you saved with SAVE AS MINE" : name === "CLASSIC" ? "Every card, as before version 2.1" : "Replaces the cards shown · UNDO brings yours back"} onclick={() => choosePreset(name)}>{name}</button>
         {/each}
       </span>
@@ -3037,6 +2727,10 @@
               >⠿</button>
             {/if}
             <h2>{definition.title}</h2>
+            {#if statuses.get(cardId)}
+              {@const status = statuses.get(cardId)}
+              <span class={`card-status ${status?.tone}`}>{status?.text}</span>
+            {/if}
             {#if editLayout}
               <span class="card-size-badge">{item.w}×{item.h}</span>
               <button class="icon-button" popovertarget={`options-${cardId}`} title="Card options" aria-label={`Options of ${definition.title}`}>⋯</button>
@@ -3066,8 +2760,18 @@
             </div>
           {/if}
 
-            <div class="card-body" class:fill={FILLING_CARDS.has(cardId)}>
-              {#if cardId === "ship"}
+            <div class="card-body" class:fill={FILLING_CARDS.has(cardId)} class:flush={cardId === "flight_band"}>
+              {#if cardId === "flight_band"}
+                <FlightBand {values} specs={specsFor(shipSpecs, values["vehicle.state.class_name"])} />
+              {:else if cardId === "now"}
+                <NowPanel {values} {missions} session={logbookStatus?.session ?? null} />
+              {:else if cardId === "systems_power"}
+                <SystemsPowerPanel {values} format={formatValue} />
+              {:else if cardId === "pilot_air"}
+                <PilotAirPanel {values} />
+              {:else if cardId === "body"}
+                <BodyPanel {values} {injuries} onclear={isPhone ? undefined : clearInjury} />
+              {:else if cardId === "ship"}
                 <ShipPanel {values} live={statusTone === "good"} shipImages={shipImagesEnabled} {shipImagesCleared} names={itemNames} specs={shipSpecs} format={formatValue} />
               {:else if cardId === "ship_shields"}
                 <ShipShieldsPanel {values} live={statusTone === "good"} shipImages={shipImagesEnabled} {shipImagesCleared} names={itemNames} specs={shipSpecs} look={item.look} format={formatValue} />
@@ -3094,11 +2798,11 @@
                   />
                 </div>
               {:else if cardId === "fuel"}
-                <FuelPanel {values} live={statusTone === "good"} estimate={fuelEstimate} specs={specsFor(shipSpecs, values["vehicle.state.class_name"])} look={item.look} />
+                <FuelPanel {values} live={statusTone === "good"} estimate={fuelEstimate} specs={specsFor(shipSpecs, values["vehicle.state.class_name"])} look={item.look} footer={dashboardStyle === "original"} />
               {:else if cardId === "power"}
                 <PowerPanel {values} />
               {:else if cardId === "weapons"}
-                <WeaponsPanel {values} ship={shipProfile.ship} names={itemNames} bind:problem={weaponsProblem} />
+                <WeaponsPanel {values} ship={shipProfile.ship} names={itemNames} look={item.look} bind:problem={weaponsProblem} />
               {:else if cardId === "events"}
                 <ActivityPanel {values} format={formatValue} />
               {:else if cardId === "missions"}
@@ -3115,7 +2819,7 @@
                 <FlightSettingsPanel {values} />
               {/if}
 
-              {#if !definition.number && !["weapons", "ship", "ship_shields", "systems", "session", "power", "events", "missions", "map", "fuel", "flight", "vitals", "foot_status", "environment", "flight_settings"].includes(cardId)}
+              {#if !definition.number && !["flight_band", "now", "systems_power", "pilot_air", "body", "weapons", "ship", "ship_shields", "systems", "session", "power", "events", "missions", "map", "fuel", "flight", "vitals", "foot_status", "environment", "flight_settings"].includes(cardId)}
                 {@const rows = cardValues(cardId, values)}
                 {#if rows.length || !VISUAL_CARDS.has(cardId)}
                   <div class="value-list">
@@ -3165,365 +2869,31 @@
       {streamCard}
     />
   {:else if activeTab === "alerts"}
-    <div id="alerts-panel" class="sound-alerts-panel" role="tabpanel" aria-labelledby="alerts-tab" tabindex="0">
-      <header class="sound-alerts-heading">
-        <div>
-          <p>ONE PICKER · YOUR RULES · LOCAL AUDIO</p>
-          <h2>SOUND ALERTS</h2>
-          <span>Choose any telemetry field or game event, then decide when its sound should play.</span>
-          <span class="voices-tool-hint">
-            Want a line that is not in the VOICE list? Make it with
-            <a href={VOICES_TOOL_URL} target="_blank" rel="noreferrer">CITIZEN TELEMETRY VOICES ↗</a>
-            (free, same voices): it shows up under MY LINES.
-          </span>
-        </div>
-        <div class="sound-alerts-status" class:error={soundStatusTone === "error"} aria-live="polite">
-          {soundStatus}
-        </div>
-      </header>
-      <section class="sound-profile-bar" aria-label="Sound profiles">
-        <label>
-          PROFILE NAME
-          <input
-            type="text"
-            maxlength="60"
-            bind:value={soundProfileName}
-            aria-label="Sound profile name"
-            placeholder="My flight alerts"
-          />
-        </label>
-        <div class="sound-profile-select">
-          <label for="saved-sound-profiles">SAVED PROFILES</label>
-          <select
-            id="saved-sound-profiles"
-            value={selectedSoundProfileId}
-            onchange={selectSoundProfile}
-            aria-label="Saved sound profiles"
-          >
-            <option value="">NEW PROFILE</option>
-            {#each soundProfiles as profile (profile.id)}
-              <option value={profile.id}>{profile.name}</option>
-            {/each}
-          </select>
-        </div>
-        <div class="sound-profile-actions">
-          <button
-            class="button accent-button"
-            onclick={saveSoundProfile}
-            disabled={savingSoundProfile || loadingSoundProfile}
-          >
-            {savingSoundProfile ? "SAVING..." : "SAVE PROFILE"}
-          </button>
-          <button
-            class="button"
-            onclick={loadSoundProfile}
-            disabled={!selectedSoundProfileId || savingSoundProfile || loadingSoundProfile}
-          >
-            {loadingSoundProfile ? "LOADING..." : "LOAD SELECTED"}
-          </button>
-        </div>
-        <span>SAVED IN THE APP'S SAVES FOLDER · PROFILES INCLUDE ALERTS, AUDIO & VOLUME</span>
-      </section>
-      <section class="sound-rule-builder" aria-labelledby="custom-alert-title">
-        <div class="sound-rule-builder-heading">
-          <h3 id="custom-alert-title">CREATE A SOUND RULE</h3>
-          <span>Choose from known telemetry fields, live stream fields, or game events.</span>
-        </div>
-        <div class="sound-rule-builder-fields">
-          <label class="rule-field rule-name">
-            <span><b>1</b> ALERT NAME</span>
-            <input bind:value={customRuleName} maxlength="48" placeholder="e.g. High G warning" />
-          </label>
-          <div class="rule-field rule-source">
-            <label for="new-rule-source"><b>2</b> WHAT TO LISTEN FOR</label>
-            <SearchSelect
-              id="new-rule-source"
-              groups={alertSourceGroups}
-              value={customRuleSourceId}
-              onchange={setNewRuleSource}
-              label="What to listen for"
-              placeholder="Search fields and events…"
-            />
-            <small class="rule-hint">{sourceHint(customRuleSourceId, values)}</small>
-          </div>
-          {#if selectedRuleSource?.kind === "field"}
-            <label class="rule-field rule-trigger">
-              <span><b>3</b> TRIGGER WHEN</span>
-              {#if selectedRuleSource.field.kind === "number"}
-                <select bind:value={customRuleOperator}>
-                  <option value="below">Value falls below</option>
-                  <option value="above">Value rises above</option>
-                  <option value="equals">Value reaches exactly</option>
-                  <option value="changes">Any value change</option>
-                </select>
-              {:else}
-                <select bind:value={customRuleOperator}>
-                  <option value="changes">Value changes</option>
-                  <option value="equals">Value becomes</option>
-                </select>
-              {/if}
-            </label>
-            {#if selectedRuleSource.field.kind === "number" && (customRuleOperator === "below" || customRuleOperator === "above" || customRuleOperator === "equals")}
-              {@const bounds = thresholdBounds(selectedRuleSource.field.path)}
-              <div class="rule-field rule-value">
-                <span>THRESHOLD · {telemetryUnit(selectedRuleSource.field.path) || "VALUE"}</span>
-                <div class="rule-threshold-inputs">
-                  <input
-                    type="range"
-                    min={bounds.min}
-                    max={bounds.max}
-                    step={bounds.step}
-                    bind:value={customRuleThreshold}
-                    aria-label="Custom alert threshold slider"
-                  />
-                  <input
-                    type="number"
-                    min={bounds.min}
-                    step={bounds.step}
-                    bind:value={customRuleThreshold}
-                    aria-label="Custom alert threshold value"
-                  />
-                </div>
-              </div>
-            {:else if selectedRuleSource.field.kind !== "number" && customRuleOperator === "equals"}
-              <label class="rule-field rule-value">
-                <span>MATCH VALUE</span>
-                {#if selectedRuleSource.field.kind === "boolean"}
-                  <select bind:value={customRuleExpectedValue}>
-                    <option value="true">ON</option>
-                    <option value="false">OFF</option>
-                  </select>
-                {:else}
-                  <input bind:value={customRuleExpectedValue} placeholder="Enter exact value" />
-                {/if}
-              </label>
-            {/if}
-          {/if}
-          <div class="rule-actions">
-            <button
-              class="button accent-button add-alert-button"
-              onclick={addCustomSoundRule}
-              disabled={!customRuleName.trim() || !selectedRuleSource}
-            >+ ADD ALERT</button>
-          </div>
-        </div>
-      </section>
-      <div class="sound-alert-rules">
-        {#each customSoundRules as rule (rule.id)}
-          {@const ruleField = telemetryFieldForRule(rule)}
-          {@const fieldKind = ruleField?.kind ?? rule.valueKind ?? "number"}
-          {@const bounds = thresholdBounds(rule.fieldPath ?? "")}
-          <article class="sound-alert-rule custom-sound-alert-rule">
-            <div class="sound-alert-description">
-              <span class="sound-alert-icon" aria-hidden="true">♪</span>
-              <div>
-                <h3>{rule.label}</h3>
-                <p>{describeCustomRule(rule)} · {rule.fieldPath ? fieldValueLabel(rule.fieldPath) : "EVENT TRIGGER"}</p>
-              </div>
-            </div>
-            <div class="custom-rule-settings">
-              <label>
-                ALERT NAME
-                <input
-                  type="text"
-                  maxlength="48"
-                  value={rule.label}
-                  aria-label="Custom alert name"
-                  onchange={(event) => updateCustomRuleLabel(rule, event)}
-                />
-              </label>
-              <div class="custom-rule-source">
-                <span>WHAT TO LISTEN FOR</span>
-                <SearchSelect
-                  groups={alertSourceGroups}
-                  value={sourceOptionId(rule)}
-                  onchange={(sourceId) => updateCustomRuleSource(rule, sourceId)}
-                  label={`What ${rule.label} listens for`}
-                  placeholder="Search fields and events…"
-                />
-                <small class="rule-hint">{sourceHint(sourceOptionId(rule), values)}</small>
-              </div>
-              {#if (rule.sourceType === "field" || !rule.sourceType) && ruleField}
-                <label>
-                  TRIGGER WHEN
-                  <select value={rule.operator} onchange={(event) => setCustomRuleOperator(rule, event)}>
-                    {#if fieldKind === "number"}
-                      <option value="below">Value falls below</option>
-                      <option value="above">Value rises above</option>
-                      <option value="equals">Value reaches exactly</option>
-                      <option value="changes">Any value change</option>
-                    {:else}
-                      <option value="changes">Value changes</option>
-                      <option value="equals">Value becomes</option>
-                    {/if}
-                  </select>
-                </label>
-              {/if}
-              {#if (rule.sourceType === "field" || !rule.sourceType) && ruleField && rule.operator !== "changes"}
-                <div class="custom-rule-repeat">
-                  <label class="custom-rule-repeat-toggle">
-                    <input
-                      type="checkbox"
-                      checked={rule.repeat === true}
-                      aria-label={`${rule.label} repeat sound while active`}
-                      onchange={(event) => setCustomRuleRepeat(rule, event)}
-                    />
-                    <span>REPEAT WHILE ACTIVE</span>
-                  </label>
-                  {#if rule.repeat}
-                    <label class="custom-rule-repeat-interval">
-                      <span>EVERY</span>
-                      <input
-                        type="number"
-                        min="1"
-                        max="60"
-                        step="1"
-                        value={rule.repeatIntervalSeconds ?? 5}
-                        aria-label={`${rule.label} repeat interval in seconds`}
-                        onchange={(event) => setCustomRuleRepeatInterval(rule, event)}
-                      />
-                      <span>SEC</span>
-                    </label>
-                  {/if}
-                </div>
-              {/if}
-            </div>
-            {#if (rule.sourceType === "field" || !rule.sourceType) && fieldKind === "number" && (rule.operator === "below" || rule.operator === "above" || rule.operator === "equals")}
-              <div class="sound-rule-threshold">
-              <label for={`threshold-${rule.id}`}>
-                ALERT {rule.operator === "above" ? "ABOVE" : rule.operator === "below" ? "BELOW" : "AT"}
-                <strong>{formatMetric(rule.threshold ?? 0)}{telemetryUnit(rule.fieldPath ?? "")}</strong>
-              </label>
-              <input
-                id={`threshold-${rule.id}`}
-                type="range"
-                min={bounds.min}
-                max={bounds.max}
-                step={bounds.step}
-                value={rule.threshold ?? 0}
-                aria-label={`${rule.label} threshold slider`}
-                onchange={(event) => updateCustomRuleThreshold(rule, event)}
-              />
-              <input
-                type="number"
-                min={bounds.min}
-                step={bounds.step}
-                value={rule.threshold ?? 0}
-                aria-label={`${rule.label} threshold value`}
-                onchange={(event) => updateCustomRuleThreshold(rule, event)}
-              />
-              </div>
-            {:else if (rule.sourceType === "field" || !rule.sourceType) && rule.operator === "equals" && fieldKind !== "number"}
-              <label class="custom-rule-match-value">
-                MATCH VALUE
-                {#if fieldKind === "boolean"}
-                  <select
-                    value={String(rule.matchValue ?? false)}
-                    aria-label={`${rule.label} matching value`}
-                    onchange={(event) => updateCustomRuleMatchValue(rule, event)}
-                  >
-                    <option value="true">ON</option>
-                    <option value="false">OFF</option>
-                  </select>
-                {:else}
-                  <input
-                    type="text"
-                    value={String(rule.matchValue ?? "")}
-                    aria-label={`${rule.label} matching value`}
-                    onchange={(event) => updateCustomRuleMatchValue(rule, event)}
-                  />
-                {/if}
-              </label>
-            {/if}
-            <label class="sound-volume-control">
-              <span>VOLUME <strong>{rule.volume ?? 80}%</strong></span>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="1"
-                value={rule.volume ?? 80}
-                disabled={!hasSound(rule)}
-                aria-label={`${rule.label} volume`}
-                onchange={(event) => setSoundVolume(rule.id, event)}
-              />
-            </label>
-            <label class="sound-alert-toggle">
-              <input
-                type="checkbox"
-                checked={rule.enabled}
-                disabled={!hasSound(rule)}
-                onchange={(event) => setSoundEnabled(rule.id, event.currentTarget.checked)}
-              />
-              <span>ENABLED</span>
-            </label>
-            <VoicePicker voice={rule.voice} label={rule.label ?? "Alert"} myLines={myVoiceLines} onchange={(voice) => setSoundVoice(rule.id, voice)} />
-            <label class="sound-file-picker" title={rule.fileName ?? "Choose a local audio file"}>
-              <span>{rule.fileName ?? (rule.voice ? "OR AN AUDIO FILE INSTEAD" : "CHOOSE AUDIO FILE")}</span>
-              <input
-                type="file"
-                accept="audio/*"
-                aria-label={`Choose a sound for ${rule.label}`}
-                onchange={(event) => selectSound(rule.id, event)}
-              />
-            </label>
-            <button class="button" disabled={!hasSound(rule)} onclick={() => playSound(rule.id)}>PREVIEW</button>
-            <button class="button remove-sound-button" onclick={() => removeCustomRule(rule.id)}>DELETE</button>
-          </article>
-        {/each}
-        {#each legacySoundAlerts as alert (alert.id)}
-          {@const sound = savedSounds[alert.id]}
-          <article class="sound-alert-rule legacy-sound-alert-rule">
-            <div class="sound-alert-description">
-              <span class="sound-alert-icon" aria-hidden="true">♪</span>
-              <div>
-                <h3>{alert.label}</h3>
-                <p>Previously saved rule · create a new rule above to customize further.</p>
-              </div>
-            </div>
-            <label class="sound-volume-control">
-              <span>VOLUME <strong>{sound?.volume ?? 80}%</strong></span>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="1"
-                value={sound?.volume ?? 80}
-                disabled={!hasSound(sound)}
-                aria-label={`${alert.label} volume`}
-                onchange={(event) => setSoundVolume(alert.id, event)}
-              />
-            </label>
-            <label class="sound-alert-toggle">
-              <input
-                type="checkbox"
-                checked={sound?.enabled ?? false}
-                disabled={!hasSound(sound)}
-                onchange={(event) => setSoundEnabled(alert.id, event.currentTarget.checked)}
-              />
-              <span>ENABLED</span>
-            </label>
-            <VoicePicker voice={sound?.voice} label={alert.label} myLines={myVoiceLines} onchange={(voice) => setSoundVoice(alert.id, voice)} />
-            <label class="sound-file-picker" title={sound?.fileName ?? "Choose a local audio file"}>
-              <span>{sound?.fileName ?? (sound?.voice ? "OR AN AUDIO FILE INSTEAD" : "CHOOSE AUDIO FILE")}</span>
-              <input
-                type="file"
-                accept="audio/*"
-                aria-label={`Choose a sound for ${alert.label}`}
-                onchange={(event) => selectSound(alert.id, event)}
-              />
-            </label>
-            <button class="button" disabled={!hasSound(sound)} onclick={() => playSound(alert.id)}>PREVIEW</button>
-            <button class="button remove-sound-button" disabled={!hasSound(sound)} onclick={() => deleteSound(alert.id)}>REMOVE</button>
-          </article>
-        {/each}
-        {#if !customSoundRules.length && !legacySoundAlerts.length}
-          <p class="sound-alerts-empty">NO SOUND RULES YET · PICK A TELEMETRY FIELD OR EVENT ABOVE</p>
-        {/if}
-      </div>
-      <p class="sound-alerts-footnote">
-        Number fields can use threshold crossings; state fields can use changes or exact values. Low-shield alerts stay quiet in NAV mode, which turns the shields off, and while they charge again afterwards. Your current alerts and sounds are saved on this PC and come back at every launch; named profiles are in the app's saves folder (SETTINGS → HELP → YOUR FILES).
-      </p>
+    <div id="alerts-panel" class="dashboard-tab-panel" role="tabpanel" aria-labelledby="alerts-tab" tabindex="0">
+      <AlertsTab
+        alerts={Object.values(savedSounds)}
+        fields={telemetryFields}
+        {values}
+        live={statusTone === "good"}
+        words={{ field: fieldLabel, value: (raw) => formatValue(raw as Scalar | undefined) }}
+        myLines={myVoiceLines}
+        {soundsOn}
+        played={alertsPlayed}
+        status={soundStatus}
+        problem={soundStatusTone === "error"}
+        profiles={soundProfiles}
+        profileId={selectedSoundProfileId}
+        busy={savingSoundProfile || loadingSoundProfile}
+        onsoundson={(on) => void setSoundsOn(on)}
+        onsave={persistSoundRule}
+        ondelete={deleteSound}
+        onplay={playSound}
+        onvoice={setSoundVoice}
+        onfile={selectSound}
+        onprofile={(id) => (selectedSoundProfileId = id)}
+        onloadprofile={() => void loadSoundProfile()}
+        onsaveprofile={(name) => void saveSoundProfile(name)}
+      />
     </div>
   {/if}
   <!-- Kept mounted so unsaved panel edits survive a tab switch. -->

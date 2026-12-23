@@ -20,6 +20,7 @@
     names = {},
     zones = null,
     onzone = () => {},
+    look = null,
     problem = $bindable(null)
   }: {
     values: Record<string, unknown>;
@@ -28,6 +29,8 @@
     names?: ItemNames;
     zones?: Record<string, Zone> | null;
     onzone?: (id: string) => void;
+    /** "compact": lower rows, and the HUD settings on one line. */
+    look?: string | null;
     /** Few decoys or noise left: the frame of the DASHBOARD's card. */
     problem?: "warn" | "bad" | null;
   } = $props();
@@ -42,6 +45,7 @@
   const presetName = $derived(values["weapons.preset_name"]);
   const presetIndex = $derived(values["weapons.preset_index"]);
   const hud = $derived(HUD_SETTINGS.filter((setting) => typeof values[setting.path] === "boolean"));
+  const hudShown = $derived(look === "compact" ? hud.toSorted((a, b) => Number(values[b.path] === true) - Number(values[a.path] === true)) : hud);
   const readyTone = $derived(
     summary.active === 0 ? "muted" : summary.ready === summary.active ? "good" : summary.ready > 0 ? "warn" : "muted"
   );
@@ -67,7 +71,7 @@
   }
 </script>
 
-<div class="weapons-panel">
+<div class="weapons-panel" class:compact={look === "compact"}>
   <div class="top">
     <div class="ready {readyTone}">
       <strong>{summary.total ? `${summary.ready}/${summary.active}` : "—"}</strong>
@@ -145,7 +149,7 @@
   {#if hud.length}
     <div class="hud" aria-label="Weapon HUD settings">
       <small>HUD</small>
-      {#each hud as setting (setting.path)}
+      {#each hudShown as setting (setting.path)}
         <span class:on={values[setting.path] === true} title={`${setting.label}: ${values[setting.path] === true ? "on" : "off"}`}>{setting.short}</span>
       {/each}
     </div>
@@ -538,6 +542,43 @@
     border-color: color-mix(in srgb, var(--signal) 56%, black);
     background: color-mix(in srgb, var(--signal) 7%, transparent);
     color: var(--signal);
+  }
+
+  /* COMPACT: the weapons keep their room in a low card. The HUD settings take one line, those that are on first. */
+  .compact {
+    gap: 6px;
+  }
+
+  .compact .top {
+    padding-bottom: 6px;
+  }
+
+  .compact .top > div {
+    padding-block: 5px;
+  }
+
+  .compact .ready strong {
+    font-size: 1.25rem;
+  }
+
+  .compact .preset {
+    flex: none;
+  }
+
+  .compact .row {
+    min-height: 26px;
+    padding-block: 2px;
+  }
+
+  .compact .hud {
+    height: 23px;
+    flex: none;
+    overflow: hidden;
+    padding-top: 6px;
+  }
+
+  .compact .hud small {
+    display: none;
   }
 
   @media (max-width: 520px) {

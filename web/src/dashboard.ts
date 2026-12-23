@@ -4,16 +4,16 @@ type Scalar = string | number | boolean | null;
 type Values = Readonly<Record<string, Scalar | undefined>>;
 
 export const POWER_SYSTEMS = [
-  // `short` fits the POWER card's narrow tiles; `label` is the full name (tooltips, alerts, lists).
-  { path: "vehicle.state.power.powerplants", label: "Power plants", short: "PWR PLANTS" },
-  { path: "vehicle.state.power.engines", label: "Engines", short: "ENGINES" },
-  { path: "vehicle.state.power.weapons", label: "Weapons", short: "WEAPONS" },
-  { path: "vehicle.state.power.coolers", label: "Coolers", short: "COOLERS" },
-  { path: "vehicle.state.power.life_support", label: "Life support", short: "LIFE SUP" },
-  { path: "vehicle.state.power.sensors", label: "Sensors", short: "SENSORS" },
-  { path: "vehicle.state.power.shield_emitters", label: "Shield emitters", short: "SHLD EMIT" },
-  { path: "vehicle.state.power.shield_generators", label: "Shield generators", short: "SHLD GEN" },
-  { path: "vehicle.state.power.gravity_generators", label: "Gravity generators", short: "GRAVITY" }
+  // `short` fits the POWER card's narrow tiles, `tiny` the line of SYSTEMS & POWER; `label` is the full name (tooltips, alerts, lists).
+  { path: "vehicle.state.power.powerplants", label: "Power plants", short: "PWR PLANTS", tiny: "PLANTS" },
+  { path: "vehicle.state.power.engines", label: "Engines", short: "ENGINES", tiny: "ENGINES" },
+  { path: "vehicle.state.power.weapons", label: "Weapons", short: "WEAPONS", tiny: "WEAPONS" },
+  { path: "vehicle.state.power.coolers", label: "Coolers", short: "COOLERS", tiny: "COOLERS" },
+  { path: "vehicle.state.power.life_support", label: "Life support", short: "LIFE SUP", tiny: "LIFE" },
+  { path: "vehicle.state.power.sensors", label: "Sensors", short: "SENSORS", tiny: "SENSORS" },
+  { path: "vehicle.state.power.shield_emitters", label: "Shield emitters", short: "SHLD EMIT", tiny: "EMITTERS" },
+  { path: "vehicle.state.power.shield_generators", label: "Shield generators", short: "SHLD GEN", tiny: "SHIELDS" },
+  { path: "vehicle.state.power.gravity_generators", label: "Gravity generators", short: "GRAVITY", tiny: "GRAVITY" }
 ];
 
 export const HYDROGEN_PATH = "vehicle.state.flight.instruments.hydrogen_fuel";

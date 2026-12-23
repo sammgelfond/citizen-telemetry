@@ -321,7 +321,7 @@ PICTURES = {
     "cockpit": ("cockpit", 900, [], None),
     "cockpit-sequence": ("cockpit", 1000, ["EDIT PANELS", "Move TAKEOFF"], None),
     "sound-alerts": ("alerts", 900, [], None),
-    "sound-alert-rule": ("alerts", 900, [], ".sound-alert-rule:nth-of-type(2)"),
+    "sound-alert-rule": ("alerts", 900, ["Edit Gear down"], ".editor"),
     "huds": ("huds", 1290, ["Add the COMBAT HUD", "Add the LANDING HUD", "Add the MISSION HUD", TICK], None),
     "logbook": ("logbook", 1100, ["Marauder · Gladiator"], None),
 }

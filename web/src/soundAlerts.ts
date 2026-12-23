@@ -618,6 +618,8 @@ function fieldRuleTriggered(
     return previousNumber !== null && currentNumber === rule.threshold && previousNumber !== rule.threshold;
   }
   const expectedValue = rule.matchValue;
+  // Boarding a ship already landed is not a touchdown: ON or OFF must have been read before.
+  if (typeof expectedValue === "boolean" && typeof previousValue !== "boolean") return false;
   return expectedValue !== undefined && previousValue !== expectedValue && currentValue === expectedValue;
 }
 

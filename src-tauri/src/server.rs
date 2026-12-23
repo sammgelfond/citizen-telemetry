@@ -52,7 +52,7 @@ use crate::{
     press::{self, Running},
     rewards, schema,
     scmdb::{self, Scmdb},
-    settings::{self, View},
+    settings::{self, Style, View},
     ship_images::{self, ShipImages},
     sounds,
     stream_card::{self, StreamCard},
@@ -202,12 +202,14 @@ impl Live {
             "appTheme": self.preferences.theme,
             "textSize": self.preferences.text_size,
             "mapStyle": self.preferences.map_style,
+            "dashboardStyle": self.preferences.dashboard_style,
             "welcome": self.preferences.welcome,
             "whatsNewSeen": self.preferences.news_seen,
             "sessionEnd": self.preferences.session_end,
             "tips": self.preferences.tips,
             "wantedBlueprints": self.preferences.wanted,
             "wantedSound": self.preferences.wanted_sound,
+            "alertSounds": self.preferences.alert_sounds,
             "animations": self.preferences.animations,
             "missions": *missions::with_tracked_contract(&self.missions, &self.values),
             "injuries": injuries::view(&self.injuries, &self.injuries_cleared),
@@ -576,6 +578,7 @@ impl App {
                 "appTheme": live.preferences.theme,
                 "textSize": live.preferences.text_size,
                 "mapStyle": live.preferences.map_style,
+                "dashboardStyle": live.preferences.dashboard_style,
                 "animations": live.preferences.animations,
                 "shipImages": ship_images,
                 "dashboardAutoSwitch": live.preferences.dashboard_auto,
@@ -829,25 +832,34 @@ fn view(query: &HashMap<String, String>) -> Option<View> {
     View::named(query.get("view").map_or("ship", String::as_str))
 }
 
-pub async fn get_grid(State(app): State<Shared>, Query(query): Query<HashMap<String, String>>) -> Response {
-    let Some(view) = view(&query) else { return error(StatusCode::BAD_REQUEST, "Unknown dashboard view.") };
-    settings::load_grid(&app.folder, view).map_or_else(read_error, |layout| Json(layout).into_response())
+/// The phone, and a page of an older version, do not say it: the layouts everybody has.
+fn style(query: &HashMap<String, String>) -> Option<Style> {
+    Style::named(query.get("style").map_or("original", String::as_str))
 }
 
-/// `?view=ship|foot`, and `&mine=1` for the player's own preset (SAVE AS MINE).
+pub async fn get_grid(State(app): State<Shared>, Query(query): Query<HashMap<String, String>>) -> Response {
+    let Some((view, style)) = view(&query).zip(style(&query)) else {
+        return error(StatusCode::BAD_REQUEST, "Unknown dashboard view.");
+    };
+    settings::load_grid(&app.folder, view, style).map_or_else(read_error, |layout| Json(layout).into_response())
+}
+
+/// `?view=ship|foot`, `&style=original|bridge`, and `&mine=1` for the player's own preset (SAVE AS MINE).
 async fn save_grid(
     State(app): State<Shared>,
     Query(query): Query<HashMap<String, String>>,
     headers: HeaderMap,
     Body(body): Body,
 ) -> Response {
-    let Some(view) = view(&query) else { return error(StatusCode::BAD_REQUEST, "Unknown dashboard view.") };
+    let Some((view, style)) = view(&query).zip(style(&query)) else {
+        return error(StatusCode::BAD_REQUEST, "Unknown dashboard view.");
+    };
     let (fit, mine) = (body["fit"] == true, query.contains_key("mine"));
     let grid = match settings::validate_grid(&body["grid"], view) {
         Ok(grid) => grid,
         Err(text) => return error(StatusCode::BAD_REQUEST, text),
     };
-    if let Err(problem) = settings::save_grid(&app.folder, view, &grid, fit, mine) {
+    if let Err(problem) = settings::save_grid(&app.folder, view, style, &grid, fit, mine) {
         return read_error(format!("Could not save grid: {problem}"));
     }
     app.bump("grid", &headers);

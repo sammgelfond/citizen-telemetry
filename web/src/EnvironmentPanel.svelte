@@ -2,7 +2,14 @@
   import { num, zeroG } from "./instruments";
   import { locationView } from "./location";
 
-  let { values }: { values: Record<string, unknown> } = $props();
+  let {
+    values,
+    place = true
+  }: {
+    values: Record<string, unknown>;
+    /** False: without where the player is (PILOT & AIR: NOW says it). */
+    place?: boolean;
+  } = $props();
 
   const breathable = $derived(values["actor.environment.breathable_atmosphere"]);
   const temperature = $derived(num(values["actor.environment.external_temperature"]));
@@ -10,7 +17,7 @@
   const gravity = $derived(num(values["actor.vitals.gravity"]));
   const pressure = $derived(num(values["actor.vitals.pressure"]));
   // Only from game versions that send the player's location (not LIVE today).
-  const location = $derived(locationView(values));
+  const location = $derived(place ? locationView(values) : null);
 
   // Temperature scale in °C, from very cold to very hot; the band in the middle is comfortable.
   const COLD = -60;
