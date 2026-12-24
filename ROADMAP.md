@@ -15,7 +15,7 @@ feedback and with Star Citizen's patches: nothing here has a date.
 flowchart LR
     NOW["🧪 <b>NOW</b><br/>2.5.1<br/><br/>HUDs redrawn<br/>BRIDGE dashboard<br/>Ready-made alerts<br/>Stream card"]
     NEXT["🎯 <b>NEXT</b><br/>2.6.0<br/><br/>Fixes from your reports"]
-    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>Checklists<br/>HUDs in OBS, RGB lights<br/>Online backup and gallery"]
+    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>HUDs in OBS, RGB lights<br/>Online backup and gallery"]
 
     NOW --> NEXT --> LATER
 
@@ -73,10 +73,7 @@ HUDs redrawn, a second dashboard and alerts in one click ([what changed](CHANGEL
 | Idea | What it does |
 | --- | --- |
 | **LOGBOOK export** | Save all your sessions to a file. Copying one session for Discord is in 2.1.0. |
-| **Phone vibration** | A short buzz when you press a cockpit button on the phone, with a switch to turn it off. |
 | **Flight charts** | Curves of a recorded flight (speed, fuel, quantum jumps), read from RECORD TELEMETRY files. |
-| **Checklists** | A checklist card (take-off, landing…) whose lines tick themselves from the telemetry. |
-| **After-combat report** | A short summary once a fight is over: shields, hull, decoys and noise used. |
 | **Mission ending alert** | A sound when the time left on the mission you track runs out. |
 | **HUDs in OBS** | A source to show any of your HUDs in your streams. |
 | **RGB lights** | Lighting (iCUE, VIRPIL…) that reacts to your alert rules. |
