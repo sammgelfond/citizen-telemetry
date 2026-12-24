@@ -104,6 +104,7 @@ The Python app stays the one players get until the Rust one does everything it d
 - [x] 21. 2.5.1 (2026-12-24): the corner of a HUD, in MOVE HUDS, only resizes it.
 - [x] 22. 2.6.0 (2026-12-24): TRADE with UEX's prices, MY RUNS, the quantum range in Gm. Released before a try in the real game.
 - [x] 23. 2.6.1 (2026-12-24): TRADE in SCU, what a shop has and still buys; ROUTES limited by it.
+- [x] 24. 2.6.2 (2026-12-24): the CHRISTMAS theme.
 
 ## The interface of 2.1.0
 

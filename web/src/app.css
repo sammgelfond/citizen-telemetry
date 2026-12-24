@@ -1274,6 +1274,35 @@ button {
   color: var(--background);
 }
 
+/* CHRISTMAS: the string of lights needs more height than a stripe. */
+:root[data-app-theme="christmas"] :is(.masthead, .top-bar)::after {
+  bottom: -2px;
+  height: 8px;
+}
+
+/* Room for the snow, on every card: a problem that takes the snow away does not move the title. */
+:root[data-app-theme="christmas"] .card-header {
+  padding-top: 4px;
+}
+
+/* Snow lying on the title bar, in two rows of drifts of different widths, and a piece of candy cane. */
+:root[data-app-theme="christmas"] .card:not(.problem-warn, .problem-bad) .card-header {
+  --snow: color-mix(in srgb, var(--text) 92%, transparent);
+  background:
+    radial-gradient(ellipse 50% 100% at 50% 0, var(--snow) 88%, transparent) 0 0 / 31px 3px repeat-x,
+    radial-gradient(ellipse 50% 100% at 50% 0, var(--snow) 88%, transparent) 9px 0 / 47px 5px repeat-x,
+    linear-gradient(90deg, color-mix(in srgb, var(--edge) 80%, var(--panel)), var(--panel-raised));
+}
+
+:root[data-app-theme="christmas"] .card:not(.problem-warn, .problem-bad) .card-header::before {
+  width: 18px;
+  height: 6px;
+  flex: none;
+  border-radius: 3px;
+  background: repeating-linear-gradient(-45deg, var(--error) 0 3px, var(--text) 3px 6px);
+  content: "";
+}
+
 /* A tall card spreads its content instead of leaving the bottom empty; a short one still scrolls. */
 .card-body.fill {
   display: flex;

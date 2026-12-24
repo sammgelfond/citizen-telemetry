@@ -13,7 +13,7 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.6.1<br/><br/>TRADE, with UEX prices<br/>MY RUNS<br/>Quantum range in Gm"]
+    NOW["🧪 <b>NOW</b><br/>2.6.2<br/><br/>TRADE, with UEX prices<br/>MY RUNS<br/>Quantum range in Gm"]
     NEXT["🎯 <b>NEXT</b><br/>2.7.0<br/><br/>Fixes from your reports"]
     LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>HUDs in OBS, RGB lights<br/>Online backup and gallery"]
 
@@ -34,7 +34,7 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.6.1
+## 🧪 Now: 2.6.2
 
 Prices from UEX, what your trade runs earn and your quantum range ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 

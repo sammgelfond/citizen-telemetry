@@ -283,6 +283,46 @@ export const APP_THEMES: AppTheme[] = [
     pattern: "repeating-linear-gradient(135deg, #ffffff04 0 2px, transparent 2px 8px)",
     stripe: "linear-gradient(90deg, #e02432 0 30%, #5a1e25 30% 100%)",
     chamfer: false
+  },
+  {
+    id: "christmas",
+    label: "CHRISTMAS",
+    description: "Pine green and gold, snow on the cards and a string of lights.",
+    scheme: "dark",
+    colors: {
+      background: "#07110d",
+      panel: "#10201a",
+      "panel-raised": "#172b23",
+      "panel-deep": "#0b1813",
+      edge: "#35543f",
+      "edge-soft": "#203a2c",
+      accent: "#e8c26a",
+      "accent-bright": "#f8e0a4",
+      signal: "#86dca8",
+      warning: "#f5a142",
+      error: "#ff716b",
+      text: "#f5f0e6",
+      muted: "#a0b5a8"
+    },
+    fontUi: `"Nunito Sans", ${UI_FALLBACK}`,
+    fontMono: `"IBM Plex Mono", ${MONO_FALLBACK}`,
+    fontDisplay: `"Nunito Sans", ${UI_FALLBACK}`,
+    displayWeight: 800,
+    round: 1.5,
+    // Snow that does not move, scattered by hand on one large tile: [x, y, radius, opacity].
+    pattern: [
+      ...[
+        [38, 52, 1.6, "3d"], [121, 17, 0.9, "26"], [203, 88, 1.2, "30"], [287, 34, 1.7, "38"], [352, 121, 0.8, "22"],
+        [76, 149, 1, "2a"], [168, 193, 1.7, "36"], [262, 171, 0.8, "24"], [331, 236, 1.3, "30"], [19, 251, 0.8, "24"],
+        [107, 287, 1.4, "34"], [226, 279, 1, "28"]
+      ].map(([x, y, size, light]) => `radial-gradient(circle at ${x}px ${y}px, #ffffff${light} 0 ${size}px, transparent ${Number(size) + 0.8}px) 0 0 / 373px 311px`),
+      "radial-gradient(ellipse at 85% -20%, #c4303a2e, transparent 50%)"
+    ].join(", "),
+    // The string of lights, a bulb of each colour: the header's own border is its wire.
+    stripe: ["#ff5d5d", "#ffd166", "#5fd38a", "#6db8ff"]
+      .map((bulb, at) => `radial-gradient(circle at 50% 4px, ${bulb} 0 2.2px, ${bulb}55 2.8px, transparent 5px) ${at * 26}px 0 / 104px 8px repeat-x`)
+      .join(", "),
+    chamfer: false
   }
 ];
 

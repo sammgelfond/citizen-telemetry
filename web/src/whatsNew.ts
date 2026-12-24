@@ -10,6 +10,12 @@ export type Recap = {
 /** The newest first. Each X.Y.0 gets one before its release, and so does a fix version with something to show. */
 export const RECAPS: readonly Recap[] = [
   {
+    version: "2.6.2",
+    items: [
+      { name: "CHRISTMAS, A NEW THEME", text: "Pine green and gold, snow on the cards and a string of lights, on the phone too. Pick it in SETTINGS → APPEARANCE. Happy holidays!" }
+    ]
+  },
+  {
     version: "2.6.1",
     items: [
       { name: "HOW MANY SCU?", text: "TRADE says how many SCU a shop has to sell, and at least how many it still buys (\"600+ SCU\"), when UEX's players saw it." },

@@ -3,6 +3,11 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## 2.6.2 (2026-12-24)
+
+- **CHRISTMAS, a new theme for the holidays:** pine green and gold, snow on the cards and a string of lights, on the PC and the
+  phone. **⚙ SETTINGS → APPEARANCE**. Nothing changes until you pick it.
+
 ## 2.6.1 (2026-12-24)
 
 - **TRADE counts in SCU, not only in bars.** How many SCU a shop has to sell, in **HERE**, in **ROUTES** ("46 OF 2,100 SCU") and on
