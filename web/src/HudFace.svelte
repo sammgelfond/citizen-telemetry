@@ -29,28 +29,36 @@
     onresize?: ((width: number, height: number, done: boolean) => void) | null;
   } = $props();
 
-  let resizing: { x: number; y: number; width: number; height: number; last: [number, number] } | null = null;
+  let resizing: { x: number; y: number; width: number; height: number; last: [number, number]; changed: boolean } | null = null;
 
   function startResize(event: PointerEvent) {
+    // Never up to the page: a press there has Windows drag the window, which takes the mouse from the corner.
+    event.stopPropagation();
+    if (event.button !== 0) return;
     event.preventDefault();
     event.currentTarget instanceof Element && event.currentTarget.setPointerCapture(event.pointerId);
-    resizing = { x: event.screenX, y: event.screenY, width: hud.width, height: hud.height, last: [hud.width, hud.height] };
+    // The window as it is now: the saved size may not have caught up with it.
+    const [width, height] = [window.innerWidth, window.innerHeight];
+    resizing = { x: event.screenX, y: event.screenY, width, height, last: [width, height], changed: false };
   }
 
   function moveResize(event: PointerEvent) {
     if (!resizing || !onresize) return;
+    // Let go without the page being told: the corner must not follow a mouse with no button down.
+    if (!(event.buttons & 1)) return endResize();
     const width = clampHudSide(resizing.width + event.screenX - resizing.x, "width");
     const height = clampHudSide(resizing.height + event.screenY - resizing.y, "height");
     if (width === resizing.last[0] && height === resizing.last[1]) return;
     resizing.last = [width, height];
+    resizing.changed = true;
     onresize(width, height, false);
   }
 
   function endResize() {
     if (!resizing) return;
-    const [width, height] = resizing.last;
+    const { last, changed } = resizing;
     resizing = null;
-    onresize?.(width, height, true);
+    if (changed) onresize?.(last[0], last[1], true);
   }
 
   const widgets = $derived(hud.buttons.filter((button) => !button.hidden && hudArea(button) !== null));
@@ -70,16 +78,15 @@
     {/each}
   </div>
   {#if tags && moving && onresize}
-    <!-- Its own mousedown stops there: pywebview's easy drag would move the window instead. -->
     <span
       class="resize-grip"
       role="presentation"
       title="Drag to resize"
-      onmousedown={(event) => event.stopPropagation()}
       onpointerdown={startResize}
       onpointermove={moveResize}
       onpointerup={endResize}
       onpointercancel={endResize}
+      onlostpointercapture={endResize}
     ></span>
   {/if}
   {#if tags && moving}
