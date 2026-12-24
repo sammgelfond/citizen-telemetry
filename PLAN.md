@@ -101,6 +101,7 @@ The Python app stays the one players get until the Rust one does everything it d
       version (`PAUSED` in `party/wrangler.jsonc`) until CIG answers cig-oss/starcitizen-sdk issue 12.
 - [x] 19. 2.4.1 (2026-12-23): DASHBOARD files and the pin in a jump. The STREAM CARD is kept out of the builds for players (`OFFERED`).
 - [x] 20. 2.5.0 (2026-12-23): HUDS, ALERTS & SOUNDS, BRIDGE, LOGBOOK STATS, STREAM CARD for players.
+- [x] 21. 2.5.1 (2026-12-24): the corner of a HUD, in MOVE HUDS, only resizes it.
 
 ## The interface of 2.1.0
 

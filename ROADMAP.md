@@ -13,7 +13,7 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.5.0<br/><br/>HUDs redrawn<br/>BRIDGE dashboard<br/>Ready-made alerts<br/>Stream card"]
+    NOW["🧪 <b>NOW</b><br/>2.5.1<br/><br/>HUDs redrawn<br/>BRIDGE dashboard<br/>Ready-made alerts<br/>Stream card"]
     NEXT["🎯 <b>NEXT</b><br/>2.6.0<br/><br/>Fixes from your reports"]
     LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>Checklists<br/>HUDs in OBS, RGB lights<br/>Online backup and gallery"]
 
@@ -34,11 +34,11 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.5.0
+## 🧪 Now: 2.5.1
 
 HUDs redrawn, a second dashboard and alerts in one click ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
-- [ ] **HUDS**: the seven new HUDs in play, and HUDs that stay over the game.
+- [ ] **HUDS**: the seven new HUDs in play, HUDs that stay over the game, and MOVE HUDS: moving and resizing them.
 - [ ] **BRIDGE**, the second dashboard: above all its NOW card, in a fight and at landing.
 - [ ] **Ready-made alerts**: TOUCHDOWN, FUEL LOW and OXYGEN LOW at the right moment.
 - [ ] **LOGBOOK STATS** with your own sessions.

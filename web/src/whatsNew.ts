@@ -10,6 +10,12 @@ export type Recap = {
 /** The newest first. Each X.Y.0 gets one before its release, and so does a fix version with something to show. */
 export const RECAPS: readonly Recap[] = [
   {
+    version: "2.5.1",
+    items: [
+      { name: "RESIZING A HUD WORKS AGAIN", text: "HUDS → MOVE HUDS: dragging a HUD's corner only resizes it, and stops when you let go. If one of yours has a wrong size, drag its corner again." }
+    ]
+  },
+  {
     version: "2.5.0",
     items: [
       { name: "HUDS REDRAWN", text: "HUDS → ADD A HUD: seven HUDs with big digits. + ADD puts one over the game at once. Yours do not change." },

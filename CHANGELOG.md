@@ -3,6 +3,11 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## 2.5.1 (2026-12-24)
+
+- **Fixed: a HUD could take any size when you dragged its corner** with **MOVE HUDS**. Dragging the corner also moved the window,
+  and the HUD kept following the mouse. The corner now only resizes it, and stops when you let go.
+
 ## 2.5.0 (2026-12-23)
 
 - **HUDS: a new page, and seven HUDs redrawn.** See your screen with each HUD where it really is, switch them on and off, and pick
