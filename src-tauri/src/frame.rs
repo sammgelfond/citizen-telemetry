@@ -40,6 +40,17 @@ pub fn vehicle_from_seat(values: &mut Values) {
     }
 }
 
+/// With the engines off, the game may say 0 of a tank that is not empty (cig-oss/starcitizen-sdk, issue 25): the
+/// level is then unknown, not zero, or the app would warn of an empty tank.
+pub fn no_false_empty_tank(values: &mut Values) {
+    let engines_off = values.get(ENGINES_PATH).and_then(Value::as_bool) == Some(false);
+    if engines_off && values.get(HYDROGEN_PATH).and_then(Value::as_f64) == Some(0.0) {
+        values.remove(HYDROGEN_PATH);
+    }
+}
+
+const ENGINES_PATH: &str = "vehicle.state.power.engines";
+const HYDROGEN_PATH: &str = "vehicle.state.flight.instruments.hydrogen_fuel";
 const CLASS_PATH: &str = "vehicle.state.class_name";
 const SEAT_PATH: &str = "actor.state.seat_name";
 
@@ -220,5 +231,18 @@ mod tests {
             assert!(!found.contains_key(CLASS_PATH), "{seat}");
         }
         assert!(!after_seat(serde_json::json!({})).contains_key(CLASS_PATH));
+    }
+
+    #[test]
+    fn a_tank_at_zero_with_the_engines_off_is_unknown() {
+        let level = |values: Value| {
+            let mut values = values.as_object().unwrap().clone();
+            no_false_empty_tank(&mut values);
+            values.get(HYDROGEN_PATH).cloned()
+        };
+        assert_eq!(level(serde_json::json!({ENGINES_PATH: false, HYDROGEN_PATH: 0.0})), None);
+        assert_eq!(level(serde_json::json!({ENGINES_PATH: true, HYDROGEN_PATH: 0.0})), Some(0.0.into()), "really empty");
+        assert_eq!(level(serde_json::json!({ENGINES_PATH: false, HYDROGEN_PATH: 0.04})), Some(0.04.into()), "really low");
+        assert_eq!(level(serde_json::json!({HYDROGEN_PATH: 0.0})), Some(0.0.into()), "nothing said of the engines");
     }
 }

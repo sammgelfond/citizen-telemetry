@@ -248,6 +248,7 @@ where
         }
         let mut values = frame_values(&frame);
         crate::frame::vehicle_from_seat(&mut values);
+        crate::frame::no_false_empty_tank(&mut values);
         send(News::Frame(values)).await;
     }
     Ok(())
