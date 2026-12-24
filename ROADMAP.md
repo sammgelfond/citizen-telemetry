@@ -13,8 +13,8 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.5.1<br/><br/>HUDs redrawn<br/>BRIDGE dashboard<br/>Ready-made alerts<br/>Stream card"]
-    NEXT["🎯 <b>NEXT</b><br/>2.6.0<br/><br/>Fixes from your reports"]
+    NOW["🧪 <b>NOW</b><br/>2.6.0<br/><br/>TRADE, with UEX prices<br/>MY RUNS<br/>Quantum range in Gm"]
+    NEXT["🎯 <b>NEXT</b><br/>2.7.0<br/><br/>Fixes from your reports"]
     LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>HUDs in OBS, RGB lights<br/>Online backup and gallery"]
 
     NOW --> NEXT --> LATER
@@ -34,10 +34,13 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.5.1
+## 🧪 Now: 2.6.0
 
-HUDs redrawn, a second dashboard and alerts in one click ([what changed](CHANGELOG.md)). Your reports count most on these parts:
+Prices from UEX, what your trade runs earn and your quantum range ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
+- [ ] **TRADE**: the place it says you are in, the size of your hold, the card during a jump, and the low fuel strip.
+- [ ] **MY RUNS**: a purchase and its sale, with the right amounts, place and profit.
+- [ ] **Quantum range**: the Gm shown before and after a long jump, against what the tank really loses.
 - [ ] **HUDS**: the seven new HUDs in play, HUDs that stay over the game, and MOVE HUDS: moving and resizing them.
 - [ ] **BRIDGE**, the second dashboard: above all its NOW card, in a fight and at landing.
 - [ ] **Ready-made alerts**: TOUCHDOWN, FUEL LOW and OXYGEN LOW at the right moment.
@@ -64,9 +67,9 @@ HUDs redrawn, a second dashboard and alerts in one click ([what changed](CHANGEL
 - [ ] **LOGBOOK** with your own past sessions: restarts joined, the blueprints you received and those still to get, aUEC won or spent, and the summary when you quit the game.
 - [ ] **Cockpit buttons on a double-tap bind**, and **ground vehicles** such as the Ursa.
 
-## 🎯 Next: 2.6.0
+## 🎯 Next: 2.7.0
 
-- [ ] Fix what the 2.5 testing turns up.
+- [ ] Fix what the 2.6 testing turns up.
 
 ## 💡 Later
 

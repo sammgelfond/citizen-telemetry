@@ -38,6 +38,10 @@ The screenshots show illustrative preview data.
 | --- | --- |
 | ![The HUDS tab: the screen with four HUDs in place, and the seven ready-made ones](screenshots/huds.png) | ![The LOGBOOK: every session read from the game's logs, with totals, and one open with its missions and blueprints](screenshots/logbook.png) |
 
+| Trade, with UEX prices | Trade routes |
+| --- | --- |
+| ![The TRADE tab: what you can buy and sell where you are, the best loads, fuel and ships to rent](screenshots/trade.png) | ![TRADE ROUTES: the best loads from here for your hold and your money, with the distance](screenshots/trade-routes.png) |
+
 ## What you can do
 
 - Monitor ship status, flight data, shields, landing gear, weapons, and other telemetry.
@@ -67,12 +71,14 @@ The screenshots show illustrative preview data.
   - frames, text and pictures;
   - up to 6 pages per panel, with themes and your own colours.
   Start from a ready-made panel (COMPLETE, SALVAGE, MINING) or the **INSERT** gallery: drag a widget onto the grid, and drag it back onto INSERT to delete it. Save your own widgets as templates, and share a whole panel as a file with **EXPORT** and **+ PANEL → IMPORT FROM FILE**.
-- Read in the FUEL card how long your hydrogen lasts at the current burn rate, and how many quantum jumps like your last one the tank still allows.
+- Read in the FUEL card how long your hydrogen lasts at the current burn rate, and how far your quantum fuel still takes you, in Gm: measured on your own jumps.
 - See your actual ship from above in the SHIP & SHIELDS, SHIELDS and SHIP & SYSTEMS cards, tinted to match the app; with its shields around it, it turns orange, then red, with your hull. Images come from [FleetYards.net](https://fleetyards.net). If a ship shows the wrong picture or none, click **⚙ SETTINGS → CLEAR CACHE**.
 - Look back at every session in the **LOGBOOK** tab: when and how long you played, the ships you flew and lost, your missions and how they ended, the blueprints you received, quantum jumps, the aUEC won or spent with the app open, and what you bought and sold at the terminals, with totals on top and a note of your own on each session. Find a ship or a mission, and copy a session to paste in Discord. The app reads them from the game's own logs (`Game.log` and `logbackups`, read only), past sessions included, so it fills in from the first start. Filter by branch (LIVE, PTU…); starting the game again within 10 minutes carries on with the same session, Arena Commander is left out, and sessions where nothing happened are hidden unless you ask for them. Blueprints need the game in English. **BLUEPRINTS** lists those you received beside those the missions can still give you, by kind, read from the game's own files. When you quit the game, a short summary of the session shows in a corner of the app.
 - See how you play in **LOGBOOK → STATS**: hours a week, the ships you fly most, missions done and failed, and your best sessions.
 - Hunt a blueprint: click its **☆** in **LOGBOOK → BLUEPRINTS**, and see which missions give it, for whom, where, and the reputation they ask for. When you accept a mission that can give one you want, the app tells you with a strip and a chime, and again when you receive it. The game's files do not say which missions are offered right now, and a mission usually gives one blueprint of several.
 - Follow your missions and blueprints live on [scmdb.net](https://scmdb.net), the community's mission database by Krovax: **CONNECT TO SCMDB**, at the top of the LOGBOOK, lets the site read them from this app instead of its own Log Watcher (with its author's agreement). Off until you turn it on. **EXPORT PAST MISSIONS** writes a file of the missions you completed on LIVE, for the site's import.
+- Trade with the prices of [UEX](https://uexcorp.space), reported by its players, in the **TRADE** tab: what your place buys and sells, where to sell what you carry, the best routes for your hold and your money, refineries, fuel, and where to buy or rent a ship. Also a card for the dashboard, and on the phone. Off until you press **TURN ON**.
+- Know what your trade runs really earn: **TRADE → MY RUNS** puts each purchase with its sale, with the profit, what is still in your hold and your best routes. Keep the app open while you trade, so that it can check that the money moved.
 - **Paused for now, while we [ask CIG](https://github.com/cig-oss/starcitizen-sdk/issues/12) whether players may share their telemetry in a party.** Play with friends in the **SOCIAL** tab: create a party, give them its code, and see each other's ship, shields, hull, health and injuries, a map of where everyone is (the game's own planets and stations; **MY POSITION** places you exactly, after `/showlocation` in the game's chat), the mission they track and the latest news (who jumps, who is hit, who arrives). Up to 16 players, each with the app, in teams if you like (Alpha 1, Bravo 1, or your own names). You choose what you share, and nothing is sent outside a party.
 - Follow your missions in the MISSIONS card: the app reads the game's `Game.log` (read only) and shows the mission you are most likely tracking, with its objectives, the blueprints it can give and the game's brief, then your other active missions.
 - See the real names of your ship and weapons, and your ship's specs (career and role, crew, size, speeds, fuel tank sizes) in the SHIP, FLIGHT, FUEL and WEAPONS cards. The app reads them from the game's `Data.p4k` on your PC; after a patch, **⚙ SETTINGS → RELOAD GAME DATA** reads them again.
@@ -166,6 +172,7 @@ From the phone you can view telemetry and press COCKPIT buttons. Panels, alerts 
 - Party (paused: the server lets nobody in for now): nothing about you or your game is sent until you create or join a party in the **SOCIAL** tab; opening the tab only asks the server whether it is open. Alone in one, only your name goes. With others, your name and what you leave on under **WHAT I SHARE** go, with your team, to the project's own small server (at Cloudflare), which passes them to the members of your party and keeps nothing. Anyone with the code can join: give it only to people you trust.
 - Stream Deck: off until you turn it on. The app then answers only programs on this PC that hold a key it makes anew each time, which the plugin reads in the settings folder. Nothing goes to the internet.
 - Stream card: off until you turn it on. The app then answers on port 23470 of this PC only. What it shows is seen by everyone who watches your stream: never your name nor a place, except in a mission's title if you turn that banner on.
+- TRADE: off until you turn it on. The app then downloads UEX's public price lists (uexcorp.space), whole and the same for everyone, only while something shows them. These requests contain nothing about you, neither your place nor your ship. MY RUNS stays on your PC.
 - SCMDB: off until you press **CONNECT TO SCMDB**. The app then answers on port 23456 of this PC only, and only scmdb.net's pages, with what the game's log says of your missions and blueprints. Never your name nor the telemetry. The connection goes from your browser to the app: the app itself sends nothing to scmdb.net.
 - Logging is off until you choose **⚙ SETTINGS → HELP → RECORD TELEMETRY**. Logs can contain your aUEC balance, ship name, and game-provided identifiers; treat them as private.
 
@@ -226,6 +233,7 @@ Citizen Telemetry is free and will stay free, with no paid features. If it makes
 ## Credits
 
 - **[FleetYards.net](https://fleetyards.net)**: the ship pictures.
+- **[UEX](https://uexcorp.space)** and the players who report prices there: the prices of the TRADE tab.
 - **[SCMDB](https://scmdb.net)**, by Krovax: the community's mission database, connected with its author's agreement.
 - **[Kokoro](https://huggingface.co/hexgrad/Kokoro-82M)**, by hexgrad: the voice model behind the spoken alerts.
 

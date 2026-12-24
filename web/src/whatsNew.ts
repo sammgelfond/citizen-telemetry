@@ -10,6 +10,16 @@ export type Recap = {
 /** The newest first. Each X.Y.0 gets one before its release, and so does a fix version with something to show. */
 export const RECAPS: readonly Recap[] = [
   {
+    version: "2.6.0",
+    items: [
+      { name: "TRADE, A NEW TAB", text: "Prices from UEX, reported by players: what your place buys and sells, where to sell, routes, refineries, fuel and ships. Off until you press TURN ON." },
+      { name: "MY RUNS", text: "TRADE → MY RUNS: what each trade run really earned, what is in your hold and your best routes. Keep the app open while you trade." },
+      { name: "HOW FAR YOUR TANK GOES", text: "The FUEL card gives your quantum range in Gm. It gets exact after your first jump of 3 Gm or more." },
+      { name: "A TRADE CARD", text: "EDIT LAYOUT → + ADD CARD: the prices where you are, or where you are jumping to. On the phone too." },
+      { name: "LOW FUEL? THE NEAREST PUMP", text: "With TRADE on, a strip names the nearest pump when a tank is at 25 % or less." }
+    ]
+  },
+  {
     version: "2.5.1",
     items: [
       { name: "RESIZING A HUD WORKS AGAIN", text: "HUDS → MOVE HUDS: dragging a HUD's corner only resizes it, and stops when you let go. If one of yours has a wrong size, drag its corner again." }

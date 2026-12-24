@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; media-src 'self'; font-src 'self'; style-src 'self'; script-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
 <title>Citizen Telemetry: live dashboard and cockpit for Star Citizen</title>
-<meta name="description" content="Free Windows app for Star Citizen: a live dashboard, cockpit buttons, HUDs over the game, spoken alerts, a logbook and parties with friends, on your PC and your phone.">
+<meta name="description" content="Free Windows app for Star Citizen: a live dashboard, cockpit buttons, HUDs over the game, spoken alerts, trade prices, a logbook and parties with friends, on your PC and your phone.">
 <link rel="canonical" href="https://sammgelfond.github.io/citizen-telemetry/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Citizen Telemetry">
@@ -116,6 +116,21 @@
   <a class="shot" href="img/logbook.webp"><img src="img/logbook.webp" width="1800" height="1125" loading="lazy" alt="The LOGBOOK: totals at the top, then one line per session, one of them open with its missions, blueprints and note"></a>
 </section>
 
+<section class="feature" id="trade">
+  <div class="words">
+    <h2>Trade with UEX prices</h2>
+    <p>The TRADE tab uses the prices players report on <a href="https://uexcorp.space">UEX</a>, and starts from the place the game says you are in and the ship you fly.</p>
+    <ul>
+      <li>What you can buy and sell here, and where to sell what you carry.</li>
+      <li>The best routes for your hold and your money, with the distance.</li>
+      <li>Refineries, fuel, and where to buy or rent a ship.</li>
+      <li>MY RUNS: what each of your trade runs really earned, from the game's own log.</li>
+    </ul>
+    <p>Prices are off until you turn them on, and UEX never learns your place nor your ship.</p>
+  </div>
+  <a class="shot" href="img/trade.webp"><img src="img/trade.webp" width="2136" height="1318" loading="lazy" alt="The TRADE tab at Everus Harbor: what you can buy and sell there with UEX's prices, the best loads from there, fuel and ships to rent"></a>
+</section>
+
 <section class="phones">
   <div class="words">
     <h2>Your phone is a second screen</h2>
@@ -168,7 +183,7 @@
     </details>
     <details>
       <summary>What leaves my PC?</summary>
-      <p>By itself, nothing from your game. The app asks GitHub for updates and FleetYards.net for ship pictures, with nothing about you; both can be turned off.</p>
+      <p>By itself, nothing from your game. The app asks GitHub for updates and FleetYards.net for ship pictures, with nothing about you; both can be turned off. If you turn on TRADE, it also downloads UEX's public price lists, the same for everyone.</p>
       <p>A party sends your name and what you chose to share to its members, through the project's small server, which keeps nothing. Feedback is sent, and made public, only when you press SEND. The <a href="https://github.com/sammgelfond/citizen-telemetry#privacy-and-safety">privacy notes</a> have every detail.</p>
     </details>
     <details>
@@ -201,7 +216,7 @@
     <a href="https://github.com/sammgelfond/citizen-telemetry/blob/main/README.fr.md" lang="fr" hreflang="fr">En français</a>
     <a href="https://ko-fi.com/sammgelfond">Ko-fi</a>
   </nav>
-  <p>Ship pictures: <a href="https://fleetyards.net">FleetYards.net</a>. Mission database: <a href="https://scmdb.net">SCMDB</a>, by Krovax. Voices made with <a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro</a>. <a href="https://github.com/sammgelfond/citizen-telemetry/blob/main/THIRD_PARTY_NOTICES.md">Licenses</a>.</p>
+  <p>Ship pictures: <a href="https://fleetyards.net">FleetYards.net</a>. Prices: <a href="https://uexcorp.space">UEX</a>. Mission database: <a href="https://scmdb.net">SCMDB</a>, by Krovax. Voices made with <a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro</a>. <a href="https://github.com/sammgelfond/citizen-telemetry/blob/main/THIRD_PARTY_NOTICES.md">Licenses</a>.</p>
   <p>Unofficial fan project, not affiliated with Cloud Imperium Games. Star Citizen is a trademark of Cloud Imperium Rights LLC. This page has no cookies and no trackers.</p>
 </footer>
 

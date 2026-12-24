@@ -3,6 +3,22 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## 2.6.0 (2026-12-24)
+
+- **TRADE, a new tab, with the prices of [UEX](https://uexcorp.space)**, reported by its players. What your place buys and sells,
+  where to sell what you carry, the best routes for your hold and your money, refineries, fuel, and where to buy or rent a ship.
+  Off until you press **TURN ON**. The app downloads the same public lists for everyone: UEX never learns your place nor your ship.
+- **TRADE, a new card** for the DASHBOARD (**EDIT LAYOUT → + ADD CARD**): the prices of the place you are in, or of the one you are
+  jumping to. The phone shows the prices too.
+- **TRADE → MY RUNS: what your trade runs really earn.** Each purchase of goods with its sale, the profit, what is still in your
+  hold and your best routes, read from the game's log. It works with the prices off. Keep the app open while you trade: it checks
+  that the money moved, and notes the place.
+- **Quantum range, in Gm.** The FUEL card says how far the tank still takes you, instead of a number of jumps. The app measures what
+  your drive burns on your own jumps of 3 Gm or more; before the first one, it counts with the drive the ship is sold with.
+- **Low tank and long routes.** With TRADE on, a strip names the nearest pump when a tank is at 25 % or less, and the routes say
+  whether your quantum fuel is enough.
+- **SETTINGS has a link to StarStrings**, the community's clearer texts for the game. The app installs nothing.
+
 ## 2.5.1 (2026-12-24)
 
 - **Fixed: a HUD could take any size when you dragged its corner** with **MOVE HUDS**. Dragging the corner also moved the window,
