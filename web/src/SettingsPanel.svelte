@@ -855,6 +855,14 @@
 
           <div class="setting">
             <div class="setting-text">
+              <span class="setting-name">Recommended: StarStrings</span>
+              <span class="setting-hint">Clearer texts in the game, by MrKraken: missions that give blueprints, hauling routes, component grades. This only opens its page: the app installs nothing. A community project, not endorsed by CIG, to use at your own discretion.</span>
+            </div>
+            <a class="button" href="https://github.com/MrKraken/StarStrings" target="_blank" rel="noreferrer">OPEN ITS PAGE</a>
+          </div>
+
+          <div class="setting">
+            <div class="setting-text">
               <span class="setting-name">Support the app</span>
               <span class="setting-hint">Citizen Telemetry is free and will stay free, with no paid features. If it makes your flights better, a coffee helps keep it working after every patch. It goes to sammgelfond, the app's developer: Cloud Imperium Games and Roberts Space Industries neither collect nor endorse donations.</span>
             </div>
