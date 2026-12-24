@@ -1,8 +1,9 @@
-//! Top-view ship pictures from FleetYards.net, downloaded once and kept on this PC.
+//! Ship pictures from FleetYards.net, downloaded once and kept on this PC: the top view of a ship flown, and the
+//! photo of a ship looked at in TRADE.
 //!
 //! The game says a class name such as `DRAK_Marauder_200000304238`; FleetYards lists each model with an
 //! `scIdentifier` such as `drak_marauder`. Only public, anonymous requests are sent: the list of models (about
-//! once a week) and the picture of a ship the first time it is flown.
+//! once a week) and the picture of a ship the first time it is shown.
 
 use std::{
     collections::HashMap,
@@ -53,8 +54,10 @@ struct Known {
     cleared: i64,
     /// The picture's address of each model, and when the list was read.
     models: HashMap<String, String>,
+    /// The photo's address of each ship, by its name in small letters: "cutlass_black".
+    photos: HashMap<String, String>,
     listed: f64,
-    /// "" (the list) or a model: when it last failed.
+    /// "" (the list) or a picture's file: when it last failed.
     failed: HashMap<String, f64>,
 }
 
@@ -89,6 +92,7 @@ enum Item {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Model {
+    name: Option<String>,
     sc_identifier: Option<String>,
     media: Option<Media>,
 }
@@ -96,25 +100,35 @@ struct Model {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Media {
-    top_view: Option<TopView>,
+    top_view: Option<Picture>,
+    store_image: Option<Picture>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct TopView {
+struct Picture {
     small_url: Option<String>,
     url: Option<String>,
 }
 
-/// {model: its small top view} for every model that has one.
-fn models(list: &[u8]) -> HashMap<String, String> {
+/// {model: its small top view} and {name: its small photo}, for every model that has one.
+fn models(list: &[u8]) -> (HashMap<String, String>, HashMap<String, String>) {
     let items = serde_json::from_slice::<List>(list).map(|list| list.items).unwrap_or_default();
-    let model = |item: Item| {
-        let Item::Model(item) = item else { return None };
-        let top = item.media?.top_view?;
-        known_model(&item.sc_identifier?.to_lowercase(), &top.small_url.or(top.url)?)
-    };
-    items.into_iter().filter_map(model).collect()
+    let (mut tops, mut photos) = (HashMap::new(), HashMap::new());
+    for item in items {
+        let Item::Model(Model { name, sc_identifier, media: Some(media) }) = item else { continue };
+        let known = |name: Option<String>, picture: Option<Picture>| {
+            let picture = picture?;
+            known_model(&name?, &picture.small_url.or(picture.url)?)
+        };
+        tops.extend(known(sc_identifier.map(|name| name.to_lowercase()), media.top_view));
+        photos.extend(known(name.map(|name| words(&name).join("_")), media.store_image));
+    }
+    (tops, photos)
+}
+
+fn words(name: &str) -> Vec<String> {
+    name.to_lowercase().split(|letter: char| !letter.is_ascii_alphanumeric()).filter(|word| !word.is_empty()).map(Into::into).collect()
 }
 
 /// A model as it may be kept: its name is a file's, and its picture comes from FleetYards only.
@@ -135,6 +149,48 @@ fn match_model(key: &str, models: &HashMap<String, String>) -> Option<String> {
     models.keys().filter(starts).max_by_key(|name| name.len()).cloned()
 }
 
+/// The ship with that name, else the one with the most of its words: UEX's "C2 Hercules Starlifter" is FleetYards'
+/// "C2 Hercules".
+fn match_name(name: &str, photos: &HashMap<String, String>) -> Option<String> {
+    let wanted = words(name);
+    let same = photos.keys().find(|known| known.replace('_', "") == wanted.concat());
+    let inside = |known: &&String| known.split('_').all(|word| wanted.iter().any(|one| one == word));
+    same.or_else(|| photos.keys().filter(inside).max_by_key(|known| (known.split('_').count(), known.len(), *known))).cloned()
+}
+
+/// What a page asks for.
+enum Wanted<'a> {
+    /// The top view of a class the game names.
+    Top(&'a str),
+    /// The photo of a ship, by its name.
+    Photo(&'a str),
+}
+
+impl Wanted<'_> {
+    fn makes_sense(&self) -> bool {
+        match self {
+            Self::Top(class) => ship_key(class).is_some(),
+            Self::Photo(name) => name.len() <= 80 && !words(name).is_empty(),
+        }
+    }
+
+    /// (the name of its file, its address)
+    fn find(&self, known: &Known) -> Option<(String, String)> {
+        match self {
+            Self::Top(class) => {
+                let model = match_model(&ship_key(class)?, &known.models)?;
+                let url = known.models[&model].clone();
+                Some((model, url))
+            }
+            Self::Photo(name) => {
+                let ship = match_name(name, &known.photos)?;
+                // No model has a "-" in its name.
+                Some((format!("photo-{ship}"), known.photos[&ship].clone()))
+            }
+        }
+    }
+}
+
 impl ShipImages {
     pub fn new(settings_folder: &std::path::Path) -> Self {
         let now = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64();
@@ -144,12 +200,17 @@ impl ShipImages {
     fn with(folder: PathBuf, fetch: Fetch, clock: Clock) -> Self {
         let read = |name: &str| settings::read(&folder.join(name)).ok().flatten().unwrap_or_default();
         let (choices, list) = (read("settings.json"), read("index.json"));
-        let kept = list["models"].as_object().into_iter().flatten();
+        let kept = |what: &str| -> HashMap<String, String> {
+            let kept = list[what].as_object().into_iter().flatten();
+            kept.filter_map(|(name, url)| known_model(name, url.as_str()?)).collect()
+        };
         let known = Known {
             enabled: choices["enabled"] != false,
             cleared: choices["cleared"].as_i64().unwrap_or(0).max(0),
-            models: kept.filter_map(|(name, url)| known_model(name, url.as_str()?)).collect(),
-            listed: list["fetched"].as_f64().unwrap_or(0.0),
+            models: kept("models"),
+            photos: kept("photos"),
+            // A list kept by 2.5.1 or older has no photos: read again.
+            listed: list["fetched"].as_f64().filter(|_| list["photos"].is_object()).unwrap_or(0.0),
             failed: HashMap::new(),
         };
         Self { folder, known: Mutex::new(known), downloading: Mutex::new(()), fetch, clock }
@@ -227,25 +288,25 @@ impl ShipImages {
             return;
         }
         let list = (self.fetch)(MODELS_URL, MAX_LIST_BYTES);
-        let models = list.as_deref().map(models).unwrap_or_default();
+        let (models, photos) = list.as_deref().map(models).unwrap_or_default();
         if models.is_empty() {
             return self.fail("");
         }
         let listed = (self.clock)();
         // Not kept: read again next time.
-        let _ = settings::write(&self.folder.join("index.json"), &json!({"fetched": listed, "models": models}));
+        let _ = settings::write(&self.folder.join("index.json"), &json!({"fetched": listed, "models": models, "photos": photos}));
         let mut known = self.known();
-        (known.models, known.listed) = (models, listed);
+        (known.models, known.photos, known.listed) = (models, photos, listed);
         known.failed.remove("");
     }
 
-    fn model(&self, class: &str) -> Option<String> {
-        let key = ship_key(class)?;
+    /// Looks in the list, read again when it is old.
+    fn look_for(&self, wanted: &Wanted) -> Option<(String, String)> {
         let age = self.list_age();
         if self.known().models.is_empty() || age > LIST_MAX_AGE {
             self.refresh_list();
         }
-        let find = || match_model(&key, &self.known().models);
+        let find = || wanted.find(&self.known());
         find().or_else(|| {
             if age > LIST_MAX_AGE_UNKNOWN {
                 self.refresh_list();
@@ -256,38 +317,37 @@ impl ShipImages {
 
     /// The ship's picture and its type, if there is one to show. Waits for the network: not on the server's
     /// own threads.
-    fn picture(&self, class: &str) -> Option<(Vec<u8>, &'static str)> {
-        if !self.known().enabled {
+    fn picture(&self, wanted: &Wanted) -> Option<(Vec<u8>, &'static str)> {
+        if !self.known().enabled || !wanted.makes_sense() {
             return None;
         }
         let picture = |data: Vec<u8>| packs::kind(&data).map(|(_, kind)| (data, kind));
-        let path = |model: &str| self.folder.join("images").join(format!("{model}.img"));
-        let kept = |model: &str| fs::read(path(model)).ok().and_then(picture);
-        let known_already = ship_key(class).and_then(|key| match_model(&key, &self.known().models));
-        if let Some(found) = known_already.filter(|_| self.list_age() <= LIST_MAX_AGE).and_then(|model| kept(&model)) {
+        let path = |file: &str| self.folder.join("images").join(format!("{file}.img"));
+        let kept = |file: &str| fs::read(path(file)).ok().and_then(picture);
+        let known_already = wanted.find(&self.known());
+        if let Some(found) = known_already.filter(|_| self.list_age() <= LIST_MAX_AGE).and_then(|(file, _)| kept(&file)) {
             return Some(found);
         }
         let _downloading = self.downloading.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let model = self.model(class)?;
-        if let Some(found) = kept(&model) {
+        let (file, first) = self.look_for(wanted)?;
+        if let Some(found) = kept(&file) {
             return Some(found);
         }
-        if self.recently_failed(&model) {
+        if self.recently_failed(&file) {
             return None;
         }
-        let url = || self.known().models.get(&model).cloned();
-        let first = url()?;
         let mut data = (self.fetch)(&first, MAX_PICTURE_BYTES);
         if data.is_none() && self.list_age() > LIST_MAX_AGE_BROKEN {
             // The link may be an old one: try the current list's, once.
             self.refresh_list();
-            data = url().filter(|url| *url != first).and_then(|url| (self.fetch)(&url, MAX_PICTURE_BYTES));
+            let now = wanted.find(&self.known()).filter(|(name, url)| *name == file && *url != first);
+            data = now.and_then(|(_, url)| (self.fetch)(&url, MAX_PICTURE_BYTES));
         }
         let Some((data, kind)) = data.and_then(picture) else {
-            self.fail(&model);
+            self.fail(&file);
             return None;
         };
-        let _ = settings::write_bytes(&path(&model), &data); // shown all the same when it is not kept
+        let _ = settings::write_bytes(&path(&file), &data); // shown all the same when it is not kept
         Some((data, kind))
     }
 }
@@ -295,13 +355,22 @@ impl ShipImages {
 pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/api/ship-image/{name}", get(get_picture))
+        .route("/api/ship-photo/{name}", get(get_photo))
         .route("/api/ship-images", post(set_enabled))
         .route("/api/ship-images/cache", get(get_cache))
         .route("/api/ship-images/cache/clear", post(clear_cache))
 }
 
 pub async fn get_picture(State(app): State<Shared>, Segment(name): Segment<String>) -> Response {
-    match tokio::task::spawn_blocking(move || app.ship_images.picture(&name)).await.ok().flatten() {
+    answer(tokio::task::spawn_blocking(move || app.ship_images.picture(&Wanted::Top(&name))).await.ok().flatten())
+}
+
+pub async fn get_photo(State(app): State<Shared>, Segment(name): Segment<String>) -> Response {
+    answer(tokio::task::spawn_blocking(move || app.ship_images.picture(&Wanted::Photo(&name))).await.ok().flatten())
+}
+
+fn answer(picture: Option<(Vec<u8>, &'static str)>) -> Response {
+    match picture {
         Some((data, kind)) => ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "private, max-age=86400")], data).into_response(),
         None => error(StatusCode::NOT_FOUND, "No image for this ship."),
     }
@@ -337,6 +406,8 @@ mod tests {
     const WEBP: &[u8] = b"RIFF\x10\0\0\0WEBPVP8X\0\0\0\0";
     const MARAUDER: &str = "https://api.fleetyards.net/files/marauder.webp";
 
+    const HERCULES: &str = "https://api.fleetyards.net/files/hercules.webp";
+
     /// A made-up FleetYards.
     struct Site {
         now: f64,
@@ -355,6 +426,8 @@ mod tests {
             model("aegs_vanguard_sentinel", "https://fleetyards.net/files/sentinel.webp"),
             model("evil", "https://elsewhere.example/x.webp"),
             model("../evil", MARAUDER),
+            {"name": "C2 Hercules", "scIdentifier": "crus_starlifter_c2", "media": {"storeImage": {"smallUrl": HERCULES}}},
+            {"name": "Elsewhere", "media": {"storeImage": {"url": "https://elsewhere.example/x.webp"}}},
             {"scIdentifier": "no_picture", "media": {}},
             {"scIdentifier": 3, "media": []},
         ]})
@@ -386,8 +459,11 @@ mod tests {
 
     #[test]
     fn class_names_lead_to_models() {
-        let models = models(list(MARAUDER).to_string().as_bytes());
-        assert_eq!(models.len(), 4);
+        let (models, photos) = models(list(MARAUDER).to_string().as_bytes());
+        assert_eq!((models.len(), photos.len()), (4, 1));
+        for (name, ship) in [("C2 Hercules", true), ("C2 Hercules Starlifter", true), ("c2-hercules", true), ("Hercules", false), ("A2 Hercules Starlifter", false)] {
+            assert_eq!(match_name(name, &photos).as_deref(), ship.then_some("c2_hercules"), "{name}");
+        }
         for (class, model) in [
             ("drak_marauder", Some("drak_marauder")),
             ("aegs_vanguard_sentinel", Some("aegs_vanguard_sentinel")),
@@ -406,15 +482,30 @@ mod tests {
     fn downloaded_once_then_kept() {
         let (folder, site) = fake();
         let first = images(&folder, &site);
-        assert_eq!(first.picture("DRAK_Marauder_42"), Some((WEBP.to_vec(), "image/webp")));
-        assert!(first.picture("DRAK_Marauder_43").is_some());
-        assert!(images(&folder, &site).picture("DRAK_Marauder_42").is_some(), "a new run");
+        assert_eq!(first.picture(&Wanted::Top("DRAK_Marauder_42")), Some((WEBP.to_vec(), "image/webp")));
+        assert!(first.picture(&Wanted::Top("DRAK_Marauder_43")).is_some());
+        assert!(images(&folder, &site).picture(&Wanted::Top("DRAK_Marauder_42")).is_some(), "a new run");
         assert_eq!(calls(&site), [MODELS_URL, MARAUDER]);
-        assert_eq!(first.picture("../../etc"), None);
+        assert_eq!(first.picture(&Wanted::Top("../../etc")), None);
 
         first.set_enabled(false).unwrap();
-        assert_eq!(first.picture("DRAK_Marauder_42"), None);
+        assert_eq!(first.picture(&Wanted::Top("DRAK_Marauder_42")), None);
         assert!(!images(&folder, &site).status().0);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_photo_is_asked_by_the_ships_name() {
+        let (folder, site) = fake();
+        // A list without photos, as 2.5.1 kept it.
+        settings::write(&folder.join("index.json"), &json!({"fetched": 1e6, "models": {"drak_marauder": MARAUDER}})).unwrap();
+        let images = images(&folder, &site);
+        assert!(images.picture(&Wanted::Photo("C2 Hercules Starlifter")).is_some());
+        assert!(images.picture(&Wanted::Photo("C2 Hercules")).is_some());
+        assert_eq!(calls(&site), [MODELS_URL, HERCULES]);
+        assert!(folder.join("images/photo-c2_hercules.img").exists());
+        assert!(["", "../..", &"x".repeat(99)].iter().all(|name| images.picture(&Wanted::Photo(name)).is_none()));
+        assert_eq!(calls(&site), [""; 0]);
         fs::remove_dir_all(folder).unwrap();
     }
 
@@ -423,12 +514,12 @@ mod tests {
         let (folder, site) = fake();
         let images = images(&folder, &site);
         site.lock().unwrap().offline = true;
-        assert!(images.picture("DRAK_Marauder_42").is_none() && images.picture("DRAK_Marauder_42").is_none());
+        assert!(images.picture(&Wanted::Top("DRAK_Marauder_42")).is_none() && images.picture(&Wanted::Top("DRAK_Marauder_42")).is_none());
         assert_eq!(calls(&site), [MODELS_URL]);
         site.lock().unwrap().offline = false;
         site.lock().unwrap().picture = b"<html>";
         site.lock().unwrap().now += RETRY_AFTER + 1.0;
-        assert!(images.picture("DRAK_Marauder_42").is_none());
+        assert!(images.picture(&Wanted::Top("DRAK_Marauder_42")).is_none());
         assert_eq!(images.cache()["images"], 0);
         fs::remove_dir_all(folder).unwrap();
     }
@@ -437,14 +528,14 @@ mod tests {
     fn a_link_that_changed_is_looked_for_in_the_list_again() {
         let (folder, site) = fake();
         let images = images(&folder, &site);
-        assert!(images.picture("AEGS_Idris_M_7").is_some());
+        assert!(images.picture(&Wanted::Top("AEGS_Idris_M_7")).is_some());
         let new = format!("{MARAUDER}?marauder");
         site.lock().unwrap().marauder.clone_from(&new);
         calls(&site);
-        assert!(images.picture("DRAK_Marauder_42").is_none(), "not on a list just read");
+        assert!(images.picture(&Wanted::Top("DRAK_Marauder_42")).is_none(), "not on a list just read");
         assert_eq!(calls(&site), [MARAUDER]);
         site.lock().unwrap().now += LIST_MAX_AGE_BROKEN + 1.0;
-        assert!(images.picture("DRAK_Marauder_42").is_some());
+        assert!(images.picture(&Wanted::Top("DRAK_Marauder_42")).is_some());
         assert_eq!(calls(&site), [MARAUDER, MODELS_URL, &new]);
         fs::remove_dir_all(folder).unwrap();
     }
@@ -453,7 +544,7 @@ mod tests {
     fn clearing_forgets_the_pictures_not_the_setting() {
         let (folder, site) = fake();
         let first = images(&folder, &site);
-        first.picture("DRAK_Marauder_42");
+        first.picture(&Wanted::Top("DRAK_Marauder_42"));
         let cache = first.cache();
         assert!(cache["images"] == 1 && cache["bytes"].as_u64() > Some(WEBP.len() as u64));
         assert_eq!(first.clear().unwrap(), cache);
@@ -462,7 +553,7 @@ mod tests {
         first.clear().unwrap();
         assert_eq!(first.status(), (true, 1_000_001), "another time, even in the same second");
         calls(&site);
-        assert!(first.picture("DRAK_Marauder_42").is_some());
+        assert!(first.picture(&Wanted::Top("DRAK_Marauder_42")).is_some());
         assert_eq!(calls(&site), [MODELS_URL, MARAUDER]);
         fs::remove_dir_all(folder).unwrap();
     }
@@ -472,9 +563,13 @@ mod tests {
     #[ignore = "uses the network"]
     fn the_real_site_answers() {
         let list = download(MODELS_URL, MAX_LIST_BYTES).expect("the list of models");
-        let models = models(&list);
-        let picture = download(&models["drak_cutlass_black"], MAX_PICTURE_BYTES).expect("a picture");
-        println!("{} bytes, {} models, a {:?} of {} bytes", list.len(), models.len(), packs::kind(&picture), picture.len());
-        assert!(models.len() > 100 && packs::kind(&picture).is_some());
+        let (models, photos) = models(&list);
+        println!("{} bytes, {} models, {} photos", list.len(), models.len(), photos.len());
+        assert!(models.len() > 100 && photos.len() > 100);
+        for url in [&models["drak_cutlass_black"], &photos["cutlass_black"]] {
+            let picture = download(url, MAX_PICTURE_BYTES).expect("a picture");
+            println!("a {:?} of {} bytes", packs::kind(&picture), picture.len());
+            assert!(packs::kind(&picture).is_some());
+        }
     }
 }

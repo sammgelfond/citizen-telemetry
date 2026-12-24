@@ -173,6 +173,12 @@ export function shipImageUrl(className: unknown, enabled: boolean, cleared = 0):
   return cleared > 0 ? `/api/ship-image/${name}?v=${cleared}` : `/api/ship-image/${name}`;
 }
 
+/** The same for the photo of a ship named by UEX ("Cutlass Black"), in TRADE. */
+export function shipPhotoUrl(name: string, enabled: boolean, cleared = 0): string | null {
+  if (!enabled || !name) return null;
+  return `/api/ship-photo/${encodeURIComponent(name)}${cleared > 0 ? `?v=${cleared}` : ""}`;
+}
+
 /**
  * Readable ship name from what the game reports: "DRAK_Marauder_200000304238" -> "Marauder",
  * "AEGS_Vanguard_Sentinel" -> "Vanguard Sentinel". A name the player chose is kept as is.

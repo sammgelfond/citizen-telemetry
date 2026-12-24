@@ -171,6 +171,10 @@ work, no new default over a layout the player saved.
 - [ ] After a tour of the app (2026-12-23): LOGBOOK STATS, its counters in line and SCMDB in one line; SOCIAL says it is paused; LAYERS folded
       in the editors; ready-made HUDs on the empty screen; the smallest labels a little bigger. Tried with a made-up game and relay. To see:
       STATS with the player's own sessions.
+- [ ] TRADE (2026-12-24, the user approved the mockup without its MAP): prices from UEX in a tab, on a card and on the phone, and a strip when a
+      tank is low. Off by default. Tried with UEX's real lists and a made-up game. To see: in the real game, above all the place's name, the
+      card in a jump and the hold of the ship. For its release: README (features, privacy, credits), CHANGELOG, WHAT'S NEW, the site;
+      then ask UEX how an app gets into its Community Tools.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

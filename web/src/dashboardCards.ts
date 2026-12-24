@@ -52,7 +52,8 @@ export const CARD_CATALOG: Readonly<Record<string, CardDefinition>> = {
   now: { title: "NOW", minW: 2, minH: 6, size: { w: 3, h: 8 } },
   systems_power: { title: "SYSTEMS & POWER", minW: 3, minH: 5, size: { w: 5, h: 7 } },
   pilot_air: { title: "PILOT & AIR", minW: 3, minH: 6, size: { w: 4, h: 8 } },
-  body: { title: "YOU", minW: 3, minH: 9, size: { w: 5, h: 15 } }
+  body: { title: "YOU", minW: 3, minH: 9, size: { w: 5, h: 15 } },
+  trade: { title: "TRADE", minW: 2, minH: 5, size: { w: 3, h: 13 } }
 };
 
 /** A layout as it is saved: the cards, and whether their rows share the height of the window (FIT TO WINDOW). */

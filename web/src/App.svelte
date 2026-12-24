@@ -131,6 +131,9 @@
   import HudsTab from "./HudsTab.svelte";
   import { parseLogbookStatus, type LogbookStatus } from "./logbook";
   import { parseScmdb, SCMDB_LABELS, type ScmdbState } from "./scmdb";
+  import TradePanel from "./TradePanel.svelte";
+  import TradeTab, { showFuel } from "./TradeTab.svelte";
+  import { fuelAdvice, lowTanks, parseLists, parseTradeStatus, shipNamed, tankLevel, type FuelKind, type Lists, type TradeStatus } from "./trade";
   import { parseStreamDeck, type StreamDeckState } from "./streamDeck";
   import { parseStreamCard, type StreamCardState } from "./streamCard";
   import { parseSocialStatus, type SocialStatus } from "./social";
@@ -143,7 +146,7 @@
   import { parseInjuries, type BodyPart, type Injury } from "./injuries";
   import { NO_MISSIONS, parseMissions, wantedNews, type MissionsState, type WantedNews } from "./missions";
   import { gameStatus, performanceParts, SHOWN_PATHS } from "./gameState";
-  import { parseItemNames, type ItemNames } from "./weapons";
+  import { gameName, parseItemNames, type ItemNames } from "./weapons";
   import { parseShipSpecs, specsFor, type ShipSpecs } from "./shipSpecs";
   import { SYSTEM_INDICATORS, type CardData } from "./cards";
   import { ENUM_LABELS, formatValue } from "./valueText";
@@ -530,6 +533,11 @@
   // The LOGBOOK's revision and import progress: the tab fetches the sessions when it changes.
   let logbookStatus: LogbookStatus | null = null;
   let scmdb: ScmdbState | null = null;
+  let trade: TradeStatus | null = null;
+  let tradeLists: Lists | null = null;
+  // Tanks nearly empty, and those whose strip the player closed: told again once filled and low again.
+  let tanksLow: FuelKind[] = [];
+  let tanksClosed: FuelKind[] = [];
   let streamDeck: StreamDeckState | null = null;
   let streamCard: StreamCardState | null = null;
   let socialStatus: SocialStatus | null = null;
@@ -655,7 +663,7 @@
     if (clientMode === "phone") {
       // A phone shows the dashboard and the cockpit buttons; everything else stays on the PC.
       wantedStyle = "original";
-      activeTab = location.hash === "#dashboard" ? "dashboard" : location.hash === "#logbook" ? "logbook" : "cockpit";
+      activeTab = location.hash === "#dashboard" ? "dashboard" : location.hash === "#logbook" ? "logbook" : location.hash === "#trade" ? "trade" : "cockpit";
       void loadGrid();
       connectSocket();
       return;
@@ -666,6 +674,7 @@
       if (location.hash === "#logbook") activeTab = "logbook";
       if (location.hash === "#huds") activeTab = "huds";
       if (location.hash === "#social") activeTab = "social";
+      if (location.hash === "#trade") activeTab = "trade";
     }
     // A detached window only loads what its tab needs, so it never saves anything else.
     if (!detachedView || detachedView === "dashboard") void loadGrid();
@@ -702,6 +711,60 @@
   });
 
   $: isPhone = clientMode === "phone";
+
+  // TRADE: UEX's lists stay on the PC, read by the page only while something shows them.
+  $: tradeOn = trade?.enabled === true;
+  $: if (trade && !tradeOn) tradeLists = null;
+  $: tanksWatched = tradeOn && !detachedView && statusTone === "good";
+  $: followTanks(values, tanksWatched);
+  $: tankShown = !tanksWatched ? null : tanksLow.filter((kind) => !tanksClosed.includes(kind) && tankLevel(values, kind) !== null).sort((a, b) => tankLevel(values, a)! - tankLevel(values, b)!)[0] ?? null;
+  $: tankStrip = tankShown && fuelAdvice(tradeLists, tankShown, tankLevel(values, tankShown)!, here);
+  $: tradeShown =
+    tradeOn && !shownTabDetached && (activeTab === "trade" || tankShown !== null || (activeTab === "dashboard" && shownGrid.some((item) => item.id === "trade")));
+  $: void loadTrade(tradeShown ? trade!.revision : null);
+  $: tradeShip = tradeLists && shipNamed(tradeLists, gameName(itemNames, values["vehicle.state.class_name"])?.name);
+  $: tradeBalance = typeof values["actor.state.uec_balance"] === "number" ? values["actor.state.uec_balance"] : null;
+
+  function followTanks(current: TelemetryValues, watched: boolean): void {
+    const specs = specsFor(shipSpecs, current["vehicle.state.class_name"]);
+    // A small ship without a quantum tank is not out of fuel.
+    const next = watched ? lowTanks(current, tanksLow).filter((kind) => !specs || specs[kind] !== null) : tanksLow;
+    if (differs(tanksLow, next)) tanksLow = next;
+    if (tanksClosed.some((kind) => !next.includes(kind))) tanksClosed = tanksClosed.filter((kind) => next.includes(kind));
+  }
+
+  /** Asking also makes the PC read UEX again when its lists are old: once in a while as long as they are shown. */
+  let tradeAsked: number | null = null;
+  let tradeTimer = 0;
+  async function loadTrade(revision: number | null, again = false): Promise<void> {
+    if (revision === tradeAsked && !again) return;
+    tradeAsked = revision;
+    window.clearTimeout(tradeTimer);
+    if (revision === null) return;
+    tradeTimer = window.setTimeout(() => void loadTrade(tradeAsked, true), 10 * 60_000);
+    try {
+      const response = await fetch("/api/trade", { cache: "no-store" });
+      const lists = response.ok ? parseLists(await response.json()) : null;
+      if (lists && tradeOn) tradeLists = lists;
+    } catch {
+      // The last lists stay; asked again later.
+    }
+  }
+
+  /** What went wrong, or null. */
+  async function setTrade(enabled: boolean): Promise<string | null> {
+    try {
+      const response = await fetch("/api/trade/enable", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) });
+      return response.ok ? null : await responseErrorMessage(response);
+    } catch {
+      return "The app does not answer.";
+    }
+  }
+
+  function seeFuel(kind: FuelKind): void {
+    showFuel(kind);
+    activeTab = "trade";
+  }
   $: watchConnection(statusTone === "good", socketConnected && !connectionActive && !waitingForGame);
   $: usesSounds = !isPhone && (!detachedView || detachedView === "alerts");
   $: shownTabDetached = !detachedView && !isPhone && detachedTabs.includes(activeTab);
@@ -1077,6 +1140,8 @@
         if (differs(logbookStatus, nextLogbookStatus)) logbookStatus = nextLogbookStatus;
         const nextScmdb = parseScmdb(message.scmdb);
         if (differs(scmdb, nextScmdb)) scmdb = nextScmdb;
+        const nextTrade = parseTradeStatus(message.trade);
+        if (differs(trade, nextTrade)) trade = nextTrade;
         const nextStreamDeck = parseStreamDeck(message.streamDeck);
         if (differs(streamDeck, nextStreamDeck)) streamDeck = nextStreamDeck;
         const nextStreamCard = parseStreamCard(message.streamCard);
@@ -2239,6 +2304,8 @@
     onapptheme={(id) => void setAppTheme(id)}
     shipImages={shipImagesEnabled}
     onshipimages={(enabled) => void setShipImages(enabled)}
+    {trade}
+    ontrade={setTrade}
     {update}
     {telemetrySchema}
     {streamDeck}
@@ -2346,6 +2413,21 @@
   {#if tab === "logbook" && scmdb?.enabled}<span class={`scmdb-mark ${scmdb.status}`} title={`SCMDB: ${SCMDB_LABELS[scmdb.status].toLowerCase()}`}></span>{/if}
   {#if tab === "social" && socialStatus?.members}<span class="tab-count" title="In your party">{socialStatus.members}</span>{/if}
   {#if detachedTabs.includes(tab)}<b class="detached-mark" title="Open in its own window">⧉</b>{/if}
+{/snippet}
+
+{#snippet lowFuel()}
+  {#if tankShown && tankStrip}
+    {@const kind = tankShown}
+    <section class="update-strip wanted-strip fuel-strip" aria-live="polite">
+      <i aria-hidden="true">▼</i>
+      <div>
+        <strong>{tankStrip.title}</strong>
+        {#if tankStrip.detail}<small>{tankStrip.detail}</small>{/if}
+      </div>
+      <button class="button" title="Every place that sells it, in TRADE" onclick={() => seeFuel(kind)}>SEE</button>
+      <button class="button icon-only" aria-label="Close" title="Close, until this tank is filled" onclick={() => (tanksClosed = [...tanksClosed, kind])}>✕</button>
+    </section>
+  {/if}
 {/snippet}
 
 {#snippet liveStatus()}
@@ -2515,7 +2597,16 @@
       aria-controls="logbook-panel"
       onclick={() => (activeTab = "logbook")}
     >LOGBOOK</button>
+    <button
+      id="trade-tab"
+      class:active={activeTab === "trade"}
+      role="tab"
+      aria-selected={activeTab === "trade"}
+      aria-controls="trade-panel"
+      onclick={() => (activeTab = "trade")}
+    >TRADE</button>
   </div>
+  {@render lowFuel()}
   {:else if !detachedView}
   {#if offline}
     <section class="update-strip offline-strip" aria-live="polite">
@@ -2553,6 +2644,8 @@
       <button class="button icon-only" aria-label="Close" title="Close" onclick={() => (wantedStrips = wantedStrips.filter((one) => one.id !== strip.id))}>✕</button>
     </section>
   {/each}
+
+  {@render lowFuel()}
 
   {#if telemetryNotice}
     <section class="update-strip telemetry-strip" aria-live="polite">
@@ -2655,7 +2748,7 @@
       {#if layoutExported}<button class="button" title="Opens the folder of the last file exported" onclick={showLayoutFile}>SHOW FILE</button>{/if}
       <button class="button" title="Replaces the cards shown with those of a file · UNDO brings yours back" onclick={() => layoutFileInput?.click()}>IMPORT…</button>
       <input bind:this={layoutFileInput} type="file" accept=".json,application/json" hidden onchange={(event) => importLayout(event.currentTarget)} />
-      <label class="ship-images-toggle" title="Download top-view ship images from FleetYards.net and keep them on this PC">
+      <label class="ship-images-toggle" title="Download ship pictures from FleetYards.net and keep them on this PC">
         <input type="checkbox" checked={shipImagesEnabled} onchange={(event) => setShipImages(event.currentTarget.checked)} />
         SHIP IMAGES
       </label>
@@ -2809,6 +2902,8 @@
                 <MissionPanel {missions} />
               {:else if cardId === "map"}
                 <MapPanel {here} {missions} members={socialStatus?.members ?? null} look={item.look} moves={!editLayout} />
+              {:else if cardId === "trade"}
+                <TradePanel status={trade} lists={tradeLists} {here} ship={tradeShip} balance={tradeBalance} />
               {:else if cardId === "vitals"}
                 <VitalsPanel {values} look={item.look} />
               {:else if cardId === "foot_status"}
@@ -2819,7 +2914,7 @@
                 <FlightSettingsPanel {values} />
               {/if}
 
-              {#if !definition.number && !["flight_band", "now", "systems_power", "pilot_air", "body", "weapons", "ship", "ship_shields", "systems", "session", "power", "events", "missions", "map", "fuel", "flight", "vitals", "foot_status", "environment", "flight_settings"].includes(cardId)}
+              {#if !definition.number && !["flight_band", "now", "systems_power", "pilot_air", "body", "weapons", "ship", "ship_shields", "systems", "session", "power", "events", "missions", "map", "trade", "fuel", "flight", "vitals", "foot_status", "environment", "flight_settings"].includes(cardId)}
                 {@const rows = cardValues(cardId, values)}
                 {#if rows.length || !VISUAL_CARDS.has(cardId)}
                   <div class="value-list">
@@ -2854,6 +2949,8 @@
     </div>
   {:else if activeTab === "logbook"}
     <LogbookTab status={logbookStatus} canEdit={!isPhone} scmdb={isPhone ? null : scmdb} wanted={wantedBlueprints} {wantedSound} onwantedsound={(enabled) => void setWantedSound(enabled)} bind:page={logbookPage} system={hereSystem} />
+  {:else if activeTab === "trade"}
+    <TradeTab status={trade} lists={tradeLists} {here} ship={tradeShip} balance={tradeBalance} shipImages={shipImagesEnabled} {shipImagesCleared} remote={isPhone} onenable={setTrade} />
   {:else if activeTab === "social" && !isPhone}
     <SocialTab status={socialStatus} shipImages={shipImagesEnabled} {shipImagesCleared} />
   {:else if activeTab === "huds" && !isPhone}

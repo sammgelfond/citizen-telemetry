@@ -371,6 +371,19 @@ function distance(system: StarSystem, place: Pick<Place, "key">, me: Traveller):
   return to && start ? { km: away(start, to), exact: me.position !== undefined && REAL[system.name][place.key] !== undefined } : null;
 }
 
+/**
+ * Between two places of the map, in km, in a straight line; to another system, through the gate that leads there. A station
+ * beside a planet or a moon is taken where that one is. Null for a place without a position (a belt).
+ */
+export function kmBetween(from: Spot, to: Spot): number | null {
+  const real = ({ system, key }: Spot) => REAL[system]?.[key] ?? REAL[system]?.[SYSTEMS.find((one) => one.name === system)?.stops.find((one) => one.name === key)?.beside?.[0] ?? ""];
+  const [start, end] = [real(from), real(to)];
+  if (!start || !end) return null;
+  if (from.system === to.system) return away(start, end);
+  const [out, into] = [REAL[from.system][`${to.system} Gateway`], REAL[to.system][`${from.system} Gateway`]];
+  return out && into ? away(start, out) + away(into, end) : null;
+}
+
 /** What is written under each planet: how far it is, in a few letters. Nothing for one too close to say it. */
 export function distanceNotes(system: StarSystem, me: Traveller | undefined, game = false): Record<string, string> {
   if (!me || me.away || me.to !== null || systemOf(me) !== system.name) return {};

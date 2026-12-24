@@ -58,6 +58,7 @@ use crate::{
     stream_card::{self, StreamCard},
     stream_deck::{self, StreamDeck},
     telemetry::{self, End, News, Prepared, Refusal},
+    uex::{self, Uex},
     updates::{self, Updates},
     windows::{self, AppWindows, TauriBackend, Windows},
     worlds::{self, Worlds},
@@ -140,6 +141,7 @@ pub struct App {
     pub phone: PhoneAccess,
     pub party: Party,
     pub scmdb: Scmdb,
+    pub uex: Uex,
     pub stream_deck: StreamDeck,
     pub stream_card: StreamCard,
     pub updates: Arc<Updates>,
@@ -169,7 +171,7 @@ impl Live {
         logbook: Value,
         (ship_images, images_cleared): (bool, i64),
         phone_access: Value,
-        (social, here, scmdb, stream_deck, stream_card, update): (Value, Value, Value, Value, Value, Value),
+        (social, here, scmdb, trade, stream_deck, stream_card, update): (Value, Value, Value, Value, Value, Value, Value),
     ) -> String {
         // The first reading takes a while: only once there is something to name.
         let named = game_tables::classes_on_screen(&self.values).next().is_some();
@@ -225,6 +227,7 @@ impl Live {
             "social": social,
             "here": here,
             "scmdb": scmdb,
+            "trade": trade,
             "streamDeck": stream_deck,
             "streamCard": stream_card,
             "update": update,
@@ -270,7 +273,7 @@ impl App {
         let (logbook, images, phone) = (self.logbook.status(), self.ship_images.status(), self.phone.state());
         let here = self.with_player(|_, values, _, _| self.party.here(values));
         let (deck, card) = (self.stream_deck.state(), self.stream_card.state());
-        let news = (self.party.state(), here, self.scmdb.state(), deck, card, self.updates.state());
+        let news = (self.party.state(), here, self.scmdb.state(), self.uex.state(), deck, card, self.updates.state());
         self.live().message(&self.tables, (windows, hud_windows), logbook, images, phone, news)
     }
 
@@ -982,6 +985,7 @@ pub fn router(app: Shared) -> Router {
         .merge(party::routes())
         .merge(worlds::routes())
         .merge(scmdb::routes())
+        .merge(uex::routes())
         .merge(stream_deck::routes())
         .merge(stream_card::routes())
         .merge(updates::routes())
@@ -1027,6 +1031,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         phone: PhoneAccess::load(&folder, changed.clone()),
         party: Party::load(&folder, changed.clone()),
         scmdb: Scmdb::load(&folder, changed.clone()),
+        uex: Uex::load(&folder, changed.clone()),
         stream_deck: StreamDeck::load(&folder, changed.clone()),
         stream_card: StreamCard::load(&folder, changed.clone()),
         updates: Arc::new(Updates::load(&folder, changed.clone())),

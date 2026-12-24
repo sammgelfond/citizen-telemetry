@@ -20,6 +20,7 @@ import {
   shieldPercent,
   shipDisplayName,
   shipImageUrl,
+  shipPhotoUrl,
   vehicleShape
 } from "../src/visuals.ts";
 
@@ -100,6 +101,8 @@ test("vehicle shape follows the reported type", () => {
 test("ship images: safe URL from the class name, tone from the shield level", () => {
   assert.equal(shipImageUrl("DRAK_Marauder_200000304238", true), "/api/ship-image/DRAK_Marauder_200000304238");
   assert.equal(shipImageUrl("DRAK_Marauder_1", false), null);
+  assert.equal(shipPhotoUrl("San'tok.yāi /x", true, 7), "/api/ship-photo/San'tok.y%C4%81i%20%2Fx?v=7");
+  assert.equal(shipPhotoUrl("Cutlass Black", false), null);
   assert.equal(shipImageUrl("../api/grid", true), null);
   assert.equal(shipImageUrl(undefined, true), null);
   assert.equal(shipImageUrl("DRAK_Marauder_1", true, 1796421000), "/api/ship-image/DRAK_Marauder_1?v=1796421000");

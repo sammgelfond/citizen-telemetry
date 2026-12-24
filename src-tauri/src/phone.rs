@@ -33,7 +33,7 @@ use tokio::{
 use crate::{
     cockpit, game_tables, logbook, packs, party, press,
     server::{self, Body, Failure, Shared, error},
-    settings, ship_images, worlds,
+    settings, ship_images, uex, worlds,
 };
 
 const PORT: u16 = 2950;
@@ -391,9 +391,11 @@ fn router(app: Shared) -> Router {
         .route("/api/controls", get(cockpit::get_controls))
         .route("/api/controls/press", post(press::press))
         .route("/api/ship-image/{name}", get(ship_images::get_picture))
+        .route("/api/ship-photo/{name}", get(ship_images::get_photo))
         .route("/api/cockpit-images/{name}", get(packs::get_picture))
         .route("/api/logbook", get(logbook::get_logbook))
         .route("/api/blueprints", get(game_tables::get_blueprints))
+        .route("/api/trade", get(uex::get_lists))
         // For the MAP card: the party as dots without names, and the planets' pictures. The rest of SOCIAL stays on the PC.
         .route("/api/social/dots", get(party::get_dots))
         .route("/api/social/world/{name}", get(worlds::get_world))
@@ -842,17 +844,19 @@ mod tests {
     /// Every route of the sources is tried: a new one is closed to phones unless it is listed here.
     #[tokio::test]
     async fn a_phone_reaches_nothing_else() {
-        const OPEN: [(&str, &str); 12] = [
+        const OPEN: [(&str, &str); 14] = [
             ("GET", "/ws"),
             ("GET", "/api/grid"),
             ("GET", "/api/controls"),
             ("POST", "/api/controls/press"),
             ("GET", "/api/ship-image/{name}"),
+            ("GET", "/api/ship-photo/{name}"),
             ("GET", "/api/cockpit-images/{name}"),
             ("GET", "/api/logbook"),
             ("GET", "/api/blueprints"),
             ("GET", "/api/social/dots"),
             ("GET", "/api/social/world/{name}"),
+            ("GET", "/api/trade"),
             ("GET", "/api/remote/whoami"),
             ("POST", "/api/remote/pair"),
         ];

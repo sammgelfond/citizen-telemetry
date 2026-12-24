@@ -42,6 +42,7 @@ mod sounds;
 mod stream_card;
 mod stream_deck;
 mod telemetry;
+mod uex;
 mod updates;
 mod windows;
 mod worlds;

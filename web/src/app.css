@@ -344,6 +344,16 @@ button {
   color: var(--signal);
 }
 
+.fuel-strip {
+  border-color: color-mix(in srgb, var(--warning) 50%, var(--edge));
+  border-left-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 9%, var(--panel));
+}
+
+.fuel-strip > i {
+  color: var(--warning);
+}
+
 .update-strip.wanted-strip strong {
   color: var(--text);
   font: 700 0.92rem var(--font-ui);
@@ -684,7 +694,7 @@ button {
 }
 
 /* The labels give way to their signs when the window is not wide. */
-@media (max-width: 1340px) {
+@media (max-width: 1460px) {
   .wide-only {
     display: none;
   }
@@ -695,14 +705,14 @@ button {
 }
 
 /* TEXT SIZE: the labels need the room sooner. */
-@media (max-width: 1520px) {
+@media (max-width: 1580px) {
   :root[data-text-size="larger"] .wide-only {
     display: none;
   }
 }
 
 /* The narrowest windows: SETTINGS → APPEARANCE has the same choice as STYLE. */
-@media (max-width: 1100px) {
+@media (max-width: 1170px) {
   .style-button {
     display: none;
   }
@@ -712,13 +722,24 @@ button {
   }
 }
 
+/* Smaller still: the emblem and the letter spacing give their room to the tabs. */
+@media (max-width: 1050px) {
+  .top-bar .brand-mark {
+    display: none;
+  }
+
+  .top-tabs button {
+    letter-spacing: 0;
+  }
+}
+
 @media (max-width: 1100px) {
   :root[data-text-size="larger"] .top-tabs button {
     padding-inline: 4px;
   }
 }
 
-@media (max-width: 1430px) {
+@media (max-width: 1490px) {
   :root[data-text-size="large"] .wide-only {
     display: none;
   }

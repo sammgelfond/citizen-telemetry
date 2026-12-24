@@ -16,13 +16,14 @@ const GRID_VERSION: i64 = 1;
 const LAYOUT_FORMAT: &str = "citizen-telemetry-dashboard-layout";
 
 /// Every dashboard card.
-pub const CARDS: [&str; 29] = [
+pub const CARDS: [&str; 30] = [
     "flight", "ship", "shields", "landing_gear", "fuel", "power", "weapons", "vitals", "environment", "flight_settings",
     "events", "missions", "foot_status", "force_feedback", "turret", "other", "ship_shields", "systems", "session",
     "speed", "ground", "g_force", "heading", "map", "flight_band", "now", "systems_power", "pilot_air", "body",
+    "trade",
 ];
 /// Keep in step with FOOT_CARDS in web/src/dashboardViews.ts.
-const FOOT_CARDS: [&str; 8] = ["vitals", "environment", "events", "missions", "foot_status", "session", "map", "body"];
+const FOOT_CARDS: [&str; 9] = ["vitals", "environment", "events", "missions", "foot_status", "session", "map", "body", "trade"];
 /// The second look of a card ("card:look"); the first one is not written. Keep in step with web/src/dashboardCards.ts.
 const LOOKS: [&str; 7] = ["flight:number", "ship_shields:ship", "ship_shields:strip", "weapons:compact", "fuel:bars", "vitals:bars", "map:near"];
 

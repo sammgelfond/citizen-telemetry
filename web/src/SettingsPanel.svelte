@@ -8,6 +8,7 @@
 <script lang="ts">
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import { APP_THEMES, type AppTheme } from "./appThemes";
+  import type { TradeStatus } from "./trade";
   import { updateStatusText, type UpdateState } from "./updates";
   import { telemetrySchemaText, type TelemetrySchemaState } from "./telemetrySchema";
   import { DASHBOARD_STYLES, type DashboardStyleId } from "./dashboardStyle";
@@ -24,6 +25,8 @@
     onapptheme,
     shipImages,
     onshipimages,
+    trade,
+    ontrade,
     update,
     telemetrySchema,
     streamDeck,
@@ -62,6 +65,9 @@
     /** The player allows ship pictures. */
     shipImages: boolean;
     onshipimages: (enabled: boolean) => void;
+    /** The state's `trade`; `ontrade` answers what went wrong. */
+    trade: TradeStatus | null;
+    ontrade: (enabled: boolean) => Promise<string | null>;
     /** The state's `update` (app_updates.py). */
     update: UpdateState | null;
     /** The state's `telemetrySchema`: which schema decodes the stream, and what only the game knows. */
@@ -302,6 +308,8 @@
       folderBusy = false;
     }
   }
+
+  let tradeError = $state("");
 
   // START WITH WINDOWS: Windows' own list is the setting, so it is asked each time SETTINGS opens.
   let startWithWindows = $state<boolean | null>(null);
@@ -661,6 +669,15 @@
             </span>
             <input class="switch" type="checkbox" checked={startWithWindows ?? false} disabled={startWithWindows === null || startBusy} onchange={(event) => saveStart(event.currentTarget.checked)} />
           </label>
+
+          <label class="setting">
+            <span class="setting-text">
+              <span class="setting-name">Prices from UEX</span>
+              <span class="setting-hint">For TRADE: downloads the public price lists of <a href="https://uexcorp.space" target="_blank" rel="noreferrer">uexcorp.space</a>, every half hour at most and only while you look at them. Your name, your ship and your place are never sent to it. Off until you turn it on.</span>
+              {@render status(tradeError, "error")}
+            </span>
+            <input class="switch" type="checkbox" checked={trade?.enabled ?? false} disabled={!trade} onchange={async (event) => { const input = event.currentTarget; tradeError = (await ontrade(input.checked)) ?? ""; if (tradeError) input.checked = trade?.enabled ?? false; }} />
+          </label>
         {:else if section === "telemetry"}
           <div class="setting block">
             <div class="setting-text">
@@ -714,7 +731,7 @@
           <label class="setting">
             <span class="setting-text">
               <span class="setting-name">Ship pictures</span>
-              <span class="setting-hint">Top-view pictures from FleetYards.net. Each one is downloaded the first time you fly that ship, then kept on this PC.</span>
+              <span class="setting-hint">Pictures from FleetYards.net: a top view of the ship you fly, and photos of the ships in TRADE. Each one is downloaded the first time it is shown, then kept on this PC.</span>
             </span>
             <input class="switch" type="checkbox" checked={shipImages} onchange={(event) => onshipimages(event.currentTarget.checked)} />
           </label>
@@ -1084,6 +1101,10 @@
   }
 
   .setting-name b,
+  .setting-hint a {
+    color: inherit;
+  }
+
   .setting-hint b {
     color: var(--text);
     font: 600 0.8rem var(--font-mono);
