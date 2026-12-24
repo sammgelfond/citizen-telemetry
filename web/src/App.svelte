@@ -88,7 +88,7 @@
   import { isProblem, offlineDelay, statusChip } from "./topBar";
   import { parseShipProfile, type ShipProfileState } from "./profiles";
   import { parseRunningMacro, type RunningMacro } from "./cockpit";
-  import { FuelTracker, type FuelEstimate } from "./fuel";
+  import { FuelTracker, parseQuantumUse, quantumRange, type FuelEstimate } from "./fuel";
   import { openFullView, useNativeWindow } from "./fullView";
   import { parseUpdate, updateBanner, type UpdateState } from "./updates";
   import { newTelemetryNotice, parseTelemetrySchema, type TelemetrySchemaState } from "./telemetrySchema";
@@ -102,7 +102,7 @@
   } from "./dashboardViews";
   import { groupFields } from "./fieldGroups";
   import SearchSelect, { type SearchGroup } from "./SearchSelect.svelte";
-  import { HYDROGEN_PATH, POWER_SYSTEMS, QUANTUM_PATH, FUEL_METERS } from "./dashboard";
+  import { HYDROGEN_PATH, POWER_SYSTEMS, FUEL_METERS } from "./dashboard";
   import { clientModeFrom, isPcHost, parsePhoneAccess, type ClientMode, type PhoneAccessState } from "./phone";
   import {
     changedElsewhere,
@@ -132,8 +132,9 @@
   import { parseLogbookStatus, type LogbookStatus } from "./logbook";
   import { parseScmdb, SCMDB_LABELS, type ScmdbState } from "./scmdb";
   import TradePanel from "./TradePanel.svelte";
-  import TradeTab, { showFuel } from "./TradeTab.svelte";
-  import { fuelAdvice, lowTanks, parseLists, parseTradeStatus, shipNamed, tankLevel, type FuelKind, type Lists, type TradeStatus } from "./trade";
+  import TradeTab, { showFuel, showRuns } from "./TradeTab.svelte";
+  import { NO_BOOK, makeBook, parseTraded, pricesOf, soldNews, sumOf, type Book, type Load, type Traded } from "./runs";
+  import { fuelAdvice, lowTanks, parseLists, parseTradeStatus, shipNamed, tankLevel, tooFar, type FuelKind, type Lists, type TradeStatus } from "./trade";
   import { parseStreamDeck, type StreamDeckState } from "./streamDeck";
   import { parseStreamCard, type StreamCardState } from "./streamCard";
   import { parseSocialStatus, type SocialStatus } from "./social";
@@ -388,7 +389,7 @@
 
   let values: TelemetryValues = {};
   const fuelTracker = new FuelTracker();
-  let fuelEstimate: FuelEstimate = fuelTracker.estimate();
+  let fuelEstimate: FuelEstimate = { hydrogenMinutes: null, range: null };
   /** STYLE: which of the two dashboards; it changes only once its layouts are here. A phone keeps ORIGINAL. */
   let dashboardStyle: DashboardStyleId = storedDashboardStyle();
   let wantedStyle = dashboardStyle;
@@ -535,6 +536,12 @@
   let scmdb: ScmdbState | null = null;
   let trade: TradeStatus | null = null;
   let tradeLists: Lists | null = null;
+  // MY RUNS: what was bought and sold, and the sale just made.
+  let traded: Traded | null = null;
+  let runBook: Book = NO_BOOK;
+  let sale: { id: string; at: number; news: ReturnType<typeof soldNews> } | null = null;
+  // The jump whose "not enough fuel" the player closed.
+  let farClosed: string | null = null;
   // Tanks nearly empty, and those whose strip the player closed: told again once filled and low again.
   let tanksLow: FuelKind[] = [];
   let tanksClosed: FuelKind[] = [];
@@ -720,10 +727,76 @@
   $: tankShown = !tanksWatched ? null : tanksLow.filter((kind) => !tanksClosed.includes(kind) && tankLevel(values, kind) !== null).sort((a, b) => tankLevel(values, a)! - tankLevel(values, b)!)[0] ?? null;
   $: tankStrip = tankShown && fuelAdvice(tradeLists, tankShown, tankLevel(values, tankShown)!, here);
   $: tradeShown =
-    tradeOn && !shownTabDetached && (activeTab === "trade" || tankShown !== null || (activeTab === "dashboard" && shownGrid.some((item) => item.id === "trade")));
+    tradeOn && !shownTabDetached && (activeTab === "trade" || tankShown !== null || farJump !== null || (activeTab === "dashboard" && shownGrid.some((item) => item.id === "trade")));
   $: void loadTrade(tradeShown ? trade!.revision : null);
   $: tradeShip = tradeLists && shipNamed(tradeLists, gameName(itemNames, values["vehicle.state.class_name"])?.name);
-  $: tradeBalance = typeof values["actor.state.uec_balance"] === "number" ? values["actor.state.uec_balance"] : null;
+  // The game sends it as text.
+  $: tradeBalance = values["actor.state.uec_balance"] == null || Number.isNaN(Number(values["actor.state.uec_balance"])) ? null : Number(values["actor.state.uec_balance"]);
+  $: tradeShipName = gameName(itemNames, values["vehicle.state.class_name"])?.name ?? null;
+
+  // MY RUNS: read again when something was bought or sold.
+  $: void loadRuns(logbookStatus?.trades ?? null);
+  $: runBook = traded ? makeBook(traded.trades, pricesOf(tradeLists, traded.names)) : NO_BOOK;
+  $: sessionSince = logbookStatus?.session ? Date.parse(logbookStatus.session.started) : null;
+  $: tellSale(runBook);
+
+  let runsAsked: number | null = null;
+  let runsTimer = 0;
+  let runsWait = 0;
+  async function loadRuns(revision: number | null, again = false): Promise<void> {
+    if (revision === null || (revision === runsAsked && !again)) return;
+    runsAsked = revision;
+    window.clearTimeout(runsTimer);
+    let read: Traded | null = null;
+    try {
+      const response = await fetch("/api/runs", { cache: "no-store" });
+      read = response.ok ? parseTraded(await response.json()) : null;
+    } catch {
+      // asked again below
+    }
+    if (revision !== runsAsked) return;
+    if (read && differs(traded, read)) traded = read;
+    // The goods' names are still being read, or the app did not answer: less and less often, should it never end.
+    runsWait = again ? Math.min(runsWait * 2, 5 * 60_000) : 5_000;
+    if (!read || read.reading) runsTimer = window.setTimeout(() => void loadRuns(runsAsked, true), runsWait);
+  }
+
+  /** A sale is told once its money came, or at once when the game does not say the balance. Never an old one. */
+  const SALE_NEW = 2 * 60_000;
+  const SALE_SHOWN = 45_000;
+  let saleTimer = 0;
+  let saleTold = "";
+  function tellSale(book: Book): void {
+    const run = book.runs[0];
+    if (!run || !traded || detachedView || Date.now() - run.at > SALE_NEW || !(run.sure || tradeBalance === null)) return;
+    const told = `${run.id}/${run.at}`;
+    if (told === saleTold || (traded.reading && !traded.names[run.good])) return;
+    saleTold = told;
+    sale = { id: run.id, at: run.at, news: soldNews(run, traded.names[run.good] ?? "goods") };
+    window.clearTimeout(saleTimer);
+    saleTimer = window.setTimeout(() => (sale = null), SALE_SHOWN);
+  }
+
+  function seeRuns(): void {
+    sale = null;
+    showRuns();
+    activeTab = "trade";
+  }
+
+  /** What went wrong, or null. */
+  async function setGone(loads: Load[], gone: boolean): Promise<string | null> {
+    const trades = loads.flatMap((load) => load.trades.map(({ session, key }) => ({ session, at: key })));
+    try {
+      const response = await fetch("/api/runs/gone", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ gone, trades }) });
+      return response.ok ? null : await responseErrorMessage(response);
+    } catch {
+      return "The app does not answer.";
+    }
+  }
+
+  // A jump being prepared that the quantum tank is too short for.
+  $: farJump = detachedView || statusTone !== "good" || !fuelEstimate.range ? null : tooFar(tradeLists, fuelEstimate.range, here, values["vehicle.state.quantum_travel.remaining_distance_m"]);
+  $: if (here.jump?.phase !== "aligning") farClosed = null;
 
   function followTanks(current: TelemetryValues, watched: boolean): void {
     const specs = specsFor(shipSpecs, current["vehicle.state.class_name"]);
@@ -1115,14 +1188,15 @@
         const previousValues = values;
         values = nextValues;
         if (nextStatusTone === "good") {
-          fuelTracker.update(
-            Date.now(),
-            nextValues["vehicle.state.class_name"],
-            nextValues[HYDROGEN_PATH],
-            nextValues[QUANTUM_PATH]
-          );
-          fuelEstimate = fuelTracker.estimate();
+          fuelTracker.update(Date.now(), nextValues["vehicle.state.class_name"], nextValues[HYDROGEN_PATH]);
         }
+        const nextShipSpecs = parseShipSpecs(message.shipSpecs);
+        if (differs(shipSpecs, nextShipSpecs)) shipSpecs = nextShipSpecs;
+        const nextFuel = {
+          hydrogenMinutes: fuelTracker.hydrogenMinutes(),
+          range: nextStatusTone === "good" ? quantumRange(nextValues, nextShipSpecs, parseQuantumUse(message.quantumUse)) : fuelEstimate.range
+        };
+        if (differs(fuelEstimate, nextFuel)) fuelEstimate = nextFuel;
         statusText = typeof message.statusText === "string" ? message.statusText : statusText;
         statusTone = nextStatusTone;
         logActive = message.logActive === true;
@@ -1198,8 +1272,6 @@
         if (differs(injuries, nextInjuries)) injuries = nextInjuries;
         const nextItemNames = parseItemNames(message.itemNames);
         if (differs(itemNames, nextItemNames)) itemNames = nextItemNames;
-        const nextShipSpecs = parseShipSpecs(message.shipSpecs);
-        if (differs(shipSpecs, nextShipSpecs)) shipSpecs = nextShipSpecs;
         const nextPhoneAccess = parsePhoneAccess(message.phoneAccess);
         if (JSON.stringify(nextPhoneAccess) !== JSON.stringify(phoneAccess)) {
           phoneAccess = nextPhoneAccess;
@@ -2357,7 +2429,7 @@
 {/if}
 
 {#if sessionEndShown && clientMode === "pc" && !detachedView}
-  <SessionEndCard onlogbook={() => { sessionEndShown = false; activeTab = "logbook"; }} onclose={() => (sessionEndShown = false)} />
+  <SessionEndCard trade={sessionSince === null ? null : sumOf(runBook.runs.filter((run) => run.at >= sessionSince))} onlogbook={() => { sessionEndShown = false; activeTab = "logbook"; }} onclose={() => (sessionEndShown = false)} />
 {/if}
 
 {#snippet viewSwitch()}
@@ -2415,7 +2487,33 @@
   {#if detachedTabs.includes(tab)}<b class="detached-mark" title="Open in its own window">⧉</b>{/if}
 {/snippet}
 
+{#snippet justSold()}
+  {#if sale}
+    <section class={["update-strip", "wanted-strip", sale.news.loss ? "fuel-strip" : "received"]} aria-live="polite">
+      <i aria-hidden="true">{sale.news.loss ? "▼" : "✓"}</i>
+      <div>
+        <strong><span class="sale-gain">{sale.news.gain}</span> · {sale.news.load}</strong>
+        <small>{sale.news.detail}</small>
+      </div>
+      <button class="button" title="Every run you made, in TRADE" onclick={seeRuns}>MY RUNS</button>
+      <button class="button icon-only" aria-label="Close" title="Close" onclick={() => (sale = null)}>✕</button>
+    </section>
+  {/if}
+{/snippet}
+
 {#snippet lowFuel()}
+  {#if farJump && farJump.to !== farClosed}
+    {@const to = farJump.to}
+    <section class="update-strip wanted-strip fuel-strip" aria-live="polite">
+      <i aria-hidden="true">▼</i>
+      <div>
+        <strong>{farJump.title}</strong>
+        <small>{farJump.detail}</small>
+      </div>
+      {#if tradeOn}<button class="button" title="Every place that sells it, in TRADE" onclick={() => seeFuel("quantum")}>SEE</button>{/if}
+      <button class="button icon-only" aria-label="Close" title="Close, for this jump" onclick={() => (farClosed = to)}>✕</button>
+    </section>
+  {/if}
   {#if tankShown && tankStrip}
     {@const kind = tankShown}
     <section class="update-strip wanted-strip fuel-strip" aria-live="polite">
@@ -2606,6 +2704,7 @@
       onclick={() => (activeTab = "trade")}
     >TRADE</button>
   </div>
+  {@render justSold()}
   {@render lowFuel()}
   {:else if !detachedView}
   {#if offline}
@@ -2645,6 +2744,7 @@
     </section>
   {/each}
 
+  {@render justSold()}
   {@render lowFuel()}
 
   {#if telemetryNotice}
@@ -2903,7 +3003,7 @@
               {:else if cardId === "map"}
                 <MapPanel {here} {missions} members={socialStatus?.members ?? null} look={item.look} moves={!editLayout} />
               {:else if cardId === "trade"}
-                <TradePanel status={trade} lists={tradeLists} {here} ship={tradeShip} balance={tradeBalance} />
+                <TradePanel status={trade} lists={tradeLists} {here} ship={tradeShip} balance={tradeBalance} range={fuelEstimate.range} book={runBook} names={traded?.names ?? {}} />
               {:else if cardId === "vitals"}
                 <VitalsPanel {values} look={item.look} />
               {:else if cardId === "foot_status"}
@@ -2950,7 +3050,7 @@
   {:else if activeTab === "logbook"}
     <LogbookTab status={logbookStatus} canEdit={!isPhone} scmdb={isPhone ? null : scmdb} wanted={wantedBlueprints} {wantedSound} onwantedsound={(enabled) => void setWantedSound(enabled)} bind:page={logbookPage} system={hereSystem} />
   {:else if activeTab === "trade"}
-    <TradeTab status={trade} lists={tradeLists} {here} ship={tradeShip} balance={tradeBalance} shipImages={shipImagesEnabled} {shipImagesCleared} remote={isPhone} onenable={setTrade} />
+    <TradeTab status={trade} lists={tradeLists} {here} ship={tradeShip} balance={tradeBalance} range={fuelEstimate.range} shipName={tradeShipName} {traded} book={runBook} since={sessionSince} shipImages={shipImagesEnabled} {shipImagesCleared} remote={isPhone} onenable={setTrade} ongone={setGone} />
   {:else if activeTab === "social" && !isPhone}
     <SocialTab status={socialStatus} shipImages={shipImagesEnabled} {shipImagesCleared} />
   {:else if activeTab === "huds" && !isPhone}

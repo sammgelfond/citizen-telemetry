@@ -2,13 +2,17 @@
   import { onMount } from "svelte";
   import { copyText } from "./clipboard";
   import { durationText, gainText, missionCounts, parseLogbook, sessionText, worthTelling, type Logbook } from "./logbook";
+  import type { Sum } from "./runs";
   import { shipDisplayName } from "./visuals";
 
   /** The game has just quit (PC main window): the session in short, in a corner. It never takes the focus. */
   let {
+    trade,
     onlogbook,
     onclose
   }: {
+    /** What the trade runs of this session gave; null when unknown. */
+    trade: Sum | null;
     /** Opens the LOGBOOK tab. */
     onlogbook: () => void;
     onclose: () => void;
@@ -28,6 +32,7 @@
     const dropped = missions.failed + missions.abandoned + missions.interrupted + missions.active;
     return [
       { name: "PLAYED", text: durationText(session.playedMs) },
+      ...(trade?.runs ? [{ name: "TRADE RUNS", text: `${trade.runs} · ${gainText(Math.round(trade.gain))}` }] : []),
       { name: "MISSIONS DONE", text: `${missions.completed}${dropped ? ` · ${dropped} not finished` : ""}` },
       ...(session.blueprints.length ? [{ name: "BLUEPRINTS", text: String(session.blueprints.length) }] : []),
       { name: "QUANTUM JUMPS", text: String(session.quantum) },

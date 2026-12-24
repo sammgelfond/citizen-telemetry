@@ -3,6 +3,7 @@
  * DASHBOARD tab and the cockpit, so both draw the same thing.
  */
 
+import type { FuelEstimate } from "./fuel";
 import type { Injury } from "./injuries";
 import type { MissionsState } from "./missions";
 import type { ItemNames } from "./weapons";
@@ -69,8 +70,8 @@ export const CARD_DATA = "cockpit-card-data";
 export type CardData = {
   /** The stream is live (not standby). */
   live: boolean;
-  /** Time and jumps left (fuel.ts FuelTracker). */
-  fuelEstimate: { hydrogenMinutes: number | null; quantumJumps: number | null; lastJumpUse: number | null };
+  /** Time left, and how far the quantum tank goes (fuel.ts). */
+  fuelEstimate: FuelEstimate;
   /** The player allows ship pictures, and when the picture cache was last cleared. */
   shipImages: boolean;
   shipImagesCleared: number;
@@ -90,7 +91,7 @@ export type CardData = {
 };
 export const NO_CARD_DATA: CardData = {
   live: false,
-  fuelEstimate: { hydrogenMinutes: null, quantumJumps: null, lastJumpUse: null },
+  fuelEstimate: { hydrogenMinutes: null, range: null },
   shipImages: false,
   shipImagesCleared: 0,
   ship: null,

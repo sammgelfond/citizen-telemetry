@@ -1,14 +1,20 @@
 <script lang="ts">
-  import { bestRoutes, boughtAt, farText, fromHere, fromPlace, goingTo, money, routesFrom, soldAt, worthSelling, type Lists, type Price, type Ship, type TradeStatus } from "./trade";
+  import { gmText, type QuantumRange } from "./fuel";
+  import { gainText } from "./logbook";
+  import { heldNow, scuText, type Book } from "./runs";
+  import { bestRoutes, boughtAt, farText, fromHere, fromPlace, goingTo, money, nearestLoad, routesFrom, soldAt, worthSelling, type Lists, type Price, type Ship, type TradeStatus } from "./trade";
   import type { Here } from "./whereabouts";
 
-  /** TRADE: the prices where the player is, or where their jump goes. */
+  /** TRADE: the prices where the player is, or where their jump goes; first, what those give for what is in the hold. */
   let {
     status,
     lists,
     here,
     ship,
-    balance
+    balance,
+    range,
+    book,
+    names
   }: {
     status: TradeStatus | null;
     lists: Lists | null;
@@ -17,6 +23,11 @@
     ship: Ship | null;
     /** The player's aUEC, null when the game does not say it. */
     balance: number | null;
+    /** How far the quantum tank takes the ship; null when unknown. */
+    range: QuantumRange | null;
+    /** What was bought and sold (MY RUNS), and the goods' names. */
+    book: Book;
+    names: Record<string, string>;
   } = $props();
 
   const going = $derived(lists && goingTo(lists, here));
@@ -27,11 +38,20 @@
     const worth = worthSelling(lists, place);
     return worth.length ? worth : boughtAt(lists, place);
   });
-  const best = $derived(
-    lists && place && ship && ship.scu >= 1
-      ? bestRoutes(routesFrom(lists, fromPlace(place), { hold: ship.scu, money: balance, system: null, illegal: false, order: "profit" }))[0]
-      : undefined
-  );
+  const choice = $derived(ship && ship.scu >= 1 ? { hold: ship.scu, money: balance, system: null, illegal: false, order: "profit" as const } : null);
+  const best = $derived(lists && place && choice ? bestRoutes(routesFrom(lists, fromPlace(place), choice))[0] : undefined);
+
+  /** What is in the hold, and what the place gives for it. Where the player already is, only what it buys. */
+  const held = $derived.by(() => {
+    if (!lists || !place) return [];
+    const loads = heldNow(book.loads, Date.now()).map((load) => {
+      const pays = lists.prices.find((one) => one.place === place && one.good === names[load.good])?.sell || null;
+      return { ...load, name: names[load.good] ?? "Unknown goods", pays, won: pays === null ? null : (pays - load.each) * load.scu };
+    });
+    return loads.filter((load) => going || load.pays !== null).slice(0, 3);
+  });
+  const next = $derived(lists && going && choice && held.length ? nearestLoad(lists, fromPlace(going), choice) : null);
+  const left = $derived(going && range && here.jump?.distance !== undefined ? Math.max(0, range.now - here.jump.distance / 1e6) : null);
 </script>
 
 {#snippet goods(title: string, rows: Price[], price: "buy" | "sell")}
@@ -57,6 +77,26 @@
       <small>{going ? "YOU ARE GOING TO" : "YOU ARE AT"}</small>
       <b>{place.name}</b>
     </header>
+    {#each held as load (load.good)}
+      <section class="load">
+        <h3>YOUR {scuText(load.scu)} SCU OF {load.name.toUpperCase()}</h3>
+        {#if load.pays !== null}
+          <b class={load.won! < 0 ? "loss" : "gain"}>{gainText(Math.round(load.won!))}</b>
+          <small>IT PAYS {money(load.pays)} / SCU · YOU PAID {money(load.each)}</small>
+        {:else}
+          <p>NOT BOUGHT THERE, AS FAR AS UEX KNOWS</p>
+        {/if}
+      </section>
+    {/each}
+    {#if going && held.length}
+      {#if left !== null || next}
+        <section>
+          <h3>THEN, FROM THERE</h3>
+          {#if left !== null}<div><span>Quantum fuel</span><strong>{gmText(left)} left</strong></div>{/if}
+          {#if next}<div><span>Nearest load worth it</span><strong>{next === going ? "There" : next.name}</strong></div>{/if}
+        </section>
+      {/if}
+    {:else}
     {#if best && place}
       <section>
         <h3>BEST FROM {going ? "THERE" : "HERE"}</h3>
@@ -68,6 +108,7 @@
     {/if}
     {@render goods(going ? "IT BUYS" : "SELL", bought, "sell")}
     {@render goods(going ? "IT SELLS" : "BUY", sold, "buy")}
+    {/if}
   </div>
 {/if}
 
@@ -133,7 +174,31 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .best strong {
+  .load {
+    display: grid;
+    gap: 3px;
+    padding: 8px 10px;
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--edge));
+    border-left: 3px solid var(--accent);
+    border-radius: calc(4px * var(--round));
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+  }
+
+  .load h3 {
+    padding: 0;
+  }
+
+  .load b {
+    font-size: 1.4rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .best strong,
+  .load .gain {
     color: var(--signal);
+  }
+
+  .load .loss {
+    color: var(--error);
   }
 </style>

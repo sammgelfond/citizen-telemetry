@@ -265,6 +265,7 @@ pub fn start(app: &Shared) {
                 let blueprints = session.as_ref().and_then(|entry| entry["blueprints"].as_array().cloned()).unwrap_or_default();
                 if let Some(entry) = session {
                     app.logbook.update_live(entry);
+                    app.logbook.follow_trades(|| app.place());
                 }
                 if let Some((branch, _)) = reader.followed() {
                     let received = app.logbook.received(branch);

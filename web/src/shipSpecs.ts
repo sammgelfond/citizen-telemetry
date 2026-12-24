@@ -1,7 +1,7 @@
 /**
  * The flown ship's own specs, read from the game's files by the PC app ("shipSpecs" in the
  * state): only what belongs to the hull (crew, role, size, speeds, fuel tanks), never parts a
- * player can swap, since telemetry does not say which ones are fitted.
+ * player can swap, since telemetry does not say which ones are fitted. Except `quantumUse`.
  */
 
 export type ShipSpecs = {
@@ -21,6 +21,8 @@ export type ShipSpecs = {
   /** Tank capacities in SCU. */
   hydrogen: number | null;
   quantum: number | null;
+  /** What the quantum drive the ship is sold with burns, in SCU for each Gm. */
+  quantumUse: number | null;
 };
 
 const count = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null);
@@ -43,7 +45,8 @@ export function parseShipSpecs(raw: unknown): ShipSpecs | null {
     boost: count(data.boost),
     max: count(data.max),
     hydrogen: count(data.hydrogen),
-    quantum: count(data.quantum)
+    quantum: count(data.quantum),
+    quantumUse: count(data.quantumUse)
   };
 }
 

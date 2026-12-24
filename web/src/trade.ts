@@ -1,6 +1,6 @@
 /** TRADE: what to buy, sell, refine and rent, and where, from the price lists of uexcorp.space (uex.rs). Data only. */
 
-import { fuelFraction } from "./fuel.ts";
+import { fuelFraction, type QuantumRange } from "./fuel.ts";
 import { kmBetween, locate, type Spot } from "./partyMap.ts";
 import type { Here } from "./whereabouts.ts";
 
@@ -104,14 +104,18 @@ export function far(from: From, place: Place): number | null {
 /** Through a gate: kilometres say nothing there. */
 const elsewhere = (from: From, place: Place): boolean => from.system !== null && from.system !== place.system;
 
+/** In km. The game's own unit for the way to a planet. */
+const GM = 1e6;
 /** Moons, stations and cities of one planet: a short flight. */
-const NEARBY = 1e6;
+const NEARBY = GM;
+
+export const wayText = (km: number): string => (km < NEARBY ? "NEARBY" : `${Math.round(km / GM)} Gm`);
 
 export function farText(from: From, place: Place): string {
   if (from.place === place) return "HERE";
   if (elsewhere(from, place)) return "OTHER SYSTEM";
   const km = far(from, place);
-  return km === null ? "—" : km < NEARBY ? "NEARBY" : `${Math.round(km / 1e6)}M km`;
+  return km === null ? "—" : wayText(km);
 }
 
 /** The player's own system first. */
@@ -201,6 +205,91 @@ export function routesFrom(lists: Lists, from: From, { hold, money, system, ille
 
 /** The best way for each of the goods, for a short list. */
 export const bestRoutes = (routes: readonly Route[]): Route[] => routes.filter((one, index) => routes.findIndex(({ good }) => good === one.good) === index);
+
+/** Profit for what it costs: less is not worth a detour. */
+const WORTH = 0.1;
+
+/** The nearest place with a load that pays; `from` itself counts. */
+export function nearestLoad(lists: Lists, from: From, choice: RouteChoice): Place | null {
+  const selling = [...new Set(lists.prices.filter((one) => one.buy > 0).map((one) => one.place))].filter((place) => far(from, place) !== null && !elsewhere(from, place));
+  const near = byDistance(from);
+  return selling.sort((a, b) => near({ place: a }, { place: b })).find((place) => routesFrom(lists, fromPlace(place), choice).some((one) => one.gain >= one.cost * WORTH)) ?? null;
+}
+
+/** Where to take goods that cost `each`: the best prices, and the nearest place where they win. */
+export function placesFor(lists: Lists, good: string, each: number, from: From, count: number): Price[] {
+  const buyers = buyersOf(lists, good, from, null, "price").filter(takes);
+  const nearest = buyersOf(lists, good, from, null, "near").find((one) => takes(one) && one.sell > each && far(from, one.place) !== null);
+  const best = buyers.slice(0, count);
+  if (nearest && best.length === count && !best.includes(nearest)) best[count - 1] = nearest;
+  return best;
+}
+
+// --- quantum fuel -----------------------------------------------------------------------------
+
+/** `left`: the share of the tank once there. `tone`: good, fair for not without filling up, poor for too far. */
+export type RouteFuel = { left: number; tone: "good" | "fair" | "poor"; text: string };
+
+/** Whether the quantum tank takes the ship there; through a gate it can be filled on the way. */
+export function routeFuel(lists: Lists, from: From, place: Place, { now, full }: QuantumRange): RouteFuel | null {
+  const km = far(from, place);
+  if (km === null) return null;
+  const gm = km / GM;
+  const left = (now - gm) / full;
+  const gate = elsewhere(from, place) ? lists.places.find((one) => one.system === from.system && one.name === `${place.system} Gateway`) : undefined;
+  if (left < 0) {
+    const first = ((gate && far(from, gate)) ?? km) / GM;
+    if (gate && now >= first) return { left: (now - first) / full, tone: "fair", text: "FILL UP AT THE GATE" };
+    return { left: 0, tone: "poor", text: full < first ? "STOP FOR FUEL ON THE WAY" : "TOO FAR: FILL UP HERE" };
+  }
+  const arrive = `ARRIVE WITH ${Math.round(left * 100)}%`;
+  return now >= 2 * gm || elsewhere(from, place) ? { left, tone: "good", text: arrive } : { left, tone: "fair", text: `${arrive} · NOT BACK` };
+}
+
+/** What everyone knows in each system, the best known first. */
+const LANDMARKS: Record<string, string[]> = {
+  Stanton: ["New Babbage", "Orison", "Area18", "Lorville", "Nyx Gateway", "Pyro Gateway"],
+  Pyro: ["Checkmate", "Ruin Station", "Orbituary", "Stanton Gateway", "Nyx Gateway"],
+  Nyx: ["Levski", "Stanton Gateway", "Pyro Gateway"]
+};
+const LANDMARK_NAMES: Record<string, string> = { Area18: "AREA 18" };
+export type Landmark = { name: string; gm: number; /** Along the ruler, 0 to 1. */ at: number; low: boolean };
+/** Two names on one side of the ruler are this far apart, or they touch. */
+const APART = 0.17;
+
+/** What to read a range by: places of the player's system, on a ruler as long as a full tank. Above it, else under it. */
+export function landmarks(spot: Spot | null, full: number): Landmark[] {
+  const marks: Landmark[] = [];
+  for (const name of spot ? (LANDMARKS[spot.system] ?? []) : []) {
+    const to = locate([spot!.system, name]);
+    const km = to && kmBetween(spot!, to);
+    if (!km || km < NEARBY || km / GM > full) continue;
+    const at = km / GM / full;
+    const low = [false, true].find((side) => marks.every((one) => one.low !== side || Math.abs(one.at - at) >= APART));
+    if (low !== undefined) marks.push({ name: LANDMARK_NAMES[name] ?? name.toUpperCase(), gm: km / GM, at, low });
+  }
+  return marks;
+}
+
+/**
+ * The jump being prepared is longer than the quantum tank takes the ship. `metres`: what the game says is left to go, before
+ * the map's own distance.
+ */
+export function tooFar(lists: Lists | null, { now, measured }: QuantumRange, here: Here, metres: unknown): { to: string; title: string; detail: string } | null {
+  const { jump, place = [] } = here;
+  if (jump?.phase !== "aligning" || !jump.to) return null;
+  const [start, end] = [locate(place), locate(place[0] && place[0] !== jump.to ? [place[0], jump.to] : [jump.to])];
+  const km = Number(metres) > 0 ? Number(metres) / 1e3 : start && end ? kmBetween(start, end) : null;
+  if (km === null || km / GM <= now) return null;
+  const nearest = lists && fuelPlaces(lists, "quantum", fromHere(lists, here), "near")[0];
+  const fuel = nearest ? ` · NEAREST FUEL: ${nearest.place.name.toUpperCase()}, ${farText(fromHere(lists!, here), nearest.place)}` : "";
+  return {
+    to: jump.to,
+    title: measured ? `Not enough quantum fuel for ${jump.to}` : `Quantum fuel may not be enough for ${jump.to}`,
+    // Never the same number twice: "38 Gm to go, 38 left" says nothing.
+    detail: `${Math.round(km / GM)} Gm TO GO, ABOUT ${Math.max(0, Math.min(Math.round(now), Math.round(km / GM) - 1))} LEFT${fuel}`
+  };
+}
 
 // --- refineries, fuel, ships ------------------------------------------------------------------
 

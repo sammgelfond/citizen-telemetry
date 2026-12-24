@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type TradePage = "here" | "sell" | "routes" | "refinery" | "fuel" | "ships";
+  export type TradePage = "here" | "sell" | "routes" | "runs" | "refinery" | "fuel" | "ships";
 
   /** What the player chose, kept while the app runs. `hold`, `money`: null for the ship's own and the balance. */
   const kept = $state({
@@ -25,10 +25,18 @@
   export function showFuel(kind: "hydrogen" | "quantum"): void {
     Object.assign(kept, { page: "fuel", fuel: kind, fuelOrder: "near", place: null });
   }
+
+  /** For the strip of a sale. */
+  export function showRuns(): void {
+    kept.page = "runs";
+  }
 </script>
 
 <script lang="ts">
   import { onMount } from "svelte";
+  import type { QuantumRange } from "./fuel";
+  import type { Book, Load, Traded } from "./runs";
+  import RunsView from "./RunsView.svelte";
   import SearchSelect from "./SearchSelect.svelte";
   import ShipPhoto from "./ShipPhoto.svelte";
   import {
@@ -45,11 +53,13 @@
     fuelPlaces,
     goodsBought,
     isOld,
+    landmarks,
     money,
     offersOf,
     oresOf,
     refined,
     refineriesFor,
+    routeFuel,
     routesFrom,
     seenText,
     shipLines,
@@ -72,10 +82,16 @@
     here,
     ship,
     balance,
+    range,
+    shipName: flown,
+    traded,
+    book,
+    since,
     shipImages,
     shipImagesCleared,
     remote,
-    onenable
+    onenable,
+    ongone
   }: {
     status: TradeStatus | null;
     lists: Lists | null;
@@ -84,15 +100,24 @@
     ship: Ship | null;
     /** The player's aUEC, null when the game does not say it. */
     balance: number | null;
+    /** How far the quantum tank takes the ship flown; null when unknown. */
+    range: QuantumRange | null;
+    /** The ship flown, as the game names it. */
+    shipName: string | null;
+    /** MY RUNS: what was bought and sold, and when this session began. */
+    traded: Traded | null;
+    book: Book;
+    since: number | null;
     /** The player allows ship pictures. */
     shipImages: boolean;
     shipImagesCleared: number;
     /** On a phone: it only looks. */
     remote: boolean;
     onenable: (enabled: boolean) => Promise<string | null>;
+    ongone: (loads: Load[], gone: boolean) => Promise<string | null>;
   } = $props();
 
-  const PAGES: [TradePage, string][] = [["here", "HERE"], ["sell", "WHERE TO SELL"], ["routes", "ROUTES"], ["refinery", "REFINERY"], ["fuel", "FUEL"], ["ships", "SHIPS"]];
+  const PAGES: [TradePage, string][] = [["here", "HERE"], ["sell", "WHERE TO SELL"], ["routes", "ROUTES"], ["runs", "MY RUNS"], ["refinery", "REFINERY"], ["fuel", "FUEL"], ["ships", "SHIPS"]];
   const SYSTEMS: [string | null, string][] = [[null, "ALL"], ["Stanton", "STANTON"], ["Pyro", "PYRO"], ["Nyx", "NYX"]];
   const ORDERS: ["price" | "near", string][] = [["price", "BEST PRICE"], ["near", "NEAREST"]];
   const ROUTE_ORDERS: ["profit" | "distance", string][] = [["profit", "BEST PROFIT"], ["distance", "BEST FOR THE DISTANCE"]];
@@ -136,6 +161,10 @@
 
   const routes = $derived(lists && kept.page === "routes" ? routesFrom(lists, from, { hold, money: budget, system: kept.system, illegal: kept.illegal, order: kept.routeOrder }) : []);
   const quick = $derived(lists && kept.page === "here" ? bestRoutes(routesFrom(lists, from, { hold, money: budget, system: null, illegal: false, order: "profit" })) : []);
+
+  /** From a place the player chose, nobody knows how full the tank will be: as if it was filled there. */
+  const reach = $derived(range && (chosen ? { ...range, now: range.full } : range));
+  const marks = $derived(range && kept.page === "routes" ? landmarks(from.spot, range.full) : []);
 
   const ores = $derived(lists ? oresOf(lists) : []);
   const ore = $derived(ores.includes(kept.ore) ? kept.ore : (ores.find((name) => name.startsWith("Quantainium")) ?? ores[0] ?? ""));
@@ -196,6 +225,11 @@
 {/snippet}
 {#snippet systems()}{@render choice("System", SYSTEMS, kept.system, (system) => (kept.system = system))}{/snippet}
 
+{#snippet fuelLeft(one: Place)}
+  {@const fuel = lists && reach && routeFuel(lists, from, one, reach)}
+  {#if fuel}<span class={["fuel", fuel.tone]}><span><i style:width={`${Math.min(1, fuel.left) * 100}%`}></i></span><small>{fuel.text}</small></span>{:else}<small>—</small>{/if}
+{/snippet}
+
 {#snippet offers(title: string, unit: string, list: Offer[], none: string)}
   <section class="box">
     <h3>{title} <small>{list.length || ""}</small><small class="unit">{unit}</small></h3>
@@ -208,21 +242,25 @@
 <div id="trade-panel" class="trade" role="tabpanel" aria-labelledby="trade-tab" tabindex="0">
   <header class="heading">
     <div>
-      <p>PRICES REPORTED BY PLAYERS · <a href={UEX_URL} target="_blank" rel="noreferrer">UEX</a>{status?.enabled && status.reading ? " · READING…" : ""}</p>
+      {#if kept.page === "runs"}<p>READ FROM THE GAME'S LOG, ON {remote ? "YOUR" : "THIS"} PC{traded?.reading ? " · READING THE GOODS' NAMES…" : ""}</p>
+      {:else}<p>PRICES REPORTED BY PLAYERS · <a href={UEX_URL} target="_blank" rel="noreferrer">UEX</a>{status?.enabled && status.reading ? " · READING…" : ""}</p>{/if}
       <h2>TRADE</h2>
     </div>
-    {#if status?.enabled && lists}
+    {#if status}
       {@render choice("Page", PAGES, kept.page, (page) => (kept.page = page))}
     {/if}
   </header>
 
   {#if !status}
     <p class="none">CONNECTING…</p>
+  {:else if kept.page === "runs"}
+    <RunsView {traded} {book} {lists} prices={status.enabled} {here} {since} {remote} {ongone} onprices={() => (kept.page = "here")} ongoods={seeGood} />
   {:else if !status.enabled}
     <section class="box off">
       <h3>PRICES ARE OFF</h3>
       <p>What to buy and sell where you are, the best routes for your ship, refineries, fuel, and where to rent or buy a ship. The prices come from uexcorp.space, where players report them.</p>
       <p>Once on, this app downloads UEX's public price lists, every half hour at most and only while you look at them. They are the same for everyone: your name, your ship and your place are never sent to UEX.</p>
+      <p>MY RUNS works without them: it reads what you bought and sold in the game's own log.</p>
       {#if remote}<p>Turn them on in the app on your PC.</p>
       {:else}<button class="button accent-button" disabled={busy} onclick={() => void turn(true)}>TURN ON</button>{/if}
     </section>
@@ -310,6 +348,20 @@
       </div>
 
     {:else if kept.page === "routes"}
+      {#if range}
+        <section class="box range">
+          <div>
+            <small>QUANTUM RANGE NOW</small>
+            <strong class:short={range.now < range.full / 4}>{Math.round(range.now)} Gm <span>of {Math.round(range.full)}</span></strong>
+            <small>{flown ? `${flown.toUpperCase()} · ` : ""}{Math.round((range.now / range.full) * 100)}% OF THE TANK</small>
+          </div>
+          <div class="ruler" aria-hidden="true">
+            <div><i style:width={`${Math.min(1, range.now / range.full) * 100}%`}></i></div>
+            {#each marks as mark (mark.name)}<span class={{ low: mark.low, out: mark.gm > range.now, last: mark.at > 0.9 }} style:left={`${mark.at * 100}%`}>{mark.name} {Math.round(mark.gm)}</span>{/each}
+          </div>
+          <small class="how" title={range.measured ? "What your drive burnt on that jump, for the distance it made" : "The game does not say which quantum drive your ship has: this counts with the one it is sold with"}>{range.measured ? "MEASURED ON YOUR LAST JUMP" : "STOCK DRIVE: CHECKED AT YOUR NEXT JUMP"}</small>
+        </section>
+      {/if}
       <section class="box">
         <div class="tools">
           <label class="field"><small>MY HOLD</small><input type="number" min="0" placeholder={ship ? String(ship.scu) : "SCU"} value={kept.hold ?? ship?.scu ?? ""} onchange={(event) => (kept.hold = typed(event, 0))} /><small>SCU{kept.hold === null && ship ? ` · ${ship.name.toUpperCase()}` : ""}</small></label>
@@ -319,11 +371,11 @@
           {@render systems()}
           <div class="last">{@render choice("Order", ROUTE_ORDERS, kept.routeOrder, (order) => (kept.routeOrder = order))}</div>
         </div>
-        <div class="row route head"><span>BUY HERE</span><span>SELL AT</span><span class="end">YOU PAY</span><span class="end">YOU GET</span><span class="end">DISTANCE</span><span>DEMAND</span><span class="end">PROFIT</span></div>
+        <div class={["row", "route", "head", { fuelled: reach }]}><span>BUY HERE</span><span>SELL AT</span><span class="end">YOU PAY</span><span class="end">YOU GET</span><span class="end">DISTANCE</span>{#if reach}<span>{chosen ? "FUEL, FROM A FULL TANK" : "QUANTUM FUEL"}</span>{/if}<span>DEMAND</span><span class="end">PROFIT</span></div>
         {#each routes.slice(0, MOST) as one, index (`${one.good}/${one.sell.place.id}`)}
-          <div class={["row", "route", { best: index === 0 }]} title={`Prices seen: ${seenText(one.buy.seen, now).toLowerCase()} here, ${seenText(one.sell.seen, now).toLowerCase()} there`}>
+          <div class={["row", "route", { best: index === 0, fuelled: reach }]} title={`Prices seen: ${seenText(one.buy.seen, now).toLowerCase()} here, ${seenText(one.sell.seen, now).toLowerCase()} there`}>
             <span class="where"><span>{one.good}{@render illegal(one.good)}</span><small>{one.scu} SCU{one.scu < hold ? " · NOT A FULL HOLD" : ""}</small></span>
-            {@render where(one.sell.place)}<strong class="pay">{shortMoney(one.cost)}</strong><strong class="pay">{shortMoney(one.cost + one.gain)}</strong>{@render distance(one.sell.place)}{@render demand(one.sell)}<strong class="gain">+{money(one.gain)}</strong>
+            {@render where(one.sell.place)}<strong class="pay">{shortMoney(one.cost)}</strong><strong class="pay">{shortMoney(one.cost + one.gain)}</strong>{@render distance(one.sell.place)}{#if reach}{@render fuelLeft(one.sell.place)}{/if}{@render demand(one.sell)}<strong class="gain">+{money(one.gain)}</strong>
           </div>
         {:else}
           <p class="none">{!place ? "No prices for where you are: choose a place above." : hold < 1 ? "Say how much your ship carries." : "Nothing here sells for more elsewhere, with these choices."}</p>
@@ -392,9 +444,11 @@
     {/if}
   {/if}
 
-  {#if status?.enabled}
+  {#if status && kept.page === "runs"}
+    <footer><p>Rewards of missions are not counted here. A place has a name only when the app was open.</p></footer>
+  {:else if status?.enabled}
     <footer>
-      <p>Prices come from players and can be old or wrong: SEEN says when each was last reported. Distances are in a straight line. Not made or endorsed by Cloud Imperium Games.</p>
+      <p>Prices come from players and can be old or wrong: SEEN says when each was last reported. Distances are in a straight line: 1 Gm is a million kilometres. Not made or endorsed by Cloud Imperium Games.</p>
       {#if status.failed && lists}<p>UEX does not answer: these are the last prices read.</p>{/if}
       {#if !remote}<button class="button" disabled={busy} onclick={() => void turn(false)}>TURN PRICES OFF</button>{/if}
     </footer>
@@ -781,6 +835,10 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 84px 84px 92px 56px 100px;
   }
 
+  .route.fuelled {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 72px 72px 92px minmax(170px, 0.9fr) 56px 96px;
+  }
+
   .refine {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 52px 92px;
   }
@@ -870,6 +928,133 @@
 
   .poor .on {
     background: var(--error);
+  }
+
+  .fuel {
+    display: grid;
+    gap: 3px;
+  }
+
+  .fuel > span {
+    overflow: hidden;
+    height: 5px;
+    border-radius: 2px;
+    background: var(--panel-deep);
+  }
+
+  .fuel i {
+    display: block;
+    height: 100%;
+    background: var(--tone);
+  }
+
+  .fuel small {
+    color: var(--tone);
+    white-space: nowrap;
+  }
+
+  .fuel.good {
+    --tone: var(--signal);
+  }
+
+  .fuel.fair {
+    --tone: var(--warning);
+  }
+
+  .fuel.poor {
+    --tone: var(--error);
+  }
+
+  .range {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 26px;
+    padding: 13px 16px;
+  }
+
+  .range > div:first-child {
+    display: grid;
+    gap: 5px;
+  }
+
+  .range strong {
+    font: 700 1.9rem/1 var(--font-ui);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .range strong.short {
+    color: var(--warning);
+  }
+
+  .range strong span {
+    color: var(--muted);
+    font: 600 0.78rem var(--font-ui);
+  }
+
+  .how {
+    max-width: 180px;
+  }
+
+  .ruler {
+    position: relative;
+    height: 46px;
+  }
+
+  .ruler div {
+    position: absolute;
+    inset: 16px 0 auto;
+    height: 12px;
+    border: 1px solid var(--edge);
+    border-radius: 3px;
+    background: var(--panel-deep);
+  }
+
+  .ruler i {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--signal) 45%, transparent), var(--signal));
+  }
+
+  .ruler > span {
+    position: absolute;
+    top: 0;
+    color: var(--text);
+    font: 600 0.6rem var(--font-mono);
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+
+  /* Its line stays on its place, whatever side the words are on. */
+  .ruler > span.last {
+    transform: translateX(-100%);
+  }
+
+  .ruler > span::after {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    width: 1px;
+    height: 18px;
+    background: currentcolor;
+    content: "";
+  }
+
+  .ruler > span.last::after {
+    left: 100%;
+  }
+
+  .ruler > span.low {
+    top: 33px;
+  }
+
+  .ruler > span.low::after {
+    top: -20px;
+  }
+
+  .ruler > span.out {
+    color: var(--muted);
   }
 
   .yield {
@@ -962,6 +1147,16 @@
     .ships .long {
       max-height: 240px;
     }
+
+    .route.fuelled {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 92px minmax(170px, 0.9fr) 96px;
+    }
+
+    .route.fuelled .pay,
+    .route.fuelled .level,
+    .route.fuelled.head span:is(:nth-child(3), :nth-child(4), :nth-child(7)) {
+      display: none;
+    }
   }
 
   /* A phone. */
@@ -1048,8 +1243,39 @@
       display: none;
     }
 
-    .route {
+    .route,
+    .route.fuelled {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    }
+
+    .route .fuel {
+      grid-row: 2;
+      grid-column: 1 / -1;
+      padding: 3px 0 2px;
+    }
+
+    .route.fuelled > small {
+      display: none;
+    }
+
+    .range {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ruler {
+      height: 12px;
+    }
+
+    .ruler div {
+      top: 0;
+    }
+
+    .ruler > span {
+      display: none;
+    }
+
+    .how {
+      max-width: none;
     }
 
     .route .level {

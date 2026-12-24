@@ -56,6 +56,8 @@ export type LogbookSession = {
 export type SessionSummary = { started: string; ended: string; quantum: number; missions: number; gain: number | null };
 
 export type LogbookStatus = {
+  /** Changes when something was bought or sold (runs.ts). */
+  trades: number;
   revision: number;
   sessions: number;
   importing: { done: number; total: number } | null;
@@ -223,6 +225,7 @@ export function parseLogbookStatus(raw: unknown): LogbookStatus | null {
   const ended = text(session.ended);
   return {
     revision: data.revision,
+    trades: count(data.trades),
     sessions: count(data.sessions),
     importing: typeof importing.total === "number" ? { done: count(importing.done), total: count(importing.total) } : null,
     session: started && ended ? { started, ended, quantum: count(session.quantum), missions: count(session.missions), gain: signed(session.gain) } : null

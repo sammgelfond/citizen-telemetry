@@ -133,14 +133,15 @@ test("the summary when the game quits: not for a short visit where nothing happe
 });
 
 test("the state's logbook status", () => {
-  assert.deepEqual(parseLogbookStatus({ revision: 4, sessions: 410, importing: { done: 3, total: 10 } }), {
+  assert.deepEqual(parseLogbookStatus({ revision: 4, trades: 7, sessions: 410, importing: { done: 3, total: 10 } }), {
     revision: 4,
+    trades: 7,
     sessions: 410,
     importing: { done: 3, total: 10 },
     session: null
   });
   const session = { started: "2026-11-01T10:00:00.000Z", ended: "2026-11-01T11:24:00.000Z", quantum: 6, missions: 2 };
-  assert.deepEqual(parseLogbookStatus({ revision: 1, sessions: 2, importing: null, session }), { revision: 1, sessions: 2, importing: null, session: { ...session, gain: null } });
+  assert.deepEqual(parseLogbookStatus({ revision: 1, sessions: 2, importing: null, session }), { revision: 1, trades: 0, sessions: 2, importing: null, session: { ...session, gain: null } });
   assert.equal(parseLogbookStatus({ revision: 1, session: { ...session, gain: -4000 } }).session.gain, -4000);
   assert.equal(parseLogbookStatus(undefined), null);
 });

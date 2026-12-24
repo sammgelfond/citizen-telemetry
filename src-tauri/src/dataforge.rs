@@ -369,6 +369,12 @@ impl<'a> DataForge<'a> {
         self.rows().filter_map(|(name, _, instance)| Some((str::from_utf8(text_in(self.data, self.names, name)?).ok()?, instance)))
     }
 
+    /// The records of a class, by GUID as the game's log writes it.
+    pub fn records_of(&self, class: &str) -> impl Iterator<Item = (String, Instance)> {
+        let class = self.class(class);
+        self.rows().filter(move |(_, _, instance)| Some(instance.class) == class).filter_map(|(_, guid, instance)| Some((guid_text(guid)?, instance)))
+    }
+
     fn record(&self, guid: &[u8]) -> Option<Instance> {
         let by_guid = self.by_guid.get_or_init(|| self.rows().map(|(_, guid, instance)| (guid, instance)).collect());
         by_guid.get(guid).copied()

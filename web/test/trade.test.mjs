@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  aroundText, bestBuyers, bestRoutes, boughtAt, buyersOf, farText, fromHere, fromPlace, fuelAdvice, fuelPlaces, goingTo, goodsBought, isOld, lowTanks,
-  offersOf, parseLists, parseTradeStatus, placeAt, refined, refineriesFor, routesFrom, seenText, shipLines, shipNamed, shortMoney, soldAt, worthSelling
+  aroundText, bestBuyers, bestRoutes, boughtAt, buyersOf, farText, fromHere, fromPlace, fuelAdvice, fuelPlaces, goingTo, goodsBought, isOld, landmarks,
+  lowTanks, nearestLoad, offersOf, parseLists, parseTradeStatus, placeAt, placesFor, refined, refineriesFor, routeFuel, routesFrom, seenText, shipLines,
+  shipNamed, shortMoney, soldAt, tooFar, worthSelling
 } from "../src/trade.ts";
 
 const DAY = 86400;
@@ -83,7 +84,7 @@ test("distances", () => {
   const from = fromPlace(everus);
   assert.equal(farText(from, everus), "HERE");
   assert.equal(farText(from, lorville), "NEARBY");
-  assert.match(farText(from, tressler), /^\d+M km$/);
+  assert.match(farText(from, tressler), /^\d+ Gm$/);
   assert.equal(farText({ place: null, spot: null, system: null }, tressler), "—");
   // Kilometres to another system say nothing, and one's own system comes first, however far.
   assert.equal(farText(fromPlace(levski), lorville), "OTHER SYSTEM");
@@ -122,6 +123,53 @@ test("routes: the hold, the stock and the money limit the load", () => {
   assert.equal(routesFrom(lists, from, { ...choice, illegal: true })[0].good, "Neon");
   assert.deepEqual(routesFrom(lists, from, { ...choice, money: 0 }), []);
   assert.deepEqual(routesFrom(lists, { place: null, spot: null, system: null }, choice), []);
+});
+
+test("quantum fuel: what is left there, and whether a gate or a full tank helps", () => {
+  const from = fromPlace(everus);
+  const gm = Number(farText(from, tressler).split(" ")[0]);
+  const text = (place, now, full = 100, start = from) => routeFuel(lists, start, place, { now, full, measured: true })?.text;
+  assert.match(text(tressler, 90), /^ARRIVE WITH \d\d%$/);
+  assert.match(text(tressler, gm + 5), /^ARRIVE WITH [4-6]% · NOT BACK$/);
+  assert.equal(text(tressler, gm - 5), "TOO FAR: FILL UP HERE");
+  assert.equal(text(tressler, gm - 10, gm - 5), "STOP FOR FUEL ON THE WAY");
+  assert.match(text(levski, 5000, 5000), /^ARRIVE WITH \d\d%$/);
+  const toGate = Number(farText(from, gate).split(" ")[0]);
+  assert.equal(text(levski, toGate + 2), "FILL UP AT THE GATE");
+  assert.equal(text(levski, toGate - 5), "TOO FAR: FILL UP HERE");
+  assert.equal(text(levski, toGate - 10, toGate - 5), "STOP FOR FUEL ON THE WAY");
+  assert.equal(routeFuel(lists, { place: null, spot: null, system: null }, tressler, { now: 90, full: 100, measured: true }), null);
+});
+
+test("the ruler: known places of the system, apart from each other", () => {
+  const marks = landmarks(everus.spot, 60);
+  assert.ok(marks.length >= 2 && marks.every((one) => one.at > 0 && one.at <= 1 && !one.name.includes("LORVILLE")), JSON.stringify(marks));
+  for (const one of marks) for (const other of marks) assert.ok(one === other || one.low !== other.low || Math.abs(one.at - other.at) >= 0.17);
+  assert.deepEqual(landmarks(null, 60), []);
+});
+
+test("a jump being prepared that is too far", () => {
+  const jump = (phase, to) => ({ place: ["Stanton", "Hurston", "Everus Harbor"], jump: { phase, to, eta: null } });
+  const [near, far] = [{ now: 10, full: 60, measured: true }, { now: 55, full: 60, measured: false }];
+  assert.match(tooFar(lists, near, jump("aligning", "Port Tressler"), undefined).title, /^Not enough quantum fuel for Port Tressler$/);
+  assert.match(tooFar(lists, near, jump("aligning", "Port Tressler"), 0).detail, /^\d+ Gm TO GO, ABOUT 10 LEFT · NEAREST FUEL: PORT TRESSLER, \d+ Gm$/);
+  assert.equal(tooFar(null, far, jump("aligning", "Port Tressler"), 80e9).title, "Quantum fuel may not be enough for Port Tressler");
+  assert.equal(tooFar(null, far, jump("aligning", "Port Tressler"), 80e9).detail, "80 Gm TO GO, ABOUT 55 LEFT");
+  assert.equal(tooFar(lists, far, jump("aligning", "Port Tressler"), 20e9), null);
+  assert.equal(tooFar(lists, near, jump("traveling", "Port Tressler"), 20e9), null);
+  assert.equal(tooFar(lists, near, jump("aligning", "Nobody's Rock"), undefined), null);
+  assert.equal(tooFar(lists, near, {}, undefined), null);
+});
+
+test("goods in the hold: where they win, and the next load", () => {
+  const from = fromPlace(everus);
+  assert.deepEqual(names(placesFor(lists, "Tin", 100, from, 4)), ["Nowhere Yet", "Port Tressler", "Lorville"]);
+  assert.deepEqual(names(placesFor(lists, "Tin", 100, from, 1)), ["Lorville"], "the nearest that wins, whatever the others pay");
+  assert.deepEqual(names(placesFor(lists, "Tin", 120, from, 1)), ["Port Tressler"]);
+  const choice = { hold: 46, money: null, system: null, illegal: false, order: "profit" };
+  assert.equal(nearestLoad(lists, fromPlace(tressler), choice), everus);
+  assert.equal(nearestLoad(lists, from, choice), everus, "the place itself");
+  assert.equal(nearestLoad(lists, fromPlace(levski), choice), null, "in another system");
 });
 
 test("refineries, fuel and ships", () => {

@@ -344,6 +344,14 @@ button {
   color: var(--signal);
 }
 
+.sale-gain {
+  color: var(--signal);
+}
+
+.fuel-strip .sale-gain {
+  color: var(--error);
+}
+
 .fuel-strip {
   border-color: color-mix(in srgb, var(--warning) 50%, var(--edge));
   border-left-color: var(--warning);

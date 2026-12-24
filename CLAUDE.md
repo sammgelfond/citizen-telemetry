@@ -80,6 +80,8 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `rewards.rs` | | the missions that give blueprints, and those the player wants |
 | `scmdb.rs` | | missions and blueprints for scmdb.net, on a port of its own, for that site only |
 | `uex.rs` | | the TRADE tab: UEX's public price lists, off by default, never the player's place or ship |
+| `runs.rs` | | MY RUNS (TRADE): goods bought and sold, from Game.log, with their place and whether the money moved |
+| `quantum.rs` | | what the flown ship's quantum drive burns for each Gm, measured on its jumps |
 | `stream_deck.rs` | | the Stream Deck plugin (`stream-deck/`): a port of its own, a token, presses and values |
 | `stream_card.rs` | | the STREAM CARD for OBS: a fixed port of its own, off by default, only the values it shows |
 | `autostart.rs` | | START WITH WINDOWS: the entry in Windows' own list |

@@ -20,7 +20,7 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
-use chrono::{DateTime, TimeDelta};
+use chrono::{DateTime, TimeDelta, Utc};
 use regex_lite::Regex;
 use serde_json::{Map, Value, json};
 use tokio::sync::Notify;
@@ -31,12 +31,13 @@ use crate::{
     game_tables::Tables,
     missions::{MissionTracker, one_line, timestamp},
     rewards::blueprint_key,
+    runs::{self, Mark, Marks, Watch},
     server::{Body, Failure, Shared},
     settings,
 };
 
 /// Bump when the reader learns something new: sessions still in logbackups are read again.
-const READER_VERSION: u64 = 4;
+const READER_VERSION: u64 = 5;
 /// Same file as the Python app's.
 const FORMAT: &str = "citizen-telemetry-logbook";
 const MAX_NOTE: usize = 2000;
@@ -44,6 +45,8 @@ const MAX_NOTE: usize = 2000;
 const SAVE_EVERY: usize = 25;
 /// The session being played is saved at most this often; it is complete only once in logbackups.
 const LIVE_SAVE: Duration = Duration::from_secs(30);
+/// A request to a shop older than this was not made just now: where the player is says nothing of it.
+const JUST_NOW: TimeDelta = TimeDelta::seconds(60);
 /// The header comes first; past it, the version lines are never looked for again.
 const HEADER_LINES: usize = 200;
 /// A vehicle at this level is gone for good (1 is crippled, still there).
@@ -138,6 +141,8 @@ pub struct SessionReader {
     destroyed: Vec<Destroyed>,
     purchases: Vec<Value>,
     sales: Vec<Value>,
+    /// Goods bought and sold, for MY RUNS (runs.rs).
+    trades: Vec<Value>,
 }
 
 impl SessionReader {
@@ -217,7 +222,10 @@ impl SessionReader {
                 let quantity: u64 = found["quantity"].parse().ok()?;
                 Some(json!({"shop": &found["shop"], "item": &found["item"], "quantity": quantity, "price": number(&found["price"])?}))
             }));
+        } else if line.contains("SendCommodityBuyRequest>") {
+            self.trades.extend(runs::read(line, &self.last));
         } else if line.contains("SendCommoditySellRequest>") {
+            self.trades.extend(runs::read(line, &self.last));
             self.sales.extend(SELL.captures(line).and_then(|found| {
                 let quantity: u64 = found["quantity"].parse().ok()?;
                 Some(json!({"shop": &found["shop"], "quantity": quantity, "amount": number(&found["amount"])?}))
@@ -309,6 +317,7 @@ impl SessionReader {
             "blueprints": blueprints,
             "purchases": self.purchases,
             "sales": self.sales,
+            "trades": self.trades,
             "reader": READER_VERSION,
             "live": !finished,
         }))
@@ -345,6 +354,11 @@ struct Book {
     notes: BTreeMap<String, String>,
     /// aUEC, by session: the first balance the game sent, and the last.
     balances: BTreeMap<String, (i64, i64)>,
+    /// What the app saw of the goods bought and sold, and the requests the balance has not answered yet.
+    marks: Marks,
+    watch: Watch,
+    /// The interface reads MY RUNS again when it changes.
+    trades_revision: u64,
     revision: u64,
     /// (done, total) while the history is read.
     importing: Option<(usize, usize)>,
@@ -394,6 +408,7 @@ impl Book {
         let notes = data["notes"].as_object().into_iter().flatten();
         let balances = data["balances"].as_object().into_iter().flatten();
         Self {
+            marks: serde_json::from_value(data["trades"].clone()).unwrap_or_default(),
             sessions: sessions.filter_map(|entry| Some((entry["id"].as_str()?.to_owned(), entry.clone()))).collect(),
             notes: notes.filter_map(|(id, note)| Some((id.clone(), note.as_str()?.to_owned()))).collect(),
             balances: balances.filter_map(|(id, pair)| Some((id.clone(), (pair[0].as_i64()?, pair[1].as_i64()?)))).collect(),
@@ -413,9 +428,12 @@ impl Book {
     }
 
     fn put(&mut self, id: &str, entry: Value) -> bool {
-        if self.sessions.get(id) == Some(&entry) {
+        let known = self.sessions.get(id);
+        if known == Some(&entry) {
             return false;
         }
+        let traded = |entry: Option<&Value>| entry.and_then(|entry| entry["trades"].as_array()).map_or(0, Vec::len);
+        self.trades_revision += u64::from(traded(known) != traded(Some(&entry)));
         self.sessions.insert(id.into(), entry);
         true
     }
@@ -458,13 +476,32 @@ impl Book {
                 if let Some(balance) = self.balances.remove(other) {
                     self.balances.entry(keep.clone()).or_insert(balance);
                 }
+                if let Some(marks) = self.marks.remove(other) {
+                    let kept = self.marks.entry(keep.clone()).or_default();
+                    marks.into_iter().for_each(|(at, mark)| _ = kept.entry(at).or_insert(mark));
+                }
                 texts.extend(self.notes.remove(other).filter(|text| !texts.contains(text)));
             }
             if !texts.is_empty() {
                 self.notes.insert(keep.clone(), texts.join("\n\n").chars().take(MAX_NOTE).collect());
             }
         }
+        self.trades_revision += u64::from(!groups.is_empty());
         !groups.is_empty()
+    }
+
+    /// The balance answered some of what was asked of the shops.
+    fn settle(&mut self) -> bool {
+        let settled = self.watch.settle(Instant::now());
+        for (session, at, paid) in &settled {
+            self.marks.entry(session.clone()).or_default().entry(at.clone()).or_default().paid = Some(*paid);
+        }
+        self.trades_revision += u64::from(!settled.is_empty());
+        !settled.is_empty()
+    }
+
+    fn trades_of(&self, id: &str) -> &[Value] {
+        self.sessions.get(id).and_then(|entry| entry["trades"].as_array()).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -502,7 +539,7 @@ impl Logbook {
             let mut book = self.book();
             book.changed = false;
             let sessions: Vec<_> = book.by_start().into_iter().map(|(_, entry)| entry).collect();
-            json!({"format": FORMAT, "version": 1, "sessions": sessions, "notes": book.notes, "balances": book.balances}).to_string()
+            json!({"format": FORMAT, "version": 1, "sessions": sessions, "notes": book.notes, "balances": book.balances, "trades": book.marks}).to_string()
         };
         settings::write_bytes(&self.path, text.as_bytes()).inspect_err(|_| self.book().changed = true)
     }
@@ -538,6 +575,78 @@ impl Logbook {
         }
     }
 
+    /// After `update_live()`: goods asked for just now get the place the player is at, and the balance is watched.
+    pub fn follow_trades(&self, place: impl FnOnce() -> Vec<String>) {
+        let now = Utc::now();
+        let recent = |trade: &&Value| trade["at"].as_str().and_then(|at| DateTime::parse_from_rfc3339(at).ok()).is_some_and(|at| (now - at.to_utc()).abs() <= JUST_NOW);
+        let new = |book: &Book| -> Option<(String, Vec<Value>)> {
+            let id = book.live.clone()?;
+            let marks = book.marks.get(&id);
+            let new: Vec<_> = book.trades_of(&id).iter().filter(recent).filter(|trade| !marks.is_some_and(|marks| marks.contains_key(trade["at"].as_str().unwrap_or_default()))).cloned().collect();
+            (!new.is_empty()).then_some((id, new))
+        };
+        let Some((id, new)) = new(&self.book()) else { return };
+        // Its lock is never taken while the book's is held.
+        let place = place();
+        let changed = self.change(|book| {
+            let balance = book.balances.contains_key(&id);
+            if place.is_empty() && !balance {
+                return false; // no telemetry
+            }
+            for trade in &new {
+                let at = trade["at"].as_str().unwrap_or_default().to_owned();
+                book.marks.entry(id.clone()).or_default().insert(at, Mark { place: place.clone(), ..Mark::default() });
+                if balance {
+                    book.watch.ask(&id, trade, Instant::now());
+                }
+            }
+            book.trades_revision += 1;
+            true
+        });
+        if changed {
+            let _ = self.save(); // tried again at the next change
+        }
+    }
+
+    /// Goods bought and sold in the branch being played (else the one played last), oldest first, with what the app saw of
+    /// each.
+    pub fn trades(&self) -> Vec<Value> {
+        let book = self.book();
+        let sessions = book.by_start();
+        let live = book.live.as_ref().and_then(|id| book.sessions.get(id)).or(sessions.last().map(|(_, entry)| *entry));
+        let Some(branch) = live.map(|entry| &entry["branch"]) else { return Vec::new() };
+        let of_session = |(id, _): &(&String, &Value)| {
+            let marks = book.marks.get(*id);
+            let trades = book.trades_of(id).iter().map(|trade| {
+                let mut trade = trade.clone();
+                let mark = marks.and_then(|marks| marks.get(trade["at"].as_str()?));
+                trade["session"] = json!(id);
+                if let (Some(trade), Some(Value::Object(mark))) = (trade.as_object_mut(), mark.and_then(|mark| serde_json::to_value(mark).ok())) {
+                    trade.extend(mark);
+                }
+                trade
+            });
+            trades.collect::<Vec<_>>()
+        };
+        sessions.iter().filter(|(_, entry)| entry["branch"] == *branch).flat_map(of_session).collect()
+    }
+
+    /// The player no longer has what these purchases were for, or has it after all. False when one is not known.
+    pub fn set_gone(&self, trades: &[(&str, &str)], gone: bool) -> io::Result<bool> {
+        let found = self.change(|book| {
+            let known = |(session, at): &(&str, &str)| book.trades_of(session).iter().any(|trade| trade["kind"] == "buy" && trade["at"] == *at);
+            if trades.is_empty() || !trades.iter().all(known) {
+                return false;
+            }
+            for (session, at) in trades {
+                book.marks.entry((*session).into()).or_default().entry((*at).into()).or_default().gone = gone;
+            }
+            book.trades_revision += 1;
+            true
+        });
+        if found { self.save().map(|()| true) } else { Ok(false) }
+    }
+
     /// The player's aUEC in a frame: 64 bits, so protobuf's JSON writes it as text. Saved with the live session.
     pub fn follow_balance(&self, balance: Option<&Value>) {
         let balance = balance.and_then(|balance| balance.as_i64().or_else(|| balance.as_str()?.parse().ok()));
@@ -550,8 +659,12 @@ impl Logbook {
                 return false;
             }
             let (first, last) = book.balances.get(&id).copied().unwrap_or((balance, 0));
+            if last > 0 && last != balance {
+                book.watch.moved(balance - last, Instant::now());
+            }
+            let settled = book.settle();
             if last == balance {
-                return false;
+                return settled;
             }
             book.balances.insert(id, (first, balance));
             true
@@ -611,7 +724,7 @@ impl Logbook {
         });
         json!({
             "revision": book.revision, "sessions": book.sessions.len(), "importing": importing_view(&book),
-            "session": session,
+            "session": session, "trades": book.trades_revision,
         })
     }
 
@@ -724,7 +837,7 @@ mod tests {
     /// An entry without what the Python app's do not have.
     fn as_python(entry: Option<Value>) -> Value {
         let Some(mut entry) = entry else { return Value::Null };
-        for added in ["closed", "visits", "blueprints"] {
+        for added in ["closed", "visits", "blueprints", "trades"] {
             entry.as_object_mut().unwrap().remove(added).unwrap();
         }
         entry["reader"] = PYTHON_READER.into();
@@ -972,6 +1085,50 @@ mod tests {
         assert_eq!(logbook.view()["sessions"][0]["gain"], 25000, "the game has quit");
         logbook.close();
         assert_eq!(book(&path).view()["sessions"][0]["gain"], 25000);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn goods_bought_get_a_place_and_an_answer() {
+        const GOOD: &str = "0a0a0a0a-1111-2222-3333-444444444444";
+        let folder = settings::test_folder();
+        let path = folder.join("logbook.json");
+        let logbook = book(&path);
+        let now = Utc::now();
+        let time = |ago: i64| (now - TimeDelta::seconds(ago)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let bought = |ago: i64, price: u32| {
+            let request = "<CEntityComponentCommodityUIProvider::SendCommodityBuyRequest> Sending SShopCommodityBuyRequest -";
+            format!("<{}> [Notice] {request} shopName[x] price[{price}.0] shopPricePerCentiSCU[1.0] resourceGUID[{GOOD}] quantity[{price} cSCU] [Team]", time(ago))
+        };
+        let mut lines = vec![format!("<{}> BackupNameAttachment=\" Build(1) now\" -- x", time(5000)), format!("<{}> [Notice] <Join PU> x", time(4900)), bought(4000, 700)];
+        let play = |lines: &[String], place: &[&str]| {
+            let mut reader = SessionReader::default();
+            lines.iter().for_each(|line| reader.feed(line));
+            logbook.update_live(reader.entry("LIVE", None, false).unwrap());
+            logbook.follow_trades(|| place.iter().map(|step| step.to_string()).collect());
+        };
+        let seen = |logbook: &Logbook, key: &str| logbook.trades().iter().map(|trade| trade[key].clone()).collect::<Vec<_>>();
+        play(&lines, &["Stanton", "Lorville"]);
+        assert_eq!(seen(&logbook, "place"), [Value::Null], "long before the app was open");
+        assert_eq!(logbook.status()["trades"], 1);
+
+        logbook.follow_balance(Some(&json!("9000")));
+        lines.extend([bought(3, 1000), bought(2, 1000)]);
+        play(&lines, &["Stanton", "Everus Harbor"]);
+        play(&lines, &["Pyro"]);
+        logbook.follow_balance(Some(&json!("8000")));
+        assert_eq!(seen(&logbook, "place"), [Value::Null, json!(["Stanton", "Everus Harbor"]), json!(["Stanton", "Everus Harbor"])]);
+        assert_eq!(seen(&logbook, "paid"), [Value::Null, Value::Null, json!(true)]);
+        assert_eq!(seen(&logbook, "scu"), [json!(7.0), json!(10.0), json!(10.0)]);
+
+        let trades = logbook.trades();
+        let key = |index: usize| (trades[index]["session"].as_str().unwrap(), trades[index]["at"].as_str().unwrap());
+        assert!(!logbook.set_gone(&[key(0), ("LIVE/none", "x")], true).unwrap() && !logbook.set_gone(&[], true).unwrap());
+        assert!(logbook.set_gone(&[key(0), key(2)], true).unwrap() && logbook.set_gone(&[key(2)], false).unwrap());
+        logbook.close();
+        let again = book(&path);
+        assert_eq!(seen(&again, "gone"), [json!(true), Value::Null, Value::Null]);
+        assert_eq!(seen(&again, "paid"), [Value::Null, Value::Null, json!(true)], "kept");
         fs::remove_dir_all(folder).unwrap();
     }
 

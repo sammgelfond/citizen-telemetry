@@ -175,6 +175,11 @@ work, no new default over a layout the player saved.
       tank is low. Off by default. Tried with UEX's real lists and a made-up game. To see: in the real game, above all the place's name, the
       card in a jump and the hold of the ship. For its release: README (features, privacy, credits), CHANGELOG, WHAT'S NEW, the site;
       then ask UEX how an app gets into its Community Tools.
+- [ ] MY RUNS and the quantum range in Gm (2026-12-24, the user approved the whole mockup): TRADE → MY RUNS (what each trade run gave, the hold,
+      the best routes), a ruler and a fuel column in ROUTES, a strip after a sale and before a jump that is too far, Gm on the FUEL card, the
+      load on the TRADE card, the runs in the session summary. Tried in the real app with a made-up game. To see: in the real game, one small
+      purchase and its sale (the lines, the balance), one real jump (the range), and whether the destination is known before the jump. For its
+      release: README (the FUEL card no longer counts jumps), CHANGELOG, WHAT'S NEW, the site.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

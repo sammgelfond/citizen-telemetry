@@ -82,7 +82,7 @@ test("the pilot's levels, named for what is left", () => {
 });
 
 test("what BRIDGE says in a card's title", () => {
-  const sources = { missions: NO_MISSIONS, injuries: [], fuel: { hydrogenMinutes: 48, quantumJumps: null, lastJumpUse: null }, here: { place: ["Stanton", "Hurston"] }, now: 0 };
+  const sources = { missions: NO_MISSIONS, injuries: [], fuel: { hydrogenMinutes: 48, range: null }, here: { place: ["Stanton", "Hurston"] }, now: 0 };
   const say = (card, values, more = {}) => cardStatus(card, values, { ...sources, ...more });
   for (const card of ["flight_band", "ship_shields", "weapons", "systems_power", "pilot_air", "body", "missions", "events"]) assert.equal(say(card, {}), null, `${card}: nothing sent, nothing said`);
   assert.deepEqual(say("now", ship), { text: "FLYING", tone: "good" });

@@ -6,7 +6,7 @@ use std::{
     io,
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, Once, OnceLock, atomic::AtomicBool},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use axum::{
@@ -50,7 +50,8 @@ use crate::{
     phone::{self, FromPhone, PhoneAccess},
     preferences::{self, Preferences},
     press::{self, Running},
-    rewards, schema,
+    quantum::QuantumUse,
+    rewards, runs, schema,
     scmdb::{self, Scmdb},
     settings::{self, Style, View},
     ship_images::{self, ShipImages},
@@ -142,6 +143,7 @@ pub struct App {
     pub party: Party,
     pub scmdb: Scmdb,
     pub uex: Uex,
+    quantum: QuantumUse,
     pub stream_deck: StreamDeck,
     pub stream_card: StreamCard,
     pub updates: Arc<Updates>,
@@ -171,7 +173,7 @@ impl Live {
         logbook: Value,
         (ship_images, images_cleared): (bool, i64),
         phone_access: Value,
-        (social, here, scmdb, trade, stream_deck, stream_card, update): (Value, Value, Value, Value, Value, Value, Value),
+        (social, (here, quantum_use), scmdb, trade, stream_deck, stream_card, update): (Value, (Value, Value), Value, Value, Value, Value, Value),
     ) -> String {
         // The first reading takes a while: only once there is something to name.
         let named = game_tables::classes_on_screen(&self.values).next().is_some();
@@ -218,6 +220,7 @@ impl Live {
             "logbook": logbook,
             "itemNames": tables.as_ref().map_or_else(|| json!({}), |tables| tables.names_on_screen(&self.values)),
             "shipSpecs": tables.as_ref().map_or(Value::Null, |tables| tables.specs_on_screen(&self.values)),
+            "quantumUse": quantum_use,
             "shipImages": ship_images,
             "shipImagesCleared": images_cleared,
             "windowsAvailable": windows["available"],
@@ -271,7 +274,7 @@ impl App {
             "fullscreen": windows.map(Windows::fullscreen).unwrap_or_default(),
         });
         let (logbook, images, phone) = (self.logbook.status(), self.ship_images.status(), self.phone.state());
-        let here = self.with_player(|_, values, _, _| self.party.here(values));
+        let here = self.with_player(|_, values, _, _| (self.party.here(values), self.quantum.state(values)));
         let (deck, card) = (self.stream_deck.state(), self.stream_card.state());
         let news = (self.party.state(), here, self.scmdb.state(), self.uex.state(), deck, card, self.updates.state());
         self.live().message(&self.tables, (windows, hud_windows), logbook, images, phone, news)
@@ -469,6 +472,12 @@ impl App {
         read(live.player.as_deref(), values, &live.missions, ship)
     }
 
+    /// Where the player is, outermost first; empty while the game does not say it.
+    pub fn place(&self) -> Vec<String> {
+        let here = self.with_player(|_, values, _, _| self.party.here(values));
+        here["place"].as_array().into_iter().flatten().filter_map(|step| step.as_str().map(str::to_owned)).collect()
+    }
+
     /// For the card in a stream: only the values it shows, and what the game's files say of the ship.
     pub fn stream_card_view(&self) -> Value {
         let (images, cleared) = self.ship_images.status();
@@ -646,6 +655,7 @@ impl App {
             && self.live().connection_number == number
         {
             self.logbook.follow_balance(values.get("actor.state.uec_balance"));
+            self.quantum.follow(values, Instant::now());
         }
         self.update(|live| {
             if live.connection_number != number {
@@ -976,6 +986,7 @@ pub fn router(app: Shared) -> Router {
         .merge(windows::routes())
         .merge(injuries::routes())
         .merge(logbook::routes())
+        .merge(runs::routes())
         .merge(rewards::routes())
         .merge(game_tables::routes())
         .merge(ship_images::routes())
@@ -1032,6 +1043,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         party: Party::load(&folder, changed.clone()),
         scmdb: Scmdb::load(&folder, changed.clone()),
         uex: Uex::load(&folder, changed.clone()),
+        quantum: QuantumUse::load(&folder),
         stream_deck: StreamDeck::load(&folder, changed.clone()),
         stream_card: StreamCard::load(&folder, changed.clone()),
         updates: Arc::new(Updates::load(&folder, changed.clone())),

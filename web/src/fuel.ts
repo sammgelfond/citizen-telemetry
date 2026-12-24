@@ -1,9 +1,11 @@
 /**
- * Fuel estimates from the real consumption.
+ * What the fuel left allows.
  *
- * Hydrogen: time left at the rate of the last ~90 s. Quantum fuel only burns during a jump, so a
- * time estimate means nothing; instead: how many jumps like the last one the tank still allows.
+ * Hydrogen: the time left at the rate of the last ~90 s. Quantum fuel burns with the distance: how far it takes the ship,
+ * in Gm, from what its drive burns (measured on a jump by quantum.rs, else the drive the ship is sold with).
  */
+
+import { specsFor, type ShipSpecs } from "./shipSpecs.ts";
 
 export const WINDOW_MS = 90_000;
 export const MIN_SPAN_MS = 20_000;
@@ -11,18 +13,35 @@ export const MIN_SPAN_MS = 20_000;
 export const MIN_DROP = 0.004;
 /** A rise bigger than this is a refuel. */
 export const REFUEL_RISE = 0.005;
-/** The quantum level must stay still this long before a jump counts as finished. */
-export const JUMP_SETTLE_MS = 4_000;
-export const MIN_JUMP_DROP = 0.003;
+/** How far the quantum tank takes the ship, in Gm (a million km). `measured`: on the player's own jump. */
+export type QuantumRange = { now: number; full: number; measured: boolean };
 
 export type FuelEstimate = {
   /** Minutes of hydrogen left at the current rate, or null when idle / not enough data. */
   hydrogenMinutes: number | null;
-  /** Jumps like the last one the quantum tank still allows. */
-  quantumJumps: number | null;
-  /** Fraction of the tank the last jump used. */
-  lastJumpUse: number | null;
+  /** Null for a ship without a quantum tank, or whose drive the app knows nothing of. */
+  range: QuantumRange | null;
 };
+
+/** The state's `quantumUse`: the share of this ship's tank one Gm takes. */
+export type QuantumUse = { ship: string; perGm: number };
+
+export function parseQuantumUse(raw: unknown): QuantumUse | null {
+  const { ship, perGm } = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return typeof ship === "string" && typeof perGm === "number" && perGm > 0 ? { ship, perGm } : null;
+}
+
+export function quantumRange(values: Record<string, unknown>, specs: ShipSpecs | null, use: QuantumUse | null): QuantumRange | null {
+  const ship = values["vehicle.state.class_name"];
+  const level = fuelFraction(values["vehicle.state.flight.instruments.quantum_fuel"]);
+  const own = specsFor(specs, ship);
+  const measured = use !== null && use.ship === ship;
+  const perGm = measured ? use.perGm : own?.quantum && own.quantumUse ? own.quantumUse / own.quantum : null;
+  return level === null || perGm === null ? null : { now: level / perGm, full: 1 / perGm, measured };
+}
+
+/** "38 Gm", "4.2 Gm" */
+export const gmText = (gm: number): string => `${gm >= 9.95 ? Math.round(gm) : gm.toFixed(1)} Gm`;
 
 type Sample = { t: number; v: number };
 
@@ -35,12 +54,7 @@ export function fuelFraction(raw: unknown): number | null {
 export class FuelTracker {
   private ship: string | null = null;
   private hydrogen: Sample[] = [];
-  private quantumLast: number | null = null;
-  private quantumDropStart: number | null = null;
-  private quantumLastChange = 0;
-  private lastJump: number | null = null;
-
-  update(time: number, ship: unknown, hydrogenRaw: unknown, quantumRaw: unknown): void {
+  update(time: number, ship: unknown, hydrogenRaw: unknown): void {
     // No class name for a moment (leaving the seat, a dropped frame) is not another ship.
     const shipKey = typeof ship === "string" && ship ? ship : null;
     if (shipKey !== null && shipKey !== this.ship) {
@@ -48,14 +62,10 @@ export class FuelTracker {
       this.ship = shipKey;
     }
     this.updateHydrogen(time, fuelFraction(hydrogenRaw));
-    this.updateQuantum(time, fuelFraction(quantumRaw));
   }
 
   reset(): void {
     this.hydrogen = [];
-    this.quantumLast = null;
-    this.quantumDropStart = null;
-    this.lastJump = null;
   }
 
   private updateHydrogen(time: number, value: number | null): void {
@@ -70,43 +80,12 @@ export class FuelTracker {
     while (this.hydrogen.length > 2 && time - this.hydrogen[0].t > WINDOW_MS) this.hydrogen.shift();
   }
 
-  private updateQuantum(time: number, value: number | null): void {
-    if (value === null) {
-      this.quantumLast = null;
-      this.quantumDropStart = null;
-      return;
-    }
-    const last = this.quantumLast;
-    if (last !== null) {
-      if (value < last - 1e-4) {
-        if (this.quantumDropStart === null) this.quantumDropStart = last;
-        this.quantumLastChange = time;
-      } else if (value > last + REFUEL_RISE) {
-        this.quantumDropStart = null; // refuelled
-      }
-    }
-    if (this.quantumDropStart !== null && time - this.quantumLastChange >= JUMP_SETTLE_MS) {
-      const used = this.quantumDropStart - value;
-      if (used >= MIN_JUMP_DROP) this.lastJump = used;
-      this.quantumDropStart = null;
-    }
-    this.quantumLast = value;
-  }
-
-  estimate(): FuelEstimate {
-    let hydrogenMinutes: number | null = null;
+  /** Minutes of hydrogen left, null when idle or too soon to say. */
+  hydrogenMinutes(): number | null {
     const first = this.hydrogen[0];
     const last = this.hydrogen.at(-1);
-    if (first && last && last.t - first.t >= MIN_SPAN_MS && first.v - last.v >= MIN_DROP) {
-      const perMs = (first.v - last.v) / (last.t - first.t);
-      hydrogenMinutes = last.v / perMs / 60_000;
-    }
-    const quantum = this.quantumLast;
-    const quantumJumps =
-      this.lastJump !== null && quantum !== null && this.quantumDropStart === null
-        ? Math.floor(quantum / this.lastJump + 1e-9)
-        : null;
-    return { hydrogenMinutes, quantumJumps, lastJumpUse: this.lastJump };
+    if (!first || !last || last.t - first.t < MIN_SPAN_MS || first.v - last.v < MIN_DROP) return null;
+    return last.v / ((first.v - last.v) / (last.t - first.t)) / 60_000;
   }
 }
 
@@ -115,9 +94,4 @@ export function formatMinutes(minutes: number | null): string {
   if (minutes < 1) return "<1 MIN";
   if (minutes < 100) return `~${Math.round(minutes)} MIN`;
   return `~${(minutes / 60).toFixed(1)} H`;
-}
-
-export function formatJumps(jumps: number | null): string {
-  if (jumps === null) return "—";
-  return `≈${jumps} JUMP${jumps === 1 ? "" : "S"}`;
 }

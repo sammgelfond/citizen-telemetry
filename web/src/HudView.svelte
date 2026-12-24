@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount, setContext } from "svelte";
   import { CARD_DATA, NO_CARD_DATA, type CardData } from "./cards";
-  import { HYDROGEN_PATH, QUANTUM_PATH } from "./dashboard";
-  import { FuelTracker } from "./fuel";
+  import { HYDROGEN_PATH } from "./dashboard";
+  import { FuelTracker, parseQuantumUse, quantumRange } from "./fuel";
   import { parseInjuries } from "./injuries";
   import { parseMissions } from "./missions";
   import { parseShipProfile } from "./profiles";
@@ -40,18 +40,19 @@
   /** Replaced only when it changed: a new object 20 times a second would redraw every card. */
   function updateCardData(message: Record<string, unknown>, next: Record<string, unknown>): void {
     if (live) {
-      fuelTracker.update(Date.now(), next["vehicle.state.class_name"], next[HYDROGEN_PATH], next[QUANTUM_PATH]);
+      fuelTracker.update(Date.now(), next["vehicle.state.class_name"], next[HYDROGEN_PATH]);
     }
+    const shipSpecs = parseShipSpecs(message.shipSpecs);
     const data: CardData = {
       live,
-      fuelEstimate: fuelTracker.estimate(),
+      fuelEstimate: { hydrogenMinutes: fuelTracker.hydrogenMinutes(), range: quantumRange(next, shipSpecs, parseQuantumUse(message.quantumUse)) },
       shipImages: message.shipImages !== false,
       shipImagesCleared: typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0,
       ship: parseShipProfile(message.shipProfile).ship,
       missions: parseMissions(message.missions),
       injuries: parseInjuries(message.injuries),
       itemNames: parseItemNames(message.itemNames),
-      shipSpecs: parseShipSpecs(message.shipSpecs),
+      shipSpecs,
       here: parseHere(message.here),
       members: parseSocialStatus(message.social)?.members ?? null
     };

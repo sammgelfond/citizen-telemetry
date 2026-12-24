@@ -1,7 +1,7 @@
 //! What the app reads from the game's database, in English: the mission briefs, the names of ships and items,
-//! each ship's own specs, and the blueprints there are.
+//! each ship's own specs, the blueprints there are, and the names of the goods.
 //!
-//! The database is about 340 MB once decompressed: it is read once for the three tables, on a thread of its
+//! The database is about 340 MB once decompressed: it is read once for all the tables, on a thread of its
 //! own, then kept small in the settings folder until the archive changes. Nothing from the game is ever
 //! written to the game's folder.
 
@@ -38,7 +38,7 @@ use crate::{
 };
 
 /// Bump when the reading or the cleaning of a text changes: what is kept is then made again.
-const READER_VERSION: u64 = 5;
+const READER_VERSION: u64 = 6;
 const MAX_DESCRIPTION: usize = 4000;
 const MAX_NAME: usize = 80;
 const MAX_TITLE: usize = 120;
@@ -82,6 +82,8 @@ pub struct Tables {
     pub sources: Sources,
     /// Outposts and cities (true), stations (false), by name in lower case.
     places: HashMap<String, bool>,
+    /// What shops buy and sell by the SCU: its name, by the id Game.log gives (`resourceGUID`).
+    goods: HashMap<String, Box<str>>,
     problem: Option<String>,
 }
 
@@ -139,6 +141,12 @@ fn clean_text(text: &str, limit: usize) -> String {
 pub fn with_gaps(text: &str) -> String {
     static GAP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"~\w+\([^)]*\)").expect("a valid pattern"));
     clean_text(&GAP.replace_all(text, "…").replace("\\n", " "), MAX_TITLE)
+}
+
+/// "CO<font size=\"%d\">2</font>" → "CO2".
+fn without_tags(text: &str) -> String {
+    static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^<>]*>").expect("a valid pattern"));
+    TAG.replace_all(text, "").into_owned()
 }
 
 /// A one-line name, or None for a placeholder.
@@ -339,7 +347,8 @@ impl<'a> Entities<'a> {
     }
 
     /// The specs of a vehicle's hull: the parts a player can swap are left out, the game does not say which
-    /// ones they have. So is the cargo: some ships keep grids outside their default loadout.
+    /// ones they have. So is the cargo: some ships keep grids outside their default loadout. `quantumUse` is the one
+    /// exception: what the drive the ship is sold with burns, in SCU for each Gm, until a jump says better (quantum.rs).
     fn specs(&self, entity: Instance) -> Checked<Option<Specs>> {
         let vehicle = self.component(entity, "VehicleComponentParams")?;
         if vehicle.is_none() {
@@ -370,6 +379,12 @@ impl<'a> Entities<'a> {
             match self.text(definition, "Type")?.as_deref() {
                 Some("FuelTank") => hydrogen += self.capacity(item)?,
                 Some("QuantumFuelTank") => quantum += self.capacity(item)?,
+                Some("QuantumDrive") if !shown.contains_key("quantumUse") => {
+                    let drive = self.component(item, "SCItemQuantumDriveParams")?;
+                    if let Some(needed) = self.number(drive, "quantumFuelRequirement")?.filter(|needed| *needed > 0.0) {
+                        shown.insert("quantumUse".into(), json!(rounded(needed, 6)));
+                    }
+                }
                 Some("FlightController") if !shown.contains_key("scm") => {
                     let flight = self.component(item, "IFCSParams")?;
                     for (name, key) in [("scmSpeed", "scm"), ("boostSpeedForward", "boost"), ("maxSpeed", "max")] {
@@ -445,6 +460,13 @@ fn places(forge: &DataForge) -> Checked<Vec<(String, bool)>> {
     Ok(found)
 }
 
+/// The key of each of the goods' names, by its id.
+fn goods(forge: &DataForge) -> Checked<HashMap<String, String>> {
+    let key = |at| Ok::<_, String>(forge.text(at, "displayName")?.unwrap_or_default().trim().trim_start_matches('@').to_lowercase());
+    let found = forge.records_of("ResourceType").map(|(id, at)| Ok((id, key(at)?)));
+    found.filter(|found| !found.as_ref().is_ok_and(|(_, key)| is_empty_key(key))).collect()
+}
+
 /// The item types of the database ("Char_Armor_Torso", "WeaponPersonal"…), as a player says them.
 fn blueprint_kind(kind: &str) -> &'static str {
     KINDS.iter().find(|(prefix, _)| kind.starts_with(prefix)).map_or("Other", |(_, shown)| shown)
@@ -518,6 +540,7 @@ impl Tables {
             problems.push(problem);
             Vec::new()
         });
+        let goods = or_empty(goods(&forge), &mut problems);
         problems.dedup();
 
         let mut wanted: HashSet<String> = HashSet::new();
@@ -527,6 +550,7 @@ impl Tables {
         wanted.extend(blueprints.iter().map(|blueprint| blueprint.name.clone()));
         wanted.extend(places.iter().map(|(key, _)| key.clone()));
         wanted.extend(rewards.keys().cloned());
+        wanted.extend(goods.values().cloned());
         wanted.remove("");
         let labels = labels(texts, &wanted);
         let text = |key: &str| labels.get(key).and_then(|text| label(text));
@@ -561,6 +585,7 @@ impl Tables {
             blueprints: made,
             sources: rewards.sources(|key| labels.get(key).cloned(), text),
             briefs: contracts.iter().filter_map(|(id, contract)| Some((id.clone(), contract.brief(&labels)?))).collect(),
+            goods: goods.into_iter().filter_map(|(id, key)| Some((id, label(&without_tags(labels.get(&key)?))?.into()))).collect(),
             names: names.into_iter().filter_map(name).collect(),
             ships: ships.into_iter().filter_map(ship).collect(),
             problem: (!problems.is_empty()).then(|| problems.join(" ")),
@@ -579,6 +604,7 @@ impl Tables {
             "blueprints": self.blueprints.iter().map(|blueprint| json!([blueprint.name, blueprint.kind, blueprint.missions])).collect::<Vec<_>>(),
             "sources": self.sources.to_json(),
             "places": self.places,
+            "goods": self.goods,
             "problem": self.problem,
         })
     }
@@ -605,6 +631,7 @@ impl Tables {
                 .filter_map(|item| Some(Blueprint { name: text(&item[0])?, kind: text(&item[1])?, missions: item[2].as_bool()? }))
                 .collect(),
             sources: Sources::from_json(&data["sources"])?,
+            goods: data["goods"].as_object()?.iter().filter_map(|(id, name)| Some((id.clone(), text(name)?))).collect(),
             places: data["places"].as_object()?.iter().filter_map(|(name, ground)| Some((name.clone(), ground.as_bool()?))).collect(),
             problem: data["problem"].as_str().map(str::to_owned),
         })
@@ -613,6 +640,11 @@ impl Tables {
     /// "ground" or "station", for a place as telemetry names it. None when the game does not say.
     pub fn place_kind(&self, name: &str) -> Option<&'static str> {
         self.places.get(&name.trim().to_lowercase()).map(|ground| if *ground { "ground" } else { "station" })
+    }
+
+    /// The name of what a shop bought or sold, by its id in Game.log.
+    pub fn goods_name(&self, id: &str) -> Option<&str> {
+        self.goods.get(&id.to_lowercase()).map(|name| &**name)
     }
 
     /// The game's name for a class as telemetry sends it, instance number or not: {name, short}.
@@ -938,6 +970,40 @@ mod tests {
         assert_eq!(load(&root.join("LIVE"), &root, false).unwrap(), tables, "kept as it is");
         fs::remove_dir_all(root).unwrap();
         assert_eq!(["Char_Armor_Legs", "Char_Armor_Backpack", "Gadget", "Cooler", "", "Misc"].map(blueprint_kind), ["Armor", "Backpack", "Mining", "Ship component", "Other", "Other"]);
+    }
+
+    /// Made by tools/goods_cases.py: a made-up database, and what must be read in it.
+    #[test]
+    fn the_goods_have_a_name_and_the_ships_a_drive() {
+        let case: Value = serde_json::from_str(include_str!("../tests/data/goods.json")).unwrap();
+        let root = settings::test_folder();
+        let tables = load(&branch(&root, &case), &root, false).unwrap();
+        assert_eq!((json!(tables.goods), json!(tables.ships)), (case["goods"].clone(), case["specs"].clone()));
+        assert_eq!(tables.problem, None);
+        let id = case["goods"].as_object().unwrap().keys().next().unwrap();
+        assert_eq!(tables.goods_name(&id.to_uppercase()), case["goods"][id].as_str());
+        assert_eq!(load(&root.join("LIVE"), &root, false).unwrap(), tables, "kept as it is");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// `CT_REAL_GAME=<…/LIVE> cargo test the_real_goods -- --ignored`
+    #[test]
+    #[ignore = "reads the installed game"]
+    fn the_real_goods_and_drives_are_read() {
+        let Some(branch) = std::env::var_os("CT_REAL_GAME").map(PathBuf::from) else { return };
+        let (database, texts) = p4k::read_database(&branch).unwrap();
+        let tables = Tables::read(&database, &texts).unwrap();
+        assert_eq!(tables.problem, None);
+        let known: HashSet<&str> = tables.goods.values().map(|name| &**name).collect();
+        for name in ["Titanium", "Quantainium (Raw)", "Agricium", "Processed Food", "Scrap", "Recycled Material Composite"] {
+            assert!(known.contains(name), "{name}");
+        }
+        let range = |ship: &str| tables.ships[ship]["quantum"].as_f64().unwrap() / tables.ships[ship]["quantumUse"].as_f64().unwrap();
+        assert!((55.0..70.0).contains(&range("aegs_avenger_titan")) && (380.0..460.0).contains(&range("drak_cutlass_black")));
+        let (tank, drive) = tables.ships.values().fold((0, 0), |(tank, drive), ship| (tank + usize::from(ship["quantum"].is_number()), drive + usize::from(ship["quantumUse"].is_number())));
+        println!("{} goods, {tank} ships with a quantum tank, {drive} with a drive", tables.goods.len());
+        println!("sold on 2026-12-23: {:?}", tables.goods_name("db838bfc-b5a5-4ac3-bb09-ca4c3eb7f06e"));
+        assert!(tables.goods.len() > 150 && drive * 10 > tank * 9);
     }
 
     #[test]
