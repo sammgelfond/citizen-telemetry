@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  aroundText, bestBuyers, bestRoutes, boughtAt, buyersOf, farText, fromHere, fromPlace, fuelAdvice, fuelPlaces, goingTo, goodsBought, isOld, landmarks,
-  lowTanks, nearestLoad, offersOf, parseLists, parseTradeStatus, placeAt, placesFor, refined, refineriesFor, routeFuel, routesFrom, seenText, shipLines,
-  shipNamed, shortMoney, soldAt, tooFar, worthSelling
+  aroundText, bestBuyers, bestRoutes, boughtAt, buyersOf, farText, fromHere, fromPlace, fuelAdvice, fuelPlaces, goingTo, goodsBought, isOld, landmarks, loadText,
+  lowTanks, nearestLoad, offersOf, parseLists, parseTradeStatus, placeAt, placesFor, refined, refineriesFor, roomText, routeFuel, routesFrom, seenText, shipLines,
+  shipNamed, shortMoney, soldAt, takesAll, tooFar, worthSelling
 } from "../src/trade.ts";
 
 const DAY = 86400;
@@ -107,6 +107,27 @@ test("where to sell: a full shop, or one the map does not know, is not advised",
   assert.deepEqual(buyersOf(lists, "Tin", from, "Pyro", "price"), []);
   const { best, nearest } = bestBuyers(buyersOf(lists, "Tin", from, null, "price"), from);
   assert.deepEqual([best.place, nearest.place], [tressler, lorville]);
+});
+
+test("what a shop still buys, in SCU: shown, and it limits the load", () => {
+  const goods = [[0, "Tin", 100, 500, 7, 0, 0, NOW], [1, "Tin", 0, 0, 0, 200, 3, NOW, 30], [2, "Tin", 0, 0, 0, 150, 1, NOW], [5, "Tin", 0, 0, 0, 900, 7, NOW, 0]];
+  const some = parseLists({ ...answer, prices: { goods, fuel: [] } });
+  const from = fromHere(some, at("Stanton", "Hurston", "Everus Harbor"));
+  const routes = routesFrom(some, from, { hold: 46, money: null, system: null, illegal: false, order: "profit" });
+  assert.deepEqual(routes.map((one) => [one.sell.place.name, one.scu, one.gain]), [["Lorville", 30, 3000], ["Port Tressler", 46, 2300]]);
+  assert.deepEqual(some.prices.map(roomText), ["", "30+ SCU", "", "FULL"]);
+  const buyers = some.prices.filter((one) => one.sell > 0);
+  assert.deepEqual(buyers.map((one) => takesAll(one, 46)), [false, true, false]);
+  assert.equal(bestBuyers(buyers, from, 20).best.place.name, "Lorville");
+  assert.equal(bestBuyers(buyers, from, 46).best.place.name, "Port Tressler", "the whole load");
+  assert.equal(bestBuyers(buyers.slice(0, 1), from, 46).best.place.name, "Lorville", "nobody takes it all");
+});
+
+test("a load says what the shop has, and when the hold is not full", () => {
+  const load = (scu, stock, hold) => loadText({ scu, buy: { scu: stock } }, hold);
+  assert.equal(load(46, 2100, 46), "46 OF 2,100 SCU");
+  assert.equal(load(20, 20, 46), "20 OF 20 SCU · NOT A FULL HOLD");
+  assert.equal(load(1200, 12000, 1200), "1,200 OF 12,000 SCU");
 });
 
 test("routes: the hold, the stock and the money limit the load", () => {

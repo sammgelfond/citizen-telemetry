@@ -10,6 +10,13 @@ export type Recap = {
 /** The newest first. Each X.Y.0 gets one before its release, and so does a fix version with something to show. */
 export const RECAPS: readonly Recap[] = [
   {
+    version: "2.6.1",
+    items: [
+      { name: "HOW MANY SCU?", text: "TRADE says how many SCU a shop has to sell, and at least how many it still buys (\"600+ SCU\"), when UEX's players saw it." },
+      { name: "ROUTES YOU CAN REALLY SELL", text: "ROUTES no longer counts more than the shop at the other end still buys. WHERE TO SELL advises one that takes your whole load." }
+    ]
+  },
+  {
     version: "2.6.0",
     items: [
       { name: "TRADE, A NEW TAB", text: "Prices from UEX, reported by players: what your place buys and sells, where to sell, routes, refineries, fuel and ships. Off until you press TURN ON." },

@@ -20,8 +20,8 @@ export const SERVICES = ["REFINERY", "FUEL", "SHIP RENTAL", "SHIPS FOR SALE", "M
 
 /** `spot`: where it is on the app's map, null for one it does not know. */
 export type Place = { id: number; name: string; system: string; around: string; services: string[]; spot: Spot | null };
-/** Prices in aUEC for one SCU, 0 when it is not bought or sold there. `stock`: 1 empty to 7 full. `seen`: in seconds since 1970. */
-export type Price = { place: Place; good: string; buy: number; scu: number; stock: number; sell: number; /** What the shop still takes: 7 a lot, 1 nearly nothing. */ demand: number; seen: number };
+/** Prices in aUEC for one SCU, 0 when it is not bought or sold there. `scu`: how much the shop has to sell. `stock`: the same, 1 empty to 7 full. `seen`: in seconds since 1970. */
+export type Price = { place: Place; good: string; buy: number; scu: number; stock: number; sell: number; /** What the shop still takes: 7 a lot, 1 nearly nothing. */ demand: number; /** The same in SCU, at least; null when UEX cannot tell. */ room: number | null; seen: number };
 export type Refinery = { place: Place; ore: string; bonus: number };
 export type FuelKind = "hydrogen" | "quantum";
 export type Fuel = { place: Place; kind: FuelKind; price: number; seen: number };
@@ -54,7 +54,7 @@ export function parseLists(raw: unknown): Lists | null {
   const offer = (place: Place, [, ship, price]: never[]): Offer => ({ place, ship, price });
   return {
     places,
-    prices: rows(prices.goods, (place, [, good, buy, scu, stock, sell, full, seen]) => ({ place, good, buy, scu, stock, sell, demand: full ? 8 - full : 0, seen })).filter((one) => !EVENT.test(one.good)),
+    prices: rows(prices.goods, (place, [, good, buy, scu, stock, sell, full, seen, room]) => ({ place, good, buy, scu, stock, sell, demand: full ? 8 - full : 0, room: room ?? null, seen })).filter((one) => !EVENT.test(one.good)),
     refineries: rows(fixed.refine, (place, [, ore, bonus]) => ({ place, ore, bonus })),
     fuel: rows(prices.fuel, (place, [, kind, price, seen]) => ({ place, kind, price, seen })),
     rent: rows(fixed.rent, offer),
@@ -146,6 +146,9 @@ export const boughtAt = ({ prices }: Lists, place: Place): Price[] => prices.fil
 /** Almost full: it may refuse a load. */
 export const TAKES = 3;
 const takes = ({ demand }: Price) => demand >= TAKES;
+/** Not known counts as enough: an empty shop, most of the time. */
+export const takesAll = ({ room }: Price, load: number): boolean => room === null || room >= load;
+export const roomText = ({ room }: Price): string => (room === null ? "" : room < 1 ? "FULL" : `${Math.floor(room).toLocaleString("en-US")}+ SCU`);
 
 /** For a short list: what a cargo ship can carry and sell there now. */
 export const worthSelling = (lists: Lists, place: Place): Price[] => boughtAt(lists, place).filter((one) => takes(one) && !lists.illegal.has(one.good));
@@ -159,9 +162,11 @@ export function buyersOf({ prices }: Lists, good: string, from: From, system: Sy
   return found.sort(order === "price" ? (a, b) => dear(a, b) || near(a, b) : (a, b) => near(a, b) || dear(a, b));
 }
 
-/** The best price among those that still buy, and the nearest of them. */
-export function bestBuyers(buyers: readonly Price[], from: From): { best: Price | null; nearest: Price | null } {
-  const open = buyers.filter((one) => takes(one) && far(from, one.place) !== null);
+/** The best price among those that still buy, and the nearest of them: the whole load if any does. */
+export function bestBuyers(buyers: readonly Price[], from: From, load = 1): { best: Price | null; nearest: Price | null } {
+  const some = buyers.filter((one) => takes(one) && far(from, one.place) !== null);
+  const all = some.filter((one) => takesAll(one, load));
+  const open = all.length ? all : some;
   const near = byDistance(from);
   const best = [...open].sort((a, b) => b.sell - a.sell || near(a, b))[0] ?? null;
   const nearest = [...open].sort((a, b) => near(a, b) || b.sell - a.sell)[0] ?? null;
@@ -183,13 +188,14 @@ export function routesFrom(lists: Lists, from: From, { hold, money, system, ille
   if (!from.place) return [];
   const routes: Route[] = [];
   for (const buy of soldAt(lists, from.place)) {
-    const scu = Math.floor(Math.min(hold, buy.scu, money === null ? Infinity : money / buy.buy));
+    const most = Math.floor(Math.min(hold, buy.scu, money === null ? Infinity : money / buy.buy));
     // Stock 1: the shelf is empty.
-    if (scu < 1 || buy.stock < 2 || (!illegal && lists.illegal.has(buy.good))) continue;
+    if (most < 1 || buy.stock < 2 || (!illegal && lists.illegal.has(buy.good))) continue;
     for (const sell of lists.prices) {
       if (sell.good !== buy.good || sell.sell <= buy.buy || sell.place === from.place || !takes(sell) || !inSystem(system)(sell)) continue;
       const km = far(from, sell.place);
-      if (km !== null) routes.push({ good: buy.good, buy, sell, scu, cost: scu * buy.buy, gain: scu * (sell.sell - buy.buy), km });
+      const scu = Math.min(most, Math.floor(sell.room ?? most));
+      if (km !== null && scu >= 1) routes.push({ good: buy.good, buy, sell, scu, cost: scu * buy.buy, gain: scu * (sell.sell - buy.buy), km });
     }
   }
   const way = ({ km, sell }: Route) => km + ONE_JUMP * (elsewhere(from, sell.place) ? JUMPS_ELSEWHERE : 1);
@@ -202,6 +208,10 @@ export function routesFrom(lists: Lists, from: From, { hold, money, system, ille
       return count.get(good)! <= SAME_GOODS;
     });
 }
+
+/** The load, out of what the shop has. Short: a phone cuts the end. */
+export const loadText = ({ scu, buy }: Route, hold: number): string =>
+  `${scu.toLocaleString("en-US")} OF ${Math.floor(buy.scu).toLocaleString("en-US")} SCU${scu < hold ? " · NOT A FULL HOLD" : ""}`;
 
 /** The best way for each of the goods, for a short list. */
 export const bestRoutes = (routes: readonly Route[]): Route[] => routes.filter((one, index) => routes.findIndex(({ good }) => good === one.good) === index);

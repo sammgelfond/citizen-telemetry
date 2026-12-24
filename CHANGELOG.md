@@ -3,6 +3,13 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## 2.6.1 (2026-12-24)
+
+- **TRADE counts in SCU, not only in bars.** How many SCU a shop has to sell, in **HERE**, in **ROUTES** ("46 OF 2,100 SCU") and on
+  the TRADE card. And how many it still buys, at least ("600+ SCU"), when UEX's players saw what it holds.
+- **ROUTES no longer counts more than the shop at the other end still buys**, and **WHERE TO SELL** advises one that takes your
+  whole load.
+
 ## 2.6.0 (2026-12-24)
 
 - **TRADE, a new tab, with the prices of [UEX](https://uexcorp.space)**, reported by its players. What your place buys and sells,

@@ -2,7 +2,7 @@
   import { gmText, type QuantumRange } from "./fuel";
   import { gainText } from "./logbook";
   import { heldNow, scuText, type Book } from "./runs";
-  import { bestRoutes, boughtAt, farText, fromHere, fromPlace, goingTo, money, nearestLoad, routesFrom, soldAt, worthSelling, type Lists, type Price, type Ship, type TradeStatus } from "./trade";
+  import { bestRoutes, boughtAt, farText, fromHere, fromPlace, goingTo, money, nearestLoad, roomText, routesFrom, soldAt, worthSelling, type Lists, type Price, type Ship, type TradeStatus } from "./trade";
   import type { Here } from "./whereabouts";
 
   /** TRADE: the prices where the player is, or where their jump goes; first, what those give for what is in the hold. */
@@ -58,7 +58,7 @@
   <section>
     <h3>{title}</h3>
     {#each rows.slice(0, 5) as row (row.good)}
-      <div><span>{row.good}</span><strong>{money(row[price])}</strong></div>
+      <div><span>{row.good}{#if price === "buy"}<small>{money(row.scu)} SCU</small>{:else if row.room !== null}<small>{roomText(row)}</small>{/if}</span><strong>{money(row[price])}</strong></div>
     {:else}
       <p>Nothing.</p>
     {/each}
@@ -159,6 +159,10 @@
     min-width: 0;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  div:not(.best) > span small {
+    margin-left: 7px;
   }
 
   .best small {

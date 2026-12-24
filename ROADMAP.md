@@ -13,7 +13,7 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.6.0<br/><br/>TRADE, with UEX prices<br/>MY RUNS<br/>Quantum range in Gm"]
+    NOW["🧪 <b>NOW</b><br/>2.6.1<br/><br/>TRADE, with UEX prices<br/>MY RUNS<br/>Quantum range in Gm"]
     NEXT["🎯 <b>NEXT</b><br/>2.7.0<br/><br/>Fixes from your reports"]
     LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>HUDs in OBS, RGB lights<br/>Online backup and gallery"]
 
@@ -34,11 +34,11 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.6.0
+## 🧪 Now: 2.6.1
 
 Prices from UEX, what your trade runs earn and your quantum range ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
-- [ ] **TRADE**: the place it says you are in, the size of your hold, the card during a jump, and the low fuel strip.
+- [ ] **TRADE**: the place it says you are in, the size of your hold, the SCU a shop has and still buys against its own terminal, the card during a jump, and the low fuel strip.
 - [ ] **MY RUNS**: a purchase and its sale, with the right amounts, place and profit.
 - [ ] **Quantum range**: the Gm shown before and after a long jump, against what the tank really loses.
 - [ ] **HUDS**: the seven new HUDs in play, HUDs that stay over the game, and MOVE HUDS: moving and resizing them.

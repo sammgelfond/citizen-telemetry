@@ -35,7 +35,9 @@ const MAX_LIST_BYTES: u64 = 16 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(40);
 const MAX_NAME: usize = 80;
 /// Of the file kept, and of what the interface reads.
-const FORMAT: i64 = 1;
+const FORMAT: i64 = 2;
+/// More SCU than any shop holds: a mistake.
+const TOO_MANY: f64 = 1e6;
 
 type Fetch = Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
 type Clock = Box<dyn Fn() -> i64 + Send + Sync>;
@@ -151,7 +153,19 @@ struct Price {
     status_buy: Option<i64>,
     price_sell: Option<f64>,
     status_sell: Option<i64>,
+    /// The most the shop would hold, as UEX works it out from the next one and the state.
+    scu_sell: Option<f64>,
+    /// What a player saw in the shop.
+    scu_sell_stock: Option<f64>,
     date_modified: i64,
+}
+
+impl Price {
+    /// How many SCU the shop still buys, at least. Not for an empty one (state 1): its little stock says nothing of its size.
+    fn room(&self) -> Option<f64> {
+        let (most, held) = (self.scu_sell?, self.scu_sell_stock?);
+        (self.status_sell? >= 2 && held > 0.0 && held <= most && most < TOO_MANY).then_some(most - held)
+    }
 }
 
 fn rows<T: DeserializeOwned>(list: &[u8]) -> Option<Vec<T>> {
@@ -257,7 +271,7 @@ fn read_prices(fetch: &Fetch, at: &Value, now: i64) -> Option<Value> {
         .filter(|(_, _, buy, sell)| *buy > 0.0 || *sell > 0.0)
         .map(|(place, p, buy, sell)| {
             let level = |status: Option<i64>| status.unwrap_or(0).clamp(0, 7);
-            json!([place, short(&p.commodity_name), buy, p.scu_buy.unwrap_or(0.0), level(p.status_buy), sell, level(p.status_sell), p.date_modified])
+            json!([place, short(&p.commodity_name), buy, p.scu_buy.unwrap_or(0.0), level(p.status_buy), sell, level(p.status_sell), p.date_modified, p.room()])
         })
         .collect();
     let fuel: Vec<Value> = read("fuel_prices_all")?
@@ -520,9 +534,23 @@ mod tests {
         assert_eq!(places["ships"], json!([["Hauler", "Test Hauler", 46.0], ["Racer", "Test Racer", 0.0]]));
         assert_eq!((&places["rent"], &places["buy"]), (&json!([[1, "Hauler", 800.0]]), &json!([[0, "Hauler", 5000.0]])));
         assert_eq!(places.get("at"), None);
-        assert_eq!(lists["prices"]["goods"], json!([[0, "Iron", 0.0, 40.0, 6, 30.0, 7, 950], [1, "Iron", 20.0, 40.0, 6, 0.0, 7, 900]]));
+        assert_eq!(lists["prices"]["goods"], json!([[0, "Iron", 0.0, 40.0, 6, 30.0, 7, 950, null], [1, "Iron", 20.0, 40.0, 6, 0.0, 7, 900, null]]));
         assert_eq!(lists["prices"]["fuel"], json!([[0, "hydrogen", 3.0, 900], [1, "quantum", 7.0, 900]]));
         let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn what_a_shop_still_buys() {
+        let room = |status: i64, most: f64, held: f64| {
+            let mut row = price(1, "Iron", 0.0, 30.0, 900);
+            row.as_object_mut().unwrap().extend(json!({"status_sell": status, "scu_sell": most, "scu_sell_stock": held}).as_object().unwrap().clone());
+            serde_json::from_value::<Price>(row).unwrap().room()
+        };
+        assert_eq!(room(4, 1404.0, 802.0), Some(602.0));
+        assert_eq!(room(7, 1050.0, 1050.0), Some(0.0));
+        assert_eq!(room(1, 7.0, 1.0), None, "empty: it may be a big one");
+        assert_eq!(room(3, 0.0, 90.0), None, "not known");
+        assert_eq!(room(3, 19_045_700.0, 8_162_430.0), None, "a mistake");
     }
 
     #[test]

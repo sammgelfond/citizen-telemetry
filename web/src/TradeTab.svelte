@@ -44,6 +44,8 @@
     UEX_URL,
     aroundText,
     bestBuyers,
+    roomText,
+    takesAll,
     bestRoutes,
     boughtAt,
     buyersOf,
@@ -58,6 +60,7 @@
     offersOf,
     oresOf,
     refined,
+    loadText,
     refineriesFor,
     routeFuel,
     routesFrom,
@@ -157,7 +160,7 @@
   const good = $derived(goods.includes(kept.good) ? kept.good : goods.includes("Gold") ? "Gold" : (goods[0] ?? ""));
   const buyers = $derived(lists && kept.page === "sell" ? buyersOf(lists, good, from, kept.system, kept.order) : []);
   const top = $derived(Math.max(0, ...buyers.map((one) => one.sell)));
-  const advice = $derived(bestBuyers(buyers, from));
+  const advice = $derived(bestBuyers(buyers, from, load));
 
   const routes = $derived(lists && kept.page === "routes" ? routesFrom(lists, from, { hold, money: budget, system: kept.system, illegal: kept.illegal, order: kept.routeOrder }) : []);
   const quick = $derived(lists && kept.page === "here" ? bestRoutes(routesFrom(lists, from, { hold, money: budget, system: null, illegal: false, order: "profit" })) : []);
@@ -210,7 +213,7 @@
 {#snippet level(count: number, title: string)}
   <span class={["level", count >= 4 ? "good" : count >= TAKES ? "fair" : "poor"]} {title}>{#each { length: 7 } as _, index (index)}<i class:on={index < count}></i>{/each}</span>
 {/snippet}
-{#snippet demand(price: Price)}{@render level(price.demand, price.demand < TAKES ? "Almost full: the shop may refuse your load" : "How much the shop still buys")}{/snippet}
+{#snippet demand(price: Price, mine: number)}<span class="stock demand">{#if price.room !== null}<small class:old={!takesAll(price, mine)}>{roomText(price)}</small>{/if}{@render level(price.demand, price.demand < TAKES ? "Almost full: the shop may refuse your load" : "How much the shop still buys, from what players last saw in it")}</span>{/snippet}
 {#snippet seen(time: number)}<small class="end seen" class:old={isOld(time, now)}>{seenText(time, now)}</small>{/snippet}
 {#snippet where(one: Place)}<span class="where"><span>{one.name}</span><small>{aroundText(one)}</small></span>{/snippet}
 {#snippet distance(one: Place)}<small class="end far">{farText(from, one)}</small>{/snippet}
@@ -284,7 +287,7 @@
             <h3>YOU CAN BUY HERE <small class="unit">aUEC / SCU</small></h3>
             <div class="row goods head"><span>GOODS</span><span class="end">PRICE</span><span>STOCK</span><span class="end seen">SEEN</span></div>
             {#each soldAt(lists, place) as one (one.good)}
-              <div class="row goods"><span class="name">{one.good}{@render illegal(one.good)}</span><strong>{money(one.buy)}</strong>{@render level(one.stock, "Stock")}{@render seen(one.seen)}</div>
+              <div class="row goods"><span class="name">{one.good}{@render illegal(one.good)}</span><strong>{money(one.buy)}</strong><span class="stock"><small>{money(one.scu)} SCU</small>{@render level(one.stock, "What the shop had when a player last looked")}</span>{@render seen(one.seen)}</div>
             {:else}<p class="none">No goods for sale here.</p>{/each}
           </section>
           <section class="box">
@@ -292,7 +295,7 @@
             <div class="long">
               <div class="row goods head"><span>GOODS</span><span class="end">PRICE</span><span>DEMAND</span><span class="end seen">SEEN</span></div>
               {#each boughtAt(lists, place) as one (one.good)}
-                <button class="row goods" title="See every place that buys it" onclick={() => seeGood(one.good)}><span class="name">{one.good}{@render illegal(one.good)}</span><strong>{money(one.sell)}</strong>{@render demand(one)}{@render seen(one.seen)}</button>
+                <button class="row goods" title="See every place that buys it" onclick={() => seeGood(one.good)}><span class="name">{one.good}{@render illegal(one.good)}</span><strong>{money(one.sell)}</strong>{@render demand(one, 1)}{@render seen(one.seen)}</button>
               {:else}<p class="none">Nobody buys goods here.</p>{/each}
             </div>
           </section>
@@ -333,7 +336,7 @@
           <div class="long">
             <div class="row sell head"><span>WHERE</span><span class="end">PER SCU</span><span class="end">FOR MY LOAD</span><span class="end">DISTANCE</span><span>DEMAND</span><span class="end seen">SEEN</span></div>
             {#each buyers.slice(0, MOST) as one (one.place.id)}
-              <div class={["row", "sell", { best: one.sell === top }]}>{@render where(one.place)}<strong>{money(one.sell)}</strong><strong class={{ gain: one.sell === top }}>{shortMoney(one.sell * load)}</strong>{@render distance(one.place)}{@render demand(one)}{@render seen(one.seen)}</div>
+              <div class={["row", "sell", { best: one.sell === top }]}>{@render where(one.place)}<strong>{money(one.sell)}</strong><strong class={{ gain: one.sell === top }}>{shortMoney(one.sell * load)}</strong>{@render distance(one.place)}{@render demand(one, load)}{@render seen(one.seen)}</div>
             {:else}<p class="none">Nobody buys it in this system.</p>{/each}
           </div>
         </section>
@@ -343,7 +346,7 @@
               <section class="box advice"><small>{title}</small><b>{one.place.name}</b><span>{money(one.sell * load)} aUEC for {load} SCU</span><small>{one.place.system.toUpperCase()} · {farText(from, one.place)}</small></section>
             {/if}
           {/each}
-          <section class="box"><h3>DEMAND</h3><p>Green and long: the shop still buys a lot. Red and short: it is almost full, and may refuse your load.</p></section>
+          <section class="box"><h3>DEMAND</h3><p>Green and long: the shop still buys a lot. Red and short: it is almost full, and may refuse your load.</p><p>600+ SCU: it takes at least that, going by what players last saw in it; orange when your load is bigger. No number: UEX cannot tell, most often because the shop is empty and takes a lot.</p></section>
         </div>
       </div>
 
@@ -374,8 +377,8 @@
         <div class={["row", "route", "head", { fuelled: reach }]}><span>BUY HERE</span><span>SELL AT</span><span class="end">YOU PAY</span><span class="end">YOU GET</span><span class="end">DISTANCE</span>{#if reach}<span>{chosen ? "FUEL, FROM A FULL TANK" : "QUANTUM FUEL"}</span>{/if}<span>DEMAND</span><span class="end">PROFIT</span></div>
         {#each routes.slice(0, MOST) as one, index (`${one.good}/${one.sell.place.id}`)}
           <div class={["row", "route", { best: index === 0, fuelled: reach }]} title={`Prices seen: ${seenText(one.buy.seen, now).toLowerCase()} here, ${seenText(one.sell.seen, now).toLowerCase()} there`}>
-            <span class="where"><span>{one.good}{@render illegal(one.good)}</span><small>{one.scu} SCU{one.scu < hold ? " · NOT A FULL HOLD" : ""}</small></span>
-            {@render where(one.sell.place)}<strong class="pay">{shortMoney(one.cost)}</strong><strong class="pay">{shortMoney(one.cost + one.gain)}</strong>{@render distance(one.sell.place)}{#if reach}{@render fuelLeft(one.sell.place)}{/if}{@render demand(one.sell)}<strong class="gain">+{money(one.gain)}</strong>
+            <span class="where"><span>{one.good}{@render illegal(one.good)}</span><small>{loadText(one, hold)}</small></span>
+            {@render where(one.sell.place)}<strong class="pay">{shortMoney(one.cost)}</strong><strong class="pay">{shortMoney(one.cost + one.gain)}</strong>{@render distance(one.sell.place)}{#if reach}{@render fuelLeft(one.sell.place)}{/if}{@render demand(one.sell, one.scu)}<strong class="gain">+{money(one.gain)}</strong>
           </div>
         {:else}
           <p class="none">{!place ? "No prices for where you are: choose a place above." : hold < 1 ? "Say how much your ship carries." : "Nothing here sells for more elsewhere, with these choices."}</p>
@@ -820,23 +823,33 @@
   }
 
   .goods {
-    grid-template-columns: minmax(0, 1fr) 80px 52px 66px;
+    grid-template-columns: minmax(0, 1fr) 70px 72px 62px;
   }
 
   .goods.short {
     grid-template-columns: minmax(0, 1fr) 80px 66px;
   }
 
+  .stock {
+    display: grid;
+    gap: 3px;
+    white-space: nowrap;
+  }
+
+  .stock small:not(.old) {
+    color: var(--text);
+  }
+
   .sell {
-    grid-template-columns: minmax(0, 1fr) 90px 96px 92px 56px 70px;
+    grid-template-columns: minmax(0, 1fr) 90px 96px 92px 72px 66px;
   }
 
   .route {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 84px 84px 92px 56px 100px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 84px 84px 92px 72px 96px;
   }
 
   .route.fuelled {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 72px 72px 92px minmax(170px, 0.9fr) 56px 96px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 72px 72px 92px minmax(160px, 0.9fr) 72px 92px;
   }
 
   .refine {
@@ -1153,7 +1166,7 @@
     }
 
     .route.fuelled .pay,
-    .route.fuelled .level,
+    .route.fuelled .demand,
     .route.fuelled.head span:is(:nth-child(3), :nth-child(4), :nth-child(7)) {
       display: none;
     }
@@ -1223,7 +1236,7 @@
     }
 
     .goods {
-      grid-template-columns: minmax(0, 1fr) auto 47px;
+      grid-template-columns: minmax(0, 1fr) auto 72px;
     }
 
     .goods.short {
@@ -1231,7 +1244,7 @@
     }
 
     .sell {
-      grid-template-columns: minmax(0, 1fr) auto 47px;
+      grid-template-columns: minmax(0, 1fr) auto 72px;
     }
 
     .sell > strong:nth-of-type(2) {
@@ -1278,7 +1291,7 @@
       max-width: none;
     }
 
-    .route .level {
+    .route .demand {
       display: none;
     }
 
