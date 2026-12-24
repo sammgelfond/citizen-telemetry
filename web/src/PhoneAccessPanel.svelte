@@ -81,7 +81,7 @@
     <header>
       <div>
         <h2 id="phone-title">PHONE ACCESS</h2>
-        <p>Use an Android phone on the same Wi-Fi as a second screen for telemetry and cockpit buttons.</p>
+        <p>Use your phone (Android or iPhone) on the same Wi-Fi as a second screen for telemetry and cockpit buttons.</p>
       </div>
       <button class="icon-button" aria-label="Close" title="Close" onclick={onclose}>✕</button>
     </header>
