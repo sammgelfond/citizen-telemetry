@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   aroundText, bestBuyers, bestRoutes, boughtAt, buyersOf, farText, fromHere, fromPlace, fuelAdvice, fuelPlaces, goingTo, goodsBought, isOld, landmarks, loadText,
-  lowTanks, nearestLoad, offersOf, parseLists, parseTradeStatus, placeAt, placesFor, refined, refineriesFor, roomText, routeFuel, routesFrom, seenText, shipLines,
+  lowTanks, nearestLoad, offersOf, parseLists, parseTradeStatus, placeAt, placesFor, refined, refineriesFor, roomText, roundTrips, routeFuel, routesFrom, seenText, shipLines,
   shipNamed, shortMoney, soldAt, takesAll, tooFar, worthSelling
 } from "../src/trade.ts";
 
@@ -121,6 +121,33 @@ test("what a shop still buys, in SCU: shown, and it limits the load", () => {
   assert.equal(bestBuyers(buyers, from, 20).best.place.name, "Lorville");
   assert.equal(bestBuyers(buyers, from, 46).best.place.name, "Port Tressler", "the whole load");
   assert.equal(bestBuyers(buyers.slice(0, 1), from, 46).best.place.name, "Lorville", "nobody takes it all");
+});
+
+test("there and back: the second load is paid with the first, and the best total wins", () => {
+  const goods = [
+    [0, "Tin", 100, 500, 7, 0, 0, NOW], [1, "Tin", 0, 0, 0, 200, 1, NOW], [2, "Tin", 0, 0, 0, 180, 1, NOW],
+    [2, "Iron", 300, 500, 7, 0, 0, NOW], [2, "Neon", 10, 500, 7, 0, 0, NOW], [2, "Wood", 10, 500, 7, 0, 0, NOW],
+    [0, "Iron", 0, 0, 0, 350, 1, NOW], [0, "Neon", 0, 0, 0, 9000, 1, NOW], [0, "Wood", 0, 0, 0, 900, 7, NOW], [1, "Iron", 0, 0, 0, 9999, 1, NOW]
+  ];
+  const some = parseLists({ ...answer, prices: { goods, fuel: [] } });
+  const from = fromHere(some, at("Stanton", "Hurston", "Everus Harbor"));
+  const choice = { hold: 10, money: null, system: null, illegal: false, order: "profit" };
+  const said = (trips) => trips.map(({ place, out, back, gain }) => [place.name, out?.gain ?? 0, back?.good ?? null, back?.scu ?? 0, gain]);
+  // Lorville pays more for the way there, but has nothing to bring home. Iron is only sold home, not to a third place.
+  assert.deepEqual(said(roundTrips(some, from, choice)), [["Port Tressler", 800, "Iron", 10, 1300], ["Lorville", 1000, null, 0, 1000]]);
+  // 1,000 for the way there, 1,800 for the way back: six loads of iron, not three.
+  assert.deepEqual(said(roundTrips(some, from, { ...choice, money: 1000 }))[0], ["Port Tressler", 800, "Iron", 6, 1100]);
+  assert.equal(roundTrips(some, from, { ...choice, illegal: true })[0].back.good, "Neon");
+  // Next door for a little less.
+  assert.equal(roundTrips(some, from, { ...choice, order: "distance" })[0].place.name, "Lorville");
+  // Nothing to take there, but something to bring home.
+  const empty = parseLists({ ...answer, prices: { goods: goods.slice(3), fuel: [] } });
+  const [only, ...others] = roundTrips(empty, fromPlace(empty.places[0]), choice);
+  assert.deepEqual([only.out, others.length, said([{ ...only }])[0]], [null, 0, ["Port Tressler", 0, "Iron", 10, 500]]);
+  // The filter says where to go: home is wherever the trip began.
+  const levskiTrips = parseLists({ ...answer, prices: { goods: [...goods, [5, "Tin", 0, 0, 0, 150, 1, NOW], [5, "Iron", 100, 50, 7, 0, 0, NOW]], fuel: [] } });
+  assert.deepEqual(said(roundTrips(levskiTrips, fromPlace(levskiTrips.places[0]), { ...choice, system: "Nyx" })), [["Levski", 500, "Iron", 10, 3000]]);
+  assert.deepEqual(roundTrips(some, { place: null, spot: null, system: null }, choice), []);
 });
 
 test("a load says what the shop has, and when the hold is not full", () => {

@@ -13,6 +13,8 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 - **BACKUP: everything you set up, in one file.** Cockpit, dashboards, HUDs, alerts, voice lines, pictures, LOGBOOK and choices, in
   **⚙ SETTINGS → HELP**. Restore it after a mistake or on a new PC: you see what is in it first, and the settings it replaces are
   kept. The passphrase, your phones, the Stream Deck's key and your party are never in it.
+- **TRADE plans the way back too: ROUTES → ROUND TRIP.** For each place, what to buy here and sell there, what to bring back, and
+  the total for both. It says when a way is better flown empty. The best one is on the TRADE card too, on the PC and the phone.
 - **HUDs take less memory:** with four of them, the app uses about 275 MB instead of 405. And if the app's pages ever crash,
   they come back by themselves.
 - **"NO NEW VALUES FROM THE GAME"** when the game goes quiet: the last values are dimmed instead of looking live.
@@ -20,6 +22,8 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 - **Fixed: an "Altitude above" alert could sound in space.**
 - **Fixed: the tracked contract's details went away** a moment after they came.
 - **Fixed: a mission you no longer have stayed in MISSIONS and on the MAP** after going back to the menu and into the game again.
+- **Fixed: the TRADE card cut its prices off** when a name was long, and the names above the quantum range touched in a narrow
+  window.
 - **Fixed: "THRUST ALERT" during a quantum jump.** The game puts the thrusters' light on alert while the quantum drive flies the
   ship: NOW shows the jump again, and no alert sounds.
 

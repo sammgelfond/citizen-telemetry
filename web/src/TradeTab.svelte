@@ -14,6 +14,7 @@
     noLimit: false,
     illegal: false,
     routeOrder: "profit" as "profit" | "distance",
+    back: false,
     ore: "",
     fuel: "hydrogen" as "hydrogen" | "quantum",
     fuelOrder: "near" as "near" | "price",
@@ -63,6 +64,7 @@
     loadText,
     refineriesFor,
     routeFuel,
+    roundTrips,
     routesFrom,
     seenText,
     shipLines,
@@ -73,6 +75,7 @@
     type Offer,
     type Place,
     type Price,
+    type Route,
     type Ship,
     type TradeStatus
   } from "./trade";
@@ -124,6 +127,7 @@
   const SYSTEMS: [string | null, string][] = [[null, "ALL"], ["Stanton", "STANTON"], ["Pyro", "PYRO"], ["Nyx", "NYX"]];
   const ORDERS: ["price" | "near", string][] = [["price", "BEST PRICE"], ["near", "NEAREST"]];
   const ROUTE_ORDERS: ["profit" | "distance", string][] = [["profit", "BEST PROFIT"], ["distance", "BEST FOR THE DISTANCE"]];
+  const WAYS: [boolean, string][] = [[false, "ONE WAY"], [true, "ROUND TRIP"]];
   const FUELS: ["hydrogen" | "quantum", string][] = [["hydrogen", "HYDROGEN"], ["quantum", "QUANTUM"]];
   const FUEL_ORDERS: ["near" | "price", string][] = [["near", "NEAREST"], ["price", "CHEAPEST"]];
   /** Longer lists are cut: nobody reads the 60th place. */
@@ -162,7 +166,9 @@
   const top = $derived(Math.max(0, ...buyers.map((one) => one.sell)));
   const advice = $derived(bestBuyers(buyers, from, load));
 
-  const routes = $derived(lists && kept.page === "routes" ? routesFrom(lists, from, { hold, money: budget, system: kept.system, illegal: kept.illegal, order: kept.routeOrder }) : []);
+  const wanted = $derived({ hold, money: budget, system: kept.system, illegal: kept.illegal, order: kept.routeOrder });
+  const routes = $derived(lists && kept.page === "routes" && !kept.back ? routesFrom(lists, from, wanted) : []);
+  const trips = $derived(lists && kept.page === "routes" && kept.back ? roundTrips(lists, from, wanted) : []);
   const quick = $derived(lists && kept.page === "here" ? bestRoutes(routesFrom(lists, from, { hold, money: budget, system: null, illegal: false, order: "profit" })) : []);
 
   /** From a place the player chose, nobody knows how full the tank will be: as if it was filled there. */
@@ -227,6 +233,15 @@
   </div>
 {/snippet}
 {#snippet systems()}{@render choice("System", SYSTEMS, kept.system, (system) => (kept.system = system))}{/snippet}
+
+{#snippet leg(one: Route)}
+  <span class="leg" title={`Prices seen: ${seenText(one.buy.seen, now).toLowerCase()} where you buy, ${seenText(one.sell.seen, now).toLowerCase()} where you sell`}>
+    <span class="where"><span>{one.good}{@render illegal(one.good)}</span><small>{loadText(one, hold)}</small></span>
+    <strong class="gain">+{money(one.gain)}</strong>
+    <small>PAY {shortMoney(one.cost)} · GET {shortMoney(one.cost + one.gain)}</small>
+    {@render level(one.sell.demand, "How much the shop you sell to still buys, from what players last saw in it")}
+  </span>
+{/snippet}
 
 {#snippet fuelLeft(one: Place)}
   {@const fuel = lists && reach && routeFuel(lists, from, one, reach)}
@@ -367,6 +382,7 @@
       {/if}
       <section class="box">
         <div class="tools">
+          {@render choice("Way", WAYS, kept.back, (back) => (kept.back = back))}
           <label class="field"><small>MY HOLD</small><input type="number" min="0" placeholder={ship ? String(ship.scu) : "SCU"} value={kept.hold ?? ship?.scu ?? ""} onchange={(event) => (kept.hold = typed(event, 0))} /><small>SCU{kept.hold === null && ship ? ` · ${ship.name.toUpperCase()}` : ""}</small></label>
           <label class="field"><small>I CAN SPEND</small><input class="wide" type="number" min="0" step="10000" disabled={kept.noLimit} placeholder="No limit" value={kept.noLimit ? "" : (kept.money ?? balance ?? "")} onchange={(event) => (kept.money = typed(event, 0))} /><small>aUEC</small></label>
           <label class="field check"><input class="switch" type="checkbox" bind:checked={kept.noLimit} /><small>NO LIMIT</small></label>
@@ -374,15 +390,25 @@
           {@render systems()}
           <div class="last">{@render choice("Order", ROUTE_ORDERS, kept.routeOrder, (order) => (kept.routeOrder = order))}</div>
         </div>
+        {#if kept.back}
+          <div class={["row", "trip", "head", { fuelled: reach }]}><span>GO TO</span><span>BUY HERE, SELL THERE</span><span>BUY THERE, SELL HERE</span><span class="end">DISTANCE</span>{#if reach}<span>{chosen ? "FUEL THERE, FROM A FULL TANK" : "QUANTUM FUEL THERE"}</span>{/if}<span class="end">TOTAL</span></div>
+          {#each trips.slice(0, MOST) as { place: there, out, back, gain }, index (there.id)}
+            <div class={["row", "trip", { best: index === 0, fuelled: reach }]}>
+              {@render where(there)}{#if out}{@render leg(out)}{:else}<small class="empty">GO EMPTY: NOTHING HERE PAYS THERE</small>{/if}{#if back}{@render leg(back)}{:else}<small class="empty">COME BACK EMPTY: NOTHING PAYS HERE</small>{/if}{@render distance(there)}{#if reach}{@render fuelLeft(there)}{/if}<strong class="gain total">+{money(gain)}</strong>
+            </div>
+          {/each}
+        {:else}
         <div class={["row", "route", "head", { fuelled: reach }]}><span>BUY HERE</span><span>SELL AT</span><span class="end">YOU PAY</span><span class="end">YOU GET</span><span class="end">DISTANCE</span>{#if reach}<span>{chosen ? "FUEL, FROM A FULL TANK" : "QUANTUM FUEL"}</span>{/if}<span>DEMAND</span><span class="end">PROFIT</span></div>
         {#each routes.slice(0, MOST) as one, index (`${one.good}/${one.sell.place.id}`)}
           <div class={["row", "route", { best: index === 0, fuelled: reach }]} title={`Prices seen: ${seenText(one.buy.seen, now).toLowerCase()} here, ${seenText(one.sell.seen, now).toLowerCase()} there`}>
             <span class="where"><span>{one.good}{@render illegal(one.good)}</span><small>{loadText(one, hold)}</small></span>
             {@render where(one.sell.place)}<strong class="pay">{shortMoney(one.cost)}</strong><strong class="pay">{shortMoney(one.cost + one.gain)}</strong>{@render distance(one.sell.place)}{#if reach}{@render fuelLeft(one.sell.place)}{/if}{@render demand(one.sell, one.scu)}<strong class="gain">+{money(one.gain)}</strong>
           </div>
-        {:else}
-          <p class="none">{!place ? "No prices for where you are: choose a place above." : hold < 1 ? "Say how much your ship carries." : "Nothing here sells for more elsewhere, with these choices."}</p>
         {/each}
+        {/if}
+        {#if !routes.length && !trips.length}
+          <p class="none">{!place ? "No prices for where you are: choose a place above." : hold < 1 ? "Say how much your ship carries." : kept.back ? "No trip from here pays, with these choices." : "Nothing here sells for more elsewhere, with these choices."}</p>
+        {/if}
       </section>
 
     {:else if kept.page === "refinery"}
@@ -852,6 +878,34 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 72px 72px 92px minmax(160px, 0.9fr) 72px 92px;
   }
 
+  .trip {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.5fr) 92px 92px;
+  }
+
+  .trip.fuelled {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 78px minmax(150px, 0.8fr) 88px;
+  }
+
+  .trip:not(.head) {
+    padding-block: 7px;
+  }
+
+  .leg {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1px 10px;
+    min-width: 0;
+  }
+
+  .leg strong {
+    font-size: 0.82rem;
+  }
+
+  .leg .level {
+    justify-self: end;
+  }
+
   .refine {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 52px 92px;
   }
@@ -1148,6 +1202,16 @@
   }
 
   @container (max-width: 1050px) {
+    /* The ruler on a line of its own: its names touched. */
+    .range {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .ruler {
+      grid-row: 2;
+      grid-column: 1 / -1;
+    }
+
     .here,
     .main {
       grid-template-columns: minmax(0, 1fr);
@@ -1163,6 +1227,28 @@
 
     .route.fuelled {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 92px minmax(170px, 0.9fr) 96px;
+    }
+
+    .trip.fuelled {
+      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) minmax(0, 1.4fr) 88px;
+    }
+
+    .trip.fuelled.head > :is(:nth-child(4), :nth-child(5)) {
+      display: none;
+    }
+
+    /* The distance and the fuel, under the place and the loads. */
+    .trip.fuelled > :is(.far, .fuel) {
+      grid-row: 2;
+      padding-top: 5px;
+    }
+
+    .trip.fuelled > .far {
+      text-align: left;
+    }
+
+    .trip.fuelled > .fuel {
+      grid-column: 2 / -1;
     }
 
     .route.fuelled .pay,
@@ -1221,6 +1307,7 @@
     .seen,
     .pay,
     .route.head,
+    .trip.head,
     .sell.head,
     .pump.head {
       display: none;
@@ -1261,6 +1348,42 @@
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
     }
 
+    .trip,
+    .trip.fuelled {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      row-gap: 7px;
+    }
+
+    /* The place and the total first, then each way on a line of its own. */
+    .trip:not(.head) > .far {
+      grid-row: 1;
+      grid-column: 2;
+      padding: 0;
+      text-align: right;
+    }
+
+    .trip > .total {
+      grid-row: 1;
+      grid-column: 3;
+    }
+
+    .trip > .leg,
+    .trip > .empty {
+      grid-column: 1 / -1;
+      padding-left: 10px;
+      border-left: 2px solid var(--edge);
+    }
+
+    .trip.fuelled > .fuel {
+      grid-row: auto;
+      grid-column: 1 / -1;
+      padding-top: 0;
+    }
+
+    .trip.fuelled > small:not(.far, .empty) {
+      display: none;
+    }
+
     .route .fuel {
       grid-row: 2;
       grid-column: 1 / -1;
@@ -1276,6 +1399,7 @@
     }
 
     .ruler {
+      grid-row: auto;
       height: 12px;
     }
 

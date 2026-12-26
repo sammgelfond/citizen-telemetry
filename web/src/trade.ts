@@ -184,21 +184,30 @@ const JUMPS_ELSEWHERE = 3;
 /** The same goods to one more place says little. */
 const SAME_GOODS = 4;
 
-export function routesFrom(lists: Lists, from: From, { hold, money, system, illegal, order }: RouteChoice): Route[] {
+const wayOf = (from: From, place: Place, km: number) => km + ONE_JUMP * (elsewhere(from, place) ? JUMPS_ELSEWHERE : 1);
+
+/** Every load that pays, from the place to those of `sells`. */
+function loads(lists: Lists, from: From, sells: readonly Price[], { hold, money, illegal }: Pick<RouteChoice, "hold" | "money" | "illegal">): Route[] {
   if (!from.place) return [];
   const routes: Route[] = [];
   for (const buy of soldAt(lists, from.place)) {
     const most = Math.floor(Math.min(hold, buy.scu, money === null ? Infinity : money / buy.buy));
     // Stock 1: the shelf is empty.
     if (most < 1 || buy.stock < 2 || (!illegal && lists.illegal.has(buy.good))) continue;
-    for (const sell of lists.prices) {
-      if (sell.good !== buy.good || sell.sell <= buy.buy || sell.place === from.place || !takes(sell) || !inSystem(system)(sell)) continue;
+    for (const sell of sells) {
+      if (sell.good !== buy.good || sell.sell <= buy.buy || sell.place === from.place || !takes(sell)) continue;
       const km = far(from, sell.place);
       const scu = Math.min(most, Math.floor(sell.room ?? most));
       if (km !== null && scu >= 1) routes.push({ good: buy.good, buy, sell, scu, cost: scu * buy.buy, gain: scu * (sell.sell - buy.buy), km });
     }
   }
-  const way = ({ km, sell }: Route) => km + ONE_JUMP * (elsewhere(from, sell.place) ? JUMPS_ELSEWHERE : 1);
+  return routes;
+}
+
+export function routesFrom(lists: Lists, from: From, choice: RouteChoice): Route[] {
+  const { system, order } = choice;
+  const routes = loads(lists, from, lists.prices.filter(inSystem(system)), choice);
+  const way = ({ km, sell }: Route) => wayOf(from, sell.place, km);
   const worth = (route: Route) => (order === "profit" ? route.gain : route.gain / way(route));
   const count = new Map<string, number>();
   return routes
@@ -207,6 +216,29 @@ export function routesFrom(lists: Lists, from: From, { hold, money, system, ille
       count.set(good, (count.get(good) ?? 0) + 1);
       return count.get(good)! <= SAME_GOODS;
     });
+}
+
+/** To `place` and home. `out`: what to take there, `back`: what to bring home; null when nothing pays that way, and the ship flies empty. */
+export type Trip = { place: Place; out: Route | null; back: Route | null; gain: number };
+
+/** There and back again, once for each place: the best load to it, then the best one home, paid with what the first gave. */
+export function roundTrips(lists: Lists, from: From, choice: RouteChoice): Trip[] {
+  const { money, system, order } = choice;
+  const home = from.place;
+  if (!home) return [];
+  const better = (known: Route | null, one: Route) => (known && known.gain >= one.gain ? known : one);
+  const outs = new Map<Place, Route>();
+  for (const one of loads(lists, from, lists.prices.filter(inSystem(system)), choice)) outs.set(one.sell.place, better(outs.get(one.sell.place) ?? null, one));
+  const sells = lists.prices.filter((one) => one.place === home && one.sell > 0);
+  const trips = lists.places.flatMap((place): (Trip & { way: number })[] => {
+    const km = far(from, place);
+    if (place === home || km === null || !inSystem(system)({ place })) return [];
+    const out = outs.get(place) ?? null;
+    const back = loads(lists, fromPlace(place), sells, { ...choice, money: money === null ? null : money + (out?.gain ?? 0) }).reduce(better, null);
+    return out || back ? [{ place, out, back, gain: (out?.gain ?? 0) + (back?.gain ?? 0), way: wayOf(from, place, km) }] : [];
+  });
+  const worth = ({ gain, way }: Trip & { way: number }) => (order === "profit" ? gain : gain / way);
+  return trips.sort((a, b) => worth(b) - worth(a) || a.way - b.way).map(({ way: _, ...trip }) => trip);
 }
 
 /** The load, out of what the shop has. Short: a phone cuts the end. */

@@ -2,7 +2,7 @@
   import { gmText, type QuantumRange } from "./fuel";
   import { gainText } from "./logbook";
   import { heldNow, scuText, type Book } from "./runs";
-  import { bestRoutes, boughtAt, farText, fromHere, fromPlace, goingTo, money, nearestLoad, roomText, routesFrom, soldAt, worthSelling, type Lists, type Price, type Ship, type TradeStatus } from "./trade";
+  import { bestRoutes, boughtAt, farText, fromHere, fromPlace, goingTo, money, nearestLoad, roomText, roundTrips, routesFrom, soldAt, worthSelling, type Lists, type Price, type Ship, type TradeStatus } from "./trade";
   import type { Here } from "./whereabouts";
 
   /** TRADE: the prices where the player is, or where their jump goes; first, what those give for what is in the hold. */
@@ -40,6 +40,12 @@
   });
   const choice = $derived(ship && ship.scu >= 1 ? { hold: ship.scu, money: balance, system: null, illegal: false, order: "profit" as const } : null);
   const best = $derived(lists && place && choice ? bestRoutes(routesFrom(lists, fromPlace(place), choice))[0] : undefined);
+
+  /** The best way there and back; null when it only is the one-way load above. */
+  const trip = $derived.by(() => {
+    const found = lists && place && choice ? roundTrips(lists, fromPlace(place), choice)[0] : undefined;
+    return found?.back ? { ...found, back: found.back } : null;
+  });
 
   /** What is in the hold, and what the place gives for it. Where the player already is, only what it buys. */
   const held = $derived.by(() => {
@@ -106,6 +112,15 @@
         </div>
       </section>
     {/if}
+    {#if trip && place}
+      <section>
+        <h3>BEST ROUND TRIP</h3>
+        <div class="best">
+          <span>{trip.out?.good ?? "Empty"} → {trip.place.name}<small>{trip.place.system} · {farText(fromPlace(place), trip.place)}{trip.out ? ` · ${trip.out.scu} SCU` : ""}</small><small>BACK WITH {trip.back.scu} SCU OF {trip.back.good.toUpperCase()}</small></span>
+          <strong>+{money(trip.gain)}</strong>
+        </div>
+      </section>
+    {/if}
     {@render goods(going ? "IT BUYS" : "SELL", bought, "sell")}
     {@render goods(going ? "IT SELLS" : "BUY", sold, "buy")}
     {/if}
@@ -115,6 +130,8 @@
 <style>
   .trade {
     display: grid;
+    /* Never wider than the card: a long name would push the prices out. */
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 9px;
   }
@@ -159,6 +176,10 @@
     min-width: 0;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .best > span {
+    white-space: normal;
   }
 
   div:not(.best) > span small {

@@ -188,6 +188,8 @@ work, no new default over a layout the player saved.
       the first time. To see: in the real game.
 - [x] BACKUP (2026-12-26): every setting in one file, and its return (`backup.rs`, SETTINGS → HELP). Tried with the real buttons and a
       made-up game, restart included. To see: with the player's own settings. For its release: README, WHAT'S NEW.
+- [x] TRADE, ROUND TRIP (2026-12-26): a load there and one back (`roundTrips()`), in ROUTES and on the TRADE card. Tried with UEX's
+      real prices and a made-up game. To see: with a real trip. For its release: README, WHAT'S NEW, pictures.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.
