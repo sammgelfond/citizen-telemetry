@@ -11,14 +11,13 @@ export const MAX_BY = 24;
 const FEWEST = 3;
 /** From this many panels sent the same day, a person's next ones wait. */
 export const MANY = 3;
-const NEAR = 0.9;
 
 // --- what must not be hidden ------------------------------------------------------------------------------------------
 
-/** What costs a ship or a life. `named`: the words that say it, in the languages players write. */
+/** What costs a ship or a life. `named`: the words that say it, in the languages players write. `en`, `fr`: for the owner. */
 const RISKS = [
-  { id: "eject", what: "EJECT", fr: "éjecte le pilote", key: (key) => key.code === "KeyY" && key.alt, action: /eject/i, named: /eject|[ée]jec|schleuder|expuls|eyec|espell|katapult|катапульт/i },
-  { id: "destruct", what: "SELF-DESTRUCT", fr: "lance l'autodestruction", key: (key) => key.code === "Backspace", action: /self_?destruct/i, named: /destruc|destroy|d[ée]tru|zerst|autodistr|samozn|самоунич|boom/i }
+  { id: "eject", what: "EJECT", en: "ejects the pilot", fr: "éjecte le pilote", key: (key) => key.code === "KeyY" && key.alt, action: /eject/i, named: /eject|[ée]jec|schleuder|expuls|eyec|espell|katapult|катапульт/i },
+  { id: "destruct", what: "SELF-DESTRUCT", en: "starts the self-destruct", fr: "lance l'autodestruction", key: (key) => key.code === "Backspace", action: /self_?destruct/i, named: /destruc|destroy|d[ée]tru|zerst|autodistr|samozn|самоунич|boom/i }
 ];
 export const risk = ({ key, action }) => RISKS.find((one) => (key && one.key(key)) || (action && one.action.test(action)));
 const closesTheGame = ({ key }) => key?.code === "F4" && key.alt;
@@ -54,16 +53,12 @@ const LINK = /:\/\/|\bwww\.|[\w-]+\.(?:com|net|org|gg|io|fr|de|ru|uk|me|tv|app|d
 
 // --- copies --------------------------------------------------------------------------------------------------------------
 
-/** What makes two panels the same: what each part is, does and where it is. Names and colours can change. */
-export const print = (panel) => panel.buttons.filter((one) => one.type !== "decor").map((one) => {
+/** What makes two panels the same: what each part is, does and says, where it is and its colours. The title can change. */
+export const print = (panel) => [panel.theme, ...panel.buttons.filter((one) => one.type !== "decor").map((one) => {
   const does = presses({ buttons: [one] }).map(({ key, action }) => action ?? keyText(key));
-  return [one.card ?? one.control ?? one.type, one.state.field ?? "", does.join(","), Object.values(one.pos).join(".")].join("|");
-}).sort();
-function alike(a, b) {
-  const other = new Set(b);
-  const both = a.filter((part) => other.has(part)).length;
-  return both / Math.max(1, a.length + b.length - both);
-}
+  const colors = [one.style.accent, one.style.backlight, one.style.shape, one.look && JSON.stringify(one.look)];
+  return [one.card ?? one.control ?? one.type, one.state.field, does.join(","), Object.values(one.pos).join("."), one.label, ...colors].join("|");
+}).sort()];
 
 // --- the answer ------------------------------------------------------------------------------------------------------------
 
@@ -127,26 +122,27 @@ export function look(data, others = [], sentToday = 0) {
   }
   if (bad.length) {
     add("words", "doubt", "A word is not clear");
-    doubts.push(`Un mot ressemble à une insulte : « ${bad.map((one) => one.text).join(" », « ")} ».`);
+    const found = bad.map((one) => quote(one.text)).join(", ");
+    doubts.push({ en: `A word looks like an insult: ${found}.`, fr: `Un mot ressemble à une insulte : ${found}.` });
   } else add("words", "ok");
 
   const hiding = pressed.map((one) => ({ ...one, risk: risk(one) })).filter((one) => one.risk && !one.risk.named.test(one.name));
   if (hiding.length) {
     add("honest", "doubt", `${quote(hiding[0].name)}: ${hiding[0].risk.what} in the game`);
-    for (const one of hiding) doubts.push(`Le bouton « ${one.name} » ${one.risk.fr}. Son nom ne le dit pas.`);
+    for (const one of hiding) doubts.push({
+      en: `The button ${quote(one.name)} ${one.risk.en}. Its name does not say so.`, fr: `Le bouton ${quote(one.name)} ${one.risk.fr}. Son nom ne le dit pas.`
+    });
   } else add("honest", "ok");
 
   const mine = print(panel);
-  const nearest = others.map((one) => ({ ...one, near: alike(mine, one.print) })).sort((a, b) => b.near - a.near)[0];
-  if (nearest?.near === 1) {
-    add("new", "bad", `${quote(nearest.title)} is the same panel`);
+  // Twice the very same would only fill the list. One that starts from another is welcome.
+  const same = others.find((one) => one.print.join() === mine.join());
+  if (same) {
+    add("new", "bad", `${quote(same.title)} is the same panel`);
     return ends("refused");
   }
-  if (nearest?.near >= NEAR) {
-    add("new", "doubt", `It looks a lot like ${quote(nearest.title)}`);
-    doubts.push(`Il ressemble beaucoup à « ${nearest.title} », déjà dans la galerie.`);
-  } else add("new", "ok");
+  add("new", "ok");
 
-  if (sentToday >= MANY) doubts.push(`La même personne a déjà envoyé ${sentToday} panneaux aujourd'hui.`);
+  if (sentToday >= MANY) doubts.push({ en: `The same person already sent ${sentToday} panels today.`, fr: `La même personne a déjà envoyé ${sentToday} panneaux aujourd'hui.` });
   return ends(doubts.length ? "waiting" : "online", { panel, print: mine, ...about });
 }

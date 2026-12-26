@@ -34,7 +34,7 @@ const TEST_API: &str = "CT_GALLERY_API";
 /// The same lists and limits as the Worker's (`gallery/src`): a test compares them.
 const KINDS: [&str; 5] = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "PHONE"];
 const RISKS: [&str; 2] = ["eject", "destruct"];
-const WHYS: [&str; 4] = ["words", "honest", "broken", "copy"];
+const WHYS: [&str; 3] = ["words", "honest", "broken"];
 const MAX_ABOUT: usize = 140;
 const MAX_BY: usize = 24;
 const MAX_AT_ONCE: usize = 12;
@@ -435,7 +435,7 @@ mod tests {
         assert!(ROBOT.contains(&format!("const KINDS = [{}];", names(&KINDS))));
         assert!(ROBOT.contains(&format!("const MAX_ABOUT = {MAX_ABOUT};")) && ROBOT.contains(&format!("const MAX_BY = {MAX_BY};")));
         assert!(RISKS.iter().all(|id| ROBOT.contains(&format!("id: \"{id}\""))));
-        assert!(WHYS.iter().all(|why| include_str!("../../gallery/src/messages.mjs").contains(&format!("{why}: \""))));
+        assert!(WHYS.iter().all(|why| include_str!("../../gallery/src/messages.mjs").contains(&format!("  {why}: {{"))));
         assert!(main.contains(&format!("const MAX_AT_ONCE = {MAX_AT_ONCE};")) && main.contains(&format!("data.panels.length <= {MAX_SENT} ")));
         assert!(include_str!("../../gallery/wrangler.jsonc").contains("\"name\": \"gallery\"") && API_URL.starts_with("https://gallery."));
     }

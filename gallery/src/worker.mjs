@@ -5,7 +5,7 @@
  * a private Discord channel. Without its secret, DISCORD_WEBHOOK, the gallery still works, and what is in doubt waits.
  */
 import { ours } from "./ours.mjs";
-import { HEADERS, movedPage, nothingPage, panelPage, stopPage } from "./page.mjs";
+import { headers, movedPage, nothingPage, panelPage, stopPage } from "./page.mjs";
 import { Store } from "./store.mjs";
 import { sender } from "./sender.mjs";
 
@@ -33,9 +33,14 @@ async function readBody(request) {
 
 /** The owner's pages: a GET only shows, a button's POST does. */
 async function owner(request, pathname, ask) {
-  const show = (html, status = 200) => new Response(html, { status, headers: HEADERS });
-  const [, stop, id, own] = /^\/owner\/(?:([0-9a-f]{32})|([a-z0-9-]{3,40})-([0-9a-f]{32}))$/.exec(pathname) ?? [];
+  const show = (html, status = 200) => new Response(html, { status, headers: headers(new URL(request.url).origin) });
+  const [, stop, id, own, alone] = /^\/owner\/(?:([0-9a-f]{32})|([a-z0-9-]{3,40})-([0-9a-f]{32})(\/panel)?)$/.exec(pathname) ?? [];
   if (!stop && !id) return show(nothingPage(), 404);
+  // A panel alone, for the pictures of the list. It never changes.
+  if (alone) {
+    const { status, data } = request.method === "GET" ? await ask("question", { id, secret: own }) : { status: 405 };
+    return status === 200 ? Response.json(data.panel, { headers: { "Cache-Control": "private, max-age=86400" } }) : reply(status, { error: "not-found" });
+  }
   const page = async (moved) => {
     const { status, data } = await (stop ? ask("stop", { secret: stop }) : ask("question", { id, secret: own }));
     if (status !== 200) return show(nothingPage(), 404);
@@ -46,14 +51,13 @@ async function owner(request, pathname, ask) {
   // Only the page's own buttons.
   if (request.headers.get("Origin") !== new URL(request.url).origin) return show(nothingPage(), 403);
   const what = new URLSearchParams((await readBody(request)) ?? "").get("do") ?? "";
-  if (!stop && what !== "yes" && what !== "no") return show(nothingPage(), 400);
-  const { status, data } = await (stop ? ask("turn", { secret: stop, what }) : ask("decide", { id, secret: own, yes: what === "yes" }));
+  const { status, data } = await (stop ? ask("turn", { secret: stop, what }) : ask("decide", { id, secret: own, what }));
   listed = { at: 0, text: "" };
-  if (data.moved) return show(movedPage());
+  if (data.moved) return show(movedPage(data.moved));
   if (status === 502) return page("failed");
   if (status !== 200) return show(nothingPage(), status);
   // Shown again by a GET: reloading the page never answers twice.
-  return new Response(null, { status: 303, headers: { Location: pathname, "Cache-Control": "no-store" } });
+  return new Response(null, { status: 303, headers: { Location: /^(add|remove):/.test(what) ? `${pathname}#panels` : pathname, "Cache-Control": "no-store" } });
 }
 
 const owned = (one) => ID.test(one?.id) && SECRET.test(one?.key);

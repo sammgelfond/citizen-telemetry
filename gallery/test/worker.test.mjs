@@ -54,7 +54,7 @@ function setUp(t, { secrets = true, answer = null } = {}) {
   const greeted = async () => {
     await ask("/v1/panels");
     await gallery.ring();
-    return link("bouton d'arrêt");
+    return link("own page");
   };
   return { env, gallery, ask, titles, link, click, greeted, calls, errors };
 }
@@ -100,17 +100,17 @@ test("a doubt: the owner is told on Discord, and answers on the panel's page", a
   assert.ok(!(await titles()).includes(sent.panel.title));
   assert.deepEqual((await ask(`/v1/drawings?ids=${data.id}`)).data.panels, {}, "what waits is not shown");
   await gallery.ring();
-  const told = calls.find((one) => one.body.content.includes("attend ta réponse"));
+  const told = calls.find((one) => one.body.content.includes("waits for your answer"));
   assert.equal(told.url, "https://discord.example/hook");
-  assert.match(told.body.content, /éjecte le pilote/);
+  assert.match(told.body.content, /ejects the pilot/);
   assert.deepEqual(told.body.allowed_mentions, { parse: [] });
 
   const status = async () => (await ask("/v1/mine", { panels: [{ id: data.id, key: data.key }] })).data.panels[0].status;
-  const path = link("attend ta réponse");
+  const path = link("waits for your answer");
   assert.ok(path.startsWith(`/owner/${data.id}-`));
   const page = await ask(path);
   assert.equal(page.status, 200);
-  for (const part of ["ACCEPTER", "REFUSER", "éjecte le pilote", "R ALT + Y", "<svg", "Marlow", "&#60;b&#62;it"]) assert.ok(page.data.includes(part), part);
+  for (const part of ["ACCEPT", "REFUSE", "ejects the pilot", "R ALT + Y", "<svg", "Marlow", "&#60;b&#62;it"]) assert.ok(page.data.includes(part), part);
   assert.ok(!page.data.includes("<b>it") && !/https?:\/\/(?!www\.w3\.org)/.test(page.data), "nothing from elsewhere");
   assert.deepEqual(page.data.match(/<script[^>]*>/g), ['<script type="module" src="/look/panel.js">', '<script type="application/json" id="panel">'], "no script but ours");
   const held = JSON.parse(/id="panel">([^<]*)<\/script>/.exec(page.data)[1]);
@@ -125,10 +125,10 @@ test("a doubt: the owner is told on Discord, and answers on the panel's page", a
   assert.ok((await titles()).includes(sent.panel.title));
   assert.equal(gallery.base.prepare("SELECT * FROM asked").all().length, 0);
   // They can change their mind.
-  assert.ok((await ask(path)).data.includes("SUPPRIMER"));
+  assert.ok((await ask(path)).data.includes("REMOVE"));
   await click(path, "no");
   assert.equal(await status(), "refused");
-  assert.ok((await ask(path)).data.includes("REMETTRE DANS LA GALERIE") && !(await titles()).includes(sent.panel.title));
+  assert.ok((await ask(path)).data.includes("PUT BACK") && !(await titles()).includes(sent.panel.title));
 });
 
 test("only the owner's own page answers for them", async (t) => {
@@ -136,7 +136,7 @@ test("only the owner's own page answers for them", async (t) => {
   const stop = await greeted();
   const { data } = await ask("/v1/panels", lying());
   await gallery.ring();
-  const path = link("attend ta réponse");
+  const path = link("waits for your answer");
   const status = async () => (await ask("/v1/mine", { panels: [{ id: data.id, key: data.key }] })).data.panels[0].status;
   const wrong = `/owner/${data.id}-${"0".repeat(32)}`;
   assert.equal((await ask(wrong)).status, 404);
@@ -163,7 +163,7 @@ test("Discord down: the owner is told later, once", async (t) => {
   down = false;
   await gallery.ring();
   await gallery.ring();
-  assert.equal(calls.filter((one) => one.body.content.includes("attend ta réponse")).length, 2, "one that failed, one told");
+  assert.equal(calls.filter((one) => one.body.content.includes("waits for your answer")).length, 2, "one that failed, one told");
   assert.equal(gallery.state.alarm, null);
 });
 
@@ -187,19 +187,19 @@ test("reports: told at the first, hidden at the third, back with the owner's ans
   await gallery.ring();
   await report("198.51.100.1");
   assert.equal(gallery.state.alarm, null, "the same person again: no other message");
-  const path = link("signalé");
-  assert.ok((await ask(path)).data.includes("GARDER"));
+  const path = link("is reported");
+  assert.ok((await ask(path)).data.includes("KEEP"));
   await report("198.51.100.2", "honest");
-  assert.match((await ask(path)).data, /ne font pas ce qu&#39;ils disent, 1 fois/, "the page has them all");
+  assert.match((await ask(path)).data, /do not do what they say, 1 time</, "the page has them all");
   await report("198.51.100.3");
   assert.equal(HIDING, 3);
   await gallery.ring();
   const list = (await gallery.object.answer("list")).data.panels.map((one) => one.title);
   assert.ok(!list.includes(sent.panel.title));
-  const told = calls.filter((one) => one.body.content.includes("signalé"));
+  const told = calls.filter((one) => one.body.content.includes("is reported"));
   assert.equal(told.length, 2);
-  assert.match(told[1].body.content, /insultant ou choquant, 2 fois/);
-  assert.equal(link("signalé"), path, "one page for one panel");
+  assert.match(told[1].body.content, /insulting or shocking, 2 times/);
+  assert.equal(link("is reported"), path, "one page for one panel");
   await click(path, "yes");
   assert.ok((await titles()).includes(sent.panel.title));
   assert.equal(gallery.base.prepare("SELECT * FROM reports").all().length, 0, "nothing is kept of who reported");
@@ -211,13 +211,13 @@ test("one of our own panels can be reported, taken away and put back too", async
   const { ask, titles, link, click, gallery } = setUp(t);
   await ask("/v1/report", { id: "ours-dogfight", why: "honest" });
   await gallery.ring();
-  const path = link("signalé");
+  const path = link("is reported");
   for (const ip of ["198.51.100.1", "198.51.100.2", "198.51.100.3"]) await ask("/v1/report", { id: "ours-dogfight", why: "honest" }, { ip });
-  assert.ok((await titles()).includes("DOGFIGHT") && !(await ask(path)).data.includes("Il est caché"), "ours are never hidden by reports");
+  assert.ok((await titles()).includes("DOGFIGHT") && !(await ask(path)).data.includes("It is hidden"), "ours are never hidden by reports");
   await click(path, "no");
   assert.equal((await ask("/v1/report", { id: "ours-dogfight", why: "honest" })).status, 404);
   assert.ok(!(await titles()).includes("DOGFIGHT"));
-  assert.ok((await ask(path)).data.includes("Enlevé de la galerie"));
+  assert.ok((await ask(path)).data.includes("Taken out of the gallery"));
   await click(path, "yes");
   assert.ok((await titles()).includes("DOGFIGHT"));
 });
@@ -225,12 +225,12 @@ test("one of our own panels can be reported, taken away and put back too", async
 test("the stop switches: the sends, then everything", async (t) => {
   const { ask, link, click, greeted, gallery } = setUp(t);
   const stop = await greeted();
-  assert.ok((await ask(stop)).data.includes("Aucun."));
+  assert.ok((await ask(stop)).data.includes("None."));
   const doubt = lying();
   await ask("/v1/panels", doubt);
   await gallery.ring();
   const page = (await ask(stop)).data;
-  assert.ok(page.includes(link("attend ta réponse")) && page.includes(doubt.panel.title), "what waits is there too");
+  assert.ok(page.includes(link("waits for your answer")) && page.includes(doubt.panel.title), "what waits is there too");
   await click(stop, "sends-off");
   assert.equal((await ask("/v1/panels", panel())).status, 503);
   let { data } = await ask("/v1/panels");
@@ -239,10 +239,41 @@ test("the stop switches: the sends, then everything", async (t) => {
   ({ data } = await ask("/v1/panels"));
   assert.ok(!data.open && data.panels.length === 0);
   assert.deepEqual((await ask("/v1/drawings?ids=ours-dogfight")).data.panels, {});
-  assert.ok((await ask(stop)).data.includes("Coupée</span>"));
+  assert.ok((await ask(stop)).data.includes("Stopped</span>"));
   await click(stop, "gallery-on");
   await click(stop, "sends-on");
   assert.equal((await ask("/v1/panels", panel())).status, 201);
+});
+
+test("the owner's list: any panel taken out and put back when they want", async (t) => {
+  const { ask, titles, click, greeted } = setUp(t);
+  const stop = await greeted();
+  const sent = panel((data) => (data.title = "<b>MINE"));
+  const { data } = await ask("/v1/panels", sent);
+  assert.equal(data.answer, "online", JSON.stringify(data));
+  await ask("/v1/added", { id: data.id });
+  let page = (await ask(stop)).data;
+  assert.ok(page.includes(`In the gallery (${ours.length + 1})`) && page.includes("Removed or refused (0)") && page.includes("Marlow · added 1 time"));
+  assert.ok(page.includes("&#60;b&#62;MINE") && !page.includes("<b>MINE"));
+  const said = await click(stop, `remove:${data.id}`);
+  assert.deepEqual([said.status, said.headers.get("Location")], [303, `${stop}#panels`]);
+  await click(stop, "remove:ours-dogfight");
+  assert.ok(!(await titles()).some((title) => ["<b>MINE", "DOGFIGHT"].includes(title)));
+  page = (await ask(stop)).data;
+  assert.ok(page.includes(`In the gallery (${ours.length - 1})`) && page.includes("Removed or refused (2)"));
+  assert.ok(page.includes(`value="add:${data.id}"`) && page.includes('value="add:ours-dogfight"'));
+  // Its picture, there too when players do not see it any more.
+  const picture = new RegExp(`data-panel="(/owner/${data.id}-[^"]+)"`).exec(page)[1];
+  assert.equal((await ask(picture)).data.title, "<b>MINE");
+  assert.equal((await ask(picture.replace(/[0-9a-f]{32}/, "0".repeat(32)))).status, 404);
+  assert.equal((await click(picture, "yes")).status, 405);
+  await click(stop, `add:${data.id}`);
+  await click(stop, "add:ours-dogfight");
+  assert.equal((await titles()).length, ours.length + 1);
+  assert.equal((await click(stop, "remove:nobody")).status, 404);
+  assert.equal((await click(`/owner/${"0".repeat(32)}`, "remove:ours-dogfight")).status, 404);
+  await ask("/v1/take-back", { id: data.id, key: data.key });
+  assert.ok(!(await ask(stop)).data.includes("MINE"), "a player's own TAKE BACK leaves nothing");
 });
 
 test("a new address for the stop switches, when someone else has it", async (t) => {
@@ -250,12 +281,12 @@ test("a new address for the stop switches, when someone else has it", async (t) 
   const { ask, link, click, greeted } = setUp(t, { answer: () => (down ? new Response("{}", { status: 500 }) : null) });
   const stop = await greeted();
   down = true;
-  assert.ok((await click(stop, "move")).data.includes("Discord ne répond pas"));
+  assert.ok((await click(stop, "move")).data.includes("Discord does not answer"));
   assert.equal((await ask(stop)).status, 200, "never lost");
   down = false;
   const moved = await click(stop, "move");
-  const next = link("bouton d'arrêt");
-  assert.ok(moved.data.includes("Adresse changée") && !moved.data.includes(next));
+  const next = link("own page");
+  assert.ok(moved.data.includes("Address changed") && !moved.data.includes(next));
   assert.notEqual(next, stop);
   assert.deepEqual([(await ask(stop)).status, (await ask(next)).status], [404, 200]);
 });
@@ -299,4 +330,22 @@ test("what is not a request of the app is refused", async (t) => {
   for (const [path, body] of [["/v1/mine", {}], ["/v1/mine", { panels: [{ id: 5 }] }], ["/v1/take-back", { id: "abc" }], ["/v1/added", { id: "../x" }], ["/v1/report", { id: "abc" }]]) assert.equal((await ask(path, body)).status, 400, path);
   assert.equal((await ask("/v1/panels", "[]")).data.answer, "refused");
   assert.equal((await ask("/constructor", {})).status, 404);
+});
+
+test("the owner's language: English first, French when they choose it, on Discord too", async (t) => {
+  const { ask, link, click, greeted, gallery, calls } = setUp(t);
+  const stop = await greeted();
+  assert.ok((await ask(stop)).data.includes("Manage the gallery"));
+  assert.equal((await click(stop, "lang:fr")).status, 303);
+  assert.ok((await ask(stop)).data.includes("Gérer la galerie"));
+  await ask("/v1/panels", lying());
+  await gallery.ring();
+  const path = link("attend ta réponse");
+  assert.match(calls.at(-1).body.content, /éjecte le pilote/);
+  let page = (await ask(path)).data;
+  assert.ok(page.includes("ACCEPTER") && page.includes('lang="fr"'));
+  assert.equal((await click(path, "lang:en")).status, 303);
+  page = (await ask(path)).data;
+  assert.ok(page.includes("ACCEPT<") && page.includes("ejects the pilot"), "what was said before is in both");
+  assert.equal((await click(path, "lang:xx")).status, 400);
 });

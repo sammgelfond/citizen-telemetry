@@ -39,8 +39,7 @@ export const SENT_STATUS: Record<SentStatus, { text: string; tone: "ok" | "maybe
 export const REPORTS: readonly { id: string; text: string }[] = [
   { id: "words", text: "It is insulting or shocking" },
   { id: "honest", text: "Its buttons do not do what they say" },
-  { id: "broken", text: "It is empty or broken" },
-  { id: "copy", text: "It is a copy of someone's panel" }
+  { id: "broken", text: "It is empty or broken" }
 ];
 
 // --- the list ----------------------------------------------------------------------------------

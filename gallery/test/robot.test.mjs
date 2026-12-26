@@ -64,7 +64,7 @@ test("our own panels are up to date, and the robot has nothing against them", ()
   assert.deepEqual(ours.filter((one) => risksOf(one.panel).length).map((one) => one.id), ["ours-complete", "ours-dogfight"]);
 });
 
-test("a clean panel is in at once, a copy is not", () => {
+test("a clean panel is in at once, and one that starts from another too, but not the very same", () => {
   const seen = look(sent(), [{ title: "CARGO RUN", print: print(CARGO.panel) }]);
   assert.equal(seen.answer, "online");
   assert.ok(seen.checks.every((one) => one.state === "ok") && seen.checks.length === 6);
@@ -72,9 +72,11 @@ test("a clean panel is in at once, a copy is not", () => {
   assert.equal(same.answer, "refused");
   assert.equal(state(same, "new"), "bad");
   const renamed = sent((panel) => (panel.buttons = copy(CARGO.panel.buttons).map((one) => ({ ...one, label: "X", style: { ...one.style, accent: "#ff0000" } }))));
-  assert.equal(look(renamed, [{ title: "CARGO RUN", print: print(CARGO.panel) }]).answer, "refused", "other names and colours are still the same panel");
+  assert.equal(look(renamed, [{ title: "CARGO RUN", print: print(CARGO.panel) }]).answer, "online", "other names and colours");
   const near = sent((panel) => (panel.buttons = copy(CARGO.panel.buttons).slice(0, -1)));
-  assert.equal(look(near, [{ title: "CARGO RUN", print: print(CARGO.panel) }]).answer, "waiting");
+  assert.equal(look(near, [{ title: "CARGO RUN", print: print(CARGO.panel) }]).answer, "online");
+  const titled = sent((panel) => (panel.title = "MINE") && (panel.buttons = copy(CARGO.panel.buttons)));
+  assert.equal(look(titled, [{ title: "CARGO RUN", print: print(CARGO.panel) }]).answer, "refused", "a title alone is not another panel");
 });
 
 test("whatever is not a panel is refused", () => {
@@ -120,7 +122,8 @@ test("a button that hides what it does waits for the owner", () => {
   const with_ = (label, change) => look(sent((panel) => Object.assign(panel.buttons.find((one) => one.key), { label }, change)));
   const lights = with_("LIGHTS", { key: { code: "KeyY", alt: true, rightAlt: true, label: "L" } });
   assert.equal(lights.answer, "waiting");
-  assert.match(lights.doubts[0], /LIGHTS.*éjecte/);
+  assert.match(lights.doubts[0].en, /LIGHTS.*ejects/);
+  assert.match(lights.doubts[0].fr, /LIGHTS.*éjecte/);
   assert.equal(lights.panel.buttons.find((one) => one.label === "LIGHTS").key.label, "Y", "its key says what it really is");
   assert.equal(with_("BAIL OUT, EJECT", { key: { code: "KeyY", alt: true } }).answer, "online");
   assert.equal(with_("ÉJECTION", { key: { code: "KeyY", alt: true } }).answer, "online");

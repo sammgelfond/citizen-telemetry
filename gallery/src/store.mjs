@@ -5,7 +5,7 @@
  * hash salted with a random number: for the day's counts, deleted the next day, and for a panel's reports, deleted with the
  * owner's answer.
  */
-import { WHYS, address, question } from "./messages.mjs";
+import { LANGUAGES, WHYS, address, question } from "./messages.mjs";
 import { risksOf, look, print } from "./robot.mjs";
 
 /** A day: panels for one address, for everyone, and everything else for one address. */
@@ -15,9 +15,13 @@ export const DAILY_OTHER = 300;
 /** Reports from this many different people hide a panel until the owner answers. */
 export const HIDING = 3;
 const MOST = 2000;
+/** On the owner's page, for each of its two lists. */
+const SHOWN = 500;
 const RETRY_MS = 10 * 60_000;
 const DAY_MS = 24 * 3600_000;
 
+/** Reasons kept before the pages had two languages are in French only. */
+const reasonsOf = (why) => JSON.parse(why).map((one) => (typeof one === "string" ? { en: one, fr: one } : one));
 const answer = (status, data = {}) => ({ status, data });
 const hex = (bytes) => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 const hash = async (text) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))));
@@ -44,6 +48,11 @@ export class Store {
   setting(name, value) {
     if (value !== undefined) this.sql("INSERT OR REPLACE INTO settings VALUES (?, ?)", name, value);
     return this.sql("SELECT value FROM settings WHERE name = ?", name)[0]?.value ?? null;
+  }
+
+  /** The owner's language, chosen on their page. */
+  get lang() {
+    return this.setting("lang") ?? LANGUAGES[0];
   }
 
   get flags() {
@@ -153,8 +162,8 @@ export class Store {
     const reports = this.sql("SELECT why FROM reports WHERE id = ?", id);
     if (reports.length >= HIDING) this.sql("UPDATE panels SET status = 'hidden' WHERE id = ? AND status = 'online'", id);
     const reasons = Object.entries(WHYS).map(([name, text]) => [text, reports.filter((one) => one.why === name).length]).filter(([, times]) => times)
-      .map(([text, times]) => `${text}, ${times} fois`);
-    if (!this.has(id)) reasons.push("Il est caché en attendant ta réponse");
+      .map(([text, times]) => ({ en: `${text.en}, ${times} ${times === 1 ? "time" : "times"}`, fr: `${text.fr}, ${times} fois` }));
+    if (!this.has(id)) reasons.push({ en: "It is hidden until you answer", fr: "Il est caché en attendant ta réponse" });
     // Told at the first and when it is hidden; the owner's page always has them all.
     if (reports.length === 1 || reports.length === HIDING) await this.ask(id, true, reasons);
     else this.sql("UPDATE asked SET why = ? WHERE id = ?", JSON.stringify(reasons), id);
@@ -208,14 +217,14 @@ export class Store {
   async tell({ id, reported, why }) {
     const one = this.known(id);
     if (!one) return this.forget(id);
-    await this.discord(question({ title: one.panel.title, why: JSON.parse(why), reported: reported === 1, url: this.url(`${id}-${one.secret}`) }));
+    await this.discord(question({ title: one.panel.title, why: reasonsOf(why), reported: reported === 1, url: this.url(`${id}-${one.secret}`) }, this.lang));
     this.sql("UPDATE asked SET told = 1 WHERE id = ?", id);
   }
 
   /** A new address for the stop switches: the old one works until Discord has the new one. */
   async move() {
     const next = random(16);
-    await this.discord(address(this.url(next)));
+    await this.discord(address(this.url(next), this.lang));
     this.setting("owner", next);
   }
 
@@ -232,13 +241,26 @@ export class Store {
     if (one?.secret !== secret) return answer(404);
     const asked = this.sql("SELECT reported, why FROM asked WHERE id = ?", id)[0];
     const { panel, by, about, kind, status } = one;
-    return answer(200, { title: panel.title, panel, by, about, kind, status, why: asked ? JSON.parse(asked.why) : null, reported: asked?.reported === 1 });
+    return answer(200, { title: panel.title, panel, by, about, kind, status, why: asked ? reasonsOf(asked.why) : null, reported: asked?.reported === 1, lang: this.lang });
   }
 
   /** The owner's answer, which they can change later on the same page. */
-  decide({ id, secret, yes }) {
+  decide({ id, secret, what }) {
+    if (this.known(id)?.secret !== secret) return answer(404);
+    if (what === "yes" || what === "no") return this.settle(id, what === "yes");
+    return this.speak(what) ? answer(200) : answer(400);
+  }
+
+  speak(what) {
+    const lang = LANGUAGES.find((one) => what === `lang:${one}`);
+    if (lang) this.setting("lang", lang);
+    return lang !== undefined;
+  }
+
+  /** In the gallery, or out of it: a panel taken out is kept, to be put back. */
+  settle(id, yes) {
     const one = this.known(id);
-    if (one?.secret !== secret) return answer(404);
+    if (!one) return answer(404);
     if (this.ours.some((other) => other.id === id)) {
       if (yes) this.sql("DELETE FROM panels WHERE id = ?", id);
       else this.sql("INSERT OR REPLACE INTO panels (id, status) VALUES (?, 'gone')", id);
@@ -255,7 +277,14 @@ export class Store {
       const one = this.known(id);
       return one ? [{ id, secret: one.secret, title: one.panel.title, reported: reported === 1 }] : [];
     });
-    return answer(200, { ...this.flags, asked });
+    const times = Object.fromEntries(this.sql("SELECT id, times FROM added").map((one) => [one.id, one.times]));
+    const line = ({ id, secret, title, by }) => ({ id, secret, title, by, added: times[id] ?? 0 });
+    const ours = this.ours.map((one) => this.known(one.id));
+    const list = (...states) => [
+      ...this.sql(`SELECT id, secret, title, by FROM panels WHERE status IN (${states.map(() => "?").join()}) AND title IS NOT NULL ORDER BY at DESC LIMIT ?`, ...states, SHOWN).map(line),
+      ...ours.filter((one) => states.includes(one.status)).map((one) => line({ ...one, title: one.panel.title }))
+    ];
+    return answer(200, { ...this.flags, asked, online: list("online"), off: list("refused", "gone"), lang: this.lang });
   }
 
   async turn({ secret, what }) {
@@ -263,12 +292,15 @@ export class Store {
     if (what === "move") {
       try {
         await this.move();
-        return answer(200, { moved: true });
+        return answer(200, { moved: this.lang });
       } catch (problem) {
         console.error(`The address was not changed: ${problem instanceof Error ? problem.message : problem}`);
         return answer(502);
       }
     }
+    if (this.speak(what)) return answer(200);
+    const [, change, id] = /^(add|remove):([a-z0-9-]{3,40})$/.exec(what) ?? [];
+    if (id) return this.settle(id, change === "add");
     const [, name, state] = /^(sends|gallery)-(on|off)$/.exec(what) ?? [];
     if (!name) return answer(400);
     this.setting(name, state);
