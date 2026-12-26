@@ -87,6 +87,7 @@
   import { cardFlashes, motionMode, type CardFlash, type FlashTone } from "./motion";
   import { NO_HUD_WINDOWS, parseHudWindows, type HudWindowsState } from "./huds";
   import PhonePairing from "./PhonePairing.svelte";
+  import { restoredNotice, type RestoredNotice } from "./backup";
   import { damagedNotices, parseDamaged, type DamagedNotice } from "./damaged";
   import { isProblem, offlineDelay, statusChip } from "./topBar";
   import { parseShipProfile, type ShipProfileState } from "./profiles";
@@ -468,6 +469,9 @@
   let logStatus = "LOG INACTIVE";
   /** The settings files that were damaged when the app started; null once the player read it. */
   let damaged: DamagedNotice[] | null = [];
+  /** How the backup restored at this start ended; `restoredRead` once the player read it. */
+  let restored: RestoredNotice | null = null;
+  let restoredRead = false;
   // A detached window shows a single tab (from ?window=); the main window shows them all.
   const detachedView: Tab | null = parseDetachedView(location.search);
   const clientId = newClientId();
@@ -1249,6 +1253,8 @@
         if (differs(telemetrySchema, nextTelemetrySchema)) telemetrySchema = nextTelemetrySchema;
         const nextDamaged = damaged && damagedNotices(parseDamaged(message.damagedSettings));
         if (differs(damaged, nextDamaged)) damaged = nextDamaged;
+        const nextRestored = restoredRead ? null : restoredNotice(message.restored);
+        if (differs(restored, nextRestored)) restored = nextRestored;
         shipImagesEnabled = message.shipImages !== false;
         dashboardAutoSwitch = message.dashboardAutoSwitch !== false;
         if (cockpitAutoSaving === 0) cockpitAutoSwitch = message.cockpitAutoSwitch !== false;
@@ -2764,6 +2770,16 @@
     <section class="update-strip offline-strip" aria-live="polite">
       <strong>NO TELEMETRY · {statusText}</strong>
       {@render connectionFields()}
+    </section>
+  {/if}
+
+  {#if clientMode === "pc" && detachedView === null && restored}
+    <section class={["update-strip", "damaged-strip", restored.good ? "wanted-strip received" : "offline-strip"]} aria-live="polite">
+      <div>
+        <strong>{restored.good ? "✓" : "⚠"} {restored.title}</strong>
+        <small>{restored.detail}</small>
+      </div>
+      <button class="button" onclick={() => { restoredRead = true; restored = null; }}>OK</button>
     </section>
   {/if}
 

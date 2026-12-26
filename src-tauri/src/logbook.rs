@@ -404,6 +404,10 @@ impl Book {
                 return Self::default();
             }
         };
+        Self::from_data(&data)
+    }
+
+    fn from_data(data: &Value) -> Self {
         let sessions = data["sessions"].as_array().into_iter().flatten();
         let notes = data["notes"].as_object().into_iter().flatten();
         let balances = data["balances"].as_object().into_iter().flatten();
@@ -414,6 +418,11 @@ impl Book {
             balances: balances.filter_map(|(id, pair)| Some((id.clone(), (pair[0].as_i64()?, pair[1].as_i64()?)))).collect(),
             ..Self::default()
         }
+    }
+
+    fn data(&self) -> Value {
+        let sessions: Vec<_> = self.by_start().into_iter().map(|(_, entry)| entry).collect();
+        json!({"format": FORMAT, "version": 1, "sessions": sessions, "notes": self.notes, "balances": self.balances, "trades": self.marks})
     }
 
     /// What the player won or spent in this session; None when the app was not receiving the telemetry.
@@ -505,6 +514,24 @@ impl Book {
     }
 }
 
+/// A logbook with what only another one holds (a backup's): of a session both know, the better read, else this one's.
+pub fn merged(here: &Value, there: &Value) -> Value {
+    let (mut book, other) = (Book::from_data(here), Book::from_data(there));
+    let rank = |entry: &Value| (!is_live(entry), entry["reader"].as_u64());
+    for (id, entry) in other.sessions {
+        if book.sessions.get(&id).is_none_or(|known| rank(known) < rank(&entry)) {
+            book.sessions.insert(id, entry);
+        }
+    }
+    other.notes.into_iter().for_each(|(id, note)| _ = book.notes.entry(id).or_insert(note));
+    other.balances.into_iter().for_each(|(id, pair)| _ = book.balances.entry(id).or_insert(pair));
+    for (id, marks) in other.marks {
+        let kept = book.marks.entry(id).or_default();
+        marks.into_iter().for_each(|(at, mark)| _ = kept.entry(at).or_insert(mark));
+    }
+    book.data()
+}
+
 impl Logbook {
     pub fn load(path: PathBuf, changed: Arc<Notify>) -> Self {
         Self { book: Mutex::new(Book::load(&path)), path, closed: Mutex::new(false), changed }
@@ -538,8 +565,7 @@ impl Logbook {
         let text = {
             let mut book = self.book();
             book.changed = false;
-            let sessions: Vec<_> = book.by_start().into_iter().map(|(_, entry)| entry).collect();
-            json!({"format": FORMAT, "version": 1, "sessions": sessions, "notes": book.notes, "balances": book.balances, "trades": book.marks}).to_string()
+            book.data().to_string()
         };
         settings::write_bytes(&self.path, text.as_bytes()).inspect_err(|_| self.book().changed = true)
     }

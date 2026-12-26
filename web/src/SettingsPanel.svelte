@@ -9,6 +9,7 @@
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import { APP_THEMES, type AppTheme } from "./appThemes";
   import type { TradeStatus } from "./trade";
+  import BackupSetting from "./BackupSetting.svelte";
   import { updateStatusText, type UpdateState } from "./updates";
   import { telemetrySchemaText, type TelemetrySchemaState } from "./telemetrySchema";
   import { DASHBOARD_STYLES, type DashboardStyleId } from "./dashboardStyle";
@@ -823,6 +824,8 @@
             </div>
             <button class="button" onclick={onwelcome}>SHOW WELCOME SCREEN</button>
           </div>
+
+          <BackupSetting blocked={updateBlocked} />
 
           <div class="setting">
             <div class="setting-text">

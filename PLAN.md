@@ -186,6 +186,8 @@ work, no new default over a layout the player saved.
 - [x] Lighter HUDs (2026-12-26): one page process for all the windows. With 4 HUDs, live at 20 frames/s with a made-up game:
       405 → 274 MB (private working set, app and WebView2), same CPU. A HUD may pause once, about 0.2 s, when a big tab opens for
       the first time. To see: in the real game.
+- [x] BACKUP (2026-12-26): every setting in one file, and its return (`backup.rs`, SETTINGS → HELP). Tried with the real buttons and a
+      made-up game, restart included. To see: with the player's own settings. For its release: README, WHAT'S NEW.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

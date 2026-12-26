@@ -11,7 +11,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: "ship-images", label: "SHIP IMAGES", hint: "FleetYards pictures and cache" },
   { id: "stream-deck", label: "STREAM DECK", hint: "Cockpit buttons on an Elgato Stream Deck" },
   { id: "updates", label: "UPDATES", hint: "Version and new releases" },
-  { id: "help", label: "HELP", hint: "Welcome, tips, feedback, support" }
+  { id: "help", label: "HELP", hint: "Backup, tips, feedback, support" }
 ];
 
 /** The category before or after `current` (↑ / ↓ in the list), wrapping at both ends. */

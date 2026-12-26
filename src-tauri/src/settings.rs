@@ -76,7 +76,7 @@ pub fn read(path: &Path) -> Result<Option<Value>, String> {
 }
 
 /// Another program may hold the file for a moment, an antivirus or a backup as Windows starts: it is asked for again.
-fn read_bytes(path: &Path) -> io::Result<Vec<u8>> {
+pub fn read_bytes(path: &Path) -> io::Result<Vec<u8>> {
     let held = |error: &io::Error| {
         matches!(error.raw_os_error().map(|code| code as u32), Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION))
     };

@@ -84,6 +84,7 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `quantum.rs` | | what the flown ship's quantum drive burns for each Gm, measured on its jumps |
 | `stream_deck.rs` | | the Stream Deck plugin (`stream-deck/`): a port of its own, a token, presses and values |
 | `stream_card.rs` | | the STREAM CARD for OBS: a fixed port of its own, off by default, only the values it shows |
+| `backup.rs` | | BACKUP and RESTORE of every setting in one zip, put in place at the next start |
 | `autostart.rs` | | START WITH WINDOWS: the entry in Windows' own list |
 | `one_copy.rs` | | one copy of the app at a time for each settings folder |
 

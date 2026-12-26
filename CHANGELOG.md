@@ -10,6 +10,9 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   Off until you turn it on, and quiet when you only fly past, mine or salvage.
 - **Your settings survive a power cut.** The app keeps a copy of its settings files at each start, puts it back when one is
   damaged, and tells you.
+- **BACKUP: everything you set up, in one file.** Cockpit, dashboards, HUDs, alerts, voice lines, pictures, LOGBOOK and choices, in
+  **⚙ SETTINGS → HELP**. Restore it after a mistake or on a new PC: you see what is in it first, and the settings it replaces are
+  kept. The passphrase, your phones, the Stream Deck's key and your party are never in it.
 - **HUDs take less memory:** with four of them, the app uses about 275 MB instead of 405. And if the app's pages ever crash,
   they come back by themselves.
 - **"NO NEW VALUES FROM THE GAME"** when the game goes quiet: the last values are dimmed instead of looking live.

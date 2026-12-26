@@ -4,6 +4,7 @@
 mod actions;
 mod app_log;
 mod autostart;
+mod backup;
 mod clipboard;
 mod cockpit;
 mod controls;
@@ -49,7 +50,7 @@ mod updates;
 mod windows;
 mod worlds;
 
-use std::{path::PathBuf, thread};
+use std::{path::PathBuf, sync::atomic::Ordering, thread};
 
 use app_log::say;
 use tauri::{Manager, RunEvent, WindowEvent};
@@ -118,6 +119,14 @@ fn main() {
     }
 }
 
+/// After RESTORE: the new copy waits for this one to end (one_copy.rs).
+fn start_again() {
+    let arguments: Vec<_> = std::env::args().skip(1).collect();
+    if let Err(problem) = std::env::current_exe().and_then(|exe| updates::launch(&exe, &arguments)) {
+        say!("The app could not start again by itself: {problem}");
+    }
+}
+
 fn run(folder: PathBuf, first: one_copy::FirstCopy) -> Result<(), String> {
     tauri::webview_version().map_err(|_| NO_WEBVIEW)?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -162,6 +171,9 @@ fn run(folder: PathBuf, first: one_copy::FirstCopy) -> Result<(), String> {
                         }
                         server.keys.close();
                         server.logbook.close();
+                        if server.start_again.load(Ordering::Relaxed) {
+                            start_again();
+                        }
                         app.exit(0);
                     });
                 }

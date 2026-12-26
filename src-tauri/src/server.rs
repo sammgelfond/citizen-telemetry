@@ -32,7 +32,7 @@ use tokio::{
 use crate::{
     actions, app_log,
     app_log::say,
-    cockpit, diagnostics, feedback,
+    backup, cockpit, diagnostics, feedback,
     frame::Values,
     game, game_log,
     game_tables::{self, GameTables, Tables},
@@ -118,6 +118,8 @@ pub struct Live {
     player: Option<String>,
     /// The settings files damaged since the last start (settings::check).
     damaged: Vec<Value>,
+    /// What became of the backup restored at this start (backup::apply); null without one.
+    restored: Value,
     connection: Option<JoinHandle<()>>,
     /// Counts connections: news of an older one is dropped.
     connection_number: u64,
@@ -152,6 +154,8 @@ pub struct App {
     pub updates: Arc<Updates>,
     /// The player picked another game folder: Game.log is looked for again.
     pub game_moved: AtomicBool,
+    /// Once closed, the app starts again: a backup waits to be restored.
+    pub start_again: AtomicBool,
 }
 
 pub type Shared = Arc<App>;
@@ -228,6 +232,7 @@ impl Live {
             "shipImages": ship_images,
             "shipImagesCleared": images_cleared,
             "damagedSettings": self.damaged,
+            "restored": self.restored,
             "windowsAvailable": windows["available"],
             "detachedTabs": windows["tabs"],
             "fullscreenWindows": windows["fullscreen"],
@@ -807,7 +812,8 @@ pub fn foreign(method: &Method, headers: &HeaderMap) -> Refused {
         return Some((StatusCode::FORBIDDEN, "Cross-origin requests are not allowed."));
     }
     let kind = text(header::CONTENT_TYPE).and_then(|kind| kind.split(';').next()).map(str::trim);
-    if *method == Method::POST && kind != Some("application/json") {
+    // Neither can be sent by another site's form: its browser asks first.
+    if *method == Method::POST && !matches!(kind, Some("application/json" | "application/zip")) {
         return Some((StatusCode::UNSUPPORTED_MEDIA_TYPE, "Expected a JSON request body."));
     }
     None
@@ -1002,6 +1008,7 @@ pub fn router(app: Shared) -> Router {
         .merge(ship_images::routes())
         .merge(phone::pc_routes())
         .merge(diagnostics::routes())
+        .merge(backup::routes())
         .merge(feedback::routes())
         .merge(party::routes())
         .merge(worlds::routes())
@@ -1020,6 +1027,7 @@ pub fn router(app: Shared) -> Router {
 pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
     let changed = Arc::new(Notify::new());
     // First: the rest reads the files.
+    let restored = backup::apply(&folder);
     let mut damaged = settings::check(&folder);
     let (huds, all) = huds::load(&folder);
     if !all {
@@ -1048,6 +1056,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
             injuries_cleared: Cleared::new(),
             player: None,
             damaged,
+            restored,
             connection: None,
             connection_number: 0,
             revisions: HashMap::new(),
@@ -1065,6 +1074,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         stream_card: StreamCard::load(&folder, changed.clone()),
         updates: Arc::new(Updates::load(&folder, changed.clone())),
         game_moved: AtomicBool::new(false),
+        start_again: AtomicBool::new(false),
         changed,
         state: watch::Sender::new("".into()),
         keys: Arc::new(keys),

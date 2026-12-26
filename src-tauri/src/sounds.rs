@@ -185,7 +185,7 @@ fn voices_folder(folder: &Path) -> PathBuf {
 }
 
 /// Lower-case letters, digits and dashes: it can never point outside the folder.
-fn valid_line(name: &str) -> bool {
+pub fn valid_line(name: &str) -> bool {
     (1..=64).contains(&name.len()) && !name.starts_with('-') && name.bytes().all(|byte| plain(byte) || byte == b'-')
 }
 

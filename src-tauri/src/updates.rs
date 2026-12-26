@@ -272,7 +272,7 @@ fn wait_for_exit(pid: u32) -> bool {
 }
 
 /// Starts the app on its own, with none of this process's handles: it opens its own log.
-fn launch(exe: &Path, arguments: &[String]) -> io::Result<()> {
+pub fn launch(exe: &Path, arguments: &[String]) -> io::Result<()> {
     let mut command = Command::new(exe);
     command.args(arguments).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     command.current_dir(exe.parent().unwrap_or(Path::new("."))).creation_flags(DETACHED).spawn().map(drop)
