@@ -14,6 +14,7 @@ import {
   myVoiceName,
   parseSoundProfileData,
   parseSoundProfileFile,
+  refusedText,
   soundName,
   VOICE_LINES,
   VOICE_SPEAKERS,
@@ -296,17 +297,45 @@ test("a rule speaks a known line or plays a file, never both", () => {
   const rule = { id: "custom-shields", custom: true, label: "Shields", sourceType: "pilot_death", enabled: true, voice };
   const parsed = parseSoundProfileData({ format: "citizen-telemetry-sound-profile", version: 1, name: "Voices", alerts: [rule] });
   assert.deepEqual(parsed.alerts[0].voice, voice);
-  assert.throws(() =>
-    parseSoundProfileData({
-      format: "citizen-telemetry-sound-profile",
-      version: 1,
-      name: "Both",
-      alerts: [{ ...rule, fileName: "a.wav", audio: { type: "audio/wav", base64: "AAAA" } }]
-    })
-  );
-  assert.throws(() =>
-    parseSoundProfileData({ format: "citizen-telemetry-sound-profile", version: 1, name: "Bad", alerts: [{ ...rule, voice: { ...voice, speaker: "x" } }] })
-  );
+  for (const bad of [{ ...rule, fileName: "a.wav", audio: { type: "audio/wav", base64: "AAAA" } }, { ...rule, voice: { ...voice, speaker: "x" } }]) {
+    const { alerts, refused } = parseSoundProfileData({ format: "citizen-telemetry-sound-profile", version: 1, name: "Bad", alerts: [bad] });
+    assert.deepEqual([alerts, refused], [[], [bad]]);
+  }
+});
+
+test("an alert this version cannot use leaves the others alone, and stays in the file", async () => {
+  const rule = (id, more = {}) => ({ id: `custom-${id}`, custom: true, label: id, sourceType: "pilot_death", enabled: true, ...more });
+  const newer = rule("newer", { sourceType: "warp_core_breach", since: "9.0.0" });
+  const damaged = rule("damaged", { fileName: "a.wav", audio: { type: "audio/wav", base64: "%" } });
+  const file = (alerts) => ({ format: "citizen-telemetry-sound-profile", version: 1, name: "Current alerts", alerts });
+  const read = parseSoundProfileData(file([rule("a"), newer, damaged, rule("b"), rule("a", { label: "again" }), null, 3]));
+  assert.deepEqual(read.alerts, [rule("a"), rule("b")]);
+  assert.deepEqual(read.refused, [newer, damaged]);
+
+  // One more alert is added, then saved: nothing of the file is lost.
+  const saved = await createSoundProfileData("Current alerts", [...read.alerts, rule("c")], read.refused);
+  assert.deepEqual(saved.alerts, [rule("a"), rule("b"), rule("c"), newer, damaged]);
+  assert.deepEqual(parseSoundProfileData(saved).refused, read.refused);
+  assert.equal(refusedText(0), "");
+  assert.match(refusedText(2), /2 MORE/);
+  for (const bad of [null, [], {}, { ...file([]), version: 2 }, { ...file([]), alerts: {} }]) {
+    assert.throws(() => parseSoundProfileData(bad));
+  }
+});
+
+test("a number the game never set is no reading: no altitude alert for reaching space", () => {
+  const altitude = "vehicle.state.flight.instruments.altitude";
+  const at = (value) => ({ [altitude]: value });
+  const space = at(3.4028234663852886e38);
+  const rule = (operator, more = {}) => ({ id: `custom-${operator}`, custom: true, label: operator, sourceType: "field", fieldPath: altitude, valueKind: "number", operator, threshold: 5000, enabled: true, repeat: true, ...more });
+  const above = rule("above");
+  assert.deepEqual(detectSoundAlerts(at(4000), at(6000), [above]), ["custom-above"]);
+  assert.deepEqual(detectSoundAlerts(at(4000), space, [above]), []);
+  assert.equal(isSoundAlertConditionActive(space, above), false);
+  assert.deepEqual(detectSoundAlerts(at(6000), space, [rule("changes")]), []);
+  // The ground comes in reach at once, already closer than the level: that one must sound.
+  assert.deepEqual(detectSoundAlerts(space, at(300), [rule("below")]), ["custom-below"]);
+  assert.deepEqual(detectSoundAlerts(space, at(6000), [above, rule("below")]), []);
 });
 
 test("a rule can speak one of the player's own lines", () => {
@@ -323,4 +352,14 @@ test("a rule can speak one of the player's own lines", () => {
   assert.ok(isMyVoiceLines([{ id: "a-1", text: "A", voice: "" }]));
   assert.ok(!isMyVoiceLines([{ id: "../a", text: "A", voice: "" }]));
   assert.ok(!isMyVoiceLines({ lines: [] }));
+});
+
+test("the thrusters' light is no alarm in a quantum jump", () => {
+  const light = "vehicle.state.annunciators.";
+  const [good, major] = ["ANNUNCIATOR_STATE_NOMINAL", "ANNUNCIATOR_STATE_MAJOR_FLASHING"];
+  const jump = { "vehicle.state.quantum_travel.state": "QUANTUM_TRAVEL_STATE_TRAVELING" };
+  const heard = (code, more) => detectSoundAlerts({ [`${light}${code}`]: good }, { [`${light}${code}`]: major, ...more });
+  assert.deepEqual(heard("thr", jump), []);
+  assert.deepEqual(heard("thr", {}), ["major_system_alert"]);
+  assert.deepEqual(heard("cool", jump), ["major_system_alert"]);
 });

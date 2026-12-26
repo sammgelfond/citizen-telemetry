@@ -1,10 +1,11 @@
 //! The game's telemetry stream (gRPC): one task per connection, its news sent to the server's state.
 
-use std::{future::Future, time::Duration};
+use std::{future::Future, pin::pin, time::Duration};
 
 use http::uri::PathAndQuery;
 use prost::Message;
 use prost_reflect::{DynamicMessage, MessageDescriptor};
+use tokio::time::timeout;
 use tonic::{
     Code, Request, Status,
     client::Grpc,
@@ -20,6 +21,8 @@ use crate::{
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const CONNECT_RETRY: Duration = Duration::from_millis(250);
+/// The game sends about 20 frames a second, whether anything changes or not: this long without one, it is stuck.
+const QUIET_AFTER: Duration = Duration::from_secs(5);
 
 pub enum News {
     Connected,
@@ -27,6 +30,8 @@ pub enum News {
     /// The player's name in the game, when it is another one.
     Player(Option<String>),
     Frame(Values),
+    /// No frame for a while, the connection still open: the values shown are old.
+    Quiet,
     Finished(End),
 }
 
@@ -142,7 +147,7 @@ pub fn is_address(address: &str) -> bool {
 
 /// Whether something listens there: one light try, nothing sent.
 pub async fn answers(address: &str) -> bool {
-    let connected = tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(address)).await;
+    let connected = timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(address)).await;
     connected.is_ok_and(|stream| stream.is_ok())
 }
 
@@ -157,7 +162,7 @@ async fn open(address: &str) -> Result<Channel, String> {
             tokio::time::sleep(CONNECT_RETRY).await;
         }
     };
-    tokio::time::timeout(CONNECT_TIMEOUT, attempts)
+    timeout(CONNECT_TIMEOUT, attempts)
         .await
         .map_err(|_| format!("No gRPC server responded at {address} (connection timed out)."))
 }
@@ -209,6 +214,21 @@ where
     send(News::Finished(end)).await;
 }
 
+/// The next frame. One that is late is said once, and waited for all the same: after a long loading, the game goes on
+/// with the same stream.
+async fn watched<T, F, S>(next: impl Future<Output = T>, late: Duration, send: &F) -> T
+where
+    F: Fn(News) -> S,
+    S: Future<Output = ()>,
+{
+    let mut next = pin!(next);
+    if let Ok(frame) = timeout(late, &mut next).await {
+        return frame;
+    }
+    send(News::Quiet).await;
+    next.await
+}
+
 /// Adds the passphrase to a request to the game.
 pub fn authorize<T>(request: &mut Request<T>, passphrase: Option<String>) -> Result<(), Status> {
     if let Some(passphrase) = passphrase {
@@ -239,7 +259,7 @@ where
     authorize(&mut request, passphrase)?;
     let mut frames = client.server_streaming(request, path, DynamicCodec(schema.message)).await?.into_inner();
     let mut player = None;
-    while let Some(frame) = frames.message().await? {
+    while let Some(frame) = watched(frames.message(), QUIET_AFTER, send).await? {
         *streamed = true;
         let name = player_name(&frame);
         if name.is_some() && name != player {
@@ -269,6 +289,22 @@ mod tests {
         assert_eq!(read("Too many wrong telemetry passphrases. Retry after one second.", true), Some(Refusal::TooMany));
         assert_eq!(read("Client disconnected: the passphrase changed (id=3)", true), Some(Refusal::Changed));
         assert_eq!(Refusal::read(&Status::unavailable("Socket closed"), true), None);
+    }
+
+    #[tokio::test]
+    async fn a_late_frame_is_said_once_and_still_comes() {
+        let said = std::cell::Cell::new(0);
+        let send = |news: News| {
+            said.set(said.get() + u32::from(matches!(news, News::Quiet)));
+            std::future::ready(())
+        };
+        let frame = async |ms: u64| {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+            ms
+        };
+        let late = Duration::from_millis(60);
+        assert_eq!((watched(frame(1), late, &send).await, said.get()), (1, 0));
+        assert_eq!((watched(frame(200), late, &send).await, said.get()), (200, 1));
     }
 
     #[tokio::test]

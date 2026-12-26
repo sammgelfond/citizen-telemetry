@@ -4,7 +4,7 @@ import { SYSTEM_INDICATORS } from "./cards.ts";
 import { shieldsProblem, type Problem } from "./cardProblems.ts";
 import { num } from "./instruments.ts";
 import { inShip } from "./streamCard.ts";
-import { annunciatorTone, deploymentPhase, shieldFaces, shieldQuadrants } from "./visuals.ts";
+import { annunciatorTone, deploymentPhase, shieldFaces, shieldQuadrants, shipLight } from "./visuals.ts";
 
 type Values = Readonly<Record<string, unknown>>;
 
@@ -26,7 +26,7 @@ const alarm = (values: Values, code: string): boolean => {
 
 /** Ship systems with a serious alert, by name. A missile, a hit or something close is not a failure. */
 export function faults(values: Values): string[] {
-  return SYSTEM_INDICATORS.filter(({ code, path }) => !["PROX", "HIT", "MISL"].includes(code) && annunciatorTone(values[path]) === "critical").map(({ label }) => label);
+  return SYSTEM_INDICATORS.filter(({ code, path }) => !["PROX", "HIT", "MISL"].includes(code) && annunciatorTone(shipLight(values, path)) === "critical").map(({ label }) => label);
 }
 
 /** Why it is a fight, or null. */

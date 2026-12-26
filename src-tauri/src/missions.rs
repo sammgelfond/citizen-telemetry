@@ -24,8 +24,12 @@ const MAX_ENDED: usize = 5;
 const MAX_OBJECTIVES: usize = 6;
 /// A notification text spread over more lines than this is given up.
 const MAX_NOTIFICATION_LINES: usize = 12;
+/// The state of a mission the game dropped without a word (see `MissionTracker::enter_universe`).
+const DROPPED: &str = "interrupted";
 const NOTIFICATION_START: &str = "<SHUDEvent_OnNotification> Added notification \"";
 const TRACKED_CONTRACT: &str = "actor.state.tracked_contract.details.";
+/// There for as long as the player tracks a contract.
+const TRACKED_REVISION: &str = "actor.state.tracked_contract.revision";
 
 /// `GUID` in a pattern stands for a mission id.
 macro_rules! patterns {
@@ -96,7 +100,7 @@ pub struct Mission {
     pub organization: Option<String>,
     /// The planet or moon of its last marker, as the game's files name it ("nyx1", "stanton2c"). None in space.
     world: Option<String>,
-    /// "active", or how it ended.
+    /// "active", or how it ended. "interrupted": gone, the game never said how.
     pub state: &'static str,
     pub accepted_at: Option<String>,
     pub ended_at: Option<String>,
@@ -286,7 +290,19 @@ impl MissionTracker {
             self.missions.push(Mission::new(id));
             self.missions.len() - 1
         });
-        &mut self.missions[index]
+        let mission = &mut self.missions[index];
+        if mission.state == DROPPED {
+            mission.state = "active"; // the game speaks of it again
+        }
+        mission
+    }
+
+    /// The player enters the universe, maybe again after the menu: the game tells once more the missions they still
+    /// have, and nothing of those it dropped.
+    fn enter_universe(&mut self) {
+        for mission in self.missions.iter_mut().filter(|mission| mission.active()) {
+            mission.state = DROPPED;
+        }
     }
 
     fn objective(&mut self, mission: &str, id: &str) -> &mut Objective {
@@ -331,6 +347,10 @@ impl MissionTracker {
             if let Some(found) = ACTIVE_OBJECTIVE.captures(body) {
                 // This line has no mission id: only objectives already seen are updated.
                 let Some(mission) = self.owners.get(&found["objective"]).cloned() else { return };
+                // The game may still write some while it leaves the universe: no sign that the player has it.
+                if self.find(&mission).is_some_and(|mission| mission.state == DROPPED) {
+                    return;
+                }
                 let objective = self.objective(&mission, &found["objective"]);
                 objective.hidden = &found["hidden"] == "1" || found["flags"].split('|').any(|flag| flag == "Hidden");
                 if objective.text.is_none() {
@@ -398,6 +418,8 @@ impl MissionTracker {
             }
         } else if body.contains("<MED BED HEAL>") {
             self.injuries.surgery(body);
+        } else if body.contains("<Join PU>") {
+            self.enter_universe();
         } else if body.contains("<SystemQuit>") {
             self.closed = true;
         }
@@ -468,10 +490,10 @@ impl MissionTracker {
         self.missions.iter().any(|mission| mission.definition_id.is_some())
     }
 
-    /// {trackedId, missions}: the active ones, then the last ended.
+    /// {trackedId, missions}: the active ones, then the last ended. Not those dropped: how they ended is unknown.
     pub fn snapshot(&self, briefs: Option<&Briefs>) -> (Option<&str>, Vec<Value>) {
         let tracked = self.tracked.as_deref().filter(|id| self.find(id).is_some_and(Mission::active));
-        let mut ended: Vec<_> = self.missions.iter().enumerate().filter(|(_, mission)| !mission.active()).collect();
+        let mut ended: Vec<_> = self.missions.iter().enumerate().filter(|(_, mission)| !mission.active() && mission.state != DROPPED).collect();
         ended.sort_by_key(|(index, mission)| Reverse((mission.ended_at.as_deref().unwrap_or_default(), *index)));
         let ended = ended.into_iter().take(MAX_ENDED).map(|(_, mission)| mission);
         let missions = self.missions.iter().filter(|mission| mission.active()).chain(ended);
@@ -505,6 +527,18 @@ fn count(value: Option<&Value>) -> Option<u64> {
     match value? {
         Value::String(text) => text.trim().parse().ok().filter(|_| !text.trim().starts_with('+')),
         value => value.as_u64(),
+    }
+}
+
+/// The game sends the tracked contract's details once, each time they change, then only their number: the last ones
+/// received hold until the next, or until nothing is tracked.
+pub fn keep_tracked_contract(before: &Values, values: &mut Values) {
+    let details = |values: &Values| -> Vec<(String, Value)> {
+        let found = values.iter().filter(|(path, _)| path.starts_with(TRACKED_CONTRACT));
+        found.map(|(path, value)| (path.clone(), value.clone())).collect()
+    };
+    if values.contains_key(TRACKED_REVISION) && details(values).is_empty() {
+        values.extend(details(before));
     }
 }
 
@@ -600,6 +634,59 @@ mod tests {
             assert_eq!(injuries::view(&tracker.injuries.snapshot(), &HashMap::new()), case["injuries"], "{}", case["name"]);
             assert_eq!(tracker.closed, case["closed"], "{}", case["name"]);
         }
+    }
+
+    #[test]
+    fn a_mission_the_game_does_not_tell_again_is_gone() {
+        const ID: &str = "11111111-2222-3333-4444-555555555555";
+        const OBJECTIVE: &str = "aaaaaaaa-2222-3333-4444-555555555555";
+        let line = |body: &str| format!("<2030-01-01T10:00:00.000Z> [Notice] {body}");
+        let join = line("<Join PU> address[made-up] port[1] shard[made_up_010]");
+        let told = line(&format!(
+            "<SHUDEvent_OnNotification> Added notification \"Contract Accepted:  Made-up Patrol: \" [1] to queue. New queue size: 1, \
+             MissionId: [{ID}], ObjectiveId: [] [Missions]"
+        ));
+        let marker = line(&format!("<CObjectiveMarkerComponent::AddToPlayerDataBank> Marker_1 - missionId[{ID}], objectiveId[{OBJECTIVE}]"));
+        let step = line(&format!(
+            "<ObjectiveUpserted> Received push message for: mission_id {ID} - objective_id {OBJECTIVE} - \
+             state MISSION_OBJECTIVE_STATE_INPROGRESS - created 1 - flags=ShowInLog|"
+        ));
+        let late = line(&format!(
+            "<CMissionLogEntry::UpdateActiveObjective> Objective updated id={OBJECTIVE}, flags=ShowInLog|, hidden=0, hiddenInUI=0, \
+             markerHidden=0, uiDisplay[Priority=1][Text=Go there] [Team_MissionFeatures]"
+        ));
+        let end = line(&format!("<EndMission> Ending mission. MissionId[{ID}] CompletionType[Complete] Reason[Mission Ended]"));
+        let mut tracker = MissionTracker::default();
+        let mut after = |lines: &[&String]| {
+            lines.iter().for_each(|line| tracker.feed(line));
+            let (tracked, missions) = tracker.snapshot(None);
+            (tracked.is_some(), missions.iter().map(|mission| mission["state"].as_str().unwrap().to_owned()).collect::<Vec<_>>())
+        };
+        assert_eq!(after(&[&join, &told, &marker, &step]), (true, vec!["active".into()]));
+        assert_eq!(after(&[&join]), (false, vec![]), "back from the menu");
+        assert_eq!(after(&[&late]), (false, vec![]), "a late line does not bring it back");
+        assert_eq!(after(&[&told]), (true, vec!["active".into()]), "the player still had it");
+        assert_eq!(after(&[&end, &join]), (false, vec!["completed".into()]), "one that ended stays so");
+    }
+
+    #[test]
+    fn the_tracked_contract_holds_between_two_changes() {
+        let title = format!("{TRACKED_CONTRACT}title");
+        let frame = |values: Value| values.as_object().unwrap().clone();
+        let mut shown = Values::new();
+        // The title seen after each frame.
+        let mut follow = |values: Value| {
+            let mut values = frame(values);
+            keep_tracked_contract(&shown, &mut values);
+            shown = values;
+            shown.get(&title).cloned()
+        };
+        assert_eq!(follow(json!({TRACKED_REVISION: 1, &title: "Made-up Patrol"})), Some("Made-up Patrol".into()));
+        assert_eq!(follow(json!({TRACKED_REVISION: 1})), Some("Made-up Patrol".into()));
+        assert_eq!(follow(json!({TRACKED_REVISION: 2})), Some("Made-up Patrol".into()), "the new ones come shortly after");
+        assert_eq!(follow(json!({TRACKED_REVISION: 2, &title: "Made-up Delivery"})), Some("Made-up Delivery".into()));
+        assert_eq!(follow(json!({"actor.state.crime_stat": 0})), None, "nothing is tracked any more");
+        assert_eq!(follow(json!({TRACKED_REVISION: 3})), None);
     }
 
     #[test]

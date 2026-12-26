@@ -91,7 +91,10 @@ def logs() -> list[dict]:
     for price in ("0.005000", "2.675000", "1234567.891", "99999999999.5"):
         cases.append(log(f"price {price}", [line.replace("750.000000", price).replace("12345.500000", price) for line in SESSION]))
     for n in range(40):
-        cases.append(log(f"random {n}", [line for second in range(random.choice([5, 20, 59])) for line in any_lines(second)]))
+        lines = [line for second in range(random.choice([5, 20, 59])) for line in any_lines(second)]
+        # The Rust version drops the missions going on when the player enters the universe again (its own test, in
+        # missions.rs), the Python app does not: here they enter it before any mission.
+        cases.append(log(f"random {n}", sorted(lines, key=lambda line: "<Join PU>" not in line)))
     return cases
 
 

@@ -7,6 +7,7 @@
     isSoundAlertConditionActive,
     loadSoundAlerts,
     parseSoundProfileData,
+    refusedText,
     removeSoundAlert,
     replaceSoundAlerts,
     saveSoundAlert,
@@ -85,6 +86,7 @@
   import { cardFlashes, motionMode, type CardFlash, type FlashTone } from "./motion";
   import { NO_HUD_WINDOWS, parseHudWindows, type HudWindowsState } from "./huds";
   import PhonePairing from "./PhonePairing.svelte";
+  import { damagedNotices, parseDamaged, type DamagedNotice } from "./damaged";
   import { isProblem, offlineDelay, statusChip } from "./topBar";
   import { parseShipProfile, type ShipProfileState } from "./profiles";
   import { parseRunningMacro, type RunningMacro } from "./cockpit";
@@ -463,6 +465,8 @@
   let offline = false;
   let offlineTimer: number | undefined;
   let logStatus = "LOG INACTIVE";
+  /** The settings files that were damaged when the app started; null once the player read it. */
+  let damaged: DamagedNotice[] | null = [];
   // A detached window shows a single tab (from ?window=); the main window shows them all.
   const detachedView: Tab | null = parseDetachedView(location.search);
   const clientId = newClientId();
@@ -555,7 +559,12 @@
   let updateError = "";
   let windowError = "";
   let savedSounds: Record<SoundAlertId, StoredSoundAlert> = {};
+  /** Alerts of the file that this version cannot use: they go back in it at each save. */
+  let refusedSounds: object[] = [];
   let soundsReady = false;
+  /** The file could not be read at all: the page only says so, and nothing is saved over it. */
+  let soundsUnread = false;
+  const SOUNDS_RETRY = 10_000;
   let soundSyncTimer: number | undefined;
   let soundSync: Promise<void> = Promise.resolve();
   let soundStatus = "LOADING SAVED ALERTS…";
@@ -838,7 +847,11 @@
     showFuel(kind);
     activeTab = "trade";
   }
-  $: watchConnection(statusTone === "good", socketConnected && !connectionActive && !waitingForGame);
+  /** The values shown are the last ones received: the game sends nothing more, or the app is cut from it. */
+  $: oldValues = statusTone !== "good" && frameCount > 0;
+  $: document.documentElement.toggleAttribute("data-old-values", oldValues);
+  // A game that is only stuck (a long loading) goes on by itself: the page does not move for it.
+  $: watchConnection(statusTone === "good" || (oldValues && connectionActive), socketConnected && !connectionActive && !waitingForGame);
   $: usesSounds = !isPhone && (!detachedView || detachedView === "alerts");
   $: shownTabDetached = !detachedView && !isPhone && detachedTabs.includes(activeTab);
   $: activeTabDirty =
@@ -1180,7 +1193,7 @@
         }
         // ANIMATIONS: the cards power up when values start arriving (again).
         const frameArrived = nextStatusTone === "good" && nextFrameCount > frameCount;
-        if (nextStatusTone !== "good") streamLive = false;
+        if (nextStatusTone !== "good" && message.connectionActive !== true) streamLive = false;
         else if (frameArrived && !streamLive) {
           streamLive = true;
           startPowerUp();
@@ -1226,6 +1239,8 @@
         if (differs(here, nextHere)) here = nextHere;
         const nextTelemetrySchema = parseTelemetrySchema(message.telemetrySchema);
         if (differs(telemetrySchema, nextTelemetrySchema)) telemetrySchema = nextTelemetrySchema;
+        const nextDamaged = damaged && damagedNotices(parseDamaged(message.damagedSettings));
+        if (differs(damaged, nextDamaged)) damaged = nextDamaged;
         shipImagesEnabled = message.shipImages !== false;
         dashboardAutoSwitch = message.dashboardAutoSwitch !== false;
         if (cockpitAutoSaving === 0) cockpitAutoSwitch = message.cockpitAutoSwitch !== false;
@@ -1312,37 +1327,34 @@
    */
   async function loadSavedSounds(): Promise<void> {
     let sounds: StoredSoundAlert[];
-    let serverError: unknown = null;
+    let refused: object[] = [];
     try {
       const response = await fetch("/api/sound-alerts");
       if (!response.ok) throw new Error(await responseErrorMessage(response));
       const payload = (await response.json()) as { profile?: unknown };
       if (payload.profile) {
-        sounds = parseSoundProfileData(payload.profile).alerts;
+        ({ alerts: sounds, refused } = parseSoundProfileData(payload.profile));
         await replaceSoundAlerts(sounds);
       } else {
         sounds = await loadSoundAlerts();
         if (sounds.length) queueSoundSync();
       }
     } catch (error) {
-      serverError = error;
-      try {
-        sounds = await loadSoundAlerts();
-      } catch (storageError) {
-        setSoundStatus(`SOUND STORAGE ERROR · ${String(storageError)}`, true);
-        return;
-      }
+      soundsReady = false;
+      soundsUnread = true;
+      setSoundStatus(`COULD NOT LOAD SAVED ALERTS · ${String(error instanceof Error ? error.message : error)}`, true);
+      window.setTimeout(() => void loadSavedSounds(), SOUNDS_RETRY);
+      return;
     }
     const next: Record<SoundAlertId, StoredSoundAlert> = {};
     for (const sound of sounds) next[sound.id] = sound;
     savedSounds = next;
+    refusedSounds = refused;
     soundsReady = true;
-    if (serverError) {
-      setSoundStatus(`COULD NOT LOAD SAVED ALERTS · ${String(serverError)}`, true);
-      return;
-    }
+    soundsUnread = false;
     const soundCount = sounds.filter(hasSound).length;
-    setSoundStatus(soundCount ? `${soundCount} ${soundCount === 1 ? "ALERT" : "ALERTS"} LOADED` : "");
+    const loaded = soundCount || refused.length ? `${soundCount} ${soundCount === 1 ? "ALERT" : "ALERTS"} LOADED` : "";
+    setSoundStatus(loaded + refusedText(refused.length), refused.length > 0);
   }
 
   function queueSoundSync(): void {
@@ -1357,7 +1369,7 @@
     // Never overwrite the saved file before it has been loaded.
     if (!soundsReady) return;
     try {
-      const profile = await createSoundProfileData("Current alerts", Object.values(savedSounds));
+      const profile = await createSoundProfileData("Current alerts", Object.values(savedSounds), refusedSounds);
       const response = await fetch("/api/sound-alerts", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Client-Id": clientId },
@@ -1440,7 +1452,7 @@
     try {
       if (newName === undefined && !window.confirm(`Update the saved profile "${name}"?`)) return;
       savingSoundProfile = true;
-      const profile = await createSoundProfileData(name, Object.values(savedSounds));
+      const profile = await createSoundProfileData(name, Object.values(savedSounds), refusedSounds);
       const response = await fetch("/api/sound-profiles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1495,8 +1507,9 @@
       const next: Record<SoundAlertId, StoredSoundAlert> = {};
       for (const alert of profile.alerts) next[alert.id] = alert;
       savedSounds = next;
+      refusedSounds = profile.refused;
       queueSoundSync();
-      setSoundStatus(`PROFILE LOADED · ${profile.name}`);
+      setSoundStatus(`PROFILE LOADED · ${profile.name}${refusedText(profile.refused.length)}`, profile.refused.length > 0);
     } catch (error) {
       setSoundStatus(`COULD NOT LOAD PROFILE · ${String(error)}`, true);
     } finally {
@@ -2714,6 +2727,18 @@
     </section>
   {/if}
 
+  {#if clientMode === "pc" && damaged?.length}
+    <section class="update-strip offline-strip damaged-strip" aria-live="polite">
+      <div>
+        {#each damaged as { title, detail } (title)}
+          <strong>⚠ {title}</strong>
+          <small>{detail}</small>
+        {/each}
+      </div>
+      <button class="button" onclick={() => (damaged = null)}>OK</button>
+    </section>
+  {/if}
+
   {#if updateNotice && update}
     <section class="update-strip" aria-live="polite">
       <strong>⬆ {updateNotice.text}</strong>
@@ -3078,6 +3103,7 @@
         played={alertsPlayed}
         status={soundStatus}
         problem={soundStatusTone === "error"}
+        unread={soundsUnread}
         profiles={soundProfiles}
         profileId={selectedSoundProfileId}
         busy={savingSoundProfile || loadingSoundProfile}

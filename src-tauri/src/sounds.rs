@@ -16,6 +16,7 @@ use axum::{
 use serde_json::{Value, json};
 
 use crate::{
+    app_log::say,
     server::{Body, Shared, error, read_error},
     settings,
 };
@@ -129,8 +130,14 @@ fn profiles(folder: &Path) -> Result<Vec<Value>, String> {
     let mut found = Vec::new();
     for path in entries.flatten().map(|entry| entry.path()) {
         if path.is_file() && path.extension().is_some_and(|extension| extension == "json") {
-            let profile = read_profile(&path)?.unwrap_or_default();
-            found.push(json!({"id": path.file_stem().unwrap_or_default().to_string_lossy(), "name": profile["name"]}));
+            match read_profile(&path) {
+                Ok(profile) => {
+                    let id = path.file_stem().unwrap_or_default().to_string_lossy();
+                    found.push(json!({"id": id, "name": profile.unwrap_or_default()["name"]}));
+                }
+                // One damaged file never takes the others with it.
+                Err(problem) => say!("{problem}"),
+            }
         }
     }
     found.sort_by_key(|profile| profile["name"].as_str().unwrap_or_default().to_lowercase());
@@ -267,6 +274,7 @@ mod tests {
         for (id, name) in [("one", "beta"), ("two", "Alpha")] {
             settings::write(&profiles_folder(&folder).join(format!("{id}.json")), &profile(name)).unwrap();
         }
+        fs::write(profiles_folder(&folder).join("three.json"), "{broken").unwrap();
         assert_eq!(profiles(&folder), Ok(vec![json!({"id": "two", "name": "Alpha"}), json!({"id": "one", "name": "beta"})]));
         fs::remove_dir_all(folder).unwrap();
     }

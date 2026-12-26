@@ -1,12 +1,19 @@
 //! The player's settings files: same names and formats as the Python app, in this app's own folder.
 
 use std::{
-    env, fs,
-    io::{self, ErrorKind},
+    env,
+    fs::{self, File},
+    io::{self, ErrorKind, Write},
     path::{Path, PathBuf},
+    thread,
+    time::Duration,
 };
 
+use serde::de::IgnoredAny;
 use serde_json::{Value, json};
+use windows_sys::Win32::Foundation::{ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION};
+
+use crate::app_log::say;
 
 const GRID_COLUMNS: i64 = 12;
 const GRID_MAX_ROWS: i64 = 400;
@@ -52,17 +59,91 @@ pub fn write_bytes(path: &Path, data: &[u8]) -> io::Result<()> {
         fs::create_dir_all(parent)?;
     }
     let temporary = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4().simple()));
-    fs::write(&temporary, data).and_then(|()| fs::rename(&temporary, path)).inspect_err(|_| {
+    // On the disk before it takes the old one's place: a power cut could else leave the new name full of zeros.
+    let written = File::create(&temporary).and_then(|mut file| file.write_all(data).and_then(|()| file.sync_all()));
+    written.and_then(|()| fs::rename(&temporary, path)).inspect_err(|_| {
         let _ = fs::remove_file(&temporary);
     })
 }
 
 /// The file's JSON, or None when there is no file.
 pub fn read(path: &Path) -> Result<Option<Value>, String> {
-    match fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str(&text).map(Some).map_err(|error| format!("Invalid settings file: {error}")),
+    match read_bytes(path) {
+        Ok(data) => serde_json::from_slice(&data).map(Some).map_err(|error| format!("Invalid settings file: {error}")),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Another program may hold the file for a moment, an antivirus or a backup as Windows starts: it is asked for again.
+fn read_bytes(path: &Path) -> io::Result<Vec<u8>> {
+    let held = |error: &io::Error| {
+        matches!(error.raw_os_error().map(|code| code as u32), Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION))
+    };
+    let mut found = fs::read(path);
+    for _ in 0..10 {
+        if !found.as_ref().is_err_and(held) {
+            break;
+        }
+        thread::sleep(Duration::from_millis(100));
+        found = fs::read(path);
+    }
+    found
+}
+
+// --- a file damaged all the same ------------------------------------------------------------------
+
+/// What the player made and could not make again in a minute, with its name in the app. No secret: a copy of a
+/// passphrase or of a paired phone would outlive it.
+const WORK: [(&str, &str); 14] = [
+    ("controls.json", "COCKPIT"),
+    ("templates.json", "TEMPLATES"),
+    ("huds.json", "HUDS"),
+    ("sound-alerts.json", "ALERTS & SOUNDS"),
+    ("logbook.json", "LOGBOOK"),
+    ("wanted-blueprints.json", "WANTED BLUEPRINTS"),
+    ("dashboard-grid.json", "DASHBOARD"),
+    ("dashboard-grid-foot.json", "DASHBOARD"),
+    ("dashboard-mine.json", "DASHBOARD"),
+    ("dashboard-mine-foot.json", "DASHBOARD"),
+    ("dashboard-bridge.json", "DASHBOARD"),
+    ("dashboard-bridge-foot.json", "DASHBOARD"),
+    ("dashboard-bridge-mine.json", "DASHBOARD"),
+    ("dashboard-bridge-mine-foot.json", "DASHBOARD"),
+];
+/// The copy of each, as it was at the last start.
+const SPARES: &str = "spare";
+
+/// At the app's start, before anything reads them: each file that can be read is copied; one that no longer holds JSON
+/// is set aside, and its copy takes its place. Returns what was damaged, for the page: `{"what", "how"}`, "back" with its
+/// copy or "lost" without one.
+pub fn check(folder: &Path) -> Vec<Value> {
+    let is_json = |data: &Vec<u8>| serde_json::from_slice::<IgnoredAny>(data).is_ok();
+    let mut damaged = Vec::new();
+    for (name, what) in WORK {
+        let (path, spare) = (folder.join(name), folder.join(SPARES).join(name));
+        let Ok(data) = read_bytes(&path) else { continue };
+        let copy = read_bytes(&spare).ok().filter(is_json);
+        if is_json(&data) {
+            if copy.as_ref() != Some(&data)
+                && let Err(problem) = write_bytes(&spare, &data)
+            {
+                say!("Could not copy {name}: {problem}");
+            }
+            continue;
+        }
+        set_aside(&path);
+        let back = copy.is_some_and(|copy| write_bytes(&path, &copy).is_ok());
+        say!("{name} was damaged; {}.", if back { "its copy is back" } else { "there was no copy of it" });
+        damaged.push(json!({"what": what, "how": if back { "back" } else { "lost" }}));
+    }
+    damaged
+}
+
+/// Not lost: whatever can still be read in it by hand stays, beside the others.
+pub fn set_aside(path: &Path) {
+    if let Err(problem) = fs::rename(path, path.with_extension("damaged.json")) {
+        say!("Could not set a damaged file aside: {problem}");
     }
 }
 
@@ -223,7 +304,6 @@ pub fn save_grid(folder: &Path, view: View, style: Style, grid: &Value, fit: boo
     write(&path, &json!({"version": GRID_VERSION, "cards": grid, "fit": fit}))
 }
 
-/// A folder of its own for one test.
 /// A file to share: one view's layout, and no setting of the player.
 pub fn pack_grid(view: View, items: &Value, fit: bool) -> Result<Value, String> {
     let grid = validate_grid(items, view)?;
@@ -237,6 +317,7 @@ pub fn pack_grid(view: View, items: &Value, fit: bool) -> Result<Value, String> 
     Ok(json!({"format": LAYOUT_FORMAT, "version": 1, "view": view, "fit": fit, "cards": grid}))
 }
 
+/// A folder of its own for one test.
 #[cfg(test)]
 pub fn test_folder() -> PathBuf {
     env::temp_dir().join(format!("ct-test-{}", uuid::Uuid::new_v4()))
@@ -270,6 +351,67 @@ mod tests {
         fs::write(View::Ship.mine(&folder, Style::Original), "{").unwrap();
         assert_eq!(load_grid(&folder, View::Ship, Style::Original), Ok(json!({"grid": grid, "fit": false, "mine": null})));
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_file_gives_way_to_its_copy() {
+        let folder = test_folder();
+        assert!(check(&folder).is_empty() && !folder.exists(), "a new player");
+        let (cockpit, notes, theme) = (folder.join("controls.json"), folder.join("logbook.json"), folder.join("app-theme.json"));
+        write(&cockpit, &json!({"panels": 1})).unwrap();
+        write(&notes, &json!({"notes": 1})).unwrap();
+        write(&theme, &json!({"theme": "strike"})).unwrap();
+        write(&passphrase_path(&folder), &json!({"passphrase": "made-up-secret"})).unwrap();
+        assert!(check(&folder).is_empty());
+        let copies = || fs::read_dir(folder.join(SPARES)).unwrap().count();
+        assert_eq!(copies(), 2, "what the player made, never the passphrase");
+        write(&cockpit, &json!({"panels": 2})).unwrap();
+        assert!(check(&folder).is_empty());
+
+        // As a power cut leaves them: the right size, and only zeros.
+        for path in [&cockpit, &notes, &theme] {
+            fs::write(path, vec![0; fs::metadata(path).unwrap().len() as usize]).unwrap();
+        }
+        fs::write(folder.join(SPARES).join("logbook.json"), "").unwrap();
+        let damaged = [json!({"what": "COCKPIT", "how": "back"}), json!({"what": "LOGBOOK", "how": "lost"})];
+        assert_eq!(check(&folder), damaged);
+        assert_eq!(read(&cockpit), Ok(Some(json!({"panels": 2}))));
+        assert_eq!(read(&notes), Ok(None), "it starts again");
+        assert!(folder.join("controls.damaged.json").exists() && folder.join("logbook.damaged.json").exists());
+        assert!(check(&folder).is_empty(), "told once");
+
+        // Removed on purpose: it does not come back.
+        fs::remove_file(&cockpit).unwrap();
+        assert!(check(&folder).is_empty() && !cockpit.exists());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_file_held_for_a_moment_is_read_all_the_same() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let folder = test_folder();
+        let path = folder.join("controls.json");
+        write(&path, &json!({"panels": 1})).unwrap();
+        let held = File::options().read(true).share_mode(0).open(&path).unwrap();
+        assert!(fs::read(&path).is_err());
+        let letting_go = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(250));
+            drop(held);
+        });
+        assert_eq!(read(&path), Ok(Some(json!({"panels": 1}))));
+        letting_go.join().unwrap();
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn every_dashboard_has_a_copy() {
+        for style in [Style::Original, Style::Bridge] {
+            for view in [View::Ship, View::Foot] {
+                for path in [view.path(Path::new(""), style), view.mine(Path::new(""), style)] {
+                    assert!(WORK.iter().any(|(name, _)| Path::new(name) == path), "{path:?}");
+                }
+            }
+        }
     }
 
     #[test]

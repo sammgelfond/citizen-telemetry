@@ -81,6 +81,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(5);
 const NO_GAME_STATUS: &str = "WAITING FOR THE GAME";
 const NO_TELEMETRY_STATUS: &str = "THE GAME IS OPEN · WAITING FOR ITS TELEMETRY";
 const NO_FRAMES_STATUS: &str = "SERVER REACHABLE · NO FRAMES YET, SPAWN IN GAME";
+const QUIET_STATUS: &str = "NO NEW VALUES FROM THE GAME";
 
 #[derive(rust_embed::RustEmbed)]
 #[folder = "../web/dist"]
@@ -115,6 +116,8 @@ pub struct Live {
     pub injuries_cleared: Cleared,
     /// The player's name in the game: for their party only, never in the state message.
     player: Option<String>,
+    /// The settings files damaged since the last start (settings::check).
+    damaged: Vec<Value>,
     connection: Option<JoinHandle<()>>,
     /// Counts connections: news of an older one is dropped.
     connection_number: u64,
@@ -223,6 +226,7 @@ impl Live {
             "quantumUse": quantum_use,
             "shipImages": ship_images,
             "shipImagesCleared": images_cleared,
+            "damagedSettings": self.damaged,
             "windowsAvailable": windows["available"],
             "detachedTabs": windows["tabs"],
             "fullscreenWindows": windows["fullscreen"],
@@ -502,7 +506,7 @@ impl App {
     /// nothing) and the sequence being played.
     pub fn deck_view(&self, fields: &[String]) -> (u64, Value) {
         let live = self.live();
-        let connected = live.connection.is_some() && live.frames > 0;
+        let connected = live.connection.is_some() && live.frames > 0 && live.good;
         let found = fields.iter().filter(|_| connected).filter_map(|field| Some((field.clone(), live.values.get(field)?.clone())));
         let values: Values = found.collect();
         let running = live.sequence.as_ref().map(Running::view);
@@ -599,6 +603,7 @@ impl App {
                 "fullscreenWindows": fullscreen,
                 "huds": huds,
                 "hudsShown": shown,
+                "damaged": live.damaged,
             },
             "phone": phone,
         })
@@ -611,7 +616,7 @@ impl App {
 
     #[cfg(test)]
     pub fn pretend_connected(&self) {
-        self.update(|live| (live.connection, live.frames) = (Some(tokio::spawn(async {})), 1));
+        self.update(|live| (live.connection, live.frames, live.good) = (Some(tokio::spawn(async {})), 1, true));
     }
 
     fn connect(self: &Arc<Self>, address: &str) {
@@ -671,7 +676,11 @@ impl App {
                     live.schema = Some((source, new_fields));
                 }
                 News::Player(name) => live.player = name,
-                News::Frame(values) => {
+                // Before the first frame, the status already says that none came.
+                News::Quiet if live.frames == 0 => {}
+                News::Quiet => live.warn(QUIET_STATUS),
+                News::Frame(mut values) => {
+                    missions::keep_tracked_contract(&live.values, &mut values);
                     self.follow_ship(live, &values);
                     live.log.record(&values);
                     // Not on the first frame: its events may be older than the injuries.
@@ -1009,6 +1018,12 @@ pub fn router(app: Shared) -> Router {
 /// The app's state, from its settings; not connected.
 pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
     let changed = Arc::new(Notify::new());
+    // First: the rest reads the files.
+    let mut damaged = settings::check(&folder);
+    let (huds, all) = huds::load(&folder);
+    if !all {
+        damaged.push(json!({"what": "HUDS", "how": "part"}));
+    }
     Arc::new(App {
         live: Mutex::new(Live {
             values: Values::new(),
@@ -1031,6 +1046,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
             injuries: Vec::new(),
             injuries_cleared: Cleared::new(),
             player: None,
+            damaged,
             connection: None,
             connection_number: 0,
             revisions: HashMap::new(),
@@ -1051,7 +1067,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         changed,
         state: watch::Sender::new("".into()),
         keys: Arc::new(keys),
-        huds: Mutex::new(huds::load(&folder)),
+        huds: Mutex::new(huds),
         hud_windows: OnceLock::new(),
         hud_key: HudKey::load(&folder),
         windows: OnceLock::new(),
@@ -1163,6 +1179,30 @@ mod tests {
 
         app.update(|live| (live.address, live.retries) = ("not an address".into(), 0));
         assert!(!waits(None, false));
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[tokio::test]
+    async fn a_game_that_sends_nothing_more_is_not_live() {
+        let folder = settings::test_folder();
+        let app = app(String::new(), folder.clone(), Sender::new());
+        let status = || {
+            let state = serde_json::from_str::<Value>(&app.message()).unwrap();
+            (state["statusText"].as_str().unwrap().to_owned(), state["statusTone"] == "good")
+        };
+        let speed = || app.deck_view(&["vehicle.state.flight.speed".into()]).1["values"].clone();
+        app.update(|live| live.connection = Some(tokio::spawn(async {})));
+        app.receive(0, News::Quiet);
+        assert_eq!(status().0, "DISCONNECTED", "no frame came yet: another status says it");
+
+        let frame = || News::Frame(json!({"vehicle.state.flight.speed": 120.0}).as_object().unwrap().clone());
+        app.receive(0, frame());
+        assert_eq!((status(), speed()), (("LIVE TELEMETRY".into(), true), json!({"vehicle.state.flight.speed": 120.0})));
+        app.receive(0, News::Quiet);
+        assert_eq!((status(), speed()), ((QUIET_STATUS.into(), false), json!({})));
+        assert!(app.streaming().is_some(), "a press still reaches the game");
+        app.receive(0, frame());
+        assert!(status().1, "it goes on");
         let _ = std::fs::remove_dir_all(folder);
     }
 

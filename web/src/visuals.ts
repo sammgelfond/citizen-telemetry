@@ -44,6 +44,19 @@ export function annunciatorTone(raw: unknown): AnnunciatorTone {
   return "unknown";
 }
 
+const THRUSTERS = "vehicle.state.annunciators.thr";
+
+/**
+ * A ship light as the app shows it. In a quantum jump the drive moves the ship, not the thrusters, and the game then puts
+ * their light on alert: they are off, not broken.
+ */
+export function shipLight(values: Readonly<Record<string, unknown>>, path: string): unknown {
+  const raw = values[path];
+  const alert = ["critical", "warning"].includes(annunciatorTone(raw));
+  const jump = values["vehicle.state.quantum_travel.state"] === "QUANTUM_TRAVEL_STATE_TRAVELING";
+  return path === THRUSTERS && alert && jump ? "ANNUNCIATOR_STATE_OFF" : raw;
+}
+
 export function annunciatorFlashing(raw: unknown): boolean {
   return raw === "ANNUNCIATOR_STATE_MINOR_FLASHING" || raw === "ANNUNCIATOR_STATE_MAJOR_FLASHING";
 }

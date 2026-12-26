@@ -54,6 +54,7 @@
     played,
     status,
     problem,
+    unread,
     profiles,
     profileId,
     busy,
@@ -79,6 +80,8 @@
     played: Readonly<Record<string, number>>;
     status: string;
     problem: boolean;
+    /** The file of the alerts could not be read: nothing to show, and nothing to change that would be lost. */
+    unread: boolean;
     profiles: readonly { id: string; name: string }[];
     profileId: string;
     /** A profile is being saved or loaded. */
@@ -281,6 +284,12 @@
     </button>
   </header>
 
+  {#if unread}
+  <section class="card unread" aria-label="Alerts not read">
+    <h3>YOUR ALERTS COULD NOT BE READ</h3>
+    <p>Their file is left as it is, and none plays until it can be read. The app tries again by itself. If it lasts, SETTINGS → HELP can bring back a copy of your settings.</p>
+  </section>
+  {:else}
   <div class="top">
     <section class="card" aria-label="My alerts">
       <header class="strip"><h3>MY ALERTS</h3><small>{soundsOn ? `${on} of ${shown.length} on` : "all silent: SOUNDS OFF"}</small></header>
@@ -534,6 +543,7 @@
       {/each}
     </ul>
   </section>
+  {/if}
 </div>
 
 <style>
@@ -630,6 +640,14 @@
     border: 1px solid var(--edge);
     border-radius: calc(6px * var(--round));
     background: var(--panel);
+  }
+
+  .unread {
+    display: grid;
+    gap: 8px;
+    padding: 18px 16px;
+    border-left: 3px solid var(--ink-error);
+    line-height: 1.5;
   }
 
   .strip {

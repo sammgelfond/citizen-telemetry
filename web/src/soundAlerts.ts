@@ -1,3 +1,6 @@
+import { isUnsetFloat, num } from "./instruments.ts";
+import { annunciatorTone, shipLight } from "./visuals.ts";
+
 export interface BuiltInSoundAlert {
   id: string;
   label: string;
@@ -260,6 +263,13 @@ export interface SoundProfileData {
   alerts: Array<Omit<StoredSoundAlert, "audio"> & { audio?: { type: string; base64: string } }>;
 }
 
+export interface SoundProfile {
+  name: string;
+  alerts: StoredSoundAlert[];
+  /** Alerts this version cannot use (made by a newer one, damaged), as the file has them. */
+  refused: object[];
+}
+
 const DATABASE_NAME = "citizen-telemetry-sound-alerts";
 const STORE_NAME = "sounds";
 const DATABASE_VERSION = 1;
@@ -372,11 +382,7 @@ export async function loadSoundAlerts(): Promise<StoredSoundAlert[]> {
       const request = database.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).getAll();
       request.onsuccess = () => {
         const records: unknown = request.result;
-        if (!Array.isArray(records) || !records.every(isStoredSoundAlert)) {
-          reject(new Error("Saved sound settings are invalid."));
-          return;
-        }
-        resolve(records);
+        resolve(Array.isArray(records) ? records.filter(isStoredSoundAlert) : []);
       };
       request.onerror = () => reject(request.error ?? new Error("Could not load saved sounds."));
     });
@@ -441,9 +447,11 @@ export async function createSoundProfileBlob(
   return new Blob([JSON.stringify(profile)], { type: "application/json" });
 }
 
+/** `refused`: what parseSoundProfileData() could not use, written back as it was. */
 export async function createSoundProfileData(
   name: string,
-  alerts: readonly StoredSoundAlert[]
+  alerts: readonly StoredSoundAlert[],
+  refused: readonly object[] = []
 ): Promise<SoundProfileData> {
   const profileName = name.trim();
   if (!profileName) throw new Error("Enter a profile name before saving.");
@@ -469,13 +477,11 @@ export async function createSoundProfileData(
     format: "citizen-telemetry-sound-profile",
     version: 1,
     name: profileName,
-    alerts: serializedAlerts
+    alerts: [...serializedAlerts, ...(refused as SoundProfileData["alerts"])]
   };
 }
 
-export async function parseSoundProfileFile(
-  file: File
-): Promise<{ name: string; alerts: StoredSoundAlert[] }> {
+export async function parseSoundProfileFile(file: File): Promise<SoundProfile> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(await file.text());
@@ -485,7 +491,28 @@ export async function parseSoundProfileFile(
   return parseSoundProfileData(parsed);
 }
 
-export function parseSoundProfileData(value: unknown): { name: string; alerts: StoredSoundAlert[] } {
+/** What the status line adds about the alerts left out. */
+export function refusedText(count: number): string {
+  return count ? ` · ${count} MORE THIS VERSION CANNOT READ, KEPT IN THE FILE` : "";
+}
+
+/** One alert as a file holds it, or null when this version cannot use it. */
+function parseAlert(entry: object): StoredSoundAlert | null {
+  const { audio, ...alert } = entry as Record<string, unknown>;
+  if (audio !== undefined) {
+    const { type, base64 } = (audio ?? {}) as Record<string, unknown>;
+    if (typeof type !== "string" || typeof base64 !== "string") return null;
+    try {
+      alert.audio = audioFromBase64(base64, type);
+    } catch {
+      return null;
+    }
+  }
+  return isStoredSoundAlert(alert) ? alert : null;
+}
+
+/** Throws when it is not a profile at all. An alert this version cannot use never takes the others with it. */
+export function parseSoundProfileData(value: unknown): SoundProfile {
   const parsed = value;
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error("Sound profile must be a JSON object.");
@@ -501,33 +528,15 @@ export function parseSoundProfileData(value: unknown): { name: string; alerts: S
     throw new Error("Sound profile format is not supported.");
   }
 
-  const ids = new Set<string>();
-  const alerts: StoredSoundAlert[] = [];
+  const alerts = new Map<string, StoredSoundAlert>();
+  const refused: object[] = [];
   for (const entry of profile.alerts) {
-    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
-      throw new Error("Sound profile contains an invalid alert.");
-    }
-    const alert = { ...(entry as Record<string, unknown>) };
-    const audio = alert.audio;
-    delete alert.audio;
-    if (audio !== undefined) {
-      if (typeof audio !== "object" || audio === null || Array.isArray(audio)) {
-        throw new Error("Sound profile contains invalid audio data.");
-      }
-      const audioFile = audio as Record<string, unknown>;
-      if (typeof audioFile.type !== "string" || typeof audioFile.base64 !== "string") {
-        throw new Error("Sound profile contains invalid audio data.");
-      }
-      alert.audio = audioFromBase64(audioFile.base64, audioFile.type);
-    }
-    if (!isStoredSoundAlert(alert) || ids.has(alert.id)) {
-      throw new Error("Sound profile contains invalid or duplicate alerts.");
-    }
-    ids.add(alert.id);
-    alerts.push(alert);
+    if (typeof entry !== "object" || entry === null) continue;
+    const alert = parseAlert(entry);
+    if (!alert) refused.push(entry);
+    else if (!alerts.has(alert.id)) alerts.set(alert.id, alert);
   }
-
-  return { name: profile.name.trim(), alerts };
+  return { name: profile.name.trim(), alerts: [...alerts.values()], refused };
 }
 
 async function audioToBase64(audio: Blob): Promise<string> {
@@ -573,8 +582,7 @@ export function numericValue(path: string, values: Readonly<Record<string, unkno
     return normalizedPercent(values[path]);
   }
   if (path === "actor.vitals.health.current") return pilotHealthPercent(values);
-  const value = values[path];
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+  return num(values[path]);
 }
 
 function crossedThreshold(
@@ -584,7 +592,8 @@ function crossedThreshold(
   threshold: number,
   operator: ThresholdOperator
 ): boolean {
-  const previousValue = numericValue(path, previous);
+  // No ground in reach, then some: that is coming down from very high. The other way round, nothing was reached.
+  const previousValue = numericValue(path, previous) ?? (isUnsetFloat(previous[path]) ? Infinity : null);
   const currentValue = numericValue(path, current);
   if (previousValue === null || currentValue === null) return false;
   return operator === "below"
@@ -607,7 +616,7 @@ function fieldRuleTriggered(
 
   const previousValue = previous[rule.fieldPath];
   const currentValue = current[rule.fieldPath];
-  if (currentValue === undefined || currentValue === null) return false;
+  if (currentValue === undefined || currentValue === null || isUnsetFloat(currentValue)) return false;
   if (rule.operator === "changes") {
     return previousValue !== undefined && previousValue !== null && previousValue !== currentValue;
   }
@@ -689,7 +698,7 @@ export function detectSoundAlerts(
       path.startsWith("vehicle.state.annunciators.") &&
       path !== "vehicle.state.annunciators.prox" &&
       typeof value === "string" &&
-      value.includes("ANNUNCIATOR_STATE_MAJOR") &&
+      annunciatorTone(shipLight(current, path)) === "critical" &&
       typeof previous[path] === "string" &&
       previous[path] !== value
   );

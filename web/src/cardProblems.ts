@@ -5,7 +5,7 @@
 
 import { HYDROGEN_PATH, QUANTUM_PATH, numberValue, percent } from "./dashboard.ts";
 import { bodyTemperatureTone, gaugePercent, num, vitalTone, type Tone } from "./instruments.ts";
-import { annunciatorTone, levelTone, shieldFaces, shieldPercent } from "./visuals.ts";
+import { annunciatorTone, levelTone, shieldFaces, shieldPercent, shipLight } from "./visuals.ts";
 
 export type Problem = "warn" | "bad" | null;
 type Values = Readonly<Record<string, unknown>>;
@@ -61,7 +61,7 @@ function systems(values: Values): Problem {
     ...Object.keys(values)
       .filter((path) => path.startsWith(ANNUNCIATORS))
       .map((path): Problem => {
-        const tone = annunciatorTone(values[path]);
+        const tone = annunciatorTone(shipLight(values, path));
         return tone === "critical" ? "bad" : tone === "warning" ? "warn" : null;
       })
   );

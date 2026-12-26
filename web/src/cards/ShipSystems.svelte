@@ -1,7 +1,7 @@
 <script lang="ts">
   import SystemIcon from "../visuals/SystemIcon.svelte";
   import { SYSTEM_INDICATORS, zoneIdOf } from "../cards";
-  import { annunciatorFlashing, annunciatorLabel, annunciatorTone } from "../visuals";
+  import { annunciatorFlashing, annunciatorLabel, annunciatorTone, shipLight } from "../visuals";
 
   /**
    * The system tiles of the SHIP & SYSTEMS card (PWR, WPN, THR…), drawn by the DASHBOARD tab and
@@ -26,7 +26,7 @@
 
 <div class="ship-systems" aria-label="System indicators">
   {#each SYSTEM_INDICATORS as indicator (indicator.code)}
-    {@const signal = values[indicator.path]}
+    {@const signal = shipLight(values, indicator.path)}
     {@const tone = annunciatorTone(signal)}
     {@const zone = zones?.[zoneIdOf(indicator.code)]}
     {#if zone}

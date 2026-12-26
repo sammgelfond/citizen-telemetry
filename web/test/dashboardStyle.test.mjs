@@ -7,6 +7,7 @@ import { presetLayout, presetsFor, presetShown } from "../src/dashboardCards.ts"
 import { DASHBOARD_STYLES, dashboardStyleOf } from "../src/dashboardStyle.ts";
 import { NO_MISSIONS } from "../src/missions.ts";
 import { clockText, faults, jumpLeft, momentLabel, nowMoment, nowProblem, shieldSides, threat, weakestSide } from "../src/now.ts";
+import { shipLight } from "../src/visuals.ts";
 import { pilotMeters } from "../src/pilot.ts";
 import * as server from "./server.mjs";
 
@@ -48,6 +49,10 @@ test("NOW: the most urgent first", () => {
   assert.equal(nowMoment({ ...ship, ...travel("TRAVELING") }), "jump");
   assert.equal(nowMoment({ ...ship, ...travel("IDLE") }), "flying");
   assert.equal(nowMoment({ ...ship, ...travel("TRAVELING"), [`${LIGHT}cool`]: major }), "fault");
+  const jump = { ...ship, ...travel("TRAVELING"), [`${LIGHT}thr`]: major };
+  assert.equal(nowMoment(jump), "jump", "the thrusters are off in a jump, not broken");
+  assert.deepEqual([cardProblem("systems_power", jump), shipLight(jump, `${LIGHT}thr`)], [null, "ANNUNCIATOR_STATE_OFF"]);
+  assert.equal(nowMoment({ ...ship, [`${LIGHT}thr`]: major }), "fault", "out of a jump, they are");
   assert.equal(nowMoment({ ...ship, [`${LIGHT}cool`]: major, [`${LIGHT}misl`]: major }), "combat");
   assert.equal(nowMoment({ ...ship, [`${LIGHT}cool`]: "ANNUNCIATOR_STATE_MINOR_ON" }), "flying", "a caution is no failure");
   assert.equal(nowMoment({ ...ship, [`${LIGHT}prox`]: major }), "flying");

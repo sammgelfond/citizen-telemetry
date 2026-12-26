@@ -14,6 +14,7 @@ use axum::{
 use serde_json::{Value, json};
 
 use crate::{
+    app_log::say,
     cockpit::buttons,
     controls::{DEFAULT_THEME, validate_controls},
     packs,
@@ -151,11 +152,46 @@ fn path(folder: &Path) -> PathBuf {
     folder.join("huds.json")
 }
 
-/// The saved HUDs; the default one (hidden) when there is no file or it cannot be read.
-pub fn load(folder: &Path) -> Value {
-    let saved = settings::read(&path(folder)).ok().flatten().and_then(|data| validate_huds(&data).ok());
-    let default = || serde_json::from_str(include_str!("default_huds.json")).expect("the default HUD is valid JSON");
-    saved.unwrap_or_else(|| validate_huds(&default()).expect("the default HUD is valid"))
+/// The saved HUDs; the default one (hidden) when there is no file. False when some could not be read: the others stay,
+/// and the file as it was is kept beside, since the next change is written over it.
+pub fn load(folder: &Path) -> (Value, bool) {
+    let default = || {
+        let default = serde_json::from_str(include_str!("default_huds.json")).expect("the default HUD is valid JSON");
+        validate_huds(&default).expect("the default HUD is valid")
+    };
+    let saved = match settings::read(&path(folder)) {
+        Ok(None) => return (default(), true),
+        Ok(Some(saved)) => saved,
+        Err(problem) => {
+            say!("Could not read the HUDs: {problem}");
+            return (default(), false);
+        }
+    };
+    let problem = match validate_huds(&saved) {
+        Ok(huds) => return (huds, true),
+        Err(problem) => problem,
+    };
+    say!("Some HUDs could not be read: {problem}");
+    settings::set_aside(&path(folder));
+    let huds = usable(&saved).unwrap_or_else(default);
+    if let Err(Failure(_, problem)) = save(folder, &huds) {
+        say!("{problem}");
+    }
+    (huds, false)
+}
+
+/// What is left of a list without the HUDs that make it invalid.
+fn usable(data: &Value) -> Option<Value> {
+    let mut kept = None;
+    let mut huds: Vec<Value> = Vec::new();
+    for hud in list(data) {
+        huds.push(hud.clone());
+        match validate_huds(&json!({"huds": huds})) {
+            Ok(checked) => kept = Some(checked),
+            Err(_) => drop(huds.pop()),
+        }
+    }
+    kept
 }
 
 pub fn save(folder: &Path, huds: &Value) -> Result<(), Failure> {
@@ -393,7 +429,24 @@ mod tests {
     use super::*;
 
     fn default() -> Value {
-        load(Path::new("nowhere"))
+        load(Path::new("nowhere")).0
+    }
+
+    #[test]
+    fn one_bad_hud_leaves_the_others_alone() {
+        let folder = settings::test_folder();
+        let hud = |id: &str, width: i64| json!({"id": id, "name": id, "width": width, "height": 100, "buttons": []});
+        let file = json!({"version": 1, "huds": [hud("one", 200), hud("bad", 1), hud("two", 300), hud("one", 400)]});
+        settings::write(&path(&folder), &file).unwrap();
+        let (huds, all) = load(&folder);
+        let ids = |data: &Value| list(data).iter().map(|hud| hud["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+        assert_eq!((ids(&huds), all), (vec!["one".into(), "two".into()], false));
+        assert_eq!(settings::read(&folder.join("huds.damaged.json")), Ok(Some(file)), "nothing is lost");
+        assert_eq!(load(&folder), (huds, true), "told once");
+
+        settings::write(&path(&folder), &json!({"version": 1, "huds": [hud("bad", 1)]})).unwrap();
+        assert_eq!(load(&folder), (default(), false));
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     /// Made-up HUD files, good and bad, with what the Python app's validate_huds() answered.

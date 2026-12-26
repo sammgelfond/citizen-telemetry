@@ -400,7 +400,7 @@ impl Book {
             Ok(Some(data)) if data["format"] == FORMAT => data,
             // Not lost: the player's notes may be in it.
             _ => {
-                let _ = fs::rename(path, path.with_extension("damaged.json"));
+                settings::set_aside(path);
                 return Self::default();
             }
         };
