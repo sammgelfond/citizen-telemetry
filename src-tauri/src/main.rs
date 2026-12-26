@@ -61,6 +61,12 @@ pub fn webview_folder() -> PathBuf {
     settings::folder().join("webview")
 }
 
+/// WebView2's options, the same for every window: with others, a window does not open.
+/// `--process-per-site`: one page process for all the windows, not one each, which saves about 30 MB a HUD.
+/// The rest is what wry passes by itself, and no longer does once it is given options.
+pub const WEBVIEW_OPTIONS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --process-per-site";
+
 /// `--address HOST:PORT`: the telemetry address shown at the start.
 fn address_argument() -> String {
     let mut arguments = std::env::args().skip(1);

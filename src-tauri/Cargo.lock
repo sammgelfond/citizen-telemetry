@@ -441,6 +441,7 @@ dependencies = [
  "tonic-prost",
  "ureq",
  "uuid",
+ "webview2-com",
  "windows-sys 0.101.0",
  "zip",
 ]

@@ -183,6 +183,9 @@ work, no new default over a layout the player saved.
       load on the TRADE card, the runs in the session summary. Tried in the real app with a made-up game. To see: in the real game, one small
       purchase and its sale (the lines, the balance), one real jump (the range), and whether the destination is known before the jump. For its
       release: README (the FUEL card no longer counts jumps), CHANGELOG, WHAT'S NEW, the site.
+- [x] Lighter HUDs (2026-12-26): one page process for all the windows. With 4 HUDs, live at 20 frames/s with a made-up game:
+      405 → 274 MB (private working set, app and WebView2), same CPU. A HUD may pause once, about 0.2 s, when a big tab opens for
+      the first time. To see: in the real game.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

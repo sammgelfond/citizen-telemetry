@@ -27,7 +27,7 @@ use windows_sys::Win32::{
     },
 };
 
-use crate::{huds::HudWindow, webview_folder};
+use crate::{WEBVIEW_OPTIONS, huds::HudWindow, webview_folder, windows::reload_after_a_crash};
 
 /// A new HUD opens at the top centre of the main screen.
 const TOP_MARGIN: i32 = 32;
@@ -196,8 +196,10 @@ impl HudWindows {
             .visible(false) // shown below, without taking the focus
             // Same as the main window's, so that they share one browser process.
             .data_directory(webview_folder())
+            .additional_browser_args(WEBVIEW_OPTIONS)
             .incognito(true)
             .build()?;
+        reload_after_a_crash(&window);
         let hwnd = hwnd(&window).ok_or("no window")?;
         set_styles(hwnd, click_through);
         let place = hud.place.filter(|place| on_screen(*place));

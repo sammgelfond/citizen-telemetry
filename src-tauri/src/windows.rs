@@ -4,6 +4,7 @@
 //! on a screen, and full screen if it was. `HudWindows` has the windows over the game.
 
 use std::{
+    cell::Cell,
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     ptr,
@@ -12,12 +13,17 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
     thread,
+    time::{Duration, Instant},
 };
 
 use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, webview::NewWindowResponse};
 use tokio::sync::Notify;
+use webview2_com::{
+    Microsoft::Web::WebView2::Win32::{COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED},
+    ProcessFailedEventHandler,
+};
 use windows_sys::Win32::{
     Foundation::{HWND, RECT},
     Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect},
@@ -29,6 +35,7 @@ use windows_sys::Win32::{
 };
 
 use crate::{
+    WEBVIEW_OPTIONS,
     app_log::say,
     server::{Body, Failure, Shared},
     settings, webview_folder,
@@ -354,6 +361,41 @@ pub struct TauriWindow {
     handle: isize,
 }
 
+/// The windows share one page process (`WEBVIEW_OPTIONS`): when it dies, each of them loads its page again. Not twice in
+/// a row: a page that keeps failing is left as it is.
+pub fn reload_after_a_crash(window: &WebviewWindow) {
+    const NOT_AGAIN_FOR: Duration = Duration::from_secs(30);
+    let label = window.label().to_owned();
+    let watched = window.with_webview(move |webview| {
+        let last = Cell::new(None::<Instant>);
+        let failed = ProcessFailedEventHandler::create(Box::new(move |view, event| {
+            let (Some(view), Some(event)) = (view, event) else { return Ok(()) };
+            let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+            // SAFETY: WebView2 lends both for the call, on the windows' own thread; `kind` outlives it.
+            unsafe { event.ProcessFailedKind(&mut kind)? };
+            if kind != COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
+                return Ok(());
+            }
+            if last.replace(Some(Instant::now())).is_some_and(|last| last.elapsed() < NOT_AGAIN_FOR) {
+                say!("The page of the window {label} stopped again: left as it is.");
+                return Ok(());
+            }
+            say!("The page of the window {label} stopped: loaded again.");
+            // SAFETY: as above.
+            unsafe { view.Reload() }
+        }));
+        let mut token = 0;
+        // SAFETY: on the windows' own thread, where Tauri runs this; WebView2 keeps the handler.
+        let added = unsafe { webview.controller().CoreWebView2().and_then(|view| view.add_ProcessFailed(&failed, &mut token)) };
+        if let Err(error) = added {
+            say!("A window's page is not watched: {error}");
+        }
+    });
+    if let Err(error) = watched {
+        say!("A window's page is not watched: {error}");
+    }
+}
+
 impl TauriWindow {
     fn hwnd(&self) -> HWND {
         self.handle as HWND
@@ -375,6 +417,7 @@ impl Backend for TauriBackend {
             .disable_drag_drop_handler()
             // Every window's, so that they share one browser process.
             .data_directory(webview_folder())
+            .additional_browser_args(WEBVIEW_OPTIONS)
             .on_new_window(|url, _| {
                 open_link(&url);
                 NewWindowResponse::Deny
@@ -382,6 +425,7 @@ impl Backend for TauriBackend {
             .incognito(true)
             .build()
             .map_err(|error| error.to_string())?;
+        reload_after_a_crash(&window);
         let handle = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
         Ok(TauriWindow { window, handle })
     }
