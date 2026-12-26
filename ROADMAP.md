@@ -13,9 +13,9 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.6.2<br/><br/>TRADE, with UEX prices<br/>MY RUNS<br/>Quantum range in Gm"]
-    NEXT["🎯 <b>NEXT</b><br/>2.7.0<br/><br/>Fixes from your reports"]
-    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>HUDs in OBS, RGB lights<br/>Online backup and gallery"]
+    NOW["🧪 <b>NOW</b><br/>2.7.0<br/><br/>PANEL GALLERY<br/>LANDING CALLS<br/>TRADE, there and back<br/>BACKUP"]
+    NEXT["🎯 <b>NEXT</b><br/>2.8.0<br/><br/>Fixes from your reports"]
+    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>HUDs in OBS, RGB lights"]
 
     NOW --> NEXT --> LATER
 
@@ -34,10 +34,14 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.6.2
+## 🧪 Now: 2.7.0
 
-Prices from UEX, what your trade runs earn and your quantum range ([what changed](CHANGELOG.md)). Your reports count most on these parts:
+Panels made by other players, your height read aloud at landing, trade there and back, and a backup of your settings ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
+- [ ] **PANEL GALLERY**, in COCKPIT: adding a panel, sharing yours, and what the robot answers. Your panels are welcome: it opens with ours.
+- [ ] **LANDING CALLS**: the heights at the right moment, the three warnings, and quiet when you do not land.
+- [ ] **ROUND TRIP**, in TRADE → ROUTES: the load there and the load back, against what the shops really take.
+- [ ] **BACKUP** and RESTORE with your own settings, above all on another PC.
 - [ ] **TRADE**: the place it says you are in, the size of your hold, the SCU a shop has and still buys against its own terminal, the card during a jump, and the low fuel strip.
 - [ ] **MY RUNS**: a purchase and its sale, with the right amounts, place and profit.
 - [ ] **Quantum range**: the Gm shown before and after a long jump, against what the tank really loses.
@@ -67,9 +71,9 @@ Prices from UEX, what your trade runs earn and your quantum range ([what changed
 - [ ] **LOGBOOK** with your own past sessions: restarts joined, the blueprints you received and those still to get, aUEC won or spent, and the summary when you quit the game.
 - [ ] **Cockpit buttons on a double-tap bind**, and **ground vehicles** such as the Ursa.
 
-## 🎯 Next: 2.7.0
+## 🎯 Next: 2.8.0
 
-- [ ] Fix what the 2.6 testing turns up.
+- [ ] Fix what the 2.7 testing turns up.
 
 ## 💡 Later
 
@@ -80,7 +84,6 @@ Prices from UEX, what your trade runs earn and your quantum range ([what changed
 | **Mission ending alert** | A sound when the time left on the mission you track runs out. |
 | **HUDs in OBS** | A source to show any of your HUDs in your streams. |
 | **RGB lights** | Lighting (iCUE, VIRPIL…) that reacts to your alert rules. |
-| **Online backup and gallery** | Back up your panels, HUDs and alerts online, and share panels with other players. |
 
 ## 🚫 Not planned
 

@@ -34,6 +34,7 @@ use crate::{
     app_log::say,
     backup, cockpit, diagnostics, feedback,
     frame::Values,
+    gallery::{self, Gallery},
     game, game_log,
     game_tables::{self, GameTables, Tables},
     hud_key::HudKey,
@@ -148,6 +149,7 @@ pub struct App {
     pub party: Party,
     pub scmdb: Scmdb,
     pub uex: Uex,
+    pub gallery: Gallery,
     quantum: QuantumUse,
     pub stream_deck: StreamDeck,
     pub stream_card: StreamCard,
@@ -1014,6 +1016,7 @@ pub fn router(app: Shared) -> Router {
         .merge(worlds::routes())
         .merge(scmdb::routes())
         .merge(uex::routes())
+        .merge(gallery::routes())
         .merge(stream_deck::routes())
         .merge(stream_card::routes())
         .merge(updates::routes())
@@ -1069,6 +1072,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         party: Party::load(&folder, changed.clone()),
         scmdb: Scmdb::load(&folder, changed.clone()),
         uex: Uex::load(&folder, changed.clone()),
+        gallery: Gallery::load(&folder),
         quantum: QuantumUse::load(&folder),
         stream_deck: StreamDeck::load(&folder, changed.clone()),
         stream_card: StreamCard::load(&folder, changed.clone()),

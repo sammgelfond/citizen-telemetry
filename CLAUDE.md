@@ -14,8 +14,9 @@ The work is on `main`. The Python app (1.0.0 and older) stays on the branch `pyt
 ## Commands
 
 From `web/`: `npm.cmd run check`, `npm.cmd test`, `npm.cmd run build` (`npm.cmd`, not `npm`).
-From `feedback/` and `party/`: `node --test` (the servers of the FEEDBACK window and of the SOCIAL tab, Cloudflare Workers
-without packages).
+From `feedback/`, `party/` and `gallery/`: `node --test` (the servers of the FEEDBACK window, of the SOCIAL tab and of the PANEL GALLERY,
+Cloudflare Workers without packages).
+Before the gallery's server goes online: `npm.cmd run build:owner` from `web/` (the panels' look on the owner's page, in `gallery/public`).
 From `stream-deck/`: `node --test`, then `node build.mjs` (the plugin of the Stream Deck software, in `stream-deck/dist`; needs
 `npm.cmd ci` in `web/`, whose code it shares).
 From `src-tauri/`: `cargo test`, `cargo build --release` (after the web build and the plugin's: `web/dist` and
@@ -75,6 +76,7 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `diagnostics.rs`, `app_log.rs` | `diagnostics.py` | bug report, `logs/app.log` |
 | `updates.rs`, `moving_in.rs` | `app_updates.py` | updates; the first start after the Python app |
 | `feedback.rs` | | the FEEDBACK window: what is sent, to the Worker in `feedback/` |
+| `gallery.rs` | | COCKPIT → GALLERY: panels players share, through the Worker in `gallery/`, whose robot checks each one |
 | `party.rs`, `party_news.rs` | | the SOCIAL tab: a party by code, through the Worker in `party/` |
 | `worlds.rs` | | the map's planets (SOCIAL, MAP card), read in the player's `Data.p4k`; painted by `web/src/worlds.ts` |
 | `rewards.rs` | | the missions that give blueprints, and those the player wants |

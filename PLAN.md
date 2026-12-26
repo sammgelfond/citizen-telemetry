@@ -105,6 +105,10 @@ The Python app stays the one players get until the Rust one does everything it d
 - [x] 22. 2.6.0 (2026-12-24): TRADE with UEX's prices, MY RUNS, the quantum range in Gm. Released before a try in the real game.
 - [x] 23. 2.6.1 (2026-12-24): TRADE in SCU, what a shop has and still buys; ROUTES limited by it.
 - [x] 24. 2.6.2 (2026-12-24): the CHRISTMAS theme.
+- [ ] 25. 2.7.0: LANDING CALLS, ROUND TRIP, BACKUP, lighter HUDs, settings kept after a power cut, and the PANEL GALLERY
+      (`gallery/`, `gallery.rs`, `GalleryView.svelte`; mockup approved 2026-12-26). Its server is online since 2026-12-27, tried from the app with a
+      made-up game; the owner is told on Discord and answers on two private pages of the server. Left: a try with the real game,
+      the new pictures, then the release.
 
 ## The interface of 2.1.0
 

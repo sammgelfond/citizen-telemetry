@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+import { cleanPanel } from "../../gallery/src/panel.mjs";
+import { ours } from "../../gallery/src/ours.mjs";
+import { look, risksOf } from "../../gallery/src/robot.mjs";
+import { ANSWERS, CHECKS, checkText, forGallery, KINDS, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, newsText, parseAnswer, pressesOf, REPORTS, RISK_TAGS, riskText, shownPanels, whenText } from "../src/gallery.ts";
+import { PANEL_VALUES } from "../src/hudSample.ts";
+import { PRESETS } from "../src/presets.ts";
+import { panelFromPreset } from "../src/cockpit.ts";
+import { TEMPLATES } from "../src/templates.ts";
+import { list, number } from "./server.mjs";
+
+const DAY = 86_400_000;
+const line = (id, more = {}) => ({ id, title: id.toUpperCase(), by: "", kind: "HAULING", about: "", at: 0, added: 0, risks: [], ours: false, ...more });
+
+test("the lists and limits are the server's", () => {
+  assert.deepEqual([...KINDS], list("gallery", "KINDS"));
+  assert.deepEqual(REPORTS.map((one) => one.id), list("gallery", "WHYS"));
+  assert.deepEqual(Object.keys(RISK_TAGS), list("gallery", "RISKS"));
+  for (const [name, mine] of Object.entries({ MAX_ABOUT, MAX_BY, MAX_AT_ONCE })) assert.equal(mine, number("gallery", name));
+});
+
+test("panels are found by kind and by words, and put in order", () => {
+  const all = [line("cargo", { added: 2, at: 1 }), line("mole", { kind: "MINING & SALVAGE", by: "Kestrel", about: "For the big rocks", added: 5, at: 3 }), line("night", { added: 2, at: 2 })];
+  const ids = (...given) => shownPanels(all, ...given).map((one) => one.id);
+  assert.deepEqual(ids("ALL", "", "MOST ADDED"), ["mole", "night", "cargo"]);
+  assert.deepEqual(ids("ALL", "", "NEWEST"), ["mole", "night", "cargo"]);
+  assert.deepEqual(ids("HAULING", " ", "NEWEST"), ["night", "cargo"]);
+  assert.deepEqual(ids("ALL", "ROCKS kest", "NEWEST"), ["mole"]);
+  assert.deepEqual(all.map((one) => one.id), ["cargo", "mole", "night"], "the list itself does not move");
+});
+
+test("how long ago, in words", () => {
+  const now = 100 * DAY;
+  assert.deepEqual([now + 5, now - 5, now - DAY, now - 9 * DAY, now - 70 * DAY].map((at) => whenText(at, now)), ["TODAY", "TODAY", "YESTERDAY", "9 DAYS AGO", "2 MONTHS AGO"]);
+});
+
+test("nothing is said of a panel nobody added", () => {
+  assert.equal(newsText({ added: 0, at: 0 }, 5), "TODAY");
+  assert.equal(newsText({ added: 1, at: 0 }, 5), "ADDED 1 TIME · TODAY");
+});
+
+test("our panels show no hole in their pictures", () => {
+  for (const { id, panel } of ours) for (const { state, tile } of panel.buttons) {
+    // DECOY and NOISE are counted by the app itself.
+    for (const field of [state.field, tile?.detail]) if (field?.includes(".")) assert.ok(field in PANEL_VALUES, `${id} ${field}`);
+  }
+});
+
+test("what ejects or destroys the ship is said first, as the server's robot finds it", () => {
+  for (const { id, panel } of ours) {
+    const presses = pressesOf(panel);
+    assert.deepEqual([...new Set(presses.map((one) => one.risk).filter(Boolean))].sort(), risksOf(panel).sort(), id);
+    assert.ok(presses.every((one) => one.name && one.does && !one.does.includes("undefined")), id);
+    const last = presses.findLastIndex((one) => one.risk);
+    assert.ok(presses.slice(0, last + 1).every((one) => one.risk));
+  }
+  const eject = pressesOf(ours.find((one) => one.id === "ours-dogfight").panel)[0];
+  assert.match(riskText(eject), /^Its button “.+” presses R ALT \+ Y.*: EJECT in the game\. It is under a cover\.$/);
+});
+
+test("a panel is shared at the places it is seen, without pictures nor hidden layers", () => {
+  const panel = panelFromPreset(PRESETS[0], TEMPLATES, []);
+  const count = panel.buttons.length;
+  panel.buttons[0].pos = null;
+  panel.buttons[1].look = { idle: { background: { color: null, opacity: 40, pattern: null, image: `${"0".repeat(32)}.png` }, border: null, text: null }, active: null };
+  panel.buttons[2].hidden = true;
+  panel.buttons.push({ ...structuredClone(panel.buttons[3]), id: "picture", type: "decor", decor: "image", label: "", key: null, gameAction: null, card: null, control: null, tile: null, actions: [], state: { field: null, activeValue: null }, press: "tap", steps: [] });
+  const before = JSON.stringify(panel);
+  const { panel: shared, left } = forGallery(panel);
+  assert.equal(JSON.stringify(panel), before, "the player's own does not change");
+  assert.deepEqual(left, ["1 picture", "1 hidden widget"]);
+  assert.equal(shared.buttons.length, count - 1);
+  assert.ok(shared.buttons.every((one) => one.pos));
+  assert.equal(shared.buttons[1].look.idle.background.opacity, 40);
+  cleanPanel(shared);
+});
+
+test("every ready-made panel can be shared as it is", () => {
+  for (const preset of PRESETS) {
+    const { panel, left } = forGallery(panelFromPreset(preset, TEMPLATES, []));
+    assert.deepEqual(left, []);
+    assert.equal(look({ panel, kind: "FLYING" }).answer, "online", preset.title);
+  }
+});
+
+test("the robot's answer is read whatever is missing in it", () => {
+  const seen = look({ panel: ours[0].panel, kind: "FLYING" });
+  const answer = parseAnswer({ ...seen, id: "abc" });
+  assert.deepEqual(answer.checks.map((one) => one.state), Array(CHECKS.length).fill("ok"));
+  assert.deepEqual(seen.checks.map((one) => one.id).sort(), CHECKS.map((one) => one.id).sort());
+  const poor = parseAnswer({ answer: "refused", checks: [{ id: "full", state: "bad", note: "One button" }, null, { id: "keys", state: "?" }] });
+  assert.deepEqual(poor.checks.map(checkText), ["NOT CHECKED", "NOT CHECKED", "One button", "NOT CHECKED", "NOT CHECKED", "NOT CHECKED"]);
+  for (const wrong of [null, {}, { answer: "yes" }]) assert.equal(parseAnswer(wrong), null);
+  assert.ok(Object.values(ANSWERS).every((one) => one.title && one.text));
+});

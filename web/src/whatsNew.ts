@@ -10,6 +10,18 @@ export type Recap = {
 /** The newest first. Each X.Y.0 gets one before its release, and so does a fix version with something to show. */
 export const RECAPS: readonly Recap[] = [
   {
+    version: "2.7.0",
+    items: [
+      { name: "PANEL GALLERY", text: "COCKPIT → GALLERY: panels made by other players, added in a click, with every key they press. SHARE MINE sends yours, without an account." },
+      { name: "LANDING CALLS", text: "Your height read aloud as you come down to land, with \"Check gear\" and \"Too fast\". ALERTS & SOUNDS → LANDING CALLS. Off until you turn it on." },
+      { name: "TRADE: THE WAY BACK TOO", text: "TRADE → ROUTES → ROUND TRIP: what to sell there, what to bring back, and the total for both. The best one is on the TRADE card." },
+      { name: "BACKUP", text: "SETTINGS → HELP: everything you set up in one file. Restore it after a mistake, or on a new PC." },
+      { name: "YOUR SETTINGS SURVIVE A POWER CUT", text: "The app keeps a copy of its settings, puts it back when a file is damaged, and tells you." },
+      { name: "LIGHTER HUDS", text: "With four HUDs, the app uses about a third less memory. Nothing to do." },
+      { name: "FIXED, FROM YOUR REPORTS", text: "Missions you no longer have, a false THRUST ALERT in a quantum jump, FUEL LOW with the engines off, and more." }
+    ]
+  },
+  {
     version: "2.6.2",
     items: [
       { name: "CHRISTMAS, A NEW THEME", text: "Pine green and gold, snow on the cards and a string of lights, on the phone too. Pick it in SETTINGS → APPEARANCE. Happy holidays!" }

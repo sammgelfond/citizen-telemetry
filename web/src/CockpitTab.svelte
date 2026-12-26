@@ -6,6 +6,7 @@
   import ProfileBar from "./ProfileBar.svelte";
   import GameBindPicker from "./GameBindPicker.svelte";
   import KeyCheck from "./KeyCheck.svelte";
+  import GalleryView from "./GalleryView.svelte";
   import GameActionPicker from "./GameActionPicker.svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
   import LookEditor from "./LookEditor.svelte";
@@ -639,9 +640,6 @@
   let panelBusy = $state(false);
   /** The message is about a fresh EXPORT: SHOW FILE sits beside it. */
   let exported = $state(false);
-  /** Where players share their panels (GitHub Discussions, category "panels"). */
-  const SHARED_PANELS_URL = "https://github.com/sammgelfond/citizen-telemetry/discussions/categories/panels";
-
   /** EXPORT: the panel as shown (saved or not), with its pictures, in a file to share. */
   async function exportPanel(panel: CockpitPanel) {
     if (panel.buttons.length === 0) {
@@ -657,7 +655,7 @@
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Could not export the panel.");
-      say(`${panel.title || "The panel"} exported to ${body.file}. Share it in + PANEL → BROWSE SHARED PANELS; + PANEL → IMPORT FROM FILE adds it on another PC.`, "good");
+      say(`${panel.title || "The panel"} exported to ${body.file}. + PANEL → IMPORT FROM FILE adds it on another PC; the GALLERY shares it with every player.`, "good");
       exported = true;
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
@@ -737,6 +735,12 @@
 
   const presetWidgets = (preset: PanelPreset) => preset.pages.reduce((sum, page) => sum + page.length, 0);
 
+  /** The "+ PANEL" menu opens under its button; with many panels, that is near the window's edge. */
+  function keepInWindow(menu: HTMLElement) {
+    const over = menu.getBoundingClientRect().right - document.documentElement.clientWidth + 14;
+    if (over > 0) menu.style.left = `${-over}px`;
+  }
+
   function addPreset(preset: PanelPreset) {
     presetMenu = false;
     if (!roomForPanel()) return;
@@ -749,6 +753,43 @@
       `${preset.title} panel added: ${panel.buttons.length} widgets on ${preset.pages.length} ${preset.pages.length === 1 ? "page" : "pages"}. Keys are the game's defaults: if you changed one, pick the widget, then FROM GAME.`,
       "good"
     );
+  }
+
+  /** GALLERY: the panels players share, in place of the cockpit; it comes back on the page it left. */
+  let gallery = $state(false);
+  let comeBack = $state<{ panelId: string; page: number } | null>(null);
+
+  function openGallery() {
+    presetMenu = false;
+    capturing = false;
+    comeBack = place;
+    gallery = true;
+  }
+
+  /** In play it is saved at once; in the editor DONE saves it, with the other changes. */
+  async function addFromGallery(shared: CockpitPanel): Promise<{ id: string } | { error: string }> {
+    if (controls.panels.length >= MAX_PANELS) return { error: `A cockpit holds at most ${MAX_PANELS} panels: delete one first.` };
+    const panel = withFreshIds(shared, [...controls.panels.map((item) => item.id), ...allButtonIds(controls)]);
+    if (editing) {
+      controls.panels.push(panel);
+      return { id: panel.id };
+    }
+    const done = await saveProfile(info.profile, { ...copy(saved), panels: [...copy(saved).panels, panel] });
+    return done ? { id: panel.id } : { error: message };
+  }
+
+  async function removeFromGallery(id: string): Promise<boolean> {
+    if (editing) {
+      controls.panels = controls.panels.filter((panel) => panel.id !== id);
+      return true;
+    }
+    return saveProfile(info.profile, { ...copy(saved), panels: copy(saved).panels.filter((panel) => panel.id !== id) });
+  }
+
+  function seeFromGallery(id: string) {
+    comeBack = { panelId: id, page: 0 };
+    if (editing) showPanel(id);
+    gallery = false;
   }
 
   function showPanel(panelId: string) {
@@ -1319,6 +1360,7 @@
     {#if exported}
       <button class="button" onclick={showExportedFile} title="Open the folder of the file just exported">SHOW FILE</button>
     {/if}
+    <button class="button" onclick={openGallery} disabled={!loaded} title="Panels made by other players, and where to share yours">GALLERY</button>
     <button class="button accent-button" onclick={startEditing} disabled={!loaded}>EDIT PANELS</button>
   {/if}
   {#if loaded && controls.panels.length > 0}
@@ -1329,6 +1371,19 @@
 <section class="cockpit" class:editing class:remote
   style={editing ? `--gallery-width:${galleryFolded ? "34px" : "210px"};--settings-width:${settingsFolded ? "34px" : "290px"}` : undefined}
   aria-label="Cockpit control panels">
+  {#if gallery && !remote}
+  <GalleryView
+    panels={controls.panels}
+    {editing}
+    busy={saving}
+    here={cardData.here ?? NO_CARD_DATA.here}
+    {format}
+    onadd={addFromGallery}
+    onremove={removeFromGallery}
+    onsee={seeFromGallery}
+    onclose={() => (gallery = false)}
+  />
+  {:else}
   {#if editing}
   <!-- One row, so the grid starts higher: the buttons and panels, what was just done, the profile. -->
   <div class="cockpit-bar edit-bar">
@@ -1344,7 +1399,7 @@
           <div class="add-panel" bind:this={presetBox}>
             <button class="panel-tab add-tab" aria-haspopup="menu" aria-expanded={presetMenu} onclick={() => (presetMenu = !presetMenu)}>+ PANEL</button>
             {#if presetMenu}
-              <div class="preset-menu" role="menu" aria-label="New panel" tabindex="-1" onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); presetMenu = false; } }}>
+              <div class="preset-menu" use:keepInWindow role="menu" aria-label="New panel" tabindex="-1" onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); presetMenu = false; } }}>
                 <button role="menuitem" onclick={() => { presetMenu = false; addPanel(); }}>
                   <strong>EMPTY PANEL</strong>
                   <small>Start from nothing and add widgets from INSERT.</small>
@@ -1354,7 +1409,7 @@
                   <button role="menuitem" onclick={() => addPreset(preset)}>
                     <strong>{preset.title}</strong>
                     <small>{preset.description}</small>
-                    <em>{presetWidgets(preset)} WIDGETS · {preset.pages.length} PAGES · {preset.theme.toUpperCase()}</em>
+                    <em>{presetWidgets(preset)} WIDGETS · {preset.pages.length} {preset.pages.length === 1 ? "PAGE" : "PAGES"} · {preset.theme.toUpperCase()}</em>
                   </button>
                 {/each}
                 <span class="preset-group">SHARED</span>
@@ -1374,10 +1429,10 @@
                     }}
                   />
                 </label>
-                <a class="preset-link" role="menuitem" href={SHARED_PANELS_URL} target="_blank" rel="noreferrer" onclick={() => (presetMenu = false)}>
-                  <strong>BROWSE SHARED PANELS ↗</strong>
-                  <small>Panels made by other players, and where to share yours (opens GitHub in your browser).</small>
-                </a>
+                <button role="menuitem" onclick={openGallery}>
+                  <strong>PANEL GALLERY</strong>
+                  <small>Panels made by other players, and where to share yours.</small>
+                </button>
               </div>
             {/if}
           </div>
@@ -1454,8 +1509,9 @@
       <div class="play-pages">
         <CockpitPager
           embedded
-          at={fullscreen ? place : null}
+          at={fullscreen ? place : comeBack}
           onpage={(shown) => {
+            comeBack = null;
             if (!fullscreen) place = shown;
           }}
           tools={remote ? undefined : playTools}
@@ -1943,6 +1999,7 @@
       </div>
     {/if}
   </div>
+  {/if}
 </section>
 
 <style>
@@ -2216,18 +2273,6 @@
     cursor: default;
   }
 
-  .preset-link {
-    display: grid;
-    gap: 3px;
-    padding: 8px 10px;
-    border: 1px solid var(--edge-soft);
-    border-radius: calc(6px * var(--round));
-    background: var(--panel-deep);
-    text-decoration: none;
-  }
-
-  .preset-link:hover,
-  .preset-link:focus-visible,
   .preset-file:hover,
   .preset-file:focus-within,
   .preset-menu button:hover,

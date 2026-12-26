@@ -7,3 +7,4 @@ logs/
 web/dist/
 src-tauri/gen/
 stream-deck/dist/
+gallery/public/

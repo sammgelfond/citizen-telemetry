@@ -1,0 +1,302 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { fakeGallery } from "../local.mjs";
+import { ours } from "../src/ours.mjs";
+import { DAILY_EACH, DAILY_OTHER, HIDING } from "../src/store.mjs";
+import * as main from "../src/worker.mjs";
+
+const { default: worker, Gallery } = main;
+const copy = (value) => structuredClone(value);
+const CARGO = ours.find((one) => one.id === "ours-cargo-run");
+let made = 0;
+/** A panel like no other. */
+function panel(change = () => {}) {
+  const data = copy(CARGO.panel);
+  made += 1;
+  data.title = `RUN ${made}`;
+  data.buttons.splice(0, 4);
+  for (const one of data.buttons.slice(0, 3)) one.key = { code: `F${1 + (made % 3)}`, ctrl: made % 2 === 0, shift: made % 5 === 0 };
+  data.buttons[4].state = { field: `made.up.${made}`, activeValue: null };
+  data.buttons[5].state = { field: `made.up.too.${made}`, activeValue: null };
+  change(data);
+  return { panel: data, kind: "HAULING", about: "Up and down.", by: "Marlow" };
+}
+const lying = () => panel((data) => Object.assign(data.buttons[0], { label: "LIGHTS", key: { code: "KeyY", alt: true, rightAlt: true } }));
+
+const HOME = "https://gallery.example";
+
+/** Never the real Discord: every request the server makes lands here. */
+function setUp(t, { secrets = true, answer = null } = {}) {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, { body }) => {
+    calls.push({ url, body: JSON.parse(body) });
+    return answer?.() ?? new Response(null, { status: 204 });
+  });
+  const errors = t.mock.method(console, "error", () => {}).mock;
+  const env = { ADDRESS: HOME, ...(secrets ? { DISCORD_WEBHOOK: "https://discord.example/hook" } : {}) };
+  const gallery = fakeGallery(Gallery, env);
+  env.GALLERY = gallery;
+  const ask = async (path, body, { ip = "203.0.113.5", headers = {}, method = body === undefined ? "GET" : "POST" } = {}) => {
+    const said = await worker.fetch(new Request(`${HOME}${path}`, {
+      method, headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), "CF-Connecting-IP": ip, ...headers },
+      body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body)
+    }), env);
+    const type = said.headers.get("Content-Type");
+    return { status: said.status, headers: said.headers, data: type?.includes("json") ? await said.json() : await said.text() };
+  };
+  const titles = async () => (await ask("/v1/panels")).data.panels.map((one) => one.title);
+  /** The page in the last message on Discord that says `word`. */
+  const link = (word) => new RegExp(`<${HOME}(/owner/[^>]+)>`).exec(calls.findLast((one) => one.body.content.includes(word)).body.content)[1];
+  /** A button of one of the owner's pages. */
+  const click = (path, what, origin = HOME) => ask(path, `do=${what}`, { headers: { "Content-Type": "application/x-www-form-urlencoded", ...(origin ? { Origin: origin } : {}) } });
+  /** Discord has the address of the stop switches. */
+  const greeted = async () => {
+    await ask("/v1/panels");
+    await gallery.ring();
+    return link("bouton d'arrêt");
+  };
+  return { env, gallery, ask, titles, link, click, greeted, calls, errors };
+}
+
+test("the main file exports only what Cloudflare accepts", () => {
+  assert.deepEqual(Object.keys(main).sort(), ["Gallery", "default"]);
+});
+
+test("the gallery opens with our own panels", async (t) => {
+  const { ask } = setUp(t, { secrets: false });
+  const { status, data } = await ask("/v1/panels");
+  assert.equal(status, 200);
+  assert.ok(data.open && data.sends && data.panels.length === ours.length && data.panels.every((one) => one.ours));
+  assert.deepEqual(data.panels.find((one) => one.id === "ours-dogfight").risks, ["eject"]);
+  const drawings = (await ask("/v1/drawings?ids=ours-dogfight,nobody")).data.panels;
+  assert.deepEqual(Object.keys(drawings), ["ours-dogfight"]);
+  assert.equal((await ask(`/v1/drawings?ids=${Array(13).fill("abc").join(",")}`)).status, 400);
+});
+
+test("a clean panel is in the gallery at once, and nobody is bothered", async (t) => {
+  const { ask, titles, calls, gallery, greeted } = setUp(t);
+  await greeted();
+  const sent = panel();
+  const { status, data } = await ask("/v1/panels", sent);
+  assert.equal(status, 201, JSON.stringify(data));
+  assert.equal(data.answer, "online");
+  assert.ok((await titles()).includes(sent.panel.title));
+  assert.equal((await ask(`/v1/drawings?ids=${data.id}`)).data.panels[data.id].title, sent.panel.title);
+  assert.equal(gallery.state.alarm, null);
+  assert.equal(calls.length, 1, "only the first message, with the stop switches");
+  // Nothing that says who sent it, nor the key that takes it back.
+  const kept = JSON.stringify(["panels", "counts", "settings"].map((table) => gallery.base.prepare(`SELECT * FROM ${table}`).all()));
+  assert.ok(!kept.includes("203.0.113") && !kept.includes(data.key));
+  assert.equal((await ask("/v1/panels", sent)).data.answer, "refused", "the same again");
+});
+
+test("a doubt: the owner is told on Discord, and answers on the panel's page", async (t) => {
+  const { ask, titles, link, click, calls, gallery } = setUp(t);
+  const sent = lying();
+  sent.about = "Fly <b>it</b> & win";
+  const { data } = await ask("/v1/panels", sent);
+  assert.equal(data.answer, "waiting");
+  assert.ok(!(await titles()).includes(sent.panel.title));
+  assert.deepEqual((await ask(`/v1/drawings?ids=${data.id}`)).data.panels, {}, "what waits is not shown");
+  await gallery.ring();
+  const told = calls.find((one) => one.body.content.includes("attend ta réponse"));
+  assert.equal(told.url, "https://discord.example/hook");
+  assert.match(told.body.content, /éjecte le pilote/);
+  assert.deepEqual(told.body.allowed_mentions, { parse: [] });
+
+  const status = async () => (await ask("/v1/mine", { panels: [{ id: data.id, key: data.key }] })).data.panels[0].status;
+  const path = link("attend ta réponse");
+  assert.ok(path.startsWith(`/owner/${data.id}-`));
+  const page = await ask(path);
+  assert.equal(page.status, 200);
+  for (const part of ["ACCEPTER", "REFUSER", "éjecte le pilote", "R ALT + Y", "<svg", "Marlow", "&#60;b&#62;it"]) assert.ok(page.data.includes(part), part);
+  assert.ok(!page.data.includes("<b>it") && !/https?:\/\/(?!www\.w3\.org)/.test(page.data), "nothing from elsewhere");
+  assert.deepEqual(page.data.match(/<script[^>]*>/g), ['<script type="module" src="/look/panel.js">', '<script type="application/json" id="panel">'], "no script but ours");
+  const held = JSON.parse(/id="panel">([^<]*)<\/script>/.exec(page.data)[1]);
+  assert.equal(held.buttons[0].label, "LIGHTS", "the whole panel, for its real look");
+  assert.match(page.headers.get("Content-Security-Policy"), /script-src 'self';/);
+  assert.match(page.headers.get("Content-Security-Policy"), /default-src 'none'/);
+  assert.equal(await status(), "waiting", "opening it, as Discord may, changes nothing");
+
+  const said = await click(path, "yes");
+  assert.deepEqual([said.status, said.headers.get("Location")], [303, path]);
+  assert.equal(await status(), "online");
+  assert.ok((await titles()).includes(sent.panel.title));
+  assert.equal(gallery.base.prepare("SELECT * FROM asked").all().length, 0);
+  // They can change their mind.
+  assert.ok((await ask(path)).data.includes("SUPPRIMER"));
+  await click(path, "no");
+  assert.equal(await status(), "refused");
+  assert.ok((await ask(path)).data.includes("REMETTRE DANS LA GALERIE") && !(await titles()).includes(sent.panel.title));
+});
+
+test("only the owner's own page answers for them", async (t) => {
+  const { ask, link, click, gallery, greeted } = setUp(t);
+  const stop = await greeted();
+  const { data } = await ask("/v1/panels", lying());
+  await gallery.ring();
+  const path = link("attend ta réponse");
+  const status = async () => (await ask("/v1/mine", { panels: [{ id: data.id, key: data.key }] })).data.panels[0].status;
+  const wrong = `/owner/${data.id}-${"0".repeat(32)}`;
+  assert.equal((await ask(wrong)).status, 404);
+  assert.equal((await click(wrong, "yes")).status, 404);
+  for (const origin of [null, "null", "https://evil.example"]) assert.equal((await click(path, "yes", origin)).status, 403, String(origin));
+  assert.equal((await click(path, "maybe")).status, 400);
+  assert.equal((await click(stop, "yes")).status, 400);
+  assert.equal(await status(), "waiting");
+  for (const other of ["/owner/", `/owner/${"0".repeat(32)}`, "/owner/undefined", "/owner/null", `/owner/ours-mining-${"0".repeat(32)}`]) assert.equal((await ask(other)).status, 404, other);
+  assert.equal((await click(`/owner/${"0".repeat(32)}`, "gallery-off")).status, 404);
+  // The list the players get says nothing of these addresses.
+  const secrets = [stop, path].map((one) => one.slice(-32));
+  const seen = JSON.stringify([(await ask("/v1/panels")).data, data]);
+  assert.ok(secrets.every((one) => !seen.includes(one)));
+});
+
+test("Discord down: the owner is told later, once", async (t) => {
+  let down = true;
+  const { ask, calls, gallery, errors } = setUp(t, { answer: () => (down ? new Response("{}", { status: 500 }) : null) });
+  assert.equal((await ask("/v1/panels", lying())).data.answer, "waiting");
+  await gallery.ring();
+  assert.ok(gallery.state.alarm > Date.now() + 60_000);
+  assert.equal(errors.callCount(), 2, "the stop switches, and the panel");
+  down = false;
+  await gallery.ring();
+  await gallery.ring();
+  assert.equal(calls.filter((one) => one.body.content.includes("attend ta réponse")).length, 2, "one that failed, one told");
+  assert.equal(gallery.state.alarm, null);
+});
+
+test("without its secret the gallery works, and what is in doubt waits", async (t) => {
+  const { ask, gallery, calls } = setUp(t, { secrets: false });
+  await ask("/v1/panels");
+  assert.equal(gallery.state.alarm, null);
+  assert.equal((await ask("/v1/panels", lying())).data.answer, "waiting");
+  await gallery.ring();
+  assert.equal(calls.length, 0);
+  assert.equal(gallery.base.prepare("SELECT told FROM asked").all()[0].told, 0);
+});
+
+test("reports: told at the first, hidden at the third, back with the owner's answer", async (t) => {
+  const { ask, titles, link, click, calls, gallery } = setUp(t);
+  const sent = panel();
+  const { data } = await ask("/v1/panels", sent);
+  const report = (ip, why = "words") => ask("/v1/report", { id: data.id, why }, { ip });
+  for (let i = 0; i < 5; i += 1) await report("198.51.100.1");
+  assert.ok((await titles()).includes(sent.panel.title), "one person counts once");
+  await gallery.ring();
+  await report("198.51.100.1");
+  assert.equal(gallery.state.alarm, null, "the same person again: no other message");
+  const path = link("signalé");
+  assert.ok((await ask(path)).data.includes("GARDER"));
+  await report("198.51.100.2", "honest");
+  assert.match((await ask(path)).data, /ne font pas ce qu&#39;ils disent, 1 fois/, "the page has them all");
+  await report("198.51.100.3");
+  assert.equal(HIDING, 3);
+  await gallery.ring();
+  const list = (await gallery.object.answer("list")).data.panels.map((one) => one.title);
+  assert.ok(!list.includes(sent.panel.title));
+  const told = calls.filter((one) => one.body.content.includes("signalé"));
+  assert.equal(told.length, 2);
+  assert.match(told[1].body.content, /insultant ou choquant, 2 fois/);
+  assert.equal(link("signalé"), path, "one page for one panel");
+  await click(path, "yes");
+  assert.ok((await titles()).includes(sent.panel.title));
+  assert.equal(gallery.base.prepare("SELECT * FROM reports").all().length, 0, "nothing is kept of who reported");
+  assert.equal((await report("198.51.100.1", "toString")).status, 404);
+  assert.equal((await ask("/v1/report", { id: "nobody", why: "words" })).status, 404);
+});
+
+test("one of our own panels can be reported, taken away and put back too", async (t) => {
+  const { ask, titles, link, click, gallery } = setUp(t);
+  await ask("/v1/report", { id: "ours-dogfight", why: "honest" });
+  await gallery.ring();
+  const path = link("signalé");
+  for (const ip of ["198.51.100.1", "198.51.100.2", "198.51.100.3"]) await ask("/v1/report", { id: "ours-dogfight", why: "honest" }, { ip });
+  assert.ok((await titles()).includes("DOGFIGHT") && !(await ask(path)).data.includes("Il est caché"), "ours are never hidden by reports");
+  await click(path, "no");
+  assert.equal((await ask("/v1/report", { id: "ours-dogfight", why: "honest" })).status, 404);
+  assert.ok(!(await titles()).includes("DOGFIGHT"));
+  assert.ok((await ask(path)).data.includes("Enlevé de la galerie"));
+  await click(path, "yes");
+  assert.ok((await titles()).includes("DOGFIGHT"));
+});
+
+test("the stop switches: the sends, then everything", async (t) => {
+  const { ask, link, click, greeted, gallery } = setUp(t);
+  const stop = await greeted();
+  assert.ok((await ask(stop)).data.includes("Aucun."));
+  const doubt = lying();
+  await ask("/v1/panels", doubt);
+  await gallery.ring();
+  const page = (await ask(stop)).data;
+  assert.ok(page.includes(link("attend ta réponse")) && page.includes(doubt.panel.title), "what waits is there too");
+  await click(stop, "sends-off");
+  assert.equal((await ask("/v1/panels", panel())).status, 503);
+  let { data } = await ask("/v1/panels");
+  assert.ok(data.open && !data.sends && data.panels.length === ours.length);
+  await click(stop, "gallery-off");
+  ({ data } = await ask("/v1/panels"));
+  assert.ok(!data.open && data.panels.length === 0);
+  assert.deepEqual((await ask("/v1/drawings?ids=ours-dogfight")).data.panels, {});
+  assert.ok((await ask(stop)).data.includes("Coupée</span>"));
+  await click(stop, "gallery-on");
+  await click(stop, "sends-on");
+  assert.equal((await ask("/v1/panels", panel())).status, 201);
+});
+
+test("a new address for the stop switches, when someone else has it", async (t) => {
+  let down = false;
+  const { ask, link, click, greeted } = setUp(t, { answer: () => (down ? new Response("{}", { status: 500 }) : null) });
+  const stop = await greeted();
+  down = true;
+  assert.ok((await click(stop, "move")).data.includes("Discord ne répond pas"));
+  assert.equal((await ask(stop)).status, 200, "never lost");
+  down = false;
+  const moved = await click(stop, "move");
+  const next = link("bouton d'arrêt");
+  assert.ok(moved.data.includes("Adresse changée") && !moved.data.includes(next));
+  assert.notEqual(next, stop);
+  assert.deepEqual([(await ask(stop)).status, (await ask(next)).status], [404, 200]);
+});
+
+test("only the app that sent a panel can take it back", async (t) => {
+  const { ask, titles, gallery } = setUp(t);
+  const sent = panel();
+  const { data } = await ask("/v1/panels", sent);
+  assert.equal((await ask("/v1/take-back", { id: data.id, key: "0".repeat(48) })).status, 404);
+  assert.equal((await ask("/v1/mine", { panels: [{ id: data.id, key: "0".repeat(48) }] })).data.panels[0].status, "gone");
+  assert.equal((await ask("/v1/take-back", { id: data.id, key: data.key })).status, 200);
+  assert.ok(!(await titles()).includes(sent.panel.title));
+  assert.equal(gallery.base.prepare("SELECT * FROM panels").all().length, 0);
+});
+
+test("how many times a panel was added: once a day for each person", async (t) => {
+  const { ask, gallery } = setUp(t);
+  for (const ip of ["198.51.100.1", "198.51.100.1", "198.51.100.2"]) assert.equal((await ask("/v1/added", { id: "ours-mining" }, { ip })).status, 200);
+  assert.equal((await gallery.object.answer("list")).data.panels.find((one) => one.id === "ours-mining").added, 2);
+});
+
+test("nobody fills the server", async (t) => {
+  const { ask } = setUp(t);
+  const answers = [];
+  for (let i = 0; i <= DAILY_EACH; i += 1) answers.push(await ask("/v1/panels", panel()));
+  assert.deepEqual(answers.map((one) => one.data.answer ?? one.status), ["online", "online", "online", "waiting", "waiting", "waiting", 429]);
+  assert.equal((await ask("/v1/panels", panel(), { ip: "198.51.100.9" })).status, 201, "someone else still can");
+  let last;
+  for (let i = 0; i <= DAILY_OTHER; i += 1) last = await ask("/v1/added", { id: "ours-mining" });
+  assert.equal(last.status, 429);
+});
+
+test("what is not a request of the app is refused", async (t) => {
+  const { ask } = setUp(t);
+  assert.equal((await ask("/")).status, 404);
+  assert.equal((await ask("/v1/panels", undefined, { headers: { Origin: "https://evil.example" } })).status, 403);
+  assert.equal((await ask("/v1/panels", "{}", { method: "PUT" })).status, 405);
+  assert.equal((await ask("/v1/panels", "x".repeat(200_000))).status, 413);
+  assert.equal((await ask("/v1/panels", "{}", { headers: { "Content-Type": "text/plain" } })).status, 415);
+  for (const body of ["{", "null", "5"]) assert.equal((await ask("/v1/panels", body)).status, 400);
+  for (const [path, body] of [["/v1/mine", {}], ["/v1/mine", { panels: [{ id: 5 }] }], ["/v1/take-back", { id: "abc" }], ["/v1/added", { id: "../x" }], ["/v1/report", { id: "abc" }]]) assert.equal((await ask(path, body)).status, 400, path);
+  assert.equal((await ask("/v1/panels", "[]")).data.answer, "refused");
+  assert.equal((await ask("/constructor", {})).status, 404);
+});

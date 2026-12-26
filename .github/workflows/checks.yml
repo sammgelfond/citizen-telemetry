@@ -44,6 +44,10 @@ jobs:
         working-directory: party
         run: node --test
 
+      - name: Gallery server tests
+        working-directory: gallery
+        run: node --test
+
       - name: Stream Deck plugin
         working-directory: stream-deck
         run: |

@@ -1,0 +1,551 @@
+//! COCKPIT → GALLERY: panels made by players, from our Cloudflare Worker (`gallery/`), whose robot checks each one.
+//!
+//! A panel that comes from there is checked here as well, as strictly as one the player saves: it is data, never run. What
+//! is sent is the panel, what the player wrote about it, and nothing else. The key that takes a panel back stays in
+//! `gallery.json`: never in an answer, a log or a backup.
+
+use std::{
+    collections::HashMap,
+    env,
+    path::{Path, PathBuf},
+    sync::{Mutex, MutexGuard},
+    time::{Duration, Instant},
+};
+
+use axum::{
+    Json, Router,
+    extract::{Query, State},
+    http::StatusCode,
+    routing::{get, post},
+};
+use serde_json::{Value, json};
+
+use crate::{
+    app_log::say,
+    cockpit, http_get, packs,
+    server::{Body, Failure, Shared},
+    settings,
+};
+
+/// Every installed copy has this address: it can never change.
+const API_URL: &str = "https://gallery.citizen-telemetry.workers.dev";
+/// Tests and tools only: `node gallery/local.mjs`, on this PC, never anything else.
+const TEST_API: &str = "CT_GALLERY_API";
+/// The same lists and limits as the Worker's (`gallery/src`): a test compares them.
+const KINDS: [&str; 5] = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "PHONE"];
+const RISKS: [&str; 2] = ["eject", "destruct"];
+const WHYS: [&str; 4] = ["words", "honest", "broken", "copy"];
+const MAX_ABOUT: usize = 140;
+const MAX_BY: usize = 24;
+const MAX_AT_ONCE: usize = 12;
+/// The Worker says how each of the panels sent stands, for this many at a time.
+const MAX_SENT: usize = 100;
+
+const TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_ANSWER: u64 = 4 * 1024 * 1024;
+const LIST_MAX_AGE: Duration = Duration::from_secs(300);
+/// Panels kept in memory while the app runs.
+const MAX_KEPT: usize = 300;
+
+pub struct Gallery {
+    path: PathBuf,
+    /// None with a made-up game, where nothing leaves the app (see CLAUDE.md).
+    api: Option<String>,
+    known: Mutex<Known>,
+}
+
+#[derive(Default)]
+struct Known {
+    list: Option<(Instant, Value)>,
+    panels: HashMap<String, Value>,
+}
+
+/// An identifier of the Worker's: it goes into an address.
+fn valid_id(id: &str) -> bool {
+    (3..=40).contains(&id.len()) && id.bytes().all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-')
+}
+
+fn id_of(body: &Value) -> Result<&str, Failure> {
+    body["id"].as_str().filter(|id| valid_id(id)).ok_or_else(|| "This panel is unknown.".into())
+}
+
+fn words(value: &Value, max: usize) -> Option<&str> {
+    let text = value.as_str()?.trim();
+    (text.chars().count() <= max && !text.contains(char::is_control)).then_some(text)
+}
+
+/// Neither a picture nor a hidden button anywhere in it: the gallery takes none, and the app takes none from it.
+fn open(panel: &Value) -> bool {
+    match panel {
+        Value::Object(fields) => fields.iter().all(|(name, value)| match name.as_str() {
+            "image" => value.is_null(),
+            "hidden" => value != true,
+            _ => open(value),
+        }),
+        Value::Array(items) => items.iter().all(open),
+        _ => true,
+    }
+}
+
+/// A panel's line in the list, with only what the window shows.
+fn entry(one: &Value) -> Option<Value> {
+    let known = |value: &Value, names: &[&str]| value.as_str().is_some_and(|name| names.contains(&name));
+    if !valid_id(one["id"].as_str()?) || !known(&one["kind"], &KINDS) {
+        return None;
+    }
+    let risks: Vec<_> = one["risks"].as_array()?.iter().filter(|risk| known(risk, &RISKS)).collect();
+    Some(json!({
+        "id": one["id"], "title": words(&one["title"], 40)?, "by": words(&one["by"], MAX_BY)?, "about": words(&one["about"], MAX_ABOUT)?,
+        "kind": one["kind"], "at": one["at"].as_i64()?, "added": one["added"].as_u64()?, "risks": risks, "ours": one["ours"] == true
+    }))
+}
+
+/// Why a request did not work, for the player.
+fn refused(status: u16) -> Failure {
+    let (status, text) = match status {
+        404 => (StatusCode::NOT_FOUND, "This panel is not in the gallery any more."),
+        429 => (StatusCode::TOO_MANY_REQUESTS, "That is enough for today: try again tomorrow."),
+        503 => (StatusCode::SERVICE_UNAVAILABLE, "The gallery takes no new panels for now. Try again later."),
+        _ => (StatusCode::BAD_GATEWAY, "The gallery does not answer. Try again later."),
+    };
+    Failure(status, text.into())
+}
+
+fn address() -> Option<String> {
+    let test = env::var(TEST_API).ok().filter(|api| api.starts_with("http://127.0.0.1:"));
+    test.or_else(|| (!cfg!(test) && env::var_os("CT_GAME_FOLDER").is_none()).then(|| API_URL.into()))
+}
+
+// --- requests: they wait for the network, never on the server's own threads ------------------------------------------
+
+impl Gallery {
+    pub fn load(folder: &Path) -> Self {
+        Self::with(folder, address())
+    }
+
+    fn with(folder: &Path, api: Option<String>) -> Self {
+        Self { path: folder.join("gallery.json"), api, known: Mutex::default() }
+    }
+
+    fn known(&self) -> MutexGuard<'_, Known> {
+        self.known.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// `{"sent": [{id, key, title}], "added": {id: the panel's in the cockpit}, "reported": [id]}`
+    fn file(&self) -> Value {
+        let saved = settings::read(&self.path).ok().flatten().unwrap_or_default();
+        let list = |name: &str| saved[name].as_array().cloned().unwrap_or_default();
+        let text = |value: &Value| value.is_string();
+        let sent: Vec<_> = list("sent").into_iter().filter(|one| ["id", "key", "title"].iter().all(|name| text(&one[name]))).collect();
+        let reported: Vec<_> = list("reported").into_iter().filter(text).collect();
+        json!({"sent": sent, "added": saved["added"].as_object().cloned().unwrap_or_default(), "reported": reported})
+    }
+
+    /// Read, changed and written back while nothing else does.
+    fn change(&self, change: impl FnOnce(&mut Value)) -> Result<(), Failure> {
+        let _held = self.known();
+        let mut file = self.file();
+        change(&mut file);
+        settings::write(&self.path, &file).map_err(|problem| Failure::broken("Could not save this", problem))
+    }
+
+    fn api(&self) -> Result<&str, Failure> {
+        self.api.as_deref().ok_or_else(|| Failure(StatusCode::BAD_GATEWAY, "The gallery is closed with a made-up game folder.".into()))
+    }
+
+    fn read(&self, path: &str) -> Result<Value, Failure> {
+        let mut data = Vec::new();
+        let read = http_get::get(&format!("{}/v1/{path}", self.api()?), TIMEOUT, MAX_ANSWER, &mut data);
+        let answer = read.and_then(|()| serde_json::from_slice(&data).map_err(|problem| problem.to_string()));
+        answer.map_err(|problem| {
+            say!("The gallery could not be read: {problem}");
+            refused(502)
+        })
+    }
+
+    /// The answer of what worked; the rest is told in the player's words, and never holds what was sent.
+    fn send(&self, path: &str, body: &Value) -> Result<Value, Failure> {
+        match http_get::post_json(&format!("{}/v1/{path}", self.api()?), body, TIMEOUT, MAX_ANSWER) {
+            Ok((200 | 201, answer)) => Ok(answer),
+            Ok((status, _)) => {
+                say!("The gallery answered {status} to {path}.");
+                Err(refused(status))
+            }
+            Err(problem) => {
+                say!("The gallery did not answer to {path}: {problem}");
+                Err(refused(502))
+            }
+        }
+    }
+
+    fn read_list(&self) -> Result<Value, Failure> {
+        let list = self.read("panels")?;
+        let panels: Vec<_> = list["panels"].as_array().ok_or_else(|| refused(502))?.iter().filter_map(entry).collect();
+        let sent = self.file()["sent"].take();
+        let sent = sent.as_array().map(Vec::as_slice).unwrap_or_default();
+        let asked: Vec<_> = sent.iter().rev().take(MAX_SENT).map(|one| json!({"id": one["id"], "key": one["key"]})).collect();
+        // A list without news of the player's own is better than no list.
+        let said = if asked.is_empty() { Value::Null } else { self.send("mine", &json!({"panels": asked})).unwrap_or_default() };
+        let status = |id: &Value| {
+            let found = said["panels"].as_array()?.iter().find(|one| one["id"] == *id)?;
+            found["status"].as_str().filter(|status| ["online", "waiting", "refused", "hidden", "gone"].contains(status)).map(str::to_owned)
+        };
+        let mine: Vec<_> = sent.iter().rev().map(|one| json!({"id": one["id"], "title": one["title"], "status": status(&one["id"])})).collect();
+        Ok(json!({"open": list["open"] == true, "sends": list["sends"] == true, "panels": panels, "mine": mine}))
+    }
+
+    /// The list, read again when it is old, with what this player did: their reports hide a panel for them at once.
+    fn list(&self) -> Result<Value, Failure> {
+        let kept = self.known().list.clone().filter(|(read, _)| read.elapsed() < LIST_MAX_AGE);
+        let mut list = match kept {
+            Some((_, list)) => list,
+            None => {
+                let list = self.read_list()?;
+                self.known().list = Some((Instant::now(), list.clone()));
+                list
+            }
+        };
+        let file = self.file();
+        let hidden = |id: &Value| file["reported"].as_array().is_some_and(|reported| reported.contains(id));
+        if let Some(panels) = list["panels"].as_array_mut() {
+            panels.retain(|one| !hidden(&one["id"]));
+        }
+        list["added"] = file["added"].clone();
+        Ok(list)
+    }
+
+    /// The panels themselves, checked, with identifiers of their own; one that is not right is left out.
+    fn panels(&self, ids: &[&str]) -> Result<Value, Failure> {
+        let missing: Vec<_> = {
+            let known = self.known();
+            ids.iter().filter(|id| !known.panels.contains_key(**id)).copied().collect()
+        };
+        if !missing.is_empty() {
+            let found = self.read(&format!("drawings?ids={}", missing.join(",")))?;
+            let mut known = self.known();
+            if known.panels.len() + missing.len() > MAX_KEPT {
+                known.panels.clear();
+            }
+            for id in missing {
+                match cockpit::one_panel(&found["panels"][id]) {
+                    Ok(mut panel) if open(&panel) => {
+                        panel["id"] = packs::new_id("panel").into();
+                        cockpit::buttons(&mut panel).for_each(|button| button["id"] = packs::new_id("button").into());
+                        known.panels.insert(id.into(), panel);
+                    }
+                    _ => say!("A panel of the gallery was not taken."),
+                }
+            }
+        }
+        let known = self.known();
+        Ok(json!({"panels": ids.iter().filter_map(|id| Some((id.to_string(), known.panels.get(*id)?.clone()))).collect::<serde_json::Map<_, _>>()}))
+    }
+
+    fn share(&self, body: &Value) -> Result<Value, Failure> {
+        let panel = cockpit::one_panel(&body["panel"])?;
+        if !open(&panel) {
+            return Err("A panel is shared without pictures and without hidden buttons.".into());
+        }
+        let kind = body["kind"].as_str().filter(|kind| KINDS.contains(kind)).ok_or("Choose what kind of panel it is.")?;
+        let about = words(&body["about"], MAX_ABOUT).ok_or_else(|| format!("What it is for: {MAX_ABOUT} characters at most."))?;
+        let by = words(&body["by"], MAX_BY).ok_or_else(|| format!("The name to show: {MAX_BY} characters at most."))?;
+        let answer = self.send("panels", &json!({"panel": panel, "kind": kind, "about": about, "by": by}))?;
+        let said = answer["answer"].as_str().filter(|said| ["online", "waiting", "refused"].contains(said)).ok_or_else(|| refused(502))?;
+        let id = answer["id"].as_str().filter(|id| valid_id(id));
+        if let (Some(id), Some(key)) = (id, answer["key"].as_str()) {
+            self.change(|file| {
+                if let Some(sent) = file["sent"].as_array_mut() {
+                    sent.push(json!({"id": id, "key": key, "title": panel["title"]}));
+                }
+            })?;
+            self.known().list = None;
+        }
+        Ok(json!({"answer": said, "checks": answer["checks"], "id": id}))
+    }
+
+    /// `panel`: its identifier in the cockpit, so that the gallery says it is there.
+    fn added(&self, id: &str, panel: &str) -> Result<(), Failure> {
+        self.change(|file| file["added"][id] = panel.into())?;
+        // Only the gallery's count: the panel is in the cockpit whatever it answers.
+        let _ = self.send("added", &json!({"id": id}));
+        Ok(())
+    }
+
+    fn report(&self, id: &str, why: &str) -> Result<(), Failure> {
+        self.send("report", &json!({"id": id, "why": why}))?;
+        self.change(|file| {
+            if let Some(reported) = file["reported"].as_array_mut()
+                && !reported.contains(&id.into())
+            {
+                reported.push(id.into());
+            }
+        })
+    }
+
+    fn take_back(&self, id: &str) -> Result<(), Failure> {
+        let file = self.file();
+        let mine = file["sent"].as_array().and_then(|sent| sent.iter().find(|one| one["id"] == id)).ok_or("This panel was not sent from this PC.")?;
+        match self.send("take-back", &json!({"id": id, "key": mine["key"]})) {
+            // Not there any more: nothing is left to take back.
+            Ok(_) | Err(Failure(StatusCode::NOT_FOUND, _)) => {}
+            Err(problem) => return Err(problem),
+        }
+        self.change(|file| {
+            if let Some(sent) = file["sent"].as_array_mut() {
+                sent.retain(|one| one["id"] != id);
+            }
+        })?;
+        self.known().list = None;
+        Ok(())
+    }
+}
+
+// --- the window's requests --------------------------------------------------------------------------------------------
+
+pub fn routes() -> Router<Shared> {
+    Router::new()
+        .route("/api/gallery", get(list))
+        .route("/api/gallery/panels", get(panels))
+        .route("/api/gallery/share", post(share))
+        .route("/api/gallery/added", post(added))
+        .route("/api/gallery/report", post(report))
+        .route("/api/gallery/take-back", post(take_back))
+}
+
+async fn aside<T: Send + 'static>(app: Shared, work: impl FnOnce(&Gallery) -> Result<T, Failure> + Send + 'static) -> Result<T, Failure> {
+    let done = tokio::task::spawn_blocking(move || work(&app.gallery));
+    done.await.map_err(|problem| Failure::broken("The gallery did not work", problem))?
+}
+
+async fn list(State(app): State<Shared>) -> Result<Json<Value>, Failure> {
+    aside(app, Gallery::list).await.map(Json)
+}
+
+async fn panels(State(app): State<Shared>, Query(query): Query<HashMap<String, String>>) -> Result<Json<Value>, Failure> {
+    let ids = query.get("ids").cloned().unwrap_or_default();
+    let list: Vec<_> = ids.split(',').collect();
+    if list.len() > MAX_AT_ONCE || !list.iter().all(|id| valid_id(id)) {
+        return Err("These panels are unknown.".into());
+    }
+    aside(app, move |gallery| gallery.panels(&ids.split(',').collect::<Vec<_>>())).await.map(Json)
+}
+
+async fn share(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value>, Failure> {
+    aside(app, move |gallery| gallery.share(&body)).await.map(Json)
+}
+
+async fn added(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value>, Failure> {
+    let id = id_of(&body)?.to_owned();
+    let panel = body["panel"].as_str().filter(|panel| crate::controls::valid_id(panel)).ok_or("'panel' must be a panel's identifier.")?.to_owned();
+    aside(app, move |gallery| gallery.added(&id, &panel)).await?;
+    Ok(Json(json!({})))
+}
+
+async fn report(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value>, Failure> {
+    let id = id_of(&body)?.to_owned();
+    let why = body["why"].as_str().filter(|why| WHYS.contains(why)).ok_or("Choose what is wrong with it.")?.to_owned();
+    aside(app, move |gallery| gallery.report(&id, &why)).await?;
+    Ok(Json(json!({})))
+}
+
+async fn take_back(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value>, Failure> {
+    let id = id_of(&body)?.to_owned();
+    aside(app, move |gallery| gallery.take_back(&id)).await?;
+    Ok(Json(json!({})))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+        sync::Arc,
+        thread,
+    };
+
+    use super::*;
+
+    const ROBOT: &str = include_str!("../../gallery/src/robot.mjs");
+    const KEY: &str = "00112233445566778899aabbccddeeff0011223344556677";
+
+    /// The panels that come with the Worker.
+    fn ours() -> Vec<Value> {
+        let text = include_str!("../../gallery/src/ours.mjs");
+        let (start, end) = (text.find("= [").unwrap() + 2, text.rfind(']').unwrap() + 1);
+        serde_json::from_str(&text[start..end]).unwrap()
+    }
+
+    fn line(id: &str) -> Value {
+        json!({"id": id, "title": "MY RUN", "by": "", "kind": "HAULING", "about": "", "at": 5, "added": 2, "risks": ["eject", "new"], "address": "x"})
+    }
+
+    type Asked = Arc<Mutex<Vec<(String, String)>>>;
+
+    /// A made-up Worker: what it was asked (the first line and headers, the body) is kept.
+    fn worker(answer: impl Fn(&str) -> (u16, Value) + Send + 'static) -> (Option<String>, Asked) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let (url, asked) = (format!("http://{}", listener.local_addr().unwrap()), Asked::default());
+        let kept = asked.clone();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let (mut stream, mut data) = (stream.unwrap(), Vec::new());
+                let (head, body) = loop {
+                    let mut part = [0; 65536];
+                    let read = stream.read(&mut part).unwrap();
+                    assert!(read > 0, "cut short");
+                    data.extend_from_slice(&part[..read]);
+                    let text = String::from_utf8_lossy(&data).into_owned();
+                    let Some((head, body)) = text.split_once("\r\n\r\n") else { continue };
+                    let head = head.to_lowercase();
+                    let length = head.lines().find_map(|line| line.strip_prefix("content-length: ")?.parse().ok()).unwrap_or(0);
+                    if body.len() >= length {
+                        break (head, body.to_owned());
+                    }
+                };
+                let path = head.split(' ').nth(1).unwrap().to_owned();
+                kept.lock().unwrap().push((head, body));
+                let (status, said) = answer(&path);
+                let said = said.to_string();
+                write!(stream, "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{said}", said.len()).unwrap();
+            }
+        });
+        (Some(url), asked)
+    }
+
+    fn usual(path: &str) -> (u16, Value) {
+        match path {
+            "/v1/panels" => (200, json!({"open": true, "sends": true, "panels": [line("ours-cargo-run"), line("abc-1"), line("../x"), {"id": "abc-2"}]})),
+            "/v1/mine" => (200, json!({"panels": [{"id": "sent-1", "status": "waiting"}]})),
+            _ => (200, json!({})),
+        }
+    }
+
+    fn sending(_: &str) -> (u16, Value) {
+        (201, json!({"answer": "waiting", "checks": [], "id": "sent-1", "key": KEY}))
+    }
+
+    fn mine() -> Value {
+        json!({"panel": ours()[0]["panel"], "kind": "FLYING", "about": " Up. ", "by": "", "address": "x"})
+    }
+
+    #[test]
+    fn the_lists_and_limits_are_the_workers() {
+        let main = include_str!("../../gallery/src/worker.mjs");
+        let names = |list: &[&str]| list.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ");
+        assert!(ROBOT.contains(&format!("const KINDS = [{}];", names(&KINDS))));
+        assert!(ROBOT.contains(&format!("const MAX_ABOUT = {MAX_ABOUT};")) && ROBOT.contains(&format!("const MAX_BY = {MAX_BY};")));
+        assert!(RISKS.iter().all(|id| ROBOT.contains(&format!("id: \"{id}\""))));
+        assert!(WHYS.iter().all(|why| include_str!("../../gallery/src/messages.mjs").contains(&format!("{why}: \""))));
+        assert!(main.contains(&format!("const MAX_AT_ONCE = {MAX_AT_ONCE};")) && main.contains(&format!("data.panels.length <= {MAX_SENT} ")));
+        assert!(include_str!("../../gallery/wrangler.jsonc").contains("\"name\": \"gallery\"") && API_URL.starts_with("https://gallery."));
+    }
+
+    #[test]
+    fn the_list_holds_only_what_is_right_and_not_what_the_player_reported() {
+        let folder = settings::test_folder();
+        let (api, asked) = worker(usual);
+        let gallery = Gallery::with(&folder, api);
+        gallery.change(|file| file["sent"] = json!([{"id": "sent-1", "key": KEY, "title": "MINE"}])).unwrap();
+        let list = gallery.list().unwrap();
+        assert_eq!(list["panels"].as_array().unwrap().iter().map(|one| &one["id"]).collect::<Vec<_>>(), ["ours-cargo-run", "abc-1"]);
+        assert_eq!(list["panels"][1]["risks"], json!(["eject"]));
+        assert_eq!(list["panels"][1]["address"], Value::Null);
+        assert_eq!(list["mine"], json!([{"id": "sent-1", "title": "MINE", "status": "waiting"}]));
+        assert!(!list.to_string().contains(KEY));
+
+        gallery.report("abc-1", "words").unwrap();
+        gallery.added("ours-cargo-run", "panel-1").unwrap();
+        let list = gallery.list().unwrap();
+        assert_eq!(list["panels"].as_array().unwrap().len(), 1);
+        assert_eq!(list["added"], json!({"ours-cargo-run": "panel-1"}));
+        let asked = asked.lock().unwrap();
+        let paths: Vec<_> = asked.iter().map(|(head, _)| head.split(' ').nth(1).unwrap()).collect();
+        assert_eq!(paths, ["/v1/panels", "/v1/mine", "/v1/report", "/v1/added"], "the list is read once");
+        assert!(asked.iter().all(|(head, _)| head.contains("user-agent: citizentelemetry") && !head.contains("origin:")));
+    }
+
+    #[test]
+    fn a_panel_is_checked_before_it_is_shown() {
+        let (api, asked) = worker(|_| {
+            let good = &ours()[4]["panel"];
+            let (mut picture, mut hidden, mut wrong) = (good.clone(), good.clone(), good.clone());
+            picture["buttons"][0]["look"] = json!({"idle": {"background": {"image": "0123456789abcdef0123456789abcdef.png"}}});
+            hidden["buttons"][0]["hidden"] = true.into();
+            wrong["buttons"][0]["key"] = json!({"code": "MetaLeft"});
+            (200, json!({"panels": {"good": good, "picture": picture, "hidden": hidden, "wrong": wrong, "other": good}}))
+        });
+        let gallery = Gallery::with(&settings::test_folder(), api);
+        let ids = ["good", "picture", "hidden", "wrong", "absent"];
+        let found = gallery.panels(&ids).unwrap();
+        assert_eq!(found["panels"].as_object().unwrap().keys().collect::<Vec<_>>(), ["good"]);
+        assert_ne!(found["panels"]["good"]["id"], "panel");
+        assert_eq!(gallery.panels(&["good"]).unwrap()["panels"]["good"], found["panels"]["good"]);
+        assert_eq!(asked.lock().unwrap().len(), 1, "read once");
+    }
+
+    #[test]
+    fn our_own_panels_are_taken_as_they_are() {
+        for one in ours() {
+            let panel = cockpit::one_panel(&one["panel"]).unwrap();
+            assert!(open(&panel), "{}", one["id"]);
+            assert_eq!(panel["buttons"].as_array().unwrap().len(), one["panel"]["buttons"].as_array().unwrap().len());
+        }
+    }
+
+    #[test]
+    fn only_the_panel_and_what_was_written_are_sent() {
+        let (api, asked) = worker(sending);
+        let gallery = Gallery::with(&settings::test_folder(), api);
+        let answer = gallery.share(&mine()).unwrap();
+        assert_eq!(answer, json!({"answer": "waiting", "checks": [], "id": "sent-1"}), "never the key");
+        let sent: Value = serde_json::from_str(&asked.lock().unwrap()[0].1).unwrap();
+        assert_eq!(sent.as_object().unwrap().keys().collect::<Vec<_>>().len(), 4);
+        assert_eq!((&sent["about"], &sent["by"], &sent["kind"]), (&json!("Up."), &json!(""), &json!("FLYING")));
+        assert_eq!(gallery.file()["sent"], json!([{"id": "sent-1", "key": KEY, "title": "COMPLETE"}]));
+
+        gallery.take_back("sent-1").unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&asked.lock().unwrap()[1].1).unwrap(), json!({"id": "sent-1", "key": KEY}));
+        assert_eq!(gallery.file()["sent"], json!([]));
+        assert!(gallery.take_back("sent-1").is_err());
+    }
+
+    #[test]
+    fn a_panel_with_a_picture_or_something_hidden_never_leaves() {
+        let (api, asked) = worker(sending);
+        let gallery = Gallery::with(&settings::test_folder(), api);
+        let refuse = |change: fn(&mut Value)| {
+            let mut body = mine();
+            change(&mut body);
+            assert!(gallery.share(&body).is_err());
+        };
+        refuse(|body| body["panel"]["buttons"][0]["look"] = json!({"idle": {"background": {"image": "0123456789abcdef0123456789abcdef.png"}}}));
+        refuse(|body| body["panel"]["buttons"][0]["hidden"] = true.into());
+        refuse(|body| body["kind"] = "OTHER".into());
+        refuse(|body| body["about"] = "x".repeat(MAX_ABOUT + 1).into());
+        refuse(|body| body["by"] = "x".repeat(MAX_BY + 1).into());
+        refuse(|body| body["panel"] = Value::Null);
+        assert!(asked.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_refusal_is_told_and_nothing_is_sent_with_a_made_up_game() {
+        let folder = settings::test_folder();
+        for (status, told) in [(429, StatusCode::TOO_MANY_REQUESTS), (503, StatusCode::SERVICE_UNAVAILABLE), (500, StatusCode::BAD_GATEWAY)] {
+            let gallery = Gallery::with(&folder, worker(move |_| (status, json!({}))).0);
+            assert_eq!(gallery.share(&mine()).unwrap_err().0, told);
+            assert!(gallery.report("abc-1", "words").is_err() && gallery.list().is_err());
+            // The panel is in the cockpit all the same.
+            gallery.added("abc-1", "panel-1").unwrap();
+        }
+        assert_eq!(address(), None);
+        assert!(Gallery::with(&folder, None).list().is_err());
+    }
+
+    #[test]
+    fn an_identifier_never_leaves_its_place_in_an_address() {
+        assert!(valid_id("ours-cargo-run") && valid_id("0123456789abcdef"));
+        for wrong in ["", "ab", "../secret", "a b c", "ABC", "a,b,c", "a?b=c", &"a".repeat(41)] {
+            assert!(!valid_id(wrong), "{wrong}");
+        }
+    }
+}

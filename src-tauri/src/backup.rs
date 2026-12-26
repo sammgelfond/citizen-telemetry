@@ -434,8 +434,8 @@ mod tests {
     use crate::packs::tests::PNG;
 
     /// Secrets, what belongs to this PC, what the app finds again by itself, and files that are not settings.
-    const LEFT_OUT: [&str; 17] = [
-        "telemetry-passphrase.json", "phone-access.json", "stream-deck.json", "social.json", // secrets
+    const LEFT_OUT: [&str; 18] = [
+        "telemetry-passphrase.json", "phone-access.json", "stream-deck.json", "social.json", "gallery.json", // secrets
         "game-folder.json", "windows.json", // this PC
         "telemetry-schema.json", "uex-prices.json", "index.json", "source.json", // found again
         "default-cockpit.json", "summary.json", "damaged.json", "backup.json", "settings.json", "package.json", "default_huds.json",

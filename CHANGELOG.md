@@ -3,8 +3,12 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
-## Unreleased
+## 2.7.0 (2026-12-26)
 
+- **PANEL GALLERY: cockpit panels made by other players, added in a click.** **COCKPIT → GALLERY**: see a panel as it will look and every key
+  it presses, then **ADD TO MY COCKPIT**. A red warning says when one can eject you or destroy your ship. **SHARE MINE** sends yours,
+  without an account: its buttons and what you write about it, never your name, your settings or your pictures. A robot checks each one, and
+  **REPORT** tells us about a bad one.
 - **LANDING CALLS: your height read aloud as you come down to land**, from 100 m to 5 m, with "Check gear", "Too fast" and
   "Pull up" when they are needed, then "Touchdown". Pick the voice, the style, the volume and the heights in **ALERTS & SOUNDS**.
   Off until you turn it on, and quiet when you only fly past, mine or salvage.
@@ -18,12 +22,15 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 - **HUDs take less memory:** with four of them, the app uses about 275 MB instead of 405. And if the app's pages ever crash,
   they come back by themselves.
 - **"NO NEW VALUES FROM THE GAME"** when the game goes quiet: the last values are dimmed instead of looking live.
+- **Fixed: FUEL LOW could sound for nothing.** With the engines off, the game may say there is no hydrogen left: the app now takes it as
+  unknown, not as an empty tank.
 - **Fixed: one alert or HUD the app could not read hid all the others.**
 - **Fixed: an "Altitude above" alert could sound in space.**
 - **Fixed: the tracked contract's details went away** a moment after they came.
 - **Fixed: a mission you no longer have stayed in MISSIONS and on the MAP** after going back to the menu and into the game again.
 - **Fixed: the TRADE card cut its prices off** when a name was long, and the names above the quantum range touched in a narrow
   window.
+- **Fixed: the + PANEL menu went out of the window** on the right, in a cockpit with many panels.
 - **Fixed: "THRUST ALERT" during a quantum jump.** The game puts the thrusters' light on alert while the quantum drive flies the
   ship: NOW shows the jump again, and no alert sounds.
 

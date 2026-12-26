@@ -1,4 +1,4 @@
-/** Made-up values for the pictures of the ready-made HUDs (HUDS → ADD A HUD). Never shown as the player's own. */
+/** Made-up values for the pictures of the ready-made HUDs (HUDS → ADD A HUD) and of the GALLERY. Never shown as the player's own. */
 import { NO_CARD_DATA, type CardData } from "./cards.ts";
 
 const INSTRUMENTS = "vehicle.state.flight.instruments.";
@@ -49,6 +49,33 @@ export const SAMPLE_VALUES: Readonly<Record<string, unknown>> = {
   [`${VITALS}heart_rate`]: 82,
   "actor.environment.external_temperature": 24,
   "actor.environment.breathable_atmosphere": true
+};
+
+const lit = (names: string[], state: string) => Object.fromEntries(names.map((name) => [`vehicle.state.annunciators.${name}`, `ANNUNCIATOR_STATE_${state}`]));
+
+/** For the panels of the GALLERY: the same ship, flying near a moon, with everything a panel can show. */
+export const PANEL_VALUES: Readonly<Record<string, unknown>> = {
+  ...Object.fromEntries(Object.entries(SAMPLE_VALUES).filter(([path]) => !path.startsWith(JUMP))),
+  "vehicle.state.class_name": "DRAK_Cutlass_Black",
+  [`${INSTRUMENTS}heading`]: 128,
+  [`${INSTRUMENTS}g_meter.max`]: 9,
+  [`${INSTRUMENTS}boost.reserves`]: 0.64,
+  [`${INSTRUMENTS}atmospheric_density`]: 0.74,
+  "vehicle.state.flight.state.vtol": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
+  "vehicle.state.flight.settings.ifcs_cruise_mode.enabled": false,
+  "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_SCM",
+  "vehicle.state.doors.open_state": "DOOR_OPEN_STATE_CLOSED",
+  "vehicle.state.doors.lock_state": "DOOR_LOCK_STATE_LOCKED",
+  "vehicle.state.lights_enabled": true,
+  ...Object.fromEntries(
+    ["engines", "powerplants", "weapons", "shield_generators", "shield_emitters", "coolers", "sensors", "life_support", "gravity_generators"].map((name) => [`vehicle.state.power.${name}`, true])
+  ),
+  ...lit(["pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr"], "NOMINAL"),
+  ...lit(["prox", "hit", "misl"], "OFF"),
+  "weapons.settings.gimbals_locked": false,
+  "actor.environment.ambient_radiation_rate": 0.02,
+  [`${VITALS}gravity`]: 0.92,
+  [`${VITALS}pressure`]: 0.87
 };
 
 /** `here` is the player's own: the map remembers where they were, a made-up place would mislead it. */

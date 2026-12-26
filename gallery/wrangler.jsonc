@@ -1,0 +1,15 @@
+{
+  // https://gallery.citizen-telemetry.workers.dev: never rename it, installed copies of the app have this address.
+  "name": "gallery",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-12-01",
+  // The app's own look for the owner's page: `npm.cmd run build:owner` in `web/` first.
+  "assets": { "directory": "./public" },
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "GALLERY", "class_name": "Gallery" }] },
+  "exports": { "Gallery": { "type": "durable-object", "storage": "sqlite" } },
+  // A secret, never here: DISCORD_WEBHOOK (the owner's private channel).
+  // Our own lines only: Cloudflare's log of each request would hold the player's address.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}

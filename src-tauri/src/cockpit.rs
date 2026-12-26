@@ -181,7 +181,8 @@ async fn save_controls(State(app): State<Shared>, headers: HeaderMap, Body(body)
 
 // --- panel files ----------------------------------------------------------------------------------------------
 
-fn one_panel(panel: &Value) -> Result<Value, String> {
+/// A clean copy of one panel.
+pub fn one_panel(panel: &Value) -> Result<Value, String> {
     if !panel.is_object() {
         return Err("This panel is damaged.".into());
     }

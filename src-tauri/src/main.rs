@@ -12,6 +12,7 @@ mod dataforge;
 mod diagnostics;
 mod feedback;
 mod frame;
+mod gallery;
 mod game;
 mod game_log;
 mod game_tables;
