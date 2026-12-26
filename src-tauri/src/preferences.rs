@@ -45,11 +45,18 @@ const NEWS: &str = "whats-new.json";
 const SESSION_END: &str = "session-end.json";
 const WANTED_SOUND: &str = "wanted-sound.json";
 const ALERT_SOUNDS: &str = "alert-sounds.json";
+const LANDING_CALLS: &str = "landing-calls.json";
 const TIPS_LEFT: &str = "tips.json";
 const KEY_CHECK: &str = "key-check.json";
 
 /// The tabs with a tip for their first opening. Keep in step with TIPS in web/src/tips.ts (a test checks it).
 const TIPS: [&str; 3] = ["cockpit", "huds", "logbook"];
+
+/// LANDING CALLS: the voices, their styles and the heights that have a line. Keep in step with web/src/landingCalls.ts and
+/// soundAlerts.ts (a test checks it).
+const SPEAKERS: [&str; 3] = ["heart", "bella", "emma"];
+const VOICE_STYLES: [&str; 3] = ["plain", "chime", "radio"];
+const LANDING_HEIGHTS: [u64; 7] = [200, 100, 50, 30, 20, 10, 5];
 
 const MAX_LEFT: usize = 200;
 const MAX_LEFT_LENGTH: usize = 160;
@@ -75,6 +82,8 @@ pub struct Preferences {
     pub wanted_sound: bool,
     /// ALERTS & SOUNDS: SOUNDS ON; off, the app makes no sound by itself.
     pub alert_sounds: bool,
+    /// ALERTS & SOUNDS: the heights read aloud at landing, off until the player turns it on.
+    pub landing_calls: Value,
 }
 
 impl Preferences {
@@ -99,6 +108,7 @@ impl Preferences {
             wanted: rewards::load_wanted(folder),
             wanted_sound: on(WANTED_SOUND, "enabled"),
             alert_sounds: on(ALERT_SOUNDS, "enabled"),
+            landing_calls: landing_calls(&saved(LANDING_CALLS)).unwrap_or_else(no_landing_calls),
         }
     }
 }
@@ -117,6 +127,25 @@ fn map_style(name: &str) -> Option<&'static str> {
 
 fn dashboard_style(name: &str) -> Option<&'static str> {
     DASHBOARD_STYLES.into_iter().find(|known| *known == name)
+}
+
+fn no_landing_calls() -> Value {
+    json!({"enabled": false, "speaker": SPEAKERS[0], "style": VOICE_STYLES[0], "volume": 80, "heights": LANDING_HEIGHTS[1..]})
+}
+
+/// The choices of LANDING CALLS when all of them are known, the heights from the highest.
+fn landing_calls(data: &Value) -> Option<Value> {
+    let known = |key: &str, all: [&'static str; 3]| all.into_iter().find(|one| data[key] == *one);
+    let volume = data["volume"].as_u64().filter(|volume| *volume <= 100)?;
+    let asked: Vec<u64> = data["heights"].as_array()?.iter().map(Value::as_u64).collect::<Option<_>>()?;
+    if asked.iter().any(|height| !LANDING_HEIGHTS.contains(height)) {
+        return None;
+    }
+    let heights: Vec<_> = LANDING_HEIGHTS.into_iter().filter(|height| asked.contains(height)).collect();
+    Some(json!({
+        "enabled": data["enabled"].as_bool()?, "speaker": known("speaker", SPEAKERS)?, "style": known("style", VOICE_STYLES)?,
+        "volume": volume, "heights": heights,
+    }))
 }
 
 /// No settings here yet.
@@ -185,6 +214,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/session-end", post(set_session_end))
         .route("/api/wanted-sound", post(set_wanted_sound))
         .route("/api/alert-sounds", post(set_alert_sounds))
+        .route("/api/landing-calls", post(set_landing_calls))
         .route("/api/tips", post(set_tips))
         .route("/api/key-check", get(get_key_check).post(set_key_check))
         .route("/api/game-folder", get(get_game_folder).post(set_game_folder))
@@ -242,6 +272,17 @@ async fn set_wanted_sound(State(app): State<Shared>, Body(body): Body) -> Respon
 
 async fn set_alert_sounds(State(app): State<Shared>, Body(body): Body) -> Response {
     set_flag(&app, &body, ALERT_SOUNDS, "enabled", |preferences, on| preferences.alert_sounds = on)
+}
+
+async fn set_landing_calls(State(app): State<Shared>, Body(body): Body) -> Response {
+    let Some(calls) = landing_calls(&body) else {
+        return error(StatusCode::BAD_REQUEST, "Unknown landing calls.");
+    };
+    if let Err(problem) = settings::write(&app.folder.join(LANDING_CALLS), &calls) {
+        return read_error(format!("Could not save the setting: {problem}"));
+    }
+    app.update(|live| live.preferences.landing_calls = calls.clone());
+    Json(calls).into_response()
 }
 
 /// The tips still to show.
@@ -464,6 +505,30 @@ mod tests {
         assert_eq!(Preferences::load(&folder).tips, ["logbook"]);
         fs::remove_file(folder.join(TIPS_LEFT)).unwrap();
         assert!(Preferences::load(&folder).tips.is_empty(), "an older install");
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn landing_calls_are_off_until_asked_for() {
+        let folder = settings::test_folder();
+        let saved = |calls: &Value| {
+            settings::write(&folder.join(LANDING_CALLS), calls).unwrap();
+            Preferences::load(&folder).landing_calls
+        };
+        assert_eq!(Preferences::load(&folder).landing_calls, no_landing_calls());
+        assert_eq!(landing_calls(&no_landing_calls()), Some(no_landing_calls()));
+        let mine = json!({"enabled": true, "speaker": "emma", "style": "radio", "volume": 40, "heights": [50, 10]});
+        assert_eq!(saved(&mine), mine);
+        let with = |key: &str, value: Value| {
+            let mut calls = mine.clone();
+            calls[key] = value;
+            calls
+        };
+        assert_eq!(landing_calls(&with("heights", json!([10, 50, 10]))), Some(mine.clone()));
+        for (key, bad) in [("speaker", json!("hal")), ("style", json!(1)), ("volume", json!(101)), ("heights", json!([7])), ("enabled", json!("yes"))] {
+            assert_eq!(landing_calls(&with(key, bad.clone())), None, "{key}");
+            assert_eq!(saved(&with(key, bad)), no_landing_calls());
+        }
         fs::remove_dir_all(folder).unwrap();
     }
 

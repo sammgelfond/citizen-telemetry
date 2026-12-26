@@ -23,6 +23,7 @@
     type ReadyAlert
   } from "./alertRules";
   import { groupFields } from "./fieldGroups";
+  import { LANDING_HEIGHTS, type LandingCalls } from "./landingCalls";
   import SearchSelect, { type SearchGroup } from "./SearchSelect.svelte";
   import {
     MY_VOICE_PREFIX,
@@ -55,9 +56,12 @@
     status,
     problem,
     unread,
+    landing,
     profiles,
     profileId,
     busy,
+    onlanding,
+    onlistenlanding,
     onsoundson,
     onsave,
     ondelete,
@@ -82,6 +86,10 @@
     problem: boolean;
     /** The file of the alerts could not be read: nothing to show, and nothing to change that would be lost. */
     unread: boolean;
+    /** The heights read aloud at landing. */
+    landing: LandingCalls;
+    onlanding: (calls: LandingCalls) => void;
+    onlistenlanding: () => void;
     profiles: readonly { id: string; name: string }[];
     profileId: string;
     /** A profile is being saved or loaded. */
@@ -118,6 +126,7 @@
   // What is under the pointer while a slider moves: saved when it is let go.
   let level = $state<number | null>(null);
   let volume = $state<number | null>(null);
+  let landingVolume = $state<number | null>(null);
   let tabAsked = $state<SoundTab | null>(null);
   let group = $state<"ALL" | (typeof READY_GROUPS)[number]>("ALL");
   let adding = $state(false);
@@ -262,6 +271,10 @@
     adding = false;
     pick(id);
     editor?.scrollIntoView({ block: "nearest" });
+  }
+
+  function setHeight(height: number, said: boolean) {
+    onlanding({ ...landing, heights: LANDING_HEIGHTS.filter((one) => (one === height ? said : landing.heights.includes(one))) });
   }
 
   function saveNewProfile() {
@@ -507,6 +520,56 @@
       {/if}
     </section>
   </div>
+
+  <section class="card calls" class:asleep={!landing.enabled || !soundsOn} aria-label="Landing calls">
+    <div class="calls-about">
+      <input class="switch" type="checkbox" role="switch" checked={landing.enabled} aria-label="Landing calls on" onchange={(event) => onlanding({ ...landing, enabled: event.currentTarget.checked })} />
+      <div>
+        <h3>LANDING CALLS</h3>
+        <p>Reads your height as you come down to land, in metres. Also “Check gear”, “Too fast” and “Pull up”. Quiet when you only fly past, mine or salvage.</p>
+      </div>
+    </div>
+    <div class="calls-choices">
+      <div class="part">
+        <h4>HEIGHTS</h4>
+        <div class="choice" role="group" aria-label="Heights it says">
+          {#each LANDING_HEIGHTS as height (height)}
+            {@const said = landing.heights.includes(height)}
+            <button aria-pressed={said} aria-label={`${height} metres`} onclick={() => setHeight(height, !said)}>{height}</button>
+          {/each}
+        </div>
+      </div>
+      <div class="part">
+        <h4>VOICE</h4>
+        <div class="choice" role="group" aria-label="Speaker of the landing calls">
+          {#each VOICE_SPEAKERS as speaker (speaker.id)}
+            <button aria-pressed={landing.speaker === speaker.id} title={`${speaker.name} (${speaker.about})`} onclick={() => onlanding({ ...landing, speaker: speaker.id })}>{speaker.name.toUpperCase()}</button>
+          {/each}
+        </div>
+      </div>
+      <div class="part">
+        <h4>STYLE</h4>
+        <div class="choice" role="group" aria-label="Style of the landing calls">
+          {#each VOICE_STYLES as style (style.id)}
+            <button aria-pressed={landing.style === style.id} title={style.id === "chime" ? "A cockpit chime before the warnings" : style.id === "radio" ? "As on a helmet radio" : "The voice alone"} onclick={() => onlanding({ ...landing, style: style.id })}>{style.id.toUpperCase()}</button>
+          {/each}
+        </div>
+      </div>
+      <label class="volume">
+        <span>Volume</span>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          value={landingVolume ?? landing.volume}
+          oninput={(event) => (landingVolume = event.currentTarget.valueAsNumber)}
+          onchange={(event) => { onlanding({ ...landing, volume: event.currentTarget.valueAsNumber }); landingVolume = null; }}
+        />
+        <b>{landingVolume ?? landing.volume}%</b>
+      </label>
+      <button class="button gold" onclick={onlistenlanding}>▶ LISTEN</button>
+    </div>
+  </section>
 
   <section class="new" aria-label="Add an alert">
     <header>
@@ -1089,6 +1152,57 @@
     border-color: color-mix(in srgb, var(--accent) 60%, var(--edge));
     background: color-mix(in srgb, var(--accent) 16%, var(--panel));
     color: var(--accent-bright);
+  }
+
+  .calls {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 28px;
+    padding: 12px 14px;
+    font: 0.84rem var(--font-ui);
+  }
+
+  .calls-about {
+    display: flex;
+    flex: 1 1 320px;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .calls-about .switch {
+    flex: none;
+  }
+
+  .calls-about div {
+    display: grid;
+    gap: 4px;
+  }
+
+  .calls-about p {
+    color: var(--muted);
+    font-size: 0.78rem;
+    line-height: 1.4;
+  }
+
+  .calls-choices {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 12px 18px;
+  }
+
+  .calls-choices .part {
+    gap: 6px;
+  }
+
+  .calls-choices .volume input {
+    width: 100px;
+  }
+
+  .calls.asleep :is(.part, .volume) {
+    opacity: 0.6;
   }
 
   .new {

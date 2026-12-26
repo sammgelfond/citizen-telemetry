@@ -217,6 +217,7 @@ impl Live {
             "wantedBlueprints": self.preferences.wanted,
             "wantedSound": self.preferences.wanted_sound,
             "alertSounds": self.preferences.alert_sounds,
+            "landingCalls": self.preferences.landing_calls,
             "animations": self.preferences.animations,
             "missions": *missions::with_tracked_contract(&self.missions, &self.values),
             "injuries": injuries::view(&self.injuries, &self.injuries_cleared),

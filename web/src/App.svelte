@@ -23,6 +23,7 @@
   } from "./soundAlerts";
   import { createShieldWatch } from "./shieldWatch";
   import { createVoicePlayer } from "./voicePlayer";
+  import { createLandingWatch, LANDED, NO_LANDING_CALLS, parseLandingCalls, type LandingCall, type LandingCalls } from "./landingCalls";
   import AlertsTab from "./AlertsTab.svelte";
   import { telemetryUnit, type AlertField } from "./alertRules";
   import {
@@ -500,6 +501,8 @@
   // SOUNDS OFF: no alert nor chime plays by itself.
   let soundsOn = true;
   let soundsOnSaving = 0;
+  let landingCalls: LandingCalls = NO_LANDING_CALLS;
+  let landingCallsSaving = 0;
   /** The missions just accepted that can give a wanted blueprint, until closed or ended, and the wanted ones just
    * received, until closed; then all those looked at. */
   let wantedStrips: WantedNews[] = [];
@@ -592,6 +595,7 @@
   };
   // NAV mode turns the shields off: the low-shield alerts wait.
   const shieldWatch = createShieldWatch();
+  const landingWatch = createLandingWatch();
 
   $: availableCards = cardsFor(dashboardView).filter((card) => !grid.some((item) => item.id === card));
   // AUTO follows the player only when what they do changes, so a manual switch holds until then.
@@ -1171,11 +1175,15 @@
         const nextStatusTone = typeof message.statusTone === "string" ? message.statusTone : statusTone;
         // Before the alerts: the first message already says whether they may play.
         if (soundsOnSaving === 0) showSoundsOn(message.alertSounds !== false);
+        const nextLandingCalls = parseLandingCalls(message.landingCalls);
+        if (landingCallsSaving === 0 && differs(landingCalls, nextLandingCalls)) landingCalls = nextLandingCalls;
         // Alert sounds only play from the main window on the PC, never twice.
         if (detachedView || isPhone) {
           // no alert playback here
         } else if (nextStatusTone === "good" && nextFrameCount > frameCount) {
           shieldWatch.update(nextValues);
+          const landingCall = landingWatch.update(nextValues, landingCalls.heights);
+          if (landingCall && landingCalls.enabled && soundsOn && !saidByAlert(landingCall.line)) sayLanding(landingCall);
           if (soundsOn && !loadingSoundProfile) {
             const soundRules = Object.values(savedSounds);
             updateRepeatingAlerts(nextValues, soundRules);
@@ -1573,6 +1581,38 @@
     alertsPlayed = { ...alertsPlayed, [alertId]: Date.now() };
     playedChannel.postMessage(alertsPlayed);
     playSound(savedSounds[alertId]);
+  }
+
+  async function setLandingCalls(next: LandingCalls): Promise<void> {
+    landingCalls = next;
+    landingCallsSaving += 1;
+    await saveChoice("/api/landing-calls", next);
+    landingCallsSaving -= 1;
+  }
+
+  /** The player's own TOUCHDOWN alert already says it. */
+  function saidByAlert(line: string): boolean {
+    return line === "touchdown" && Object.values(savedSounds).some((rule) => rule.fieldPath === LANDED && rule.enabled && hasSound(rule));
+  }
+
+  function sayLanding({ line, warning }: LandingCall, latest = line.startsWith("height-")): void {
+    voicePlayer.play({
+      key: `landing-${line}`,
+      url: voiceUrl({ line, speaker: landingCalls.speaker }),
+      level: voiceLine(line)?.level ?? "info",
+      // The chime before each height would make it late.
+      style: landingCalls.style === "chime" && !warning ? "plain" : landingCalls.style,
+      twice: false,
+      volume: landingCalls.volume / 100,
+      latest
+    });
+  }
+
+  /** LISTEN: the end of a landing, one line after the other. */
+  function listenToLanding(): void {
+    sayLanding({ line: "check-gear", warning: true });
+    for (const height of landingCalls.heights.slice(-3)) sayLanding({ line: `height-${height}`, warning: false }, false);
+    sayLanding({ line: "touchdown", warning: false }, false);
   }
 
   function playSound(sound: StoredSoundAlert): void {
@@ -3104,6 +3144,9 @@
         status={soundStatus}
         problem={soundStatusTone === "error"}
         unread={soundsUnread}
+        landing={landingCalls}
+        onlanding={(next) => void setLandingCalls(next)}
+        onlistenlanding={listenToLanding}
         profiles={soundProfiles}
         profileId={selectedSoundProfileId}
         busy={savingSoundProfile || loadingSoundProfile}

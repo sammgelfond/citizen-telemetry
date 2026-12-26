@@ -5,6 +5,15 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 
 ## Unreleased
 
+- **LANDING CALLS: your height read aloud as you come down to land**, from 100 m to 5 m, with "Check gear", "Too fast" and
+  "Pull up" when they are needed, then "Touchdown". Pick the voice, the style, the volume and the heights in **ALERTS & SOUNDS**.
+  Off until you turn it on, and quiet when you only fly past, mine or salvage.
+- **Your settings survive a power cut.** The app keeps a copy of its settings files at each start, puts it back when one is
+  damaged, and tells you.
+- **"NO NEW VALUES FROM THE GAME"** when the game goes quiet: the last values are dimmed instead of looking live.
+- **Fixed: one alert or HUD the app could not read hid all the others.**
+- **Fixed: an "Altitude above" alert could sound in space.**
+- **Fixed: the tracked contract's details went away** a moment after they came.
 - **Fixed: a mission you no longer have stayed in MISSIONS and on the MAP** after going back to the menu and into the game again.
 - **Fixed: "THRUST ALERT" during a quantum jump.** The game puts the thrusters' light on alert while the quantum drive flies the
   ship: NOW shows the jump again, and no alert sounds.

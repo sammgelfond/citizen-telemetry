@@ -6,17 +6,27 @@ import type { VoiceLevel, VoiceStyle } from "./soundAlerts";
  * plays a two-tone chime first (its notes follow the line's level); RADIO filters the voice like a
  * helmet radio; `twice` says the line a second time (the player's choice). Without a `url`, only the chime. The files are made at an even loudness, so `volume` (0..1) is the only gain.
  */
-export type VoiceRequest = { key: string; url: string | null; level: VoiceLevel; style: VoiceStyle; twice: boolean; volume: number };
+export type VoiceRequest = {
+  key: string;
+  url: string | null;
+  level: VoiceLevel;
+  style: VoiceStyle;
+  twice: boolean;
+  volume: number;
+  /** A height at landing, true for a moment only: it takes the place of the one waiting, and is dropped when its turn comes late. */
+  latest?: boolean;
+};
 
 const CHIMES: Record<VoiceLevel, number[]> = { major: [880, 660], minor: [740, 740], info: [660, 880] };
 const CHIME_GAP = 0.16;
 const CHIME_LENGTH = 0.14;
 const PAUSE_MS = 220;
+const LATE_MS = 1000;
 
 export function createVoicePlayer(onError: (message: string) => void) {
   let context: AudioContext | null = null;
   const buffers = new Map<string, Promise<AudioBuffer>>();
-  const queue: VoiceRequest[] = [];
+  const queue: (VoiceRequest & { asked: number })[] = [];
   const sources = new Set<AudioScheduledSourceNode>();
   let current: string | null = null;
   let generation = 0;
@@ -124,7 +134,8 @@ export function createVoicePlayer(onError: (message: string) => void) {
 
   async function pump(): Promise<void> {
     if (current !== null) return;
-    const next = queue.shift();
+    let next = queue.shift();
+    while (next?.latest && Date.now() - next.asked > LATE_MS) next = queue.shift();
     if (!next) return;
     current = next.key;
     const mine = generation;
@@ -142,7 +153,9 @@ export function createVoicePlayer(onError: (message: string) => void) {
   return {
     play(request: VoiceRequest): void {
       if (current === request.key || queue.some((waiting) => waiting.key === request.key)) return;
-      queue.push(request);
+      const waiting = request.latest ? queue.findIndex((one) => one.latest) : -1;
+      if (waiting >= 0) queue.splice(waiting, 1);
+      queue.push({ ...request, asked: Date.now() });
       void pump();
     },
     stop(): void {
