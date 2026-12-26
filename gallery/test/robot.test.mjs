@@ -55,7 +55,8 @@ test("a panel the app accepts is accepted here, unless it holds a picture or som
 });
 
 test("our own panels are up to date, and the robot has nothing against them", () => {
-  assert.equal(readFileSync(new URL("../src/ours.mjs", import.meta.url), "utf8"), make());
+  // Git may write it with the line ends of Windows.
+  assert.equal(readFileSync(new URL("../src/ours.mjs", import.meta.url), "utf8").replaceAll("\r\n", "\n"), make());
   for (const one of ours) {
     const seen = look(one, ours.filter((other) => other !== one).map((other) => ({ title: other.panel.title, print: print(other.panel) })));
     assert.equal(seen.answer, "online", `${one.id} ${JSON.stringify(seen.checks)}`);
