@@ -162,6 +162,8 @@ From the phone you can view telemetry and press COCKPIT buttons. Panels, alerts 
 
 ## Privacy and safety
 
+In short, what leaves your PC, what is kept and how to have it erased: the [privacy page](https://sammgelfond.github.io/citizen-telemetry/privacy.html).
+
 - The telemetry server binds to `127.0.0.1` by default. Keep it local; do not expose it to your network.
 - Sound files, alert rules, and dashboard layout are saved on your computer (in `%LOCALAPPDATA%\CitizenTelemetry`) and restored at every launch.
 - The COCKPIT tab only sends the keys and game actions saved on its buttons, one press at a time, and only to Star Citizen.

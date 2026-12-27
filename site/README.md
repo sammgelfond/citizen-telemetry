@@ -8,6 +8,8 @@ folder online after each push to `main` that changes it. Nothing here goes into 
   at a release, unless a feature is added or its picture is out of date.
 - Everything the page loads is in this folder, except that one request to `api.github.com`. No cookies, no trackers, no
   embedded video. The Content-Security-Policy in `index.html` refuses anything else.
+- `privacy.html` and `privacy.fr.html` say what the servers keep: change both, and their date, when `feedback/`, `party/` or
+  `gallery/` keeps something else.
 - The pictures are the real app with made-up data (`tools/screenshots/shoot.py`), twice as sharp, in WebP.
 - The fonts are the app's (`web/src/fonts`), with their license in `fonts/OFL.txt`. The voice lines are the app's
   (`web/public/voices/heart`), as MP3 so that every browser plays them.

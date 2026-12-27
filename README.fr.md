@@ -162,6 +162,8 @@ Depuis le téléphone, vous pouvez consulter la télémétrie et appuyer sur les
 
 ## Confidentialité et sécurité
 
+En bref, ce qui sort de votre PC, ce qui est gardé et comment le faire effacer : la [page de confidentialité](https://sammgelfond.github.io/citizen-telemetry/privacy.fr.html).
+
 - Le serveur de télémétrie écoute sur `127.0.0.1` par défaut. Gardez-le en local et ne l’exposez pas à votre réseau.
 - Les fichiers audio, règles d’alerte et dispositions du tableau de bord sont enregistrés sur votre ordinateur (dans `%LOCALAPPDATA%\CitizenTelemetry`) et restaurés à chaque lancement.
 - L’onglet COCKPIT n’envoie que les touches et les actions du jeu enregistrées sur ses boutons, un appui à la fois, et uniquement à Star Citizen.
