@@ -5,23 +5,9 @@
  * (app_themes.py, same ids) and sends it as "appTheme" in the state.
  */
 
-export const COLOR_TOKENS = [
-  "background",
-  "panel",
-  "panel-raised",
-  "panel-deep",
-  "edge",
-  "edge-soft",
-  "accent",
-  "accent-bright",
-  "signal",
-  "warning",
-  "error",
-  "text",
-  "muted"
-] as const;
+import { BANDS, COLOR_TOKENS, CORNERS, GROUNDS, isLight, LETTERS, MONO_FALLBACK, parseLook, UI_FALLBACK, type ColorToken } from "./themeShapes.ts";
 
-export type ColorToken = (typeof COLOR_TOKENS)[number];
+export { COLOR_TOKENS, type ColorToken };
 
 export type AppTheme = {
   id: string;
@@ -44,10 +30,9 @@ export type AppTheme = {
   stripe: string;
   /** Cards with two cut corners. */
   chamfer: boolean;
+  /** A theme made by a player: the choices the style sheet has to know. */
+  made?: { letters: string; bars: string };
 };
-
-const UI_FALLBACK = '"Bahnschrift", "Segoe UI", sans-serif';
-const MONO_FALLBACK = '"Cascadia Code", Consolas, monospace';
 
 export const DEFAULT_APP_THEME = "brass";
 
@@ -326,10 +311,52 @@ export const APP_THEMES: AppTheme[] = [
   }
 ];
 
-/** The theme with this id; BRASS for anything else. CRIMSON took STARLINER's place in 2.3.0. */
+/** The last made theme read: the same text comes with every message. */
+let lastMade: { text: string; theme: AppTheme } | null = null;
+
+function madeTheme(text: string): AppTheme | null {
+  if (lastMade?.text === text) return lastMade.theme;
+  let data: Record<string, unknown>;
+  try {
+    data = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const look = parseLook(data);
+  if (!look || typeof data.id !== "string" || !data.id) return null;
+  const { colors } = look;
+  const letters = LETTERS.find((one) => one.id === look.letters)!;
+  const theme: AppTheme = {
+    id: data.id,
+    label: "",
+    description: "",
+    scheme: isLight(colors.background) ? "light" : "dark",
+    colors,
+    fontUi: letters.ui,
+    fontMono: letters.mono,
+    fontDisplay: letters.display,
+    displayWeight: letters.weight,
+    round: CORNERS.find((one) => one.id === look.corners)!.round,
+    pattern: GROUNDS.find((one) => one.id === look.ground)!.draw(colors),
+    stripe: BANDS.find((one) => one.id === look.band)!.draw(colors),
+    chamfer: false,
+    made: { letters: look.letters, bars: look.bars }
+  };
+  lastMade = { text, theme };
+  return theme;
+}
+
+/** The theme with this id, or a player's own from its text (lookText); BRASS for anything else. CRIMSON took STARLINER's place in 2.3.0. */
 export function appTheme(id: unknown): AppTheme {
+  if (typeof id === "string" && id.startsWith("{")) return madeTheme(id) ?? APP_THEMES[0];
   const known = id === "starliner" ? "crimson" : id;
   return APP_THEMES.find((theme) => theme.id === known) ?? APP_THEMES[0];
+}
+
+/** What to keep of a theme received: its id, or the whole text of a player's own. */
+export function themeText(raw: unknown): string {
+  const theme = appTheme(raw);
+  return theme.made ? String(raw) : theme.id;
 }
 
 /** Every CSS variable a theme sets, so switching back to BRASS can clear them all. */
@@ -373,7 +400,11 @@ export function applyAppTheme(root: ThemeRoot, id: unknown): AppTheme {
     else root.style.removeProperty(name);
   }
   if (theme.id === DEFAULT_APP_THEME) delete root.dataset.appTheme;
-  else root.dataset.appTheme = theme.id;
+  else root.dataset.appTheme = theme.made ? "made" : theme.id;
+  for (const [name, value] of [["appLetters", theme.made?.letters], ["appBars", theme.made?.bars]] as const) {
+    if (value) root.dataset[name] = value;
+    else delete root.dataset[name];
+  }
   if (theme.scheme === "light") root.dataset.appScheme = "light";
   else delete root.dataset.appScheme;
   return theme;

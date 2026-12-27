@@ -592,7 +592,7 @@ test("HUDs and widgets: in the same gallery, each with what it is", async (t) =>
   const list = (await ask("/v1/panels")).data.panels;
   const what = (said) => list.find((one) => one.id === said.data.id);
   assert.deepEqual([a, b, c].map((one) => [what(one).what, what(one).kind]), [["hud", "FLYING"], ["widget", "SWITCHES"], ["panel", "HAULING"]]);
-  for (const what of ["panel", "hud", "widget"]) assert.ok(list.some((one) => one.ours && one.what === what), `some of ours: ${what}`);
+  for (const what of ["panel", "hud", "widget", "theme"]) assert.ok(list.some((one) => one.ours && one.what === what), `some of ours: ${what}`);
   const drawings = (await ask(`/v1/drawings?ids=${a.data.id},${b.data.id}`)).data.panels;
   assert.deepEqual([drawings[a.data.id].hud.width, drawings[b.data.id].size.w], [400, 2]);
   assert.equal((await ask("/v1/panels", { ...hud(), what: "macro" })).status, 400);
@@ -641,4 +641,19 @@ test("the owner answers for a HUD or a widget as for a panel", async (t) => {
   const one = (await ask(`${stop}/one/${data.id}`)).data;
   assert.deepEqual([one.keys, one.panel.hud.width], [[], 400]);
   assert.ok(one.checks.every((check) => check.state === "ok"));
+});
+
+test("a theme goes in the same gallery, can change, and has its own count for the day", async (t) => {
+  const { ask } = setUp(t);
+  const read = async () => (await ask("/v1/panels")).data.panels;
+  const look = structuredClone(ours.find((one) => one.id === "ours-theme-ice-field").panel.look);
+  const theme = (edge) => ({ what: "theme", panel: { title: "MY ICE", look: { ...look, colors: { ...look.colors, edge } } }, about: "", by: "Marlow" });
+  const sent = await ask("/v1/panels", theme("#112233"));
+  assert.equal(sent.data.answer, "online");
+  const found = (await read()).find((one) => one.id === sent.data.id);
+  assert.deepEqual([found.what, found.kind, found.risks, found.version], ["theme", "DARK", [], 0]);
+  const again = await ask("/v1/update", { ...theme("#223344"), id: sent.data.id, key: sent.data.key });
+  assert.equal(again.data.answer, "online");
+  assert.equal((await ask("/v1/panels", theme("#223344"))).data.answer, "refused", "the very same");
+  assert.equal((await read()).find((one) => one.id === sent.data.id).version, 1);
 });

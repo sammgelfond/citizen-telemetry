@@ -71,12 +71,14 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `game_tables.rs`, `dataforge.rs` | `mission_texts.py`, `item_names.py`, `ship_specs.py` | the game database, read once for the three, kept in one file |
 | `game_log.rs`, `missions.rs`, `injuries.rs`, `logbook.rs` | `mission_log.py`, `injuries.py`, `logbook.py` | Game.log |
 | `huds.rs`, `hud_windows.rs`, `hud_key.rs`, `windows.rs` | `hud_layouts.py`, `hud_windows.py`, `hud_hotkey.py`, `detached_windows.py` | HUDs and windows |
+| `titles.rs` | | TITLES (HUDS tab): the name of the place reached or of the ship entered, over the game |
+| `themes.rs` | | the app themes the player makes (SETTINGS → APPEARANCE) |
 | `sounds.rs`, `ship_images.rs`, `http_get.rs` | `sound_profiles.py`, `my_voices.py`, `ship_images.py` | alerts, voices, pictures, downloads |
 | `phone.rs` | `remote_access.py` | another port, its own short list of routes |
 | `diagnostics.rs`, `app_log.rs` | `diagnostics.py` | bug report, `logs/app.log` |
 | `updates.rs`, `moving_in.rs` | `app_updates.py` | updates; the first start after the Python app |
 | `feedback.rs` | | the FEEDBACK window: what is sent, to the Worker in `feedback/` |
-| `gallery.rs` | | the GALLERY (COCKPIT, HUDS, INSERT → MINE): panels, HUDs and widgets players share, through the Worker in `gallery/`, whose robot checks each one |
+| `gallery.rs` | | the GALLERY (COCKPIT, HUDS, INSERT → MINE, SETTINGS → APPEARANCE): panels, HUDs, widgets and themes players share, through the Worker in `gallery/`, whose robot checks each one |
 | `account.rs` | | the optional account with Discord: one's shares on any PC, and CLOUD SAVE (SETTINGS); through the Worker in `gallery/` |
 | `party.rs`, `party_news.rs` | | the SOCIAL tab: a party by code, through the Worker in `party/` |
 | `worlds.rs` | | the map's planets (SOCIAL, MAP card), read in the player's `Data.p4k`; painted by `web/src/worlds.ts` |

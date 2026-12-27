@@ -70,10 +70,15 @@
   import type { SettingsSectionId } from "./settingsSections";
   import SessionEndCard from "./SessionEndCard.svelte";
   import { parseTips, TIP_IDS, TIPS, type TipId } from "./tips";
+  import TourGuide from "./TourGuide.svelte";
   import WelcomeScreen from "./WelcomeScreen.svelte";
   import { RECAPS, unseenRecaps, type Recap } from "./whatsNew";
   import WhatsNewScreen from "./WhatsNewScreen.svelte";
-  import { applyAppTheme, appTheme, DEFAULT_APP_THEME } from "./appThemes";
+  import { applyAppTheme, appTheme, themeText, DEFAULT_APP_THEME } from "./appThemes";
+  import { wornBase } from "./themeMaker";
+  import { lookText, type MadeTheme } from "./themeShapes";
+  import ThemeMaker from "./ThemeMaker.svelte";
+  import { themeTrial } from "./themeTrial";
   import { DASHBOARD_STYLES, dashboardStyleOf, storedDashboardStyle, storeDashboardStyle, type DashboardStyleId } from "./dashboardStyle";
   import { cardStatus, type CardStatus } from "./cardStatus";
   import { nowProblem } from "./now";
@@ -91,7 +96,7 @@
   import PhonePairing from "./PhonePairing.svelte";
   import { restoredNotice, type RestoredNotice } from "./backup";
   import { damagedNotices, parseDamaged, type DamagedNotice } from "./damaged";
-  import { isProblem, offlineDelay, statusChip } from "./topBar";
+  import { fitBar, isProblem, offlineDelay, statusChip } from "./topBar";
   import { parseShipProfile, type ShipProfileState } from "./profiles";
   import { parseRunningMacro, type RunningMacro } from "./cockpit";
   import { FuelTracker, parseQuantumUse, quantumRange, type FuelEstimate } from "./fuel";
@@ -118,9 +123,10 @@
     parseDetachedView,
     parseRevisions,
     parseTabs,
+    mainTabs,
     TAB_NAMES,
-    TABS,
     windowId,
+    type MainTab,
     type RevisionKey,
     type Tab
   } from "./windowing";
@@ -134,6 +140,7 @@
   import { systemNamed } from "./partyMap";
   import LogbookTab from "./LogbookTab.svelte";
   import SocialTab from "./SocialTab.svelte";
+  import GalleryView from "./GalleryView.svelte";
   import HudsTab from "./HudsTab.svelte";
   import { parseLogbookStatus, type LogbookStatus } from "./logbook";
   import { parseScmdb, SCMDB_LABELS, type ScmdbState } from "./scmdb";
@@ -154,6 +161,7 @@
   import { NO_MISSIONS, parseMissions, wantedNews, type MissionsState, type WantedNews } from "./missions";
   import { gameStatus, performanceParts, SHOWN_PATHS } from "./gameState";
   import { gameName, parseItemNames, type ItemNames } from "./weapons";
+  import { createTitleWatch, NO_TITLES, parseTitles, type Title, type TitleChoices } from "./titles";
   import { parseShipSpecs, specsFor, type ShipSpecs } from "./shipSpecs";
   import { SYSTEM_INDICATORS, type CardData } from "./cards";
   import { ENUM_LABELS, formatValue } from "./valueText";
@@ -424,7 +432,22 @@
   let appThemeId = storedAppTheme();
   /** Saving a choice: state messages sent before the save still carry the old theme. */
   let appThemeSaving = 0;
-  $: applyAppTheme(document.documentElement, appThemeId);
+  $: applyAppTheme(document.documentElement, $themeTrial?.text ?? appThemeId);
+  let trialProblem = "";
+  let trialKeeping = false;
+  async function keepTrial(): Promise<void> {
+    const trial = $themeTrial;
+    if (!trial || trialKeeping) return;
+    trialKeeping = true;
+    trialProblem = "";
+    const done = await trial.keep();
+    trialKeeping = false;
+    if ("worn" in done) showAppTheme(done.worn);
+    // The player may be trying another one by now.
+    if ($themeTrial !== trial) return;
+    if ("error" in done) trialProblem = done.error;
+    else themeTrial.set(null);
+  }
   /** SETTINGS → ANIMATIONS (the state's `animations`), kept on this device to start in it. */
   let animationsEnabled = storedAnimations();
   let animationsSaving = 0;
@@ -477,7 +500,7 @@
   // A detached window shows a single tab (from ?window=); the main window shows them all.
   const detachedView: Tab | null = parseDetachedView(location.search);
   const clientId = newClientId();
-  let activeTab: Tab = detachedView ?? "dashboard";
+  let activeTab: MainTab = detachedView ?? "dashboard";
   let windowsAvailable = false;
   // This window's real Windows full screen (F11), PC app only; the state message confirms it.
   let windowFullscreen = false;
@@ -491,11 +514,15 @@
   let shipImagesCleared = 0;
   let showSettings = false;
   let showFeedback = false;
+  /** THEME MAKER: the theme to change, null for a new one; null while it is closed. */
+  let themeMaker: { theme: MadeTheme | null } | null = null;
   /** The category SETTINGS opens on, when a button asks for one. */
   let settingsSection: SettingsSectionId | null = null;
   /** WELCOME: the first-start screen (the state's `welcome`), PC main window only. */
   let welcome = false;
   let welcomeSaving = 0;
+  /** THE TOUR: the tab to go back to at its end; null while it is closed. PC main window only. */
+  let tourFrom: MainTab | null = null;
   /** WHAT'S NEW: the recaps shown (none: closed), PC main window only. The state says once which version was seen last. */
   let news: readonly Recap[] = [];
   let newsKnown = false;
@@ -509,6 +536,8 @@
   let soundsOnSaving = 0;
   let landingCalls: LandingCalls = NO_LANDING_CALLS;
   let landingCallsSaving = 0;
+  let titles: TitleChoices = NO_TITLES;
+  let titlesSaving = 0;
   /** The missions just accepted that can give a wanted blueprint, until closed or ended, and the wanted ones just
    * received, until closed; then all those looked at. */
   let wantedStrips: WantedNews[] = [];
@@ -563,18 +592,29 @@
   /** The app has the GALLERY: not yet in the builds for players (gallery.rs). */
   let galleryOffered = false;
   let account: AccountStatus | null = null;
-  /** Kept mounted: the GALLERY of the HUDS tab adds panels through it. */
+  /** Kept mounted: the GALLERY adds panels through it. */
   let cockpitTab: CockpitTab | undefined;
   /** The HUD just added from the GALLERY of the COCKPIT, for the HUDS tab to show. */
   let hudToSee: string | null = null;
   $: if (activeTab !== "huds") hudToSee = null;
   /** A window with one tab only shows what is in it. */
-  const canSeeShared = (what: What): boolean => !detachedView || detachedView === (what === "hud" ? "huds" : "cockpit");
+  const canSeeShared = (what: What): boolean => !detachedView || (what !== "theme" && detachedView === (what === "hud" ? "huds" : "cockpit"));
+  /** What the GALLERY's tab opens on, for a button that leads there; `times`: it may be open already, on something else. */
+  let galleryAt: { first: What | null; share: string | null; back: string | null; from: MainTab; times: number } = { first: null, share: null, back: null, from: "dashboard", times: 0 };
+  function openGallery(first: What | null, back: string | null = null, share: string | null = null): void {
+    galleryAt = { first, share, back, from: activeTab === "gallery" ? galleryAt.from : activeTab, times: galleryAt.times + 1 };
+    activeTab = "gallery";
+  }
+  function openTab(tab: MainTab): void {
+    if (tab !== "gallery") activeTab = tab;
+    else if (activeTab !== tab) openGallery(null);
+  }
   function seeSharedHud(id: string): void {
     activeTab = "huds";
     hudToSee = id;
   }
   function seeShared(what: What, id: string): void {
+    if (what === "theme") return openSettings("appearance");
     cockpitTab?.see(what, id);
     activeTab = "cockpit";
   }
@@ -620,6 +660,7 @@
   // NAV mode turns the shields off: the low-shield alerts wait.
   const shieldWatch = createShieldWatch();
   const landingWatch = createLandingWatch();
+  const titleWatch = createTitleWatch();
 
   $: availableCards = cardsFor(dashboardView).filter((card) => !grid.some((item) => item.id === card));
   // AUTO follows the player only when what they do changes, so a manual switch holds until then.
@@ -675,9 +716,9 @@
   $: cockpitShown = activeTab === "cockpit" && !shownTabDetached;
   let cockpitValues: TelemetryValues = {};
   $: if (cockpitShown) cockpitValues = values;
-  // The HUDS tab's previews and editor draw cards too: same data, only while it is shown.
+  // The previews of the HUDS and GALLERY tabs draw cards too: same data, only while it is shown.
   let hudsCardData: CardData = { ...cardDataNow(), ship: null };
-  $: if (activeTab === "huds" && !shownTabDetached) {
+  $: if ((activeTab === "huds" || activeTab === "gallery") && !shownTabDetached) {
     void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs, here, socialStatus];
     hudsCardData = { ...cardDataNow(), ship: shipProfile.ship };
   }
@@ -717,6 +758,7 @@
       if (location.hash === "#cockpit") activeTab = "cockpit";
       if (location.hash === "#logbook") activeTab = "logbook";
       if (location.hash === "#huds") activeTab = "huds";
+      if (location.hash === "#gallery") activeTab = "gallery";
       if (location.hash === "#social") activeTab = "social";
       if (location.hash === "#trade") activeTab = "trade";
     }
@@ -881,7 +923,7 @@
   // A game that is only stuck (a long loading) goes on by itself: the page does not move for it.
   $: watchConnection(statusTone === "good" || (oldValues && connectionActive), socketConnected && !connectionActive && !waitingForGame);
   $: usesSounds = !isPhone && (!detachedView || detachedView === "alerts");
-  $: shownTabDetached = !detachedView && !isPhone && detachedTabs.includes(activeTab);
+  $: shownTabDetached = !detachedView && !isPhone && (detachedTabs as MainTab[]).includes(activeTab);
   $: activeTabDirty =
     (activeTab === "cockpit" && cockpitDirty) ||
     (activeTab === "huds" && hudDirty) ||
@@ -926,14 +968,14 @@
     if (clientMode !== "pc" || !windowsAvailable) return;
     // An Esc that closes a menu, a drag or the full dashboard does only that.
     const usedElsewhere =
-      event.defaultPrevented || (event.key === "Escape" && (dashboardFull || showAddMenu || showSettings || showFeedback || welcome || news.length > 0 || gridInteraction !== null || document.querySelector(":popover-open") !== null));
+      event.defaultPrevented || (event.key === "Escape" && (dashboardFull || showAddMenu || showSettings || showFeedback || themeMaker !== null || welcome || tourFrom !== null || news.length > 0 || gridInteraction !== null || document.querySelector(":popover-open") !== null));
     const want = fullscreenKey(event.key, usedElsewhere, windowFullscreen);
     if (want === null) return;
     event.preventDefault();
     void setWindowFullscreen(want);
   }
 
-  async function openTabWindow(tab: Tab): Promise<void> {
+  async function openTabWindow(tab: MainTab): Promise<void> {
     windowError = "";
     try {
       const response = await fetch("/api/windows/open", {
@@ -1059,14 +1101,15 @@
 
   function storedAppTheme(): string {
     try {
-      return appTheme(localStorage.getItem("app-theme")).id;
+      return themeText(localStorage.getItem("app-theme"));
     } catch {
       return DEFAULT_APP_THEME;
     }
   }
 
+  /** Its id, or the text of one of the player's own. */
   function showAppTheme(id: string): void {
-    appThemeId = appTheme(id).id;
+    appThemeId = themeText(id);
     try {
       localStorage.setItem("app-theme", appThemeId);
     } catch {
@@ -1082,7 +1125,7 @@
       const response = await fetch("/api/app-theme", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ theme: appThemeId })
+        body: JSON.stringify({ theme: appTheme(appThemeId).id })
       });
       if (!response.ok) throw new Error(await responseErrorMessage(response));
     } catch (error) {
@@ -1133,7 +1176,7 @@
 
   $: updateNotice = clientMode === "pc" && !detachedView ? updateBanner(update, updateDismissed) : null;
   $: hereSystem = systemNamed(String(values["actor.state.location.hierarchy.0.display_name"] ?? ""))?.name ?? null;
-  $: tip = clientMode === "pc" && !shownTabDetached ? (tips.find((id) => id === activeTab) ?? null) : null;
+  $: tip = clientMode === "pc" && !shownTabDetached && tourFrom === null ? (tips.find((id) => id === activeTab) ?? null) : null;
   $: telemetryNotice = clientMode === "pc" && !detachedView ? newTelemetryNotice(telemetrySchema) : null;
 
   /** OK on NEW TELEMETRY: saved on the PC, so it shows again only for values newer still. */
@@ -1170,7 +1213,7 @@
     }
   }
 
-  async function closeTabWindow(tab: Tab): Promise<void> {
+  async function closeTabWindow(tab: MainTab): Promise<void> {
     windowError = "";
     try {
       const response = await fetch("/api/windows/close", {
@@ -1319,6 +1362,18 @@
         } else if (gameSeen) {
           gameSeen = false;
           sessionEndShown = sessionEndEnabled;
+        }
+        const nextTitles = parseTitles(message.titles);
+        if (titlesSaving === 0 && differs(titles, nextTitles)) titles = nextTitles;
+        // From the main window only, like the alerts, whose voices it waits for.
+        if (detachedView || isPhone) {
+          // no title here
+        } else if (nextStatusTone !== "good") titleWatch.reset();
+        else if (frameArrived) {
+          const status = gameStatus(nextValues);
+          const facts = { values: nextValues, here: nextHere, placeKind: message.placeKind, names: parseItemNames(message.itemNames), specs: nextShipSpecs, away: status === "MAIN MENU" || status === "LOADING" };
+          const title = titleWatch.update(facts, titles, Date.now(), voicePlayer.busy || playingSounds.length > 0 || status !== null);
+          if (title) void showTitle(title);
         }
         const nextInjuries = parseInjuries(message.injuries);
         if (differs(injuries, nextInjuries)) injuries = nextInjuries;
@@ -1617,6 +1672,21 @@
     landingCallsSaving += 1;
     await saveChoice("/api/landing-calls", next);
     landingCallsSaving -= 1;
+  }
+
+  async function setTitles(next: TitleChoices): Promise<void> {
+    titles = next;
+    titlesSaving += 1;
+    await saveChoice("/api/titles", next);
+    titlesSaving -= 1;
+  }
+
+  async function showTitle(title: Title): Promise<void> {
+    try {
+      await postUpdates("/api/titles/show", { title });
+    } catch (problem) {
+      notice = `TITLES · ${problem instanceof Error ? problem.message : String(problem)}`;
+    }
   }
 
   /** The player's own TOUCHDOWN alert already says it. */
@@ -2151,6 +2221,18 @@
     }
   }
 
+  function startTour(): void {
+    showSettings = false;
+    tourFrom = activeTab;
+  }
+
+  /** Seen to its end, it said what the TIPS say. */
+  function closeTour(finished: boolean): void {
+    if (tourFrom) openTab(tourFrom);
+    tourFrom = null;
+    if (finished && tips.length) void setTips([]);
+  }
+
   async function saveChoice(path: string, body: unknown): Promise<void> {
     try {
       const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -2450,6 +2532,17 @@
   <PhoneAccessPanel revision={phoneAccessRevision} onclose={() => (showPhonePanel = false)} />
 {/if}
 
+{#if themeMaker && clientMode === "pc"}
+  <ThemeMaker
+    theme={themeMaker.theme}
+    look={wornBase(appThemeId)}
+    shipImages={shipImagesEnabled}
+    {shipImagesCleared}
+    onsaved={(theme) => { themeMaker = null; void setAppTheme(lookText(theme)); openSettings("appearance"); }}
+    onclose={() => { themeMaker = null; openSettings("appearance"); }}
+  />
+{/if}
+
 {#if showSettings && clientMode === "pc"}
   <SettingsPanel
     startSection={settingsSection}
@@ -2476,6 +2569,7 @@
     logAvailable={socketConnected}
     ontogglelog={toggleLog}
     onwelcome={() => { showSettings = false; void setWelcome(true); }}
+    ontour={startTour}
     onnews={() => { showSettings = false; news = RECAPS.slice(0, 1); }}
     {textSizeId}
     ontextsize={(id) => void setTextSize(id)}
@@ -2489,6 +2583,8 @@
     animations={animationsEnabled}
     onanimations={(enabled) => void setAnimations(enabled)}
     onclose={() => (showSettings = false)}
+    onmaketheme={(theme) => { showSettings = false; themeMaker = { theme }; }}
+    onthemegallery={galleryOffered && !detachedView ? (share) => { showSettings = false; openGallery("theme", null, share); } : null}
   />
 {/if}
 
@@ -2506,8 +2602,11 @@
     phonesPaired={phoneAccess.paired}
     onconnect={connectTelemetry}
     onphone={() => (showPhonePanel = true)}
+    ontour={() => { void setWelcome(false); startTour(); }}
     onclose={() => void setWelcome(false)}
   />
+{:else if tourFrom !== null && clientMode === "pc" && !detachedView}
+  <TourGuide gallery={galleryOffered} onopen={openTab} onclose={closeTour} />
 {:else if news.length > 0 && clientMode === "pc" && !detachedView && !showPhonePanel && !showSettings && !showFeedback}
   <WhatsNewScreen recaps={news} cockpitBusy={cockpitDirty} onclose={() => void closeNews()} />
 {/if}
@@ -2562,13 +2661,13 @@
   </div>
 {/snippet}
 
-{#snippet tabMark(tab: Tab)}
+{#snippet tabMark(tab: MainTab)}
   {#if tab === "alerts" && !soundsOn}<span class="tab-count" title="SOUNDS OFF: no alert plays">OFF</span>{:else if tab === "alerts" && enabledSoundCount > 0}<span class="tab-count" title="Alerts turned on">{enabledSoundCount}</span>{/if}
   {#if tab === "huds" && hudWindows.open.length}<span class="tab-count" title="HUDs over the game">{hudWindows.open.length}</span>{/if}
   {#if tab === "logbook" && logbookStatus?.importing}<span class="tab-count" title="Reading past sessions">…</span>{/if}
   {#if tab === "logbook" && scmdb?.enabled}<span class={`scmdb-mark ${scmdb.status}`} title={`SCMDB: ${SCMDB_LABELS[scmdb.status].toLowerCase()}`}></span>{/if}
   {#if tab === "social" && socialStatus?.members}<span class="tab-count" title="In your party">{socialStatus.members}</span>{/if}
-  {#if detachedTabs.includes(tab)}<b class="detached-mark" title="Open in its own window">⧉</b>{/if}
+  {#if tab !== "gallery" && detachedTabs.includes(tab)}<b class="detached-mark" title="Open in its own window">⧉</b>{/if}
 {/snippet}
 
 {#snippet justSold()}
@@ -2618,30 +2717,31 @@
 
 <!-- The PC's one bar: the tabs (or the name of a detached tab), then the state and the buttons. -->
 {#snippet topBar()}
-  <header class="top-bar">
+  <header class="top-bar" use:fitBar>
     {@render emblem()}
     {#if detachedView}
       <h1>{TAB_NAMES[detachedView]}</h1>
     {:else}
       <div class="top-tabs" role="tablist" aria-label="Sections">
-        {#each TABS as tab (tab)}
+        {#each mainTabs(galleryOffered) as tab (tab)}
           <button
             id={`${tab}-tab`}
             class:active={activeTab === tab}
             role="tab"
             aria-selected={activeTab === tab}
             aria-controls={`${tab}-panel`}
-            onclick={() => (activeTab = tab)}
-          >{TAB_NAMES[tab]}{@render tabMark(tab)}</button>
+            onclick={() => openTab(tab)}
+          >{#if tab === "alerts"}<span>ALERTS<span class="tab-more">{" & SOUNDS"}</span></span>{:else}{TAB_NAMES[tab]}{/if}{@render tabMark(tab)}</button>
         {/each}
       </div>
-      {#if windowsAvailable && !shownTabDetached}
+      {#if windowsAvailable && !shownTabDetached && activeTab !== "gallery"}
+        {@const tab = activeTab}
         <button
           class="button icon-only"
           disabled={activeTabDirty}
           aria-label={`Open ${TAB_NAMES[activeTab]} in its own window`}
           title={activeTabDirty ? "Save or finish editing first" : `Open ${TAB_NAMES[activeTab]} in its own window, then place it on any screen`}
-          onclick={() => openTabWindow(activeTab)}
+          onclick={() => openTabWindow(tab)}
         >⧉</button>
       {/if}
     {/if}
@@ -2680,12 +2780,13 @@
         class="button"
         class:accent-button={!editLayout}
         class:edit-done={editLayout}
+        data-tour="layout"
         aria-pressed={editLayout}
         title={editLayout ? "Finish editing" : "Edit layout: move, resize, add and remove cards"}
         onclick={toggleEditLayout}
       >{#if editLayout}✓ DONE{:else}✎<span class="wide-only">&nbsp;EDIT LAYOUT</span>{/if}</button>
       {#if !editLayout && !windowFullscreen}
-        <button class="button" onclick={openDashboardFull} disabled={shownGrid.length === 0} aria-label="Full screen" title="The dashboard alone on the whole screen; Esc leaves (F11: the whole app)">⛶<span class="wide-only">&nbsp;FULL SCREEN</span></button>
+        <button class="button full-button" onclick={openDashboardFull} disabled={shownGrid.length === 0} aria-label="Full screen" title="The dashboard alone on the whole screen; Esc leaves (F11: the whole app)">⛶<span class="wide-only">&nbsp;FULL SCREEN</span></button>
       {/if}
     {/if}
     <!-- The COCKPIT has its own FULL SCREEN, beside EDIT PANELS: only its page. F11 still does the whole app. -->
@@ -2701,12 +2802,13 @@
     {#if !detachedView}
       <button
         class="button phone-button"
+        data-tour="phone"
         class:active={phoneAccess.listening}
         title={phoneAccess.listening ? `Phone access is on${phoneAccess.phones ? ` · ${phoneAccess.phones} connected` : ""}` : "Use a phone on the same Wi-Fi as a second screen"}
         onclick={() => (showPhonePanel = true)}
       >PHONE{phoneAccess.listening ? ` · ${phoneAccess.phones || "ON"}` : ""}</button>
       <button
-        class="button"
+        class="button feedback-button"
         aria-label="Feedback"
         title="Report a bug or share an idea, without an account"
         onclick={() => (showFeedback = true)}
@@ -2715,6 +2817,7 @@
         class="button"
         class:active={logActive}
         aria-label="Settings"
+        data-tour="settings"
         title={logActive ? "Recording telemetry: stop it in SETTINGS → HELP" : "Settings: theme, connection, ship pictures, game data, updates and bug reports"}
         onclick={() => openSettings()}
       >⚙<span class="wide-only">&nbsp;SETTINGS</span>{logActive ? " · REC" : ""}</button>
@@ -2722,7 +2825,15 @@
   </header>
 {/snippet}
 
-<main class="app-shell" class:bar-shell={clientMode === "pc"} class:detached-shell={detachedView !== null} class:phone-shell={clientMode === "phone" || clientMode === "pair"}>
+{#if $themeTrial}
+  <div class="trial-bar" role="status">
+    <span>You are trying <b>{$themeTrial.title}</b>{$themeTrial.by ? `, by ${$themeTrial.by}` : ""}.{trialProblem ? ` ${trialProblem}` : ""}</span>
+    <button class="button accent-button" disabled={trialKeeping} onclick={() => void keepTrial()}>KEEP IT</button>
+    <button class="button" onclick={() => { trialProblem = ""; themeTrial.set(null); }}>PUT MINE BACK</button>
+  </div>
+{/if}
+
+<main inert={tourFrom !== null} class="app-shell" class:bar-shell={clientMode === "pc"} class:detached-shell={detachedView !== null} class:phone-shell={clientMode === "phone" || clientMode === "pair"}>
   {#if clientMode === "pc"}
     {@render topBar()}
   {:else if clientMode !== null}
@@ -3159,6 +3270,27 @@
     <TradeTab status={trade} lists={tradeLists} {here} ship={tradeShip} balance={tradeBalance} range={fuelEstimate.range} shipName={tradeShipName} {traded} book={runBook} since={sessionSince} shipImages={shipImagesEnabled} {shipImagesCleared} remote={isPhone} onenable={setTrade} ongone={setGone} />
   {:else if activeTab === "social" && !isPhone}
     <SocialTab status={socialStatus} shipImages={shipImagesEnabled} {shipImagesCleared} />
+  {:else if activeTab === "gallery" && galleryOffered && cockpitTab}
+    <div id="gallery-panel" class="dashboard-tab-panel" role="tabpanel" aria-labelledby="gallery-tab" tabindex="0">
+      {#key galleryAt.times}
+        <GalleryView
+          first={galleryAt.first}
+          toShare={galleryAt.share}
+          cockpit={cockpitTab.shelf}
+          {account}
+          oncloudsave={() => openSettings("cloud-save")}
+          hudsAvailable={hudWindows.available}
+          here={hudsCardData.here}
+          format={(value) => formatValue(value as Scalar | undefined)}
+          fields={telemetryFields}
+          enumLabels={ENUM_LABELS}
+          back={galleryAt.back}
+          cansee={canSeeShared}
+          onsee={(what, id) => (what === "hud" ? seeSharedHud(id) : seeShared(what, id))}
+          onclose={() => (activeTab = galleryAt.from)}
+        />
+      {/key}
+    </div>
   {:else if activeTab === "huds" && !isPhone}
     <HudsTab
       {hudWindows}
@@ -3170,6 +3302,9 @@
       ondirty={(dirty) => (hudDirty = dirty)}
       cardData={hudsCardData}
       {streamCard}
+      {titles}
+      ontitles={(next) => void setTitles(next)}
+      {soundsOn}
       see={hudToSee}
       format={(value) => formatValue(value as Scalar | undefined)}
       cockpit={galleryOffered ? (cockpitTab?.shelf ?? null) : null}
@@ -3177,6 +3312,7 @@
       oncloudsave={detachedView ? null : () => openSettings("cloud-save")}
       cansee={canSeeShared}
       onsee={seeShared}
+      ongallery={galleryOffered && !detachedView ? openGallery : null}
     />
   {:else if activeTab === "alerts"}
     <div id="alerts-panel" class="dashboard-tab-panel" role="tabpanel" aria-labelledby="alerts-tab" tabindex="0">
@@ -3236,6 +3372,8 @@
       hudsAvailable={hudWindows.available}
       cansee={canSeeShared}
       onseehud={seeSharedHud}
+      onseetheme={() => openSettings("appearance")}
+      ongallery={galleryOffered && !detachedView ? openGallery : null}
       {shipProfile}
       macro={runningMacro}
       cardData={cockpitCardData}

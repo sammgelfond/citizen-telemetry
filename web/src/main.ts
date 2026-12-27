@@ -1,8 +1,10 @@
 import { mount } from "svelte";
 import App from "./App.svelte";
 import HudView from "./HudView.svelte";
+import ThemePreview from "./ThemePreview.svelte";
 import StreamCardView from "./StreamCardView.svelte";
 import StreamSummaryView from "./StreamSummaryView.svelte";
+import TitleView from "./TitleView.svelte";
 import { hudIdFromSearch } from "./huds";
 import "./fonts/fonts.css";
 import "./app.css";
@@ -16,6 +18,14 @@ if (location.pathname === "/card") {
   mount(StreamCardView, { target });
 } else if (location.pathname === "/summary") {
   mount(StreamSummaryView, { target });
+} else if (new URLSearchParams(location.search).has("look")) {
+  // What the THEME MAKER shows of a theme, in a frame of its own.
+  document.documentElement.classList.add("look-page");
+  mount(ThemePreview, { target });
+} else if (new URLSearchParams(location.search).has("title")) {
+  // A title over the game, in a window of its own for a few seconds.
+  document.documentElement.classList.add("hud-window");
+  mount(TitleView, { target });
 } else if (hudId) {
   document.documentElement.classList.add("hud-window");
   mount(HudView, { target, props: { hudId } });

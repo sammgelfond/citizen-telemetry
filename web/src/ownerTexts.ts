@@ -13,13 +13,15 @@ const en = {
   whats: {
     panel: "COCKPIT PANEL",
     hud: "HUD",
-    widget: "WIDGET"
+    widget: "WIDGET",
+    theme: "THEME"
   },
   all: "ALL",
   many: {
     panel: "PANELS",
     hud: "HUDS",
-    widget: "WIDGETS"
+    widget: "WIDGETS",
+    theme: "THEMES"
   },
   by: "by",
   nobody: "anonymous",
@@ -80,6 +82,8 @@ const en = {
     full: "Not empty, not broken",
     words: "No insult in its names",
     honest: "Its names say what it presses",
+    read: "Everything can be read",
+    danger: "A danger cannot be missed",
     new: "Not in the app nor the gallery already"
   },
   now: "THE NEW ONE",
@@ -175,13 +179,15 @@ const fr: OwnerTexts = {
   whats: {
     panel: "PANNEAU DE COCKPIT",
     hud: "HUD",
-    widget: "WIDGET"
+    widget: "WIDGET",
+    theme: "THÈME"
   },
   all: "TOUT",
   many: {
     panel: "PANNEAUX",
     hud: "HUDS",
-    widget: "WIDGETS"
+    widget: "WIDGETS",
+    theme: "THÈMES"
   },
   by: "par",
   nobody: "anonyme",
@@ -242,6 +248,8 @@ const fr: OwnerTexts = {
     full: "Ni vide, ni cassé",
     words: "Pas d'insulte dans ses noms",
     honest: "Ses noms disent sur quoi il appuie",
+    read: "Tout se lit",
+    danger: "Un danger se voit",
     new: "Pas déjà dans l'app ni dans la galerie"
   },
   now: "LE NOUVEAU",
@@ -331,7 +339,7 @@ export type Both = Record<OwnerLang, string>;
 
 /** One line of the lists, as the server gives it (`desk` in `gallery/src/store.mjs`). */
 export interface OwnerItem {
-  id: string; title: string; by: string | null; kind: string; about: string | null; what: "panel" | "hud" | "widget"; status: "waiting" | "hidden" | "online" | "refused" | "gone";
+  id: string; title: string; by: string | null; kind: string; about: string | null; what: "panel" | "hud" | "widget" | "theme"; status: "waiting" | "hidden" | "online" | "refused" | "gone";
   ours: boolean; risks: string[]; at: number; added: number; version: number; reason: keyof OwnerTexts["reasons"] | null; before: boolean; why: Both[] | null; reported: boolean; reports: number;
 }
 export interface OwnerLine {

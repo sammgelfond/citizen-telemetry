@@ -14,7 +14,8 @@ test("the owner's page has the server's words, in both languages", () => {
   const shape = (value) => (value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, shape(one)])) : typeof value);
   assert.deepEqual(shape(fr), shape(en));
   for (const [lang, texts] of Object.entries(OWNER_TEXTS)) assert.deepEqual(texts.reasons, Object.fromEntries(Object.entries(REASONS).map(([id, one]) => [id, one[lang]])));
-  assert.deepEqual(Object.keys(en.check), look({}).checks.map((one) => one.id));
+  const checks = [look({}), look({ what: "theme" })].flatMap((one) => one.checks.map(({ id }) => id));
+  assert.deepEqual(Object.keys(en.check).sort(), [...new Set(checks)].sort());
   assert.deepEqual(Object.keys(en.risk), Object.keys(RISK_TAGS));
   // Every line the server writes in the history has its words.
   const store = readFileSync(new URL("../../gallery/src/store.mjs", import.meta.url), "utf8");

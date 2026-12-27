@@ -6,7 +6,7 @@ import { insert } from "../../gallery/src/insert.mjs";
 import { cleaners, cleanPanel } from "../../gallery/src/panel.mjs";
 import { ours } from "../../gallery/src/ours.mjs";
 import { look, risksOf, widgetKind as robotsKind } from "../../gallery/src/robot.mjs";
-import { ANSWERS, changesOf, CHECKS, checkText, doesTag, forGallery, hudOfShape, inPlaceOf, KINDS, MARKS, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, newerPanels, newsText, parseAnswer, pressesOf, REASONS, REPORTS, RISK_TAGS, riskTag, riskText, shapeOfHud, shapeOfTemplate, shownPanels, showsOf, templateOfShape, inSentence, whatOf, whenShows, whenText, widgetKind } from "../src/gallery.ts";
+import { ANSWERS, changesOf, CHECKS, checkText, doesTag, forGallery, hasSomething, hudOfShape, inPlaceOf, KINDS, MARKS, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, newerPanels, newsText, parseAnswer, pressesOf, REASONS, REPORTS, RISK_TAGS, riskTag, riskText, shapeOfHud, shapeOfTemplate, shapeOfTheme, shownPanels, showsOf, templateOfShape, themeKind, themeOfShape, inSentence, whatOf, whenShows, whenText, widgetKind } from "../src/gallery.ts";
 import { PANEL_VALUES } from "../src/hudSample.ts";
 import { HUD_PRESETS, hudFromPreset, hudIds, SHOW_ALWAYS } from "../src/huds.ts";
 import { PRESETS } from "../src/presets.ts";
@@ -18,7 +18,7 @@ const DAY = 86_400_000;
 const line = (id, more = {}) => ({ id, title: id.toUpperCase(), by: "", kind: "HAULING", about: "", at: 0, added: 0, risks: [], ours: false, ...more });
 
 test("the lists and limits are the server's", () => {
-  assert.deepEqual([[...KINDS.panel], [...KINDS.hud], [...KINDS.widget]], ["PANEL_KINDS", "HUD_KINDS", "WIDGET_KINDS"].map((name) => list("gallery", name)));
+  assert.deepEqual([[...KINDS.panel], [...KINDS.hud], [...KINDS.widget], [...KINDS.theme]], ["PANEL_KINDS", "HUD_KINDS", "WIDGET_KINDS", "THEME_KINDS"].map((name) => list("gallery", name)));
   assert.deepEqual(REPORTS.map((one) => one.id), list("gallery", "WHYS"));
   assert.deepEqual(Object.keys(REASONS), list("gallery", "REASONS"));
   assert.deepEqual([...MARKS], list("gallery", "MARKS"));
@@ -252,5 +252,17 @@ test("the robot's answer has the words of what was sent", () => {
     const answer = parseAnswer({ ...seen, id: "abc" }, what);
     assert.deepEqual([answer.answer, answer.checks.map((one) => one.id)], ["online", CHECKS[what].map((one) => one.id)]);
     assert.ok(answer.checks.every((one) => one.state === "ok"));
+  }
+});
+
+test("a theme goes to the gallery and comes back the same, without a widget nor a picture", () => {
+  for (const { panel } of ours.filter((one) => one.panel.look)) {
+    const theme = { id: "theme-1", name: panel.title, ...panel.look };
+    const { panel: sent, left } = forGallery(shapeOfTheme(theme));
+    assert.deepEqual([whatOf(sent), left, sent.buttons, hasSomething(sent)], ["theme", [], [], true]);
+    const seen = look({ what: "theme", panel: sent, about: "", by: "" });
+    assert.deepEqual([seen.answer, seen.kind], ["online", themeKind(panel.look)], JSON.stringify(seen.checks));
+    assert.deepEqual({ id: "theme-1", ...themeOfShape(seen.panel) }, theme);
+    assert.deepEqual(parseAnswer(seen, "theme").checks.map((one) => one.state), CHECKS.theme.map(() => "ok"));
   }
 });

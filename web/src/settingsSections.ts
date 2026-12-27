@@ -12,7 +12,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: "stream-deck", label: "STREAM DECK", hint: "Cockpit buttons on an Elgato Stream Deck" },
   { id: "cloud-save", label: "CLOUD SAVE", hint: "Your settings on any PC (optional)" },
   { id: "updates", label: "UPDATES", hint: "Version and new releases" },
-  { id: "help", label: "HELP", hint: "Backup, tips, feedback, support" }
+  { id: "help", label: "HELP", hint: "Backup, tour, tips, feedback, support" }
 ];
 
 /** Those of this app: CLOUD SAVE needs the gallery's server, not yet in the builds for players (gallery.rs). */

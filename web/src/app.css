@@ -64,12 +64,12 @@
  * PRESTIGE has no fixed-width font: digits of one width, so a changing value does not move its neighbours. On every
  * element and !important, as each `font:` shorthand puts them back to normal.
  */
-:root[data-app-theme="prestige"] * {
+:root:is([data-app-theme="prestige"], [data-app-letters="jost"]) * {
   font-variant-numeric: tabular-nums !important;
 }
 
 /* Its font has tall lines: the last row of ENVIRONMENT was cut. */
-:root[data-app-theme="prestige"] .environment {
+:root:is([data-app-theme="prestige"], [data-app-letters="jost"]) .environment {
   line-height: 1.2;
 }
 
@@ -635,7 +635,7 @@ button {
 }
 
 .top-bar .live-status {
-  min-width: 0;
+  min-width: 4.3rem;
   max-width: 260px;
   flex: 0 1 auto;
   cursor: pointer;
@@ -717,56 +717,58 @@ button {
   color: var(--ink-error);
 }
 
-/* The labels give way to their signs when the window is not wide. */
-@media (max-width: 1460px) {
-  .wide-only {
-    display: none;
-  }
-
-  .top-tabs button {
-    padding-inline: 9px;
-  }
+/* What gives way when the bar is short of room, one step after the other: fitBar() in topBar.ts measures it. */
+.top-bar[data-tight~="1"] .wide-only {
+  display: none;
 }
 
-/* TEXT SIZE: the labels need the room sooner. */
-@media (max-width: 1580px) {
-  :root[data-text-size="larger"] .wide-only {
-    display: none;
-  }
+.top-bar[data-tight~="1"] .top-tabs button {
+  padding-inline: 9px;
 }
 
-/* The narrowest windows: SETTINGS → APPEARANCE has the same choice as STYLE. */
-@media (max-width: 1170px) {
-  .style-button {
-    display: none;
-  }
-
-  .top-tabs button {
-    padding-inline: 5px;
-  }
+/* SETTINGS → APPEARANCE has the same choice as STYLE. */
+.top-bar[data-tight~="2"] .style-button {
+  display: none;
 }
 
-/* Smaller still: the emblem and the letter spacing give their room to the tabs. */
-@media (max-width: 1050px) {
-  .top-bar .brand-mark {
-    display: none;
-  }
-
-  .top-tabs button {
-    letter-spacing: 0;
-  }
+.top-bar[data-tight~="2"] .top-tabs button {
+  padding-inline: 5px;
 }
 
-@media (max-width: 1100px) {
-  :root[data-text-size="larger"] .top-tabs button {
-    padding-inline: 4px;
-  }
+.top-bar[data-tight~="3"] :is(.brand-mark, .tab-more) {
+  display: none;
 }
 
-@media (max-width: 1490px) {
-  :root[data-text-size="large"] .wide-only {
-    display: none;
-  }
+.top-bar[data-tight~="3"] :is(.top-tabs, .view-switch) button {
+  letter-spacing: 0;
+}
+
+.top-bar[data-tight~="3"] .view-switch button {
+  min-width: 0;
+  padding: 0 6px;
+}
+
+/* SETTINGS → HELP has FEEDBACK too; LIVE keeps its light only. */
+.top-bar[data-tight~="4"] .feedback-button {
+  display: none;
+}
+
+.top-bar[data-tight~="4"] .live-status {
+  min-width: 0;
+}
+
+.top-bar[data-tight~="4"] .top-tabs button {
+  gap: 3px;
+  padding-inline: 3px;
+}
+
+/* The smallest window with the biggest text: F11 and the DASHBOARD's own page do without these. */
+.top-bar[data-tight~="5"] :is(.auto-button, .icon-only, .full-button) {
+  display: none;
+}
+
+.top-bar[data-tight~="5"] {
+  gap: 4px;
 }
 
 .section-tabs {
@@ -1251,7 +1253,7 @@ button {
   content: "";
 }
 
-:root[data-app-theme="strike"] .card-header h2 {
+:root:is([data-app-theme="strike"], [data-app-letters="stencil"]) .card-header h2 {
   font: 400 0.74rem/1.2 var(--font-display);
   letter-spacing: 0.09em;
 }
@@ -1264,12 +1266,12 @@ button {
   color: var(--accent-bright);
 }
 
-:root[data-app-theme="hauler"] .card:not(.problem-warn, .problem-bad) .card-header {
+:root:is([data-app-theme="hauler"], [data-app-bars="filled"]) .card:not(.problem-warn, .problem-bad) .card-header {
   border-bottom-color: color-mix(in srgb, var(--accent) 60%, var(--background));
   background: color-mix(in srgb, var(--accent) 87%, var(--background));
 }
 
-:root[data-app-theme="hauler"] .card:not(.problem-warn, .problem-bad) .card-header :is(h2, span, button:not(.remove-button:hover)) {
+:root:is([data-app-theme="hauler"], [data-app-bars="filled"]) .card:not(.problem-warn, .problem-bad) .card-header :is(h2, span, button:not(.remove-button:hover)) {
   color: var(--background);
 }
 
@@ -1277,7 +1279,7 @@ button {
   background: none;
 }
 
-:root[data-app-theme="prestige"] .card-header h2 {
+:root:is([data-app-theme="prestige"], [data-app-letters="jost"]) .card-header h2 {
   font: 400 0.72rem/1.2 var(--font-display);
   letter-spacing: 0.2em;
 }
@@ -2773,6 +2775,26 @@ input:focus-visible {
   --cut-edge: var(--accent-bright);
   border-color: transparent;
   box-shadow: 0 12px 30px #000a;
+}
+
+/* TRY IT, in the gallery: over everything until the player chooses. */
+.trial-bar {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  z-index: 950;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 28px);
+  padding: 11px 14px;
+  border: 1px solid var(--accent);
+  border-radius: calc(7px * var(--round));
+  background: var(--panel-raised);
+  box-shadow: 0 12px 34px #000b;
+  font: 600 0.92rem var(--font-ui);
+  transform: translateX(-50%);
 }
 
 /* One choice out of several: the ready-made layouts, the look of a card. */

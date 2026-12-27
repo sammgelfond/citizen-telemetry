@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { changedElsewhere, fullscreenKey, isWindowFullscreen, newClientId, parseDetachedView, parseRevisions, parseTabs, windowId } from "../src/windowing.ts";
+import { changedElsewhere, fullscreenKey, isWindowFullscreen, mainTabs, newClientId, parseDetachedView, parseRevisions, parseTabs, TAB_NAMES, TABS, windowId } from "../src/windowing.ts";
 
 test("detached view comes from ?window=", () => {
   assert.equal(parseDetachedView("?window=cockpit"), "cockpit");
@@ -48,4 +48,12 @@ test("F11 switches the full screen, Esc only leaves it, and only when nothing el
   assert.equal(fullscreenKey("Escape", true, true), null); // a menu or a picker took it
   assert.equal(fullscreenKey("F11", true, false), null); // the key capture took it
   assert.equal(fullscreenKey("a", false, true), null);
+});
+
+test("the GALLERY is a tab of the main window, never a window of its own", () => {
+  assert.deepEqual(mainTabs(true).filter((tab) => tab !== "gallery"), [...TABS]);
+  assert.equal(mainTabs(true)[mainTabs(true).indexOf("huds") + 1], "gallery");
+  assert.deepEqual(mainTabs(false), TABS);
+  assert.equal(parseDetachedView("?window=gallery"), null);
+  assert.deepEqual(Object.keys(TAB_NAMES).sort(), [...mainTabs(true)].sort());
 });

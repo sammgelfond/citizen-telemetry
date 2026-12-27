@@ -1,17 +1,21 @@
 /**
- * The robot: it looks at each panel, HUD or widget sent, and answers "online", "waiting" (it is not sure: the owner decides) or "refused".
+ * The robot: it looks at each panel, HUD, widget or theme sent, and answers "online", "waiting" (it is not sure: the owner decides) or "refused".
  * The player reads `checks` (English); the owner reads `doubts` (French, as they do).
  */
+import { isLight, problemsOf } from "./theme.mjs";
 import { NotAPanel, WHATS, cleaners, keyText, presses, texts, whatOf, words } from "./panel.mjs";
 
 export const PANEL_KINDS = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "PHONE"];
 export const HUD_KINDS = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "ON FOOT"];
 /** Where INSERT has such a widget: found here, never asked. */
 export const WIDGET_KINDS = ["BUTTONS", "SWITCHES", "SCREENS", "DASHBOARD", "DECOR"];
-export const KINDS = { panel: PANEL_KINDS, hud: HUD_KINDS, widget: WIDGET_KINDS };
+/** Found here too, from its background. */
+export const THEME_KINDS = ["DARK", "LIGHT"];
+export const KINDS = { panel: PANEL_KINDS, hud: HUD_KINDS, widget: WIDGET_KINDS, theme: THEME_KINDS };
+export const themeKind = (look) => (isLight(look.colors.background) ? "LIGHT" : "DARK");
 /** The same as `widgetKind()` in `web/src/gallery.ts`. */
 export const widgetKind = ({ type, control }) => ({ display: "SCREENS", card: "DASHBOARD", decor: "DECOR" })[type] ?? (type === "button" && (!control || control === "keypad") ? "BUTTONS" : "SWITCHES");
-const NAMES = { panel: { en: "panel", fr: "panneaux" }, hud: { en: "HUD", fr: "HUDs" }, widget: { en: "widget", fr: "widgets" } };
+const NAMES = { panel: { en: "panel", fr: "panneaux" }, hud: { en: "HUD", fr: "HUDs" }, widget: { en: "widget", fr: "widgets" }, theme: { en: "theme", fr: "thèmes" } };
 export const MAX_ABOUT = 140;
 export const MAX_BY = 24;
 /** Fewer than this many parts that press or show something: nothing to share. */
@@ -61,7 +65,7 @@ const LINK = /:\/\/|\bwww\.|[\w-]+\.(?:com|net|org|gg|io|fr|de|ru|uk|me|tv|app|d
 // --- copies --------------------------------------------------------------------------------------------------------------
 
 /** What makes two panels the same: what each part is, does and says, where it is and its colours. The title can change. */
-export const print = (panel) => (whatOf(panel) === "panel" ? printPanel(panel) : [
+export const print = (panel) => (panel.look ? ["theme", JSON.stringify(panel.look)] : whatOf(panel) === "panel" ? printPanel(panel) : [
   // A HUD or a widget is small: any difference makes another one, but its title and its size.
   whatOf(panel), panel.theme, ...(panel.hud ? [panel.hud.background, panel.hud.opacity, JSON.stringify(panel.hud.show)] : []), ...panel.buttons.map(({ id, ...one }) => JSON.stringify(one)).sort()
 ]);
@@ -73,6 +77,8 @@ const printPanel = (panel) => [panel.theme, ...panel.buttons.filter((one) => one
 
 // --- the answer ------------------------------------------------------------------------------------------------------------
 
+/** As the THEME MAKER calls them. */
+const COLOUR_NAMES = { text: "Text", muted: "Quiet text", accent: "Main colour", signal: "ALL IS WELL", warning: "WORTH A LOOK", error: "DANGER" };
 const quote = (text) => `“${text}”`;
 
 /** `others`: [{title, print, insert}] of the gallery and of what waits (`insert`: every player has it in INSERT or ADD A HUD). `sentToday`: how many this person sent before this one. */
@@ -81,7 +87,7 @@ export function look(data, others = [], sentToday = 0) {
   const doubts = [];
   const add = (id, state, note = null) => checks.push({ id, state, note });
   const ends = (answer, more = {}) => {
-    for (const id of ["panel", "keys", "full", "words", "honest", "new"]) if (!checks.some((one) => one.id === id)) add(id, "skipped");
+    for (const id of what === "theme" ? ["panel", "read", "danger", "words", "new"] : ["panel", "keys", "full", "words", "honest", "new"]) if (!checks.some((one) => one.id === id)) add(id, "skipped");
     return { answer, checks, doubts, ...more };
   };
 
@@ -90,7 +96,7 @@ export function look(data, others = [], sentToday = 0) {
   try {
     panel = cleaners[what](data.panel);
     about = {
-      kind: what === "widget" ? widgetKind(panel.buttons[0]) : KINDS[what].includes(data.kind) ? data.kind : null,
+      kind: what === "widget" ? widgetKind(panel.buttons[0]) : what === "theme" ? themeKind(panel.look) : KINDS[what].includes(data.kind) ? data.kind : null,
       about: words(MAX_ABOUT, true)(data.about ?? "", "What it is for"),
       by: words(MAX_BY, true)(data.by ?? "", "The name to show")
     };
@@ -107,17 +113,25 @@ export function look(data, others = [], sentToday = 0) {
   }
   add("panel", "ok");
 
+  if (what === "theme") {
+    // Both are said at once: FIX IT, in the app, repairs them.
+    const { read, danger } = problemsOf(panel.look.colors);
+    add("read", read.length ? "bad" : "ok", read.length ? `Hard to read on the cards: ${read.map((token) => COLOUR_NAMES[token]).join(", ")}` : null);
+    add("danger", danger.length ? "bad" : "ok", danger.length ? `${danger.map((token) => COLOUR_NAMES[token]).join(" and ")} ${danger.length > 1 ? "look" : "looks"} like DANGER` : null);
+    if (read.length || danger.length) return ends("refused");
+  }
+
   const pressed = presses(panel);
   const closing = pressed.find(closesTheGame);
   if (closing) {
     add("keys", "bad", `${quote(closing.name)} closes the game (ALT + F4)`);
     return ends("refused");
   }
-  add("keys", "ok");
+  if (what !== "theme") add("keys", "ok");
 
   const parts = panel.buttons.filter((one) => one.type !== "decor");
   const works = (what === "widget" ? panel.buttons : parts).filter((one) => ["card", "display", "decor"].includes(one.type) || presses({ buttons: [one] }).length);
-  if (works.length < FEWEST[what]) {
+  if (what !== "theme" && works.length < FEWEST[what]) {
     add("full", "bad", { panel: `${works.length} of its buttons ${works.length === 1 ? "does" : "do"} something: ${FEWEST.panel} at least`, hud: "It shows nothing", widget: "It has no key and shows nothing" }[what]);
     return ends("refused");
   }
@@ -125,7 +139,7 @@ export function look(data, others = [], sentToday = 0) {
     add("full", "bad", "Most of its buttons have no key");
     return ends("refused");
   }
-  add("full", "ok");
+  if (what !== "theme") add("full", "ok");
 
   const bad = said.map((text) => ({ text, found: insult(text) })).filter((one) => one.found);
   if (bad.some((one) => one.found === "sure")) {
@@ -144,13 +158,13 @@ export function look(data, others = [], sentToday = 0) {
     for (const one of hiding) doubts.push({
       en: `The button ${quote(one.name)} ${one.risk.en}. Its name does not say so.`, fr: `Le bouton ${quote(one.name)} ${one.risk.fr}. Son nom ne le dit pas.`
     });
-  } else add("honest", "ok");
+  } else if (what !== "theme") add("honest", "ok");
 
   const mine = print(panel);
   // Twice the very same would only fill the list. One that starts from another is welcome.
   const same = others.find((one) => one.print.join() === mine.join());
   if (same) {
-    add("new", "bad", same.insert ? `${what === "hud" ? "ADD A HUD" : "INSERT"} already has it: ${quote(same.title)}` : `${quote(same.title)} is the same ${NAMES[what].en}`);
+    add("new", "bad", same.insert ? `${{ hud: "ADD A HUD", theme: "The app" }[what] ?? "INSERT"} already has it: ${quote(same.title)}` : `${quote(same.title)} is the same ${NAMES[what].en}`);
     return ends("refused");
   }
   add("new", "ok");

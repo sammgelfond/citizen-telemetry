@@ -16,7 +16,8 @@ export const REASONS = {
 };
 /** In the owner's history, before the robot's own words (English, as the player reads them). */
 export const REFUSED = {
-  panel: "il n'est pas correct", keys: "une touche ne va pas", full: "il est vide ou presque", words: "un mot est insultant", honest: "il ne dit pas ce qu'il fait", new: "il existe déjà"
+  panel: "il n'est pas correct", keys: "une touche ne va pas", full: "il est vide ou presque", words: "un mot est insultant", honest: "il ne dit pas ce qu'il fait", new: "il existe déjà",
+  read: "il est difficile à lire", danger: "un danger s'y voit mal"
 };
 /** In the question to the owner, when a panel they refused comes back changed. */
 export const AGAIN = { en: "You did not accept it before: this is its new version", fr: "Tu ne l'avais pas accepté : voici sa nouvelle version" };
@@ -24,11 +25,11 @@ export const LANGUAGES = ["en", "fr"];
 
 const TEXTS = {
   en: {
-    names: { panel: "A panel", hud: "A HUD", widget: "A widget" }, reported: "is reported", waiting: "waits for your answer", answer: "Answer",
+    names: { panel: "A panel", hud: "A HUD", widget: "A widget", theme: "A theme" }, reported: "is reported", waiting: "waits for your answer", answer: "Answer",
     page: ["The gallery's own page, for you", "Pin this message: the page stops the sends or the whole gallery, shows what waits for you, and removes, puts back or deletes any other.", "Keep this link to yourself: whoever has it can use it. The page can be in French too."]
   },
   fr: {
-    names: { panel: "Un panneau", hud: "Un HUD", widget: "Un widget" }, reported: "est signalé", waiting: "attend ta réponse", answer: "Répondre",
+    names: { panel: "Un panneau", hud: "Un HUD", widget: "Un widget", theme: "Un thème" }, reported: "est signalé", waiting: "attend ta réponse", answer: "Répondre",
     page: ["La page pour gérer la galerie", "Épingle ce message : la page coupe les envois ou toute la galerie, montre ce qui t'attend, et retire, réactive ou supprime les autres.", "Garde ce lien pour toi : qui l'a peut s'en servir."]
   }
 };

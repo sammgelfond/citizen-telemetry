@@ -9,13 +9,15 @@ use std::{
         Mutex, MutexGuard,
         atomic::{AtomicU64, Ordering},
     },
+    thread,
+    time::Duration,
 };
 
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use windows_sys::Win32::{
     Foundation::{HWND, POINT, RECT},
-    Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint},
+    Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, MonitorFromWindow},
     UI::{
         HiDpi::GetDpiForWindow,
         WindowsAndMessaging::{
@@ -32,9 +34,22 @@ use crate::{WEBVIEW_OPTIONS, huds::HudWindow, webview_folder, windows::reload_af
 /// A new HUD opens at the top centre of the main screen.
 const TOP_MARGIN: i32 = 32;
 
+/// How much of the screen's height the window of a TITLE takes, in hundredths: a window over the whole screen would weigh
+/// more, and Windows would take it for a game. Keep in step with TITLE_BAND in web/src/titles.ts (a test checks it).
+const TITLE_BAND: i32 = 45;
+/// Its page closes it; after this it closes by itself.
+const TITLE_AT_MOST: Duration = Duration::from_secs(30);
+
 struct Open {
     window: WebviewWindow,
     size: (i32, i32),
+}
+
+/// The TITLE over the game now.
+struct TitleShown {
+    number: u64,
+    window: WebviewWindow,
+    title: Value,
 }
 
 #[derive(Default)]
@@ -51,6 +66,7 @@ pub struct HudWindows {
     numbers: AtomicU64,
     base_url: String,
     windows: Mutex<Windows>,
+    title: Mutex<Option<TitleShown>>,
 }
 
 fn hwnd(window: &WebviewWindow) -> Option<HWND> {
@@ -114,14 +130,41 @@ fn raise(hwnd: HWND) {
     unsafe { SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
 }
 
+/// The screen the game is on; the main one without the game.
+fn screen_of(game: Option<isize>) -> RECT {
+    let screen = |window: HWND| {
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        // SAFETY: `info` says its size and outlives the call. Windows knows no screen for a window that is gone.
+        let known = unsafe { GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY), &mut info) } != 0;
+        known.then_some(info.rcMonitor)
+    };
+    game.and_then(|game| screen(game as HWND)).or_else(|| screen(std::ptr::null_mut())).unwrap_or_default()
+}
+
+/// The part of a screen a title is drawn in: x, y, width and height.
+fn title_place(screen: &RECT, y: &str) -> (i32, i32, i32, i32) {
+    let whole = screen.bottom - screen.top;
+    let height = whole * TITLE_BAND / 100;
+    let above = match y {
+        "top" => 0,
+        "middle" => (whole - height) / 2,
+        _ => whole - height,
+    };
+    (screen.left, screen.top + above, screen.right - screen.left, height)
+}
+
 fn on_screen((x, y): (i32, i32)) -> bool {
     // SAFETY: no pointer involved.
     !unsafe { MonitorFromPoint(POINT { x: x + 20, y: y + 10 }, MONITOR_DEFAULTTONULL) }.is_null()
 }
 
+fn title_label(number: u64) -> String {
+    format!("title-{number}")
+}
+
 impl HudWindows {
     pub fn new(app: AppHandle, base_url: String) -> Self {
-        Self { app, numbers: AtomicU64::new(0), base_url, windows: Mutex::default() }
+        Self { app, numbers: AtomicU64::new(0), base_url, windows: Mutex::default(), title: Mutex::default() }
     }
 
     fn windows(&self) -> MutexGuard<'_, Windows> {
@@ -180,26 +223,8 @@ impl HudWindows {
     }
 
     fn open(&self, hud: &HudWindow, click_through: bool) -> Result<WebviewWindow, Box<dyn std::error::Error>> {
-        let url = format!("{}?hud={}", self.base_url, hud.id).parse()?;
         let label = format!("hud-{}-{}", hud.id, self.numbers.fetch_add(1, Ordering::Relaxed));
-        let window = WebviewWindowBuilder::new(&self.app, label, WebviewUrl::External(url))
-            .title(format!("Star Citizen | HUD {}", hud.id))
-            .inner_size(f64::from(hud.size.0), f64::from(hud.size.1))
-            .decorations(false)
-            .shadow(false)
-            .transparent(true)
-            .resizable(false)
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .focused(false)
-            .focusable(false)
-            .visible(false) // shown below, without taking the focus
-            // Same as the main window's, so that they share one browser process.
-            .data_directory(webview_folder())
-            .additional_browser_args(WEBVIEW_OPTIONS)
-            .incognito(true)
-            .build()?;
-        reload_after_a_crash(&window);
+        let window = self.build(label, &format!("?hud={}", hud.id), format!("Star Citizen | HUD {}", hud.id), hud.size)?;
         let hwnd = hwnd(&window).ok_or("no window")?;
         set_styles(hwnd, click_through);
         let place = hud.place.filter(|place| on_screen(*place));
@@ -216,6 +241,84 @@ impl HudWindows {
         // SAFETY: see set_styles().
         unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
         Ok(window)
+    }
+
+    /// A see-through window without a frame, still hidden.
+    fn build(&self, label: String, query: &str, title: String, size: (i32, i32)) -> Result<WebviewWindow, Box<dyn std::error::Error>> {
+        let url = format!("{}{query}", self.base_url).parse()?;
+        let window = WebviewWindowBuilder::new(&self.app, label, WebviewUrl::External(url))
+            .title(title)
+            .inner_size(f64::from(size.0), f64::from(size.1))
+            .decorations(false)
+            .shadow(false)
+            .transparent(true)
+            .resizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .focusable(false)
+            .visible(false) // shown below, without taking the focus
+            // Same as the main window's, so that they share one browser process.
+            .data_directory(webview_folder())
+            .additional_browser_args(WEBVIEW_OPTIONS)
+            .incognito(true)
+            .build()?;
+        reload_after_a_crash(&window);
+        Ok(window)
+    }
+
+    // --- TITLES ---
+
+    fn title_shown(&self) -> MutexGuard<'_, Option<TitleShown>> {
+        self.title.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// A title over the screen the game is on, in place of the one before. False when HUDS OFF hides it. `y`: its place.
+    pub fn show_title(&self, title: Value, y: &str, game: Option<isize>) -> Result<bool, String> {
+        if self.windows().off {
+            return Ok(false);
+        }
+        let number = self.numbers.fetch_add(1, Ordering::Relaxed);
+        self.open_title(number, title, y, game).map_err(|problem| problem.to_string())?;
+        let app = self.app.clone();
+        thread::spawn(move || {
+            thread::sleep(TITLE_AT_MOST);
+            if let Some(window) = app.get_webview_window(&title_label(number)) {
+                let _ = window.destroy();
+            }
+        });
+        Ok(true)
+    }
+
+    fn open_title(&self, number: u64, title: Value, y: &str, game: Option<isize>) -> Result<(), Box<dyn std::error::Error>> {
+        let mut shown = self.title_shown();
+        if let Some(before) = shown.take() {
+            let _ = before.window.destroy();
+        }
+        let (left, top, width, height) = title_place(&screen_of(game), y);
+        let window = self.build(title_label(number), "?title", "Star Citizen | TITLE".into(), (width, height))?;
+        let hwnd = hwnd(&window).ok_or("no window")?;
+        set_styles(hwnd, true);
+        move_to(hwnd, (left, top)); // first: Windows may resize it for the scale of the screen it goes to
+        // SAFETY: see set_styles().
+        unsafe {
+            SetWindowPos(hwnd, HWND_TOPMOST, left, top, width, height, SWP_NOACTIVATE);
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        }
+        *shown = Some(TitleShown { number, window, title });
+        Ok(())
+    }
+
+    /// What the title's window has to show, with its number.
+    pub fn title(&self) -> Option<(u64, Value)> {
+        self.title_shown().as_ref().map(|shown| (shown.number, shown.title.clone()))
+    }
+
+    pub fn end_title(&self, number: u64) {
+        let mut shown = self.title_shown();
+        if let Some(over) = shown.take_if(|shown| shown.number == number) {
+            let _ = over.window.destroy();
+        }
     }
 
     /// The game may come over the HUDs when it takes the front again (Alt+Tab, a loading): put them back.
@@ -299,6 +402,18 @@ mod tests {
         };
         assert!(!window.is_null());
         window
+    }
+
+    #[test]
+    fn a_title_takes_a_part_of_the_screen_only() {
+        let screen = RECT { left: -1920, top: 40, right: 0, bottom: 1120 };
+        assert_eq!(title_place(&screen, "top"), (-1920, 40, 1920, 486));
+        assert_eq!(title_place(&screen, "middle"), (-1920, 337, 1920, 486));
+        assert_eq!(title_place(&screen, "low"), (-1920, 634, 1920, 486));
+        // Without the game, and with a window that is gone.
+        for main in [screen_of(None), screen_of(Some(1))] {
+            assert!(main.right > main.left && (main.left, main.top) == (0, 0));
+        }
     }
 
     #[test]

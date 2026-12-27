@@ -84,6 +84,31 @@ export const PANEL_VALUES: Readonly<Record<string, unknown>> = {
   [`${VITALS}pressure`]: 0.87
 };
 
+/** The same ship with nothing to look at, for the THEME MAKER. */
+export const WELL_VALUES: Readonly<Record<string, unknown>> = {
+  "vehicle.state.shields.level": 0.97,
+  "vehicle.state.shields.faces.3": 0.95,
+  [`${VITALS}hunger.current`]: 81
+};
+
+/** The same ship in a bad way: what must never be missed, for the THEME MAKER. */
+export const TROUBLE_VALUES: Readonly<Record<string, unknown>> = {
+  "vehicle.state.health": 0.21,
+  "vehicle.state.shields.level": 0.34,
+  "vehicle.state.shields.faces.0": 0.12,
+  "vehicle.state.shields.faces.1": 0.62,
+  "vehicle.state.shields.faces.2": 0.41,
+  "vehicle.state.shields.faces.3": 0,
+  [`${INSTRUMENTS}hydrogen_fuel`]: 0.08,
+  [`${INSTRUMENTS}quantum_fuel`]: 0.13,
+  [`${VITALS}oxygen.current`]: 12,
+  [`${VITALS}hunger.current`]: 18,
+  "weapons.countermeasures.0.amount": 2,
+  "vehicle.state.power.coolers": false,
+  ...lit(["shld", "hit"], "MAJOR_ON"),
+  ...lit(["cool", "thr"], "MINOR_ON")
+};
+
 /** `here` is the player's own: the map remembers where they were, a made-up place would mislead it. */
 export function sampleCardData(here: CardData["here"]): CardData {
   return {

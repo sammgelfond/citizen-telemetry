@@ -36,6 +36,10 @@
   import type { AccountStatus } from "./account";
   import GalleryView from "./GalleryView.svelte";
   import StreamCardPanel from "./StreamCardPanel.svelte";
+  import TitleFace from "./TitleFace.svelte";
+  import { titlePicture } from "./titlePicture";
+  import { placeSort, placeTitle, shipTitle, type Title, type TitleChoices } from "./titles";
+  import TitlesPanel from "./TitlesPanel.svelte";
   import type { StreamCardState } from "./streamCard";
   import { TEMPLATES } from "./templates";
 
@@ -54,12 +58,16 @@
     ondirty = () => {},
     cardData,
     streamCard,
+    titles,
+    ontitles,
+    soundsOn,
     see = null,
     format,
     cockpit = null,
     account = null,
     oncloudsave = null,
     cansee = () => true,
+    ongallery = null,
     onsee = () => {}
   }: {
     hudWindows: HudWindowsState;
@@ -77,6 +85,10 @@
     cardData: CardData;
     /** The card for OBS; null until the app says. */
     streamCard: StreamCardState | null;
+    titles: TitleChoices;
+    ontitles: (next: TitleChoices) => void;
+    /** ALERTS & SOUNDS → SOUNDS ON. */
+    soundsOn: boolean;
     /** The HUD to show at first: just added from the GALLERY. */
     see?: string | null;
     format: (value: unknown) => string;
@@ -87,6 +99,8 @@
     oncloudsave?: (() => void) | null;
     /** GALLERY: whether this window can show what was just added, and does it for what is in another tab. */
     cansee?: (what: What) => boolean;
+    /** Opens the GALLERY's own tab; null, in a window without it: in place of the HUDs. */
+    ongallery?: ((what: What, back: string) => void) | null;
     onsee?: (what: What, id: string) => void;
   } = $props();
 
@@ -239,6 +253,7 @@
   function openGallery() {
     // As for the editor: the windows let the mouse through again.
     if (hudWindows.moving) move(false);
+    if (ongallery) return ongallery("hud", "MY HUDS");
     message = "";
     gallery = true;
   }
@@ -323,6 +338,38 @@
     const hud = hudFromPage(name, placed, gridOf(panel), panel.theme, hudIds(huds));
     picking = false;
     addAndEdit(hud, `${hud.name} ADDED · ${hud.buttons.length} widgets from the cockpit`);
+  }
+
+  // --- TITLES: where the player is and what they fly are the examples ---
+  const exampleTrail = $derived(!cardData.here.jump && (cardData.here.place?.length ?? 0) > 1 ? cardData.here.place!.map((step) => step.replace(/^Near /, "")) : ["Stanton", "Crusader", "Orison"]);
+  const examplePlace = $derived.by((): Title => {
+    const title = placeTitle(exampleTrail, placeSort(exampleTrail[exampleTrail.length - 1], exampleTrail[0]), values);
+    return { ...title, law: title.law ?? "Crusader Industries" };
+  });
+  const exampleShip = $derived.by((): Title => {
+    const flown = shipTitle({ values, names: cardData.itemNames, specs: cardData.shipSpecs });
+    const title = flown ?? { kind: "ship", name: "Cutlass Black", around: ["Drake", "Medium Freight"], low: [], law: null, picture: "DRAK_Cutlass_Black" };
+    return title.low.length ? title : { ...title, low: ["Hydrogen 22 %"] };
+  });
+  let placePicture = $state<string | null>(null);
+  $effect(() => {
+    const { picture } = examplePlace;
+    if (!titles.enabled) return;
+    let gone = false;
+    void titlePicture({ kind: "place", picture }, true, 0).then((url) => gone || (placePicture = url), () => undefined);
+    return () => (gone = true);
+  });
+  /** The title on the picture of the screen, for as long as it would be over the game. */
+  let seen = $state.raw<{ title: Title; choices: TitleChoices; picture: string | null; number: number } | null>(null);
+  let seenOver: ReturnType<typeof setTimeout> | undefined;
+
+  async function seeTitle(title: Title, choices: TitleChoices) {
+    clearTimeout(seenOver);
+    const number = (seen?.number ?? 0) + 1;
+    const picture = title.kind === "place" ? placePicture : choices.style === "picture" ? await titlePicture(title, cardData.shipImages, cardData.shipImagesCleared).catch(() => null) : null;
+    seen = { title, choices, picture, number };
+    clearTimeout(seenOver);
+    seenOver = setTimeout(() => (seen = null), choices.stay * 1000 + 1000);
   }
 
   // --- The HUD key: hides and shows every HUD, even in game ---
@@ -415,6 +462,7 @@
     });
     // Leaving the tab ends MOVE HUDS: the HUDs let the mouse through to the game again.
     return () => {
+      clearTimeout(seenOver);
       reopen = editing;
       if (hudWindows.moving) void call("/api/huds/move", { on: false }).catch(() => {});
     };
@@ -468,7 +516,7 @@
     back="MY HUDS"
     {cansee}
     onsee={(what, id) => {
-      closeGallery();
+      if (what !== "theme") closeGallery();
       if (what === "hud") pick(id);
       else onsee(what, id);
     }}
@@ -570,9 +618,11 @@
             </div>
           {/if}
         {/each}
+        {#if seen}{#key seen.number}<div class="over"><TitleFace title={seen.title} choices={seen.choices} picture={seen.picture} /></div>{/key}{/if}
       </div>
     </section>
 
+    <div class="side">
     <section class="card" aria-label="My HUDs">
       <header class="strip"><h3>MY HUDS</h3><small>{huds.length} of {MAX_HUDS}</small></header>
       <ul>
@@ -617,6 +667,8 @@
       </ul>
       {#if hudWindows.available}{@render settings()}{:else}<p class="note settings">HUD windows open only in the desktop app.</p>{/if}
     </section>
+    <TitlesPanel choices={titles} available={hudWindows.available} place={examplePlace} ship={exampleShip} picture={placePicture} {soundsOn} onchange={ontitles} onsee={(title, choices) => void seeTitle(title, choices)} />
+    </div>
   </div>
 
   <section class="new-section" aria-label="Add a HUD">
@@ -742,6 +794,20 @@
     }
   }
 
+  .side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .over {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    container-type: size;
+    pointer-events: none;
+  }
+
   .card {
     min-width: 0;
     border: 1px solid var(--edge);
@@ -796,6 +862,18 @@
     width: 100%;
     margin: 0 auto;
     overflow: hidden;
+  }
+
+  /* In sight while a title is chosen further down. */
+  .top > .card:first-child {
+    position: sticky;
+    top: calc(var(--bar, 0px) + 8px);
+  }
+
+  @media (max-width: 1050px) {
+    .top > .card:first-child {
+      position: static;
+    }
   }
 
   .top > .card:first-child .stage {

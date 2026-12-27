@@ -7,7 +7,8 @@
 
 <script lang="ts">
   import { onMount, tick, untrack, type Snippet } from "svelte";
-  import { APP_THEMES, type AppTheme } from "./appThemes";
+  import { APP_THEMES, appTheme, type AppTheme } from "./appThemes";
+  import { lookText, MAX_THEMES, parseThemes, type MadeTheme } from "./themeShapes";
   import type { TradeStatus } from "./trade";
   import type { AccountStatus } from "./account";
   import BackupSetting from "./BackupSetting.svelte";
@@ -26,6 +27,8 @@
     connection,
     appThemeId,
     onapptheme,
+    onmaketheme,
+    onthemegallery = null,
     shipImages,
     onshipimages,
     trade,
@@ -46,6 +49,7 @@
     logAvailable,
     ontogglelog,
     onwelcome,
+    ontour,
     onnews,
     textSizeId,
     ontextsize,
@@ -71,6 +75,10 @@
     /** The app theme in use (appThemes.ts). */
     appThemeId: string;
     onapptheme: (id: string) => void;
+    /** Opens the THEME MAKER, on one of the player's own or on a new one (null). */
+    onmaketheme: (theme: MadeTheme | null) => void;
+    /** Opens the GALLERY on the themes, or to share one of the player's own; null in an app or a window without it. */
+    onthemegallery?: ((share: string | null) => void) | null;
     /** The player allows ship pictures. */
     shipImages: boolean;
     onshipimages: (enabled: boolean) => void;
@@ -98,6 +106,8 @@
     ontogglelog: () => void;
     /** Opens the WELCOME screen (first-start checks) again. */
     onwelcome: () => void;
+    /** Starts THE TOUR of the tabs. */
+    ontour: () => void;
     /** Opens WHAT'S NEW, the recap of the last version, again. */
     onnews: () => void;
     textSizeId: TextSizeId;
@@ -137,6 +147,26 @@
       `--t-round: ${theme.round}`
     ].join("; ");
   }
+
+  /** The player's own themes, read when the window opens. */
+  let ownThemes = $state.raw<MadeTheme[]>([]);
+  let themeProblem = $state("");
+  /** The one that asks before it is deleted. */
+  let deleting = $state<string | null>(null);
+  const wornId = $derived(appTheme(appThemeId).id);
+
+  async function askThemes(path: string, body?: unknown): Promise<void> {
+    themeProblem = "";
+    try {
+      const response = await fetch(path, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : `Request failed (${response.status}).`);
+      ownThemes = parseThemes(data);
+    } catch (error) {
+      themeProblem = error instanceof Error ? error.message : String(error);
+    }
+  }
+  $effect(() => void askThemes("/api/themes"));
 
   let cache = $state<CacheInfo | null>(null);
   let busy = $state(false);
@@ -548,18 +578,50 @@
               {#each APP_THEMES as theme (theme.id)}
                 <button
                   class="theme"
-                  class:chosen={theme.id === appThemeId}
+                  class:chosen={theme.id === wornId}
                   role="radio"
-                  aria-checked={theme.id === appThemeId}
+                  aria-checked={theme.id === wornId}
                   style={tileStyle(theme)}
                   onclick={() => onapptheme(theme.id)}
                 >
                   <span class="theme-chips" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-                  <span class="theme-name">{theme.id === appThemeId ? "✓ " : ""}{theme.label}</span>
+                  <span class="theme-name">{theme.id === wornId ? "✓ " : ""}{theme.label}</span>
                   <span class="theme-description">{theme.description}</span>
                 </button>
               {/each}
             </div>
+            <span class="setting-name">Your themes</span>
+            <div class="themes">
+              {#each ownThemes as theme (theme.id)}
+                <div class="own">
+                  <button class="theme" class:chosen={theme.id === wornId} aria-pressed={theme.id === wornId} style={tileStyle(appTheme(lookText(theme)))} onclick={() => onapptheme(lookText(theme))}>
+                    <span class="theme-chips" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                    <span class="theme-name">{theme.id === wornId ? "✓ " : ""}{theme.name}</span>
+                  </button>
+                  <div class="own-row">
+                    {#if deleting === theme.id}
+                      <button class="button" onclick={() => { deleting = null; void askThemes("/api/themes/delete", { id: theme.id }); }}>DELETE IT</button>
+                      <button class="button" onclick={() => (deleting = null)}>KEEP IT</button>
+                    {:else}
+                      <button class="button" aria-label={`Change ${theme.name}`} onclick={() => onmaketheme(theme)}>EDIT</button>
+                      {#if onthemegallery}<button class="button" aria-label={`Share ${theme.name}`} onclick={() => onthemegallery(theme.id)}>SHARE</button>{/if}
+                      <button class="button" aria-label={`Delete ${theme.name}`} onclick={() => (deleting = theme.id)}>DELETE</button>
+                    {/if}
+                  </div>
+                </div>
+              {/each}
+              <button class="theme new" disabled={ownThemes.length >= MAX_THEMES} title={ownThemes.length >= MAX_THEMES ? `You have ${MAX_THEMES} themes, the most there can be` : undefined} onclick={() => onmaketheme(null)}>
+                <span class="theme-name">+ MAKE YOURS</span>
+                <span class="theme-description">Your own colours, seen live on the dashboard.</span>
+              </button>
+              {#if onthemegallery}
+                <button class="theme new" onclick={() => onthemegallery(null)}>
+                  <span class="theme-name">GALLERY</span>
+                  <span class="theme-description">Themes made by other players.</span>
+                </button>
+              {/if}
+            </div>
+            {@render status(themeProblem, "error")}
           </div>
 
           <div class="setting">
@@ -834,6 +896,14 @@
               <span class="setting-hint">The first-start checks: game found, telemetry answering, phone pairing.</span>
             </div>
             <button class="button" onclick={onwelcome}>SHOW WELCOME SCREEN</button>
+          </div>
+
+          <div class="setting">
+            <div class="setting-text">
+              <span class="setting-name">Tour of the app</span>
+              <span class="setting-hint">What each tab is for, one after the other, in the app itself.</span>
+            </div>
+            <button class="button" disabled={updateBlocked} title={updateBlocked ? "Save or finish editing first" : ""} onclick={ontour}>TAKE THE TOUR</button>
           </div>
 
           <BackupSetting blocked={updateBlocked} {galleryOffered} />
@@ -1212,6 +1282,40 @@
   .theme.chosen {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+
+  .own {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .own-row {
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: 5px;
+  }
+
+  .own-row .button {
+    min-width: 0;
+    padding-inline: 2px;
+    font-size: 0.6rem;
+  }
+
+  .theme.new {
+    --t-font: var(--font-ui);
+    --t-round: var(--round);
+    --t-accent: var(--accent-bright);
+    --t-muted: var(--muted);
+    border: 1px dashed var(--accent);
+    background: none;
+  }
+
+  .theme.new:disabled {
+    cursor: default;
+    opacity: 0.5;
   }
 
   .theme-chips {

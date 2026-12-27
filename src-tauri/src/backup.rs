@@ -34,6 +34,8 @@ const ABOUT: &str = "backup.json";
 const LOGBOOK: &str = "logbook.json";
 /// With the keys of the panels the player shared: on another PC they are still theirs to change.
 const GALLERY: &str = "gallery.json";
+/// A file of the player's, too large for the cloud.
+const TITLE_SOUND: &str = "title-sound.json";
 
 /// What a backup holds, by name: a new settings file is left out until it is added here (a test asks for the choice).
 /// Never a secret, nor what belongs to this PC alone: see `LEFT_OUT`.
@@ -65,6 +67,9 @@ const SETTINGS: &[&str] = &[
     "animations.json",
     "alert-sounds.json",
     "landing-calls.json",
+    "titles.json",
+    crate::themes::FILE,
+    TITLE_SOUND,
     "wanted-sound.json",
     "session-end.json",
     "tips.json",
@@ -297,7 +302,7 @@ pub struct ForCloud {
 
 /// Neither pictures nor voices, and none of the gallery's keys: the account has what was shared.
 fn cloud_settings() -> Vec<&'static str> {
-    SETTINGS.iter().copied().filter(|file| ![LOGBOOK, GALLERY].contains(file)).collect()
+    SETTINGS.iter().copied().filter(|file| ![LOGBOOK, GALLERY, TITLE_SOUND].contains(file)).collect()
 }
 
 pub fn for_cloud(folder: &Path, with_logbook: bool) -> Result<ForCloud, String> {

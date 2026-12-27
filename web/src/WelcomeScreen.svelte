@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { TELEMETRY_HELP_URL, gameStep, phoneStep, telemetryStep, type GameInstall, type Step } from "./welcome";
 
-  /** WELCOME (first start, PC main window only): game found, telemetry answering, phone. SKIP or START closes it for good. */
+  /** WELCOME (first start, PC main window only): game found, telemetry answering, phone. SKIP or TAKE THE TOUR closes it for good. */
   let {
     statusTone,
     statusText,
@@ -12,6 +12,7 @@
     phonesPaired,
     onconnect,
     onphone,
+    ontour,
     onclose
   }: {
     statusTone: string;
@@ -24,7 +25,9 @@
     onconnect: () => void;
     /** Opens the PHONE panel (pairing). */
     onphone: () => void;
-    /** SKIP, START or Esc: never shown again unasked (SETTINGS opens it again). */
+    /** Closes this too. */
+    ontour: () => void;
+    /** SKIP or Esc: never shown again unasked (SETTINGS opens it again). */
     onclose: () => void;
   } = $props();
 
@@ -96,7 +99,7 @@
   <div class="welcome-panel" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
     <header>
       <h2 id="welcome-title">WELCOME TO CITIZEN TELEMETRY</h2>
-      <p>Three quick checks before your first flight. You can skip them: everything here is also in SETTINGS and PHONE.</p>
+      <p>Three quick checks, then a tour of the app, even without the game. You can skip both: they are also in SETTINGS.</p>
     </header>
 
     <ol>
@@ -142,7 +145,7 @@
 
     <footer>
       <button class="button" onclick={onclose}>SKIP</button>
-      <button class="button accent-button" onclick={onclose}>START</button>
+      <button class="button accent-button" onclick={ontour}>TAKE THE TOUR</button>
     </footer>
   </div>
 </div>

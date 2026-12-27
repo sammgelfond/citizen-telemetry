@@ -1,13 +1,16 @@
+import { CHOICES, TOKENS } from "./theme.mjs";
+
 /**
  * What a shared panel, HUD or widget may be. The app checks them too (`src-tauri/src/controls.rs`, `huds.rs`), but anyone can write
  * to this server without the app: everything is checked again here, and whatever is not in this list is refused. All is data:
  * nothing in it is ever run.
  *
  * The three have the shape of a panel, so that everything else here works for them: a HUD is one page of the fine grid with its
- * window in `hud`; a widget is alone on its page, with its `size` in cells of the 8×5 grid.
+ * window in `hud`; a widget is alone on its page, with its `size` in cells of the 8×5 grid. A theme of the whole app is a panel
+ * without a button, with its colours and its choices in `look`.
  */
-export const WHATS = ["panel", "hud", "widget"];
-export const whatOf = (panel) => (panel.hud ? "hud" : panel.size ? "widget" : "panel");
+export const WHATS = ["panel", "hud", "widget", "theme"];
+export const whatOf = (panel) => (panel.look ? "theme" : panel.hud ? "hud" : panel.size ? "widget" : "panel");
 
 /** The same lists and limits as `controls.rs` (a test compares them). */
 export const TYPES = ["button", "toggle", "guarded", "display", "card", "decor"];
@@ -193,7 +196,21 @@ export function cleanWidget(data) {
   if (panel.buttons[0].decor === "image") no("This widget is only a picture");
   return { ...panel, size: fields(size, { w: cells(8), h: cells(5) }, "This widget, its size") };
 }
-export const cleaners = { panel: (data) => cleanPanel(data), hud: cleanHud, widget: cleanWidget };
+
+const themeColor = like(/^#[0-9a-f]{6}$/);
+const LOOK = {
+  ...Object.fromEntries(Object.entries(CHOICES).map(([name, known]) => [name, one(known)])),
+  colors: (value, what) => fields(value, Object.fromEntries(TOKENS.map((token) => [token, themeColor])), what)
+};
+/** Nothing of a panel is left in it but its title. */
+export function cleanTheme(data) {
+  if (!data || typeof data !== "object") no("This theme");
+  const { title, look, buttons = [] } = data;
+  if (!Array.isArray(buttons) || buttons.length) no("A theme has no button");
+  const panel = cleanPanel({ title: words(24)(title, "This theme, its name"), buttons: [] }, "This theme");
+  return { ...panel, look: fields(look, LOOK, "This theme") };
+}
+export const cleaners = { panel: (data) => cleanPanel(data), hud: cleanHud, widget: cleanWidget, theme: cleanTheme };
 
 /** A key as the app writes it: "R ALT + Y". */
 export const keyText = (key) => [

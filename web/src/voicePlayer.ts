@@ -158,6 +158,10 @@ export function createVoicePlayer(onError: (message: string) => void) {
       queue.push({ ...request, asked: Date.now() });
       void pump();
     },
+    /** A line is being spoken, or waits for its turn. */
+    get busy(): boolean {
+      return current !== null || queue.length > 0;
+    },
     stop(): void {
       generation += 1;
       queue.length = 0;

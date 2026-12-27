@@ -170,6 +170,12 @@ impl Live {
         self.good = false;
     }
 
+    /// The innermost place the game names.
+    fn last_place(&self) -> Option<&str> {
+        let name = |step| self.values.get(&format!("actor.state.location.hierarchy.{step}.display_name")).and_then(Value::as_str);
+        (0..16).rev().find_map(name)
+    }
+
     fn schema_state(&self) -> Value {
         self.schema.as_ref().map_or(Value::Null, |(source, fields)| {
             let unseen: Vec<_> = fields.iter().filter(|field| !self.seen_fields.contains(field)).collect();
@@ -226,6 +232,8 @@ impl Live {
             "wantedSound": self.preferences.wanted_sound,
             "alertSounds": self.preferences.alert_sounds,
             "landingCalls": self.preferences.landing_calls,
+            "titles": self.preferences.titles,
+            "placeKind": tables.as_ref().and_then(|tables| tables.place_kind(self.last_place()?)),
             "animations": self.preferences.animations,
             "missions": *missions::with_tracked_contract(&self.missions, &self.values),
             "injuries": injuries::view(&self.injuries, &self.injuries_cleared),
@@ -539,6 +547,16 @@ impl App {
 
     pub fn use_profile(&self, name: &str) {
         self.update(|live| live.profile = name.into());
+    }
+
+    /// What the window of a TITLE needs beside it.
+    pub fn title_view(&self) -> Value {
+        let (ship_images, images_cleared) = self.ship_images.status();
+        let live = self.live();
+        json!({
+            "titles": live.preferences.titles, "appTheme": live.preferences.theme, "animations": live.preferences.animations,
+            "sound": live.preferences.alert_sounds, "shipImages": ship_images, "shipImagesCleared": images_cleared,
+        })
     }
 
     pub fn huds(&self) -> MutexGuard<'_, Value> {
@@ -1005,6 +1023,8 @@ pub fn router(app: Shared) -> Router {
         .merge(keybinds::routes())
         .merge(packs::routes())
         .merge(huds::routes())
+        .merge(crate::themes::routes())
+        .merge(crate::titles::routes())
         .merge(windows::routes())
         .merge(injuries::routes())
         .merge(logbook::routes())

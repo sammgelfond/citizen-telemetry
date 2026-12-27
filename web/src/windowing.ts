@@ -5,11 +5,18 @@ export type Tab = (typeof TABS)[number];
 export type RevisionKey = "grid" | "sounds" | "controls" | "huds";
 export type Revisions = Record<RevisionKey, { n: number; by: string | null }>;
 
-export const TAB_NAMES: Record<Tab, string> = {
+/** The GALLERY is a tab of the main window only: what it adds goes to the other tabs. */
+export type MainTab = Tab | "gallery";
+export function mainTabs(gallery: boolean): readonly MainTab[] {
+  return gallery ? TABS.flatMap((tab): MainTab[] => (tab === "huds" ? [tab, "gallery"] : [tab])) : TABS;
+}
+
+export const TAB_NAMES: Record<MainTab, string> = {
   dashboard: "DASHBOARD",
   alerts: "ALERTS & SOUNDS",
   cockpit: "COCKPIT",
   huds: "HUDS",
+  gallery: "GALLERY",
   logbook: "LOGBOOK",
   trade: "TRADE",
   social: "SOCIAL"

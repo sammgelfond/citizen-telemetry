@@ -5,12 +5,13 @@
   import { whatOf, type Shape } from "./gallery";
   import GalleryPicture from "./GalleryPicture.svelte";
   import HudFace from "./HudFace.svelte";
+  import ThemePicture from "./ThemePicture.svelte";
   import { PANEL_VALUES, SAMPLE_VALUES } from "./hudSample";
   import { hudArea } from "./huds";
 
   /**
    * Something of the GALLERY as the app shows it, with made-up values, scaled to its room: a page of a panel; a HUD over a
-   * made-up sky, `real` for its size on a 1920 × 1080 screen; a widget in a panel of the `theme`. Nothing in it can be
+   * made-up sky, `real` for its size on a 1920 × 1080 screen; a widget in a panel of the `theme`; a theme of the app in small. Nothing in it can be
    * pressed; with `onpick`, a click on a widget of a panel or a HUD picks it (null: picked no more).
    */
   let { shape, page = 0, format, picked = null, onpick = null, real = false, theme = null }: {
@@ -43,7 +44,9 @@
   const targets = $derived(hud && onpick ? hud.buttons.toSorted((a, b) => Number(isDecor(b)) - Number(isDecor(a))) : []);
 </script>
 
-{#if what === "panel"}
+{#if shape.look}
+  <ThemePicture look={shape.look} />
+{:else if what === "panel"}
   <GalleryPicture panel={shape} {page} {format} {picked} {onpick} />
 {:else}
   <div class={`picture ${hud ? "hud-scene" : `theme-${theme ?? shape.theme ?? "standard"}`}`} style={`aspect-ratio:${frame.width}/${frame.height}`} bind:clientWidth={width}>

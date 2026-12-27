@@ -1,24 +1,27 @@
-/** The GALLERY: cockpit panels, HUDs and widgets made by players, from our server through the app (gallery.rs). Data only. */
+/** The GALLERY: cockpit panels, HUDs, widgets and app themes made by players, from our server through the app (gallery.rs). Data only. */
 import {
   fromTemplate, frozenPlaces, gameActionLabel, gridOf, keyText, pageLayout, pressText, type BoundKey, type CockpitButton, type CockpitPanel
 } from "./cockpit.ts";
 import { freshId, showText, type Hud, type HudShow } from "./huds.ts";
 import { templateFrom, type UserTemplate } from "./templates.ts";
+import { isLight, type Look, type MadeTheme } from "./themeShapes.ts";
 
-export const WHATS = ["panel", "hud", "widget"] as const;
+export const WHATS = ["panel", "hud", "widget", "theme"] as const;
 export type What = (typeof WHATS)[number];
 /**
- * All three travel in the shape of a panel (gallery/src/panel.mjs), so that everything here works for them: a HUD is one page
- * of the fine grid with its window in `hud`; a widget is alone on its page, with its `size` in cells of the 8×5 grid.
+ * All travel in the shape of a panel (gallery/src/panel.mjs), so that everything here works for them: a HUD is one page
+ * of the fine grid with its window in `hud`; a widget is alone on its page, with its `size` in cells of the 8×5 grid;
+ * a theme has no widget, but its colours and choices in `look`.
  */
-export type Shape = CockpitPanel & { hud?: Pick<Hud, "width" | "height" | "background" | "opacity" | "show">; size?: { w: number; h: number } };
-export const whatOf = (shape: Pick<Shape, "hud" | "size">): What => (shape.hud ? "hud" : shape.size ? "widget" : "panel");
+export type Shape = CockpitPanel & { hud?: Pick<Hud, "width" | "height" | "background" | "opacity" | "show">; size?: { w: number; h: number }; look?: Look };
+export const whatOf = (shape: Pick<Shape, "hud" | "size" | "look">): What => (shape.look ? "theme" : shape.hud ? "hud" : shape.size ? "widget" : "panel");
 
-/** Same order as `PANEL_KINDS`, `HUD_KINDS` and `WIDGET_KINDS` in gallery.rs. */
+/** Same order as `PANEL_KINDS`, `HUD_KINDS`, `WIDGET_KINDS` and `THEME_KINDS` in gallery.rs. */
 export const KINDS = {
   panel: ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "PHONE"],
   hud: ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "ON FOOT"],
-  widget: ["BUTTONS", "SWITCHES", "SCREENS", "DASHBOARD", "DECOR"]
+  widget: ["BUTTONS", "SWITCHES", "SCREENS", "DASHBOARD", "DECOR"],
+  theme: ["DARK", "LIGHT"]
 } as const;
 export type Kind = (typeof KINDS)[What][number];
 
@@ -26,10 +29,11 @@ export type Kind = (typeof KINDS)[What][number];
 export const WORDS: Record<What, { one: string; many: string; a: string; mine: string; added: string; add: string }> = {
   panel: { one: "PANEL", many: "COCKPIT PANELS", a: "A COCKPIT PANEL", mine: "MY PANEL", added: "✓ IN YOUR COCKPIT", add: "ADD TO MY COCKPIT" },
   hud: { one: "HUD", many: "HUDS", a: "A HUD", mine: "MY HUD", added: "✓ IN YOUR HUDS", add: "ADD TO MY HUDS" },
-  widget: { one: "WIDGET", many: "WIDGETS", a: "A WIDGET", mine: "MY TEMPLATE", added: "✓ IN YOUR TEMPLATES", add: "ADD TO MY TEMPLATES" }
+  widget: { one: "WIDGET", many: "WIDGETS", a: "A WIDGET", mine: "MY TEMPLATE", added: "✓ IN YOUR TEMPLATES", add: "ADD TO MY TEMPLATES" },
+  theme: { one: "THEME", many: "THEMES", a: "A THEME", mine: "MY THEME", added: "✓ IN YOUR THEMES", add: "ADD TO MY THEMES" }
 };
 /** The same in the middle of a sentence. */
-export const NAMES: Record<What, string> = { panel: "panel", hud: "HUD", widget: "widget" };
+export const NAMES: Record<What, string> = { panel: "panel", hud: "HUD", widget: "widget", theme: "theme" };
 export const MAX_ABOUT = 140;
 export const MAX_BY = 24;
 export const MAX_AT_ONCE = 12;
@@ -259,6 +263,20 @@ export function templateOfShape(shape: Shape, id: string): UserTemplate {
   return { ...templateFrom(shape.buttons[0], null, gridOf(shape), shape.title, id), size: { ...shape.size } };
 }
 
+export function shapeOfTheme({ id, name, ...look }: MadeTheme): Shape {
+  return { id, title: name, grid: "8x5", theme: "standard", pageShow: [], buttons: [], look };
+}
+/** Without an identifier: the app gives it one. */
+export function themeOfShape(shape: Shape): Omit<MadeTheme, "id"> {
+  if (!shape.look) throw new Error("This is not a theme.");
+  return { name: shape.title, ...shape.look };
+}
+/** The same as `themeKind()` in gallery/src/robot.mjs, which has the last word. */
+export const themeKind = (look: Look): (typeof KINDS.theme)[number] => (isLight(look.colors.background) ? "LIGHT" : "DARK");
+
+/** Something can be sent: a panel, a HUD or a widget needs a part, a theme is one whole. */
+export const hasSomething = (shape: Shape): boolean => shape.look !== undefined || shape.buttons.length > 0;
+
 // --- something to share ----------------------------------------------------------------------------
 
 /**
@@ -313,6 +331,13 @@ export const CHECKS: Record<What, readonly { id: string; text: string }[]> = {
     { id: "words", text: "No insult in its names" },
     { id: "honest", text: "Its name says what it presses" },
     { id: "new", text: "Neither in INSERT nor in the gallery already" }
+  ],
+  theme: [
+    { id: "panel", text: "Only colours and choices from the lists: no program, no link" },
+    { id: "read", text: "Everything can be read" },
+    { id: "danger", text: "A danger cannot be missed" },
+    { id: "words", text: "No insult in its name or its text" },
+    { id: "new", text: "Neither in the app nor in the gallery already" }
   ]
 };
 

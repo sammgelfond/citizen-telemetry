@@ -1,7 +1,7 @@
-//! The GALLERY: cockpit panels, HUDs and widgets made by players, from our Cloudflare Worker (`gallery/`), whose robot checks each one.
+//! The GALLERY: cockpit panels, HUDs, widgets and app themes made by players, from our Cloudflare Worker (`gallery/`), whose robot checks each one.
 //!
-//! The three travel in the shape of a panel, as in `gallery/src/panel.mjs`: a HUD has its window in `hud`, a widget is alone on
-//! its page with its `size`. What comes from there is checked here as well, as strictly as what the player saves: it is data,
+//! All travel in the shape of a panel, as in `gallery/src/panel.mjs`: a HUD has its window in `hud`, a widget is alone on
+//! its page with its `size`, a theme has no button but its colours and choices in `look`. What comes from there is checked here as well, as strictly as what the player saves: it is data,
 //! never run. What is sent is that, what the player wrote about it, and nothing else. The key that changes a panel or takes it back
 //! stays in `gallery.json` and in the player's own backups: never in an answer or a log. A player with an account (`account.rs`) finds what
 //! they shared on their other PCs, without those keys.
@@ -27,7 +27,7 @@ use crate::{
     app_log::say,
     cockpit, http_get, huds, packs,
     server::{Body, Failure, Shared},
-    settings,
+    settings, themes,
 };
 
 /// Every installed copy has this address: it can never change.
@@ -37,8 +37,9 @@ const TEST_API: &str = "CT_GALLERY_API";
 /// The same lists and limits as the Worker's (`gallery/src`): a test compares them.
 const PANEL_KINDS: [&str; 5] = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "PHONE"];
 const HUD_KINDS: [&str; 5] = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "ON FOOT"];
-/// The Worker finds a widget's own.
+/// The Worker finds a widget's own, and a theme's.
 const WIDGET_KINDS: [&str; 5] = ["BUTTONS", "SWITCHES", "SCREENS", "DASHBOARD", "DECOR"];
+const THEME_KINDS: [&str; 2] = ["DARK", "LIGHT"];
 const RISKS: [&str; 2] = ["eject", "destruct"];
 const WHYS: [&str; 3] = ["words", "honest", "broken"];
 /// Why a panel was not accepted.
@@ -113,7 +114,9 @@ fn open(panel: &Value) -> bool {
 
 /// What a shape is, by what it holds.
 fn what_of(shape: &Value) -> &'static str {
-    if shape["hud"].is_object() {
+    if shape["look"].is_object() {
+        "theme"
+    } else if shape["hud"].is_object() {
         "hud"
     } else if shape["size"].is_object() {
         "widget"
@@ -128,6 +131,7 @@ fn kinds(what: &str) -> Option<&'static [&'static str]> {
         "panel" => Some(&PANEL_KINDS),
         "hud" => Some(&HUD_KINDS),
         "widget" => Some(&WIDGET_KINDS),
+        "theme" => Some(&THEME_KINDS),
         _ => None,
     }
 }
@@ -146,6 +150,10 @@ fn checked(shape: &Value) -> Result<Value, String> {
             panel["pageShow"] = json!([]);
             panel["buttons"] = hud["buttons"].take();
             panel["hud"] = json!({"width": hud["width"], "height": hud["height"], "background": hud["background"], "opacity": hud["opacity"], "show": hud["show"]});
+        }
+        "theme" => {
+            let look = themes::look(&shape["look"]).filter(|_| panel["buttons"].as_array().is_some_and(Vec::is_empty));
+            panel["look"] = look.ok_or("This is not a theme the app knows.")?.into();
         }
         "widget" => {
             if panel["buttons"].as_array().is_none_or(|buttons| buttons.len() != 1) {
@@ -716,7 +724,8 @@ pub mod tests {
         for (name, list) in [("PANEL_KINDS", PANEL_KINDS), ("HUD_KINDS", HUD_KINDS), ("WIDGET_KINDS", WIDGET_KINDS)] {
             assert!(ROBOT.contains(&format!("const {name} = [{}];", names(&list))), "{name}");
         }
-        assert!(include_str!("../../gallery/src/panel.mjs").contains("const WHATS = [\"panel\", \"hud\", \"widget\"];"));
+        assert!(ROBOT.contains(&format!("const THEME_KINDS = [{}];", names(&THEME_KINDS))));
+        assert!(include_str!("../../gallery/src/panel.mjs").contains("const WHATS = [\"panel\", \"hud\", \"widget\", \"theme\"];"));
         assert!(ROBOT.contains(&format!("const MAX_ABOUT = {MAX_ABOUT};")) && ROBOT.contains(&format!("const MAX_BY = {MAX_BY};")));
         assert!(RISKS.iter().all(|id| ROBOT.contains(&format!("id: \"{id}\""))));
         assert!(WHYS.iter().all(|why| include_str!("../../gallery/src/messages.mjs").contains(&format!("  {why}: {{"))));

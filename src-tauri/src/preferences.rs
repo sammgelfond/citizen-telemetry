@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use crate::{
     game, rewards,
     server::{Body, Shared, error, read_error},
-    settings,
+    settings, themes, titles,
     updates::parse_version,
 };
 
@@ -65,7 +65,8 @@ pub struct Preferences {
     pub dashboard_auto: bool,
     pub cockpit_auto: bool,
     pub animations: bool,
-    pub theme: &'static str,
+    /// Its id, or the text of one of the player's own (themes.rs).
+    pub theme: String,
     pub text_size: &'static str,
     pub map_style: &'static str,
     pub dashboard_style: &'static str,
@@ -84,6 +85,8 @@ pub struct Preferences {
     pub alert_sounds: bool,
     /// ALERTS & SOUNDS: the heights read aloud at landing, off until the player turns it on.
     pub landing_calls: Value,
+    /// HUDS: TITLES, off until the player turns it on.
+    pub titles: Value,
 }
 
 impl Preferences {
@@ -97,7 +100,7 @@ impl Preferences {
             dashboard_auto: on(DASHBOARD_AUTO, "autoSwitch"),
             cockpit_auto: on(COCKPIT_AUTO, "autoSwitch"),
             animations: on(ANIMATIONS, "enabled"),
-            theme: saved(THEME)["theme"].as_str().and_then(|name| theme(if name == "starliner" { "crimson" } else { name })).unwrap_or(THEMES[0]),
+            theme: saved(THEME)["theme"].as_str().and_then(|name| theme(folder, if name == "starliner" { "crimson" } else { name })).unwrap_or_else(|| THEMES[0].into()),
             text_size: saved(TEXT_SIZE)["size"].as_str().and_then(text_size).unwrap_or(TEXT_SIZES[0]),
             map_style: saved(MAP_STYLE)["style"].as_str().and_then(map_style).unwrap_or(MAP_STYLES[0]),
             dashboard_style: saved(DASHBOARD_STYLE)["style"].as_str().and_then(dashboard_style).unwrap_or(DASHBOARD_STYLES[0]),
@@ -109,12 +112,14 @@ impl Preferences {
             wanted_sound: on(WANTED_SOUND, "enabled"),
             alert_sounds: on(ALERT_SOUNDS, "enabled"),
             landing_calls: landing_calls(&saved(LANDING_CALLS)).unwrap_or_else(no_landing_calls),
+            titles: titles::checked(&saved(titles::CHOICES)).unwrap_or_else(titles::defaults),
         }
     }
 }
 
-fn theme(name: &str) -> Option<&'static str> {
-    THEMES.into_iter().find(|known| *known == name)
+/// What every page is told for this theme, of the app or the player's own.
+fn theme(folder: &Path, id: &str) -> Option<String> {
+    if THEMES.contains(&id) { Some(id.into()) } else { themes::worn(folder, id) }
 }
 
 fn text_size(name: &str) -> Option<&'static str> {
@@ -355,13 +360,14 @@ async fn set_dashboard_style(State(app): State<Shared>, Body(body): Body) -> Res
 }
 
 async fn set_theme(State(app): State<Shared>, Body(body): Body) -> Response {
-    let Some(theme) = body["theme"].as_str().and_then(theme) else {
+    let id = body["theme"].as_str().unwrap_or_default();
+    let Some(theme) = theme(&app.folder, id) else {
         return error(StatusCode::BAD_REQUEST, "Unknown app theme.");
     };
-    if let Err(problem) = settings::write(&app.folder.join(THEME), &json!({"theme": theme})) {
+    if let Err(problem) = settings::write(&app.folder.join(THEME), &json!({"theme": id})) {
         return read_error(format!("Could not save the setting: {problem}"));
     }
-    app.update(|live| live.preferences.theme = theme);
+    app.update(|live| live.preferences.theme = theme.clone());
     Json(json!({"theme": theme})).into_response()
 }
 

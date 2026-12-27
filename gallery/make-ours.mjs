@@ -1,6 +1,6 @@
 /**
  * The panels, HUDs and widgets that come with the gallery, made with the app's own templates, and what every player has already in INSERT and
- * in ADD A HUD, so that nobody shares it: `node gallery/make-ours.mjs` writes `src/ours.mjs` and `src/insert.mjs`. A test checks
+ * in ADD A HUD (and the app's own themes), so that nobody shares it: `node gallery/make-ours.mjs` writes `src/ours.mjs` and `src/insert.mjs`. A test checks
  * that both are up to date.
  */
 import { writeFileSync } from "node:fs";
@@ -9,8 +9,9 @@ import { fromTemplate, panelFromPreset } from "../web/src/cockpit.ts";
 import { HUD_PRESETS, hudFromPreset } from "../web/src/huds.ts";
 import { PRESETS } from "../web/src/presets.ts";
 import { TEMPLATES } from "../web/src/templates.ts";
-import { cleanHud, cleanPanel, cleanWidget } from "./src/panel.mjs";
-import { print, widgetKind } from "./src/robot.mjs";
+import { derive, themeBases } from "../web/src/themeMaker.ts";
+import { cleanHud, cleanPanel, cleanTheme, cleanWidget } from "./src/panel.mjs";
+import { print, themeKind, widgetKind } from "./src/robot.mjs";
 
 const at = (template, x, y, w, h, accent) => ({ template, x, y, w, h, ...(accent ? { accent } : {}) });
 const [ATTACK, DEFENCE] = ["#ff5a4a", "#5dd39e"];
@@ -134,6 +135,19 @@ const OUR_WIDGETS = [
   { id: "decoys-at-hand", title: "DECOYS AT HAND", size: { w: 4, h: 3 }, about: "Your weapons, and the decoys and noise you have left: press DECOYS or NOISE to launch one.", widget: from("card-weapons", { label: "WEAPONS & DECOYS", style: look(RED) }) },
   { id: "do-not-touch", title: "DO NOT TOUCH", size: { w: 4, h: 1 }, about: "A hazard stripe to put above the buttons you regret.", widget: from("decor-stripe-caution", { label: "DO NOT TOUCH" }) }
 ];
+/** The background, the main colour and the text; what is well, what needs a look and what is a danger; the shape. */
+const ours = (id, title, about, [background, accent, text], [signal, warning, error], letters, corners, ground, band, bars = "subtle") =>
+  ({ id, title, about, look: { letters, corners, ground, band, bars, colors: derive({ background, accent, text, signal, warning, error }) } });
+const OUR_THEMES = [
+  ours("midnight-neon", "MIDNIGHT NEON", "Pink on deep violet, for flying at three in the morning.", ["#0d0818", "#ff5fb8", "#f1e8ff"], ["#54e0c8", "#ffc35c", "#ff5a5a"], "exo", "round", "glow", "fade"),
+  ours("ice-field", "ICE FIELD", "Cold white and pale blue, nothing that shouts.", ["#0b1217", "#a9dcf0", "#eef6fa"], ["#7fd6b4", "#f0c070", "#f27d80"], "rajdhani", "square", "grid", "line"),
+  ours("rust-bucket", "RUST BUCKET", "Old paint, oil and rust. It still flies.", ["#140e0a", "#d9793a", "#efe2d3"], ["#9dbb72", "#f2c14b", "#f2503f"], "stencil", "square", "lines", "hazard", "filled"),
+  ours("deep-forest", "DEEP FOREST", "Dark greens, easy on the eyes for long hauls.", ["#0a120d", "#9ccf7a", "#e6efe2"], ["#6fd0b0", "#e9b659", "#ee7265"], "nunito", "soft", "plain", "none"),
+  ours("old-terminal", "OLD TERMINAL", "One green screen, as in the old days.", ["#050a06", "#5df08a", "#cfeed7"], ["#5df08a", "#e6d25a", "#ff6a55"], "saira", "square", "lines", "dashes"),
+  ours("violet-hour", "VIOLET HOUR", "Lavender and gold, very calm.", ["#12101c", "#b9a2f2", "#ece8f6"], ["#86d3b2", "#ecc26a", "#ef7384"], "jost", "round", "stars", "fade"),
+  ours("night-watch", "NIGHT WATCH", "All red, so your eyes stay used to the dark.", ["#0c0505", "#e2574c", "#f2d9d3"], ["#dcb48c", "#f5a93a", "#ff3b30"], "rajdhani", "square", "plain", "line"),
+  ours("paper", "PAPER", "A light one: ink on cream, for a bright room.", ["#efe9dc", "#8a4b1f", "#2a241d"], ["#22684a", "#8f5a00", "#b3261e"], "nunito", "soft", "plain", "line")
+];
 const HUDS_SINCE = Date.UTC(2026, 11, 27);
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -159,12 +173,13 @@ export function make() {
     const panel = asWidget(one);
     made.push({ id: `ours-widget-${id}`, by: "Citizen Telemetry", kind: widgetKind(panel.buttons[0]), about, at: HUDS_SINCE, panel });
   }
+  for (const { id, title, about, look } of OUR_THEMES) made.push({ id: `ours-theme-${id}`, by: "Citizen Telemetry", kind: themeKind(look), about, at: HUDS_SINCE, panel: cleanTheme({ title, look }) });
   return `// Written by gallery/make-ours.mjs: do not change it by hand.\nexport const ours = ${JSON.stringify(made)};\n`;
 }
 
 export function makeInsert() {
   // Neither a PICTURE without its picture nor a screen whose value is still to choose is ever shared.
-  const made = [...TEMPLATES.filter(({ widget }) => widget.decor !== "image" && (widget.type !== "display" || widget.state?.field)).map(({ name, ...one }) => asWidget({ ...one, title: name })), ...HUD_PRESETS.map(asHud)];
+  const made = [...TEMPLATES.filter(({ widget }) => widget.decor !== "image" && (widget.type !== "display" || widget.state?.field)).map(({ name, ...one }) => asWidget({ ...one, title: name })), ...HUD_PRESETS.map(asHud), ...themeBases().map(({ label, look }) => cleanTheme({ title: label, look }))];
   return `// Written by gallery/make-ours.mjs: do not change it by hand.\nexport const insert = ${JSON.stringify(made.map((one) => ({ title: one.title, print: print(one) })))};\n`;
 }
 

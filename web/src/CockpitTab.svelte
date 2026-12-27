@@ -147,6 +147,8 @@
     hudsAvailable = false,
     cansee = () => true,
     onseehud = () => {},
+    onseetheme = () => {},
+    ongallery = null,
     onautoswitch = () => {}
   }: {
     active: boolean;
@@ -178,6 +180,10 @@
     /** GALLERY: whether this window can show what was just added; a HUD is in another tab. */
     cansee?: (what: What) => boolean;
     onseehud?: (id: string) => void;
+    /** Shows the player's themes, in SETTINGS. */
+    onseetheme?: () => void;
+    /** Opens the GALLERY's own tab; null, in a window without it: in place of the cockpit. */
+    ongallery?: ((what: What, back: string) => void) | null;
     onautoswitch?: (enabled: boolean) => void;
   } = $props();
 
@@ -797,12 +803,18 @@
   let insertTab = $state<GalleryTab | null>(null);
   let comeBack = $state<{ panelId: string; page: number } | null>(null);
 
+  const back = $derived(editing ? "MY PANELS" : "MY COCKPIT");
   function openGallery(what: What) {
     presetMenu = false;
     capturing = false;
+    if (ongallery) return ongallery(what, back);
     comeBack = place;
     gallery = what;
   }
+  // Its own tab may have added or changed some.
+  $effect(() => {
+    if (active && ongallery) untrack(() => editing && void loadTemplates());
+  });
 
   function closeGallery() {
     gallery = null;
@@ -865,7 +877,8 @@
       return editing;
     },
     get busy() {
-      return saving;
+      // Before the player's panels are read, one more would take their place.
+      return saving || !loaded;
     },
     add: addFromGallery,
     replace: replaceFromGallery,
@@ -1475,13 +1488,14 @@
     {format}
     {fields}
     {enumLabels}
-    back={editing ? "MY PANELS" : "MY COCKPIT"}
+    {back}
     {cansee}
     onsee={(what, id) => {
       if (what === "hud") {
         closeGallery();
         onseehud(id);
-      } else see(what, id);
+      } else if (what === "theme") onseetheme();
+      else see(what, id);
     }}
     onclose={closeGallery}
   />

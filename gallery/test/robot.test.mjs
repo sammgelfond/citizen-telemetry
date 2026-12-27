@@ -10,7 +10,10 @@ import { make, makeInsert } from "../make-ours.mjs";
 import { insert as everyones } from "../src/insert.mjs";
 import { ours } from "../src/ours.mjs";
 import { CARDS, CONTROLS, DECORS, DISPLAYS, HUD, MAX_BUTTONS, MAX_PAGES, SHOW, THEMES, TYPES, WHATS, cleanHud, cleanPanel, cleanWidget, keyName, whatOf } from "../src/panel.mjs";
-import { MANY, insult, look, print, risksOf } from "../src/robot.mjs";
+import { MANY, insult, look, print, risksOf, themeKind } from "../src/robot.mjs";
+import { CHOICES, TOKENS, problemsOf } from "../src/theme.mjs";
+import { COLOR_TOKENS, BANDS, BARS, CORNERS, GROUNDS, LETTERS, MAX_THEME_NAME, parseLook } from "../../web/src/themeShapes.ts";
+import { themeBases, themeProblems } from "../../web/src/themeMaker.ts";
 
 const RULES = readFileSync(new URL("../../src-tauri/src/controls.rs", import.meta.url), "utf8");
 const copy = (value) => structuredClone(value);
@@ -69,7 +72,7 @@ test("what is ours is up to date, and the robot has nothing against them", () =>
     assert.equal(seen.answer, "online", `${one.id} ${JSON.stringify(seen.checks)}`);
   }
   assert.deepEqual(ours.filter((one) => risksOf(one.panel).length).map((one) => one.id), ["ours-complete", "ours-dogfight", "ours-widget-eject-cover"]);
-  assert.deepEqual(WHATS.map((what) => ours.filter((one) => whatOf(one.panel) === what).length), [8, 8, 12]);
+  assert.deepEqual(WHATS.map((what) => ours.filter((one) => whatOf(one.panel) === what).length), [8, 8, 12, 8]);
   assert.equal(new Set(ours.map((one) => one.id)).size, ours.length);
 });
 
@@ -248,4 +251,55 @@ test("each sort is only like its own, and its doubts have its name", () => {
   assert.notEqual(print(one).join(), print({ ...one, size: undefined }).join());
   assert.match(look(widget("card-fuel"), [], MANY).doubts[0].en, /3 widgets today/);
   assert.match(look(hud(), [], MANY).doubts[0].fr, /3 HUDs aujourd'hui/);
+});
+
+// --- themes --------------------------------------------------------------------------------------------------------------
+
+const NEON = ours.find((one) => one.id === "ours-theme-midnight-neon").panel;
+/** A theme of a player: ours, a little different. */
+const theme = (change = () => {}) => {
+  const data = { what: "theme", panel: { title: "MY NIGHT", look: copy(NEON.look) }, about: "", by: "Marlow" };
+  data.panel.look.colors.edge = "#443355";
+  change(data.panel.look, data);
+  return data;
+};
+
+test("a theme has the lists of the app, and its rules", () => {
+  assert.deepEqual(TOKENS, [...COLOR_TOKENS]);
+  for (const [name, list] of Object.entries({ letters: LETTERS, corners: CORNERS, ground: GROUNDS, band: BANDS, bars: BARS })) assert.deepEqual(CHOICES[name], list.map((one) => one.id), name);
+  assert.equal(look(theme((_, data) => (data.panel.title = "X".repeat(MAX_THEME_NAME)))).answer, "online");
+  assert.equal(look(theme((_, data) => (data.panel.title = "X".repeat(MAX_THEME_NAME + 1)))).answer, "refused");
+  let seed = 5;
+  const any = () => `#${((seed = (seed * 48271) % 2147483647) & 0xffffff).toString(16).padStart(6, "0")}`;
+  for (let i = 0; i < 2000; i += 1) {
+    const colors = Object.fromEntries(TOKENS.map((token) => [token, any()]));
+    const [app, here] = [themeProblems(colors), problemsOf(colors)];
+    assert.deepEqual([app.filter((one) => !["same", "well"].includes(one.what)).map((one) => one.what), app.some((one) => one.what === "same"), app.some((one) => one.what === "well")],
+      [here.read, here.danger.includes("warning"), here.danger.includes("signal")]);
+  }
+});
+
+test("a theme is in at once when it can be read; its kind is found", () => {
+  const seen = look(theme());
+  assert.deepEqual([seen.answer, seen.what, seen.kind, seen.checks.map((one) => one.id)], ["online", "theme", "DARK", ["panel", "read", "danger", "words", "new"]]);
+  assert.deepEqual([whatOf(seen.panel), seen.panel.buttons, parseLook(seen.panel.look)], ["theme", [], seen.panel.look]);
+  assert.equal(themeKind(ours.find((one) => one.id === "ours-theme-paper").panel.look), "LIGHT");
+});
+
+test("a theme that hides a danger, or anything that is not a theme, is refused", () => {
+  const refused = (change) => {
+    const seen = look(theme(change), insert);
+    assert.equal(seen.answer, "refused");
+    return seen.checks.find((one) => one.state === "bad");
+  };
+  assert.deepEqual(refused((it) => (it.colors.text = "#2a2035")), { id: "read", state: "bad", note: "Hard to read on the cards: Text" });
+  assert.deepEqual(refused((it) => (it.colors.warning = it.colors.error)), { id: "danger", state: "bad", note: "WORTH A LOOK looks like DANGER" });
+  assert.equal(refused((_, data) => (data.panel.title = "FUCK")).id, "words");
+  assert.equal(refused((_, data) => (data.about = "See www.example.com")).id, "panel");
+  for (const change of [
+    (it) => (it.colors.text = "url(x)"), (it) => (it.colors.text = "#FFFFFF"), (it) => delete it.colors.edge, (it) => (it.colors.more = "#ffffff"), (it) => (it.pattern = "url(https://x)"),
+    (it) => (it.letters = "comic"), (_, data) => (data.panel.look = null), (_, data) => (data.panel.buttons = copy(CARGO.panel.buttons))
+  ]) assert.equal(refused(change).id, "panel");
+  const brass = themeBases()[0].look;
+  assert.match(refused((_, data) => (data.panel.look = copy(brass))).note, /^The app already has it: “BRASS”$/);
 });
