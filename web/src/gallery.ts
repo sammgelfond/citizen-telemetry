@@ -1,18 +1,42 @@
-/** The panel gallery (COCKPIT → GALLERY): panels made by players, from our server through the app (gallery.rs). Data only. */
+/** The GALLERY: cockpit panels, HUDs and widgets made by players, from our server through the app (gallery.rs). Data only. */
 import {
-  frozenPlaces, gameActionLabel, gridOf, keyText, pageLayout, pressText, type BoundKey, type CockpitButton, type CockpitPanel
+  fromTemplate, frozenPlaces, gameActionLabel, gridOf, keyText, pageLayout, pressText, type BoundKey, type CockpitButton, type CockpitPanel
 } from "./cockpit.ts";
+import { freshId, showText, type Hud, type HudShow } from "./huds.ts";
+import { templateFrom, type UserTemplate } from "./templates.ts";
 
-export type Kind = "FLYING" | "COMBAT" | "HAULING" | "MINING & SALVAGE" | "PHONE";
-/** Same order as `KINDS` in gallery.rs. */
-export const KINDS: readonly Kind[] = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "PHONE"];
+export const WHATS = ["panel", "hud", "widget"] as const;
+export type What = (typeof WHATS)[number];
+/**
+ * All three travel in the shape of a panel (gallery/src/panel.mjs), so that everything here works for them: a HUD is one page
+ * of the fine grid with its window in `hud`; a widget is alone on its page, with its `size` in cells of the 8×5 grid.
+ */
+export type Shape = CockpitPanel & { hud?: Pick<Hud, "width" | "height" | "background" | "opacity" | "show">; size?: { w: number; h: number } };
+export const whatOf = (shape: Pick<Shape, "hud" | "size">): What => (shape.hud ? "hud" : shape.size ? "widget" : "panel");
+
+/** Same order as `PANEL_KINDS`, `HUD_KINDS` and `WIDGET_KINDS` in gallery.rs. */
+export const KINDS = {
+  panel: ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "PHONE"],
+  hud: ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "ON FOOT"],
+  widget: ["BUTTONS", "SWITCHES", "SCREENS", "DASHBOARD", "DECOR"]
+} as const;
+export type Kind = (typeof KINDS)[What][number];
+
+/** What each is called on the screens. */
+export const WORDS: Record<What, { one: string; many: string; a: string; mine: string; added: string; add: string }> = {
+  panel: { one: "PANEL", many: "COCKPIT PANELS", a: "A COCKPIT PANEL", mine: "MY PANEL", added: "✓ IN YOUR COCKPIT", add: "ADD TO MY COCKPIT" },
+  hud: { one: "HUD", many: "HUDS", a: "A HUD", mine: "MY HUD", added: "✓ IN YOUR HUDS", add: "ADD TO MY HUDS" },
+  widget: { one: "WIDGET", many: "WIDGETS", a: "A WIDGET", mine: "MY TEMPLATE", added: "✓ IN YOUR TEMPLATES", add: "ADD TO MY TEMPLATES" }
+};
+/** The same in the middle of a sentence. */
+export const NAMES: Record<What, string> = { panel: "panel", hud: "HUD", widget: "widget" };
 export const MAX_ABOUT = 140;
 export const MAX_BY = 24;
 export const MAX_AT_ONCE = 12;
 
 export type RiskId = "eject" | "destruct";
 export type SharedPanel = {
-  id: string; title: string; by: string; kind: Kind; about: string; at: number; added: number; risks: RiskId[];
+  id: string; what: What; title: string; by: string; kind: Kind; about: string; at: number; added: number; risks: RiskId[];
   /** How many times its maker changed it. */
   version: number;
   /** Made by us. */
@@ -21,8 +45,8 @@ export type SharedPanel = {
 export type SentStatus = "online" | "waiting" | "refused" | "hidden" | "gone";
 /** What was sent from this PC. The server says the rest: all null when it did not. */
 export type Sent = {
-  id: string; title: string;
-  /** The one in the cockpit it was made from. */
+  id: string; what: What; title: string;
+  /** The player's own it was made from. */
   panel: string | null;
   status: SentStatus | null; reason: ReasonId | null; kind: Kind | null; about: string | null; by: string | null;
 };
@@ -31,13 +55,30 @@ export type GalleryList = {
   sends: boolean;
   panels: SharedPanel[];
   mine: Sent[];
-  /** The gallery's panels added here, with their identifier in the cockpit. */
+  /** What was added here from the gallery, with its identifier among the player's own. */
   added: Record<string, string>;
   /** The last version the player took of each, or chose not to. */
   versions: Record<string, number>;
   /** What this player said of a panel, for themselves only. */
   marks: Record<string, Mark>;
 };
+/**
+ * The cockpit's panels for the gallery, wherever it is open (CockpitTab gives it): they may be in the editor, with changes not
+ * saved yet. HUDs and templates are only in the app's files: GalleryView reads and writes them itself.
+ */
+export type PanelShelf = {
+  readonly panels: CockpitPanel[];
+  /** What is added is kept by DONE. */
+  readonly editing: boolean;
+  readonly busy: boolean;
+  /** The new panel's identifier in the cockpit, or why it was not added. */
+  add: (panel: CockpitPanel) => Promise<{ id: string } | { error: string }>;
+  /** The new version in the place of theirs, which was saved in `file` first; `old` goes back with `put`. */
+  replace: (id: string, panel: CockpitPanel) => Promise<{ old: CockpitPanel; file: string } | { error: string }>;
+  put: (panel: CockpitPanel) => Promise<boolean>;
+  remove: (id: string) => Promise<boolean>;
+};
+
 /** Same as `MARKS` in gallery.rs: a panel is never both. */
 export const MARKS = ["favourite", "hidden"] as const;
 export type Mark = (typeof MARKS)[number];
@@ -53,17 +94,17 @@ export const SENT_STATUS: Record<SentStatus, { text: string; tone: "ok" | "maybe
 /** Why a panel was not accepted, for its maker. Same as `REASONS` in gallery.rs. */
 export const REASONS = {
   words: "A word in it is insulting or shocking.",
-  honest: "A button does not do what it says.",
+  honest: "It does not do what it says.",
   broken: "It is empty, broken or hard to read.",
   personal: "It shows someone's name or address.",
   other: "It does not fit the gallery."
 } as const;
 export type ReasonId = keyof typeof REASONS;
 
-/** What a player can say is wrong with a panel. */
+/** What a player can say is wrong with something. */
 export const REPORTS: readonly { id: string; text: string }[] = [
   { id: "words", text: "It is insulting or shocking" },
-  { id: "honest", text: "Its buttons do not do what they say" },
+  { id: "honest", text: "It does not do what it says" },
   { id: "broken", text: "It is empty or broken" }
 ];
 
@@ -75,9 +116,9 @@ export type Maker = Pick<SharedPanel, "by" | "ours">;
 /** Two players may use the same name: it is only what they typed. Ours is ours alone. */
 const sameMaker = (one: Maker, other: Maker) => one.ours === other.ours && one.by.toLowerCase() === other.by.toLowerCase();
 
-/** Panels of the cockpit (`inCockpit`) their maker changed since; not those the player hid. */
-export const newerPanels = (list: Pick<GalleryList, "panels" | "versions" | "marks">, inCockpit: ReadonlySet<string>): Set<string> =>
-  new Set(list.panels.filter((one) => inCockpit.has(one.id) && one.version > (list.versions[one.id] ?? 0) && list.marks[one.id] !== "hidden").map((one) => one.id));
+/** What the player has (`here`) and its maker changed since; not what they hid. */
+export const newerPanels = (list: Pick<GalleryList, "panels" | "versions" | "marks">, here: ReadonlySet<string>): Set<string> =>
+  new Set(list.panels.filter((one) => here.has(one.id) && one.version > (list.versions[one.id] ?? 0) && list.marks[one.id] !== "hidden").map((one) => one.id));
 
 /** `only`: the favourites, what the player hid, or those with a `newer` version; without it, everything they did not hide. */
 export function shownPanels(panels: readonly SharedPanel[], { kind, find, sort, marks = {}, only = null, newer = new Set(), maker = null }: {
@@ -113,6 +154,8 @@ const RISKS: { id: RiskId; name: string; key: (key: BoundKey) => boolean; action
   { id: "eject", name: "EJECT", key: (key) => key.code === "KeyY" && key.alt, action: /eject/i },
   { id: "destruct", name: "SELF-DESTRUCT", key: (key) => key.code === "Backspace", action: /self_?destruct/i }
 ];
+/** On a card; a widget is that button itself. */
+export const riskTag = (risk: RiskId, what: What) => (what === "widget" ? RISK_TAGS[risk].replace("HAS ", "") : RISK_TAGS[risk]);
 export const RISK_TAGS: Record<RiskId, string> = { eject: "HAS EJECT", destruct: "HAS SELF-DESTRUCT" };
 export const RISK_TITLES: Record<RiskId, string> = { eject: "can eject you", destruct: "can destroy your ship" };
 
@@ -156,20 +199,70 @@ export function changesOf(mine: CockpitPanel, next: CockpitPanel): { name: strin
   return [...new Set([...after.keys(), ...before.keys()])].map((name) => ({ name, was: before.get(name) ?? null, now: after.get(name) ?? null })).filter((one) => one.was !== one.now);
 }
 
+/** Where INSERT has such a widget. The same as `widgetKind()` in gallery/src/robot.mjs, which has the last word. */
+export function widgetKind({ type, control }: Pick<CockpitButton, "type" | "control">): (typeof KINDS.widget)[number] {
+  if (type === "display") return "SCREENS";
+  if (type === "card") return "DASHBOARD";
+  if (type === "decor") return "DECOR";
+  return type === "button" && (!control || control === "keypad") ? "BUTTONS" : "SWITCHES";
+}
+
+/** What a widget does, on its card. */
+export function doesTag(shape: Pick<Shape, "buttons">): string {
+  const count = pressesOf(shape).length;
+  return count ? `PRESSES ${countText(count, "KEY")}` : shape.buttons[0]?.type === "decor" ? "DECORATION" : "ONLY SHOWS";
+}
+
+/** When a HUD shows, in words ("" when it always does); the player's app may not have seen the value yet. */
+export function whenShows(show: HudShow, fields: readonly { path: string; label: string }[], enumLabels: Record<string, string>): string {
+  if (show.field === "vehicle.state.quantum_travel.state" && show.equals === "QUANTUM_TRAVEL_STATE_TRAVELING") return "during a jump";
+  const vague = ["state", "enabled", "current", "level"];
+  const name = (field: string) => (field.split(".").findLast((part) => !vague.includes(part)) ?? field).replaceAll("_", " ");
+  return showText(show, (field) => fields.find((one) => one.path === field)?.label ?? name(field), (value) => enumLabels[value] ?? value.replace(/^.*_STATE_/, "").replaceAll("_", " ").toLowerCase());
+}
+/** The same in a sentence: "It shows …". */
+export const inSentence = (when: string) => (!when ? "all the time" : /^(when|during) /.test(when) ? when : `when you are ${when}`);
+
+/** The names of what a HUD shows, once each. */
+export const showsOf = (shape: Pick<Shape, "buttons">): string[] =>
+  [...new Set(shape.buttons.filter((button) => button.type !== "decor").map((button) => button.label.trim() || (button.card ?? button.type).toUpperCase()))];
+
 /** `next` in the place of `mine`: the player's own SHOW WHEN stays, unless `next` has its own. */
 export function inPlaceOf(mine: CockpitPanel, next: CockpitPanel): CockpitPanel {
   const rules = next.pageShow?.some(Boolean) ? next.pageShow : (mine.pageShow ?? []).slice(0, pageLayout(next.buttons, gridOf(next)).length);
   return { ...next, id: mine.id, pageShow: rules.slice(0, rules.findLastIndex(Boolean) + 1) };
 }
 
-// --- a panel to share ----------------------------------------------------------------------------
+// --- the player's HUDs and templates in the gallery's shape, and back -----------------------------------------------
+
+export function shapeOfHud({ id, name, theme, buttons, width, height, background, opacity, show }: Hud): Shape {
+  return { id, title: name, grid: "48x27", theme: theme as Shape["theme"], buttons, hud: { width, height, background, opacity, show } };
+}
+
+/** Hidden and not placed yet, with identifiers of its own. */
+export function hudOfShape(shape: Shape, taken: Set<string>): Hud {
+  if (!shape.hud) throw new Error("This is not a HUD.");
+  const buttons = shape.buttons.map((button) => ({ ...structuredClone(button), id: freshId("button", taken) }));
+  return { id: freshId("hud", taken), name: shape.title, shown: false, x: null, y: null, theme: shape.theme ?? "clear", ...structuredClone(shape.hud), buttons };
+}
+
+export function shapeOfTemplate({ id, name, size, widget }: UserTemplate): Shape {
+  return { id, title: name, grid: "8x5", theme: "standard", buttons: [{ ...fromTemplate(widget, []), id: "widget", pos: { page: 0, x: 0, y: 0, w: 8, h: 5 } }], size };
+}
+
+export function templateOfShape(shape: Shape, id: string): UserTemplate {
+  if (!shape.size) throw new Error("This is not a widget.");
+  return { ...templateFrom(shape.buttons[0], null, gridOf(shape), shape.title, id), size: { ...shape.size } };
+}
+
+// --- something to share ----------------------------------------------------------------------------
 
 /**
- * The panel as it is shared: every widget at the place it is seen, without the player's pictures nor the hidden
- * layers. `left`: what was taken out, in words.
+ * The panel, HUD or widget as it is shared: everything at the place it is seen, without the player's pictures nor the hidden
+ * layers. `left`: what was taken out, in words. A widget from which something was taken out is not worth sharing.
  */
-export function forGallery(panel: CockpitPanel): { panel: CockpitPanel; left: string[] } {
-  const made: CockpitPanel = JSON.parse(JSON.stringify(panel));
+export function forGallery(panel: Shape): { panel: Shape; left: string[] } {
+  const made: Shape = JSON.parse(JSON.stringify(panel));
   const places = frozenPlaces(made.buttons, gridOf(made));
   let pictures = 0;
   const hidden = made.buttons.filter((button) => button.hidden).length;
@@ -193,14 +286,31 @@ export type Check = { id: string; state: "ok" | "doubt" | "bad" | "skipped"; not
 export type Answer = { answer: "online" | "waiting" | "refused"; checks: Check[]; id: string | null };
 
 /** In the order of the robot's work. */
-export const CHECKS: readonly { id: string; text: string }[] = [
-  { id: "panel", text: "Only a panel: no program, no link, no hidden file" },
-  { id: "keys", text: "Every key is one of the game's" },
-  { id: "full", text: "Not empty, not broken" },
-  { id: "words", text: "No insult in its names" },
-  { id: "honest", text: "Its buttons do what they say" },
-  { id: "new", text: "Not in the gallery already" }
-];
+export const CHECKS: Record<What, readonly { id: string; text: string }[]> = {
+  panel: [
+    { id: "panel", text: "Only a panel: no program, no link, no hidden file" },
+    { id: "keys", text: "Every key is one of the game's" },
+    { id: "full", text: "Not empty, not broken" },
+    { id: "words", text: "No insult in its names" },
+    { id: "honest", text: "Its buttons do what they say" },
+    { id: "new", text: "Not in the gallery already" }
+  ],
+  hud: [
+    { id: "panel", text: "Only a HUD: no program, no link, no hidden file" },
+    { id: "keys", text: "It presses nothing" },
+    { id: "full", text: "Not empty, not broken" },
+    { id: "words", text: "No insult in its names" },
+    { id: "new", text: "Neither in ADD A HUD nor in the gallery already" }
+  ],
+  widget: [
+    { id: "panel", text: "Only a widget: no program, no link, no hidden file" },
+    { id: "keys", text: "Every key is one of the game's" },
+    { id: "full", text: "It does something: a key, a value or a drawing" },
+    { id: "words", text: "No insult in its names" },
+    { id: "honest", text: "Its name says what it presses" },
+    { id: "new", text: "Neither in INSERT nor in the gallery already" }
+  ]
+};
 
 export const ANSWERS: Record<Answer["answer"], { tone: "signal" | "warning" | "error"; title: string; text: string }> = {
   online: { tone: "signal", title: "It is in the gallery", text: "Every player can see it now. You can take it back whenever you want, from this PC." },
@@ -208,14 +318,14 @@ export const ANSWERS: Record<Answer["answer"], { tone: "signal" | "warning" | "e
   refused: { tone: "error", title: "Not accepted", text: "Change what is marked here, then send it again." }
 };
 
-/** The same, for a new version of a panel already sent; a refusal changes nothing in the gallery. */
+/** The same, for a new version of what was already sent; a refusal changes nothing in the gallery. */
 export const UPDATED: Record<Answer["answer"], { title: string; text: string }> = {
   online: { title: "The new version is in the gallery", text: "It keeps its place and how many times it was added. Players who added the old one keep it as it was." },
-  waiting: { title: "One of us will look at it first", text: "The panel is out of the gallery until we answer. You will see the answer in SHARE MINE." },
+  waiting: { title: "One of us will look at it first", text: "It is out of the gallery until we answer. You will see the answer in SHARE MINE." },
   refused: { title: "New version not accepted", text: "What you sent before did not change. Change what is marked here, then send it again." }
 };
 
-export function parseAnswer(raw: unknown): Answer | null {
+export function parseAnswer(raw: unknown, what: What = "panel"): Answer | null {
   const { answer, checks, id } = (raw ?? {}) as Record<string, unknown>;
   if (answer !== "online" && answer !== "waiting" && answer !== "refused") return null;
   const said = Array.isArray(checks) ? (checks as Record<string, unknown>[]) : [];
@@ -223,7 +333,7 @@ export function parseAnswer(raw: unknown): Answer | null {
   return {
     answer,
     id: typeof id === "string" ? id : null,
-    checks: CHECKS.map((check) => {
+    checks: CHECKS[what].map((check) => {
       const found = said.find((one) => one?.id === check.id);
       const state = states.includes(found?.state as string) ? (found?.state as Check["state"]) : "skipped";
       return { id: check.id, state, note: typeof found?.note === "string" ? found.note : null };

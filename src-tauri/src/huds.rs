@@ -92,7 +92,7 @@ fn show_rule(rule: &Value) -> Result<Value, String> {
     }
 }
 
-fn validate_hud(hud: &Value) -> Result<Value, String> {
+pub fn validate_hud(hud: &Value) -> Result<Value, String> {
     if !hud["buttons"].is_array() {
         return Err("A HUD is invalid.".into());
     }

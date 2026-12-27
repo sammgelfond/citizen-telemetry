@@ -1,15 +1,15 @@
 /** What the owner receives on Discord, in the language they chose on their page. */
 
-/** What a player can say is wrong with a panel. */
+/** What a player can say is wrong with a panel, a HUD or a widget. */
 export const WHYS = {
   words: { en: "insulting or shocking", fr: "insultant ou choquant" },
-  honest: { en: "its buttons do not do what they say", fr: "ses boutons ne font pas ce qu'ils disent" },
+  honest: { en: "it does not do what it says", fr: "il ne fait pas ce qu'il dit" },
   broken: { en: "empty or broken", fr: "vide ou cassé" }
 };
 /** Why the owner does not accept a panel, for its maker: the app has its own words for each (`web/src/gallery.ts`). */
 export const REASONS = {
   words: { en: "A word is insulting or shocking", fr: "Un mot est insultant ou choquant" },
-  honest: { en: "A button does not do what it says", fr: "Un bouton ne fait pas ce qu'il dit" },
+  honest: { en: "It does not do what it says", fr: "Il ne fait pas ce qu'il dit" },
   broken: { en: "It is empty, broken or hard to read", fr: "Il est vide, cassé ou illisible" },
   personal: { en: "It shows someone's name or address", fr: "Il montre le nom ou l'adresse de quelqu'un" },
   other: { en: "It does not fit the gallery", fr: "Il n'a pas sa place dans la galerie" }
@@ -20,12 +20,12 @@ export const LANGUAGES = ["en", "fr"];
 
 const TEXTS = {
   en: {
-    reported: "A panel is reported", waiting: "A panel waits for your answer", answer: "Answer",
-    page: ["The gallery's own page, for you", "Pin this message: the page stops the sends or the whole gallery, shows the panels that wait for you, and removes, puts back or deletes any other.", "Keep this link to yourself: whoever has it can use it. The page can be in French too."]
+    names: { panel: "A panel", hud: "A HUD", widget: "A widget" }, reported: "is reported", waiting: "waits for your answer", answer: "Answer",
+    page: ["The gallery's own page, for you", "Pin this message: the page stops the sends or the whole gallery, shows what waits for you, and removes, puts back or deletes any other.", "Keep this link to yourself: whoever has it can use it. The page can be in French too."]
   },
   fr: {
-    reported: "Un panneau est signalé", waiting: "Un panneau attend ta réponse", answer: "Répondre",
-    page: ["La page pour gérer la galerie", "Épingle ce message : la page coupe les envois ou toute la galerie, montre les panneaux qui t'attendent, et retire, réactive ou supprime les autres.", "Garde ce lien pour toi : qui l'a peut s'en servir."]
+    names: { panel: "Un panneau", hud: "Un HUD", widget: "Un widget" }, reported: "est signalé", waiting: "attend ta réponse", answer: "Répondre",
+    page: ["La page pour gérer la galerie", "Épingle ce message : la page coupe les envois ou toute la galerie, montre ce qui t'attend, et retire, réactive ou supprime les autres.", "Garde ce lien pour toi : qui l'a peut s'en servir."]
   }
 };
 
@@ -35,8 +35,8 @@ const quiet = (text) => text.replace(/[\\`*_~|<>@#[\]():/]/g, "");
 const said = (content) => ({ content: content.slice(0, 1900), allowed_mentions: { parse: [] } });
 
 /** `why`: [{en, fr}] */
-export const question = ({ title, why, url, reported }, lang) => said([
-  `🧩 **${TEXTS[lang][reported ? "reported" : "waiting"]}: ${quiet(title)}**`, ...why.map((one) => `• ${quiet(one[lang])}`).slice(0, 12), `${TEXTS[lang].answer}: <${url}>`
+export const question = ({ what = "panel", title, why, url, reported }, lang) => said([
+  `🧩 **${TEXTS[lang].names[what]} ${TEXTS[lang][reported ? "reported" : "waiting"]}: ${quiet(title)}**`, ...why.map((one) => `• ${quiet(one[lang])}`).slice(0, 12), `${TEXTS[lang].answer}: <${url}>`
 ].join("\n"));
 
 export const address = (url, lang) => {

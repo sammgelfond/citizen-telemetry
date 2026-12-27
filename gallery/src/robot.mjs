@@ -1,15 +1,22 @@
 /**
- * The robot: it looks at each panel sent, and answers "online", "waiting" (it is not sure: the owner decides) or "refused".
+ * The robot: it looks at each panel, HUD or widget sent, and answers "online", "waiting" (it is not sure: the owner decides) or "refused".
  * The player reads `checks` (English); the owner reads `doubts` (French, as they do).
  */
-import { NotAPanel, cleanPanel, keyText, presses, texts, words } from "./panel.mjs";
+import { NotAPanel, WHATS, cleaners, keyText, presses, texts, whatOf, words } from "./panel.mjs";
 
-export const KINDS = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "PHONE"];
+export const PANEL_KINDS = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "PHONE"];
+export const HUD_KINDS = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "ON FOOT"];
+/** Where INSERT has such a widget: found here, never asked. */
+export const WIDGET_KINDS = ["BUTTONS", "SWITCHES", "SCREENS", "DASHBOARD", "DECOR"];
+export const KINDS = { panel: PANEL_KINDS, hud: HUD_KINDS, widget: WIDGET_KINDS };
+/** The same as `widgetKind()` in `web/src/gallery.ts`. */
+export const widgetKind = ({ type, control }) => ({ display: "SCREENS", card: "DASHBOARD", decor: "DECOR" })[type] ?? (type === "button" && (!control || control === "keypad") ? "BUTTONS" : "SWITCHES");
+const NAMES = { panel: { en: "panel", fr: "panneaux" }, hud: { en: "HUD", fr: "HUDs" }, widget: { en: "widget", fr: "widgets" } };
 export const MAX_ABOUT = 140;
 export const MAX_BY = 24;
 /** Fewer than this many parts that press or show something: nothing to share. */
-const FEWEST = 3;
-/** From this many panels sent the same day, a person's next ones wait. */
+const FEWEST = { panel: 3, hud: 1, widget: 1 };
+/** From this many sent the same day, of each sort, a person's next ones wait. */
 export const MANY = 3;
 
 // --- what must not be hidden ------------------------------------------------------------------------------------------
@@ -54,7 +61,11 @@ const LINK = /:\/\/|\bwww\.|[\w-]+\.(?:com|net|org|gg|io|fr|de|ru|uk|me|tv|app|d
 // --- copies --------------------------------------------------------------------------------------------------------------
 
 /** What makes two panels the same: what each part is, does and says, where it is and its colours. The title can change. */
-export const print = (panel) => [panel.theme, ...panel.buttons.filter((one) => one.type !== "decor").map((one) => {
+export const print = (panel) => (whatOf(panel) === "panel" ? printPanel(panel) : [
+  // A HUD or a widget is small: any difference makes another one, but its title and its size.
+  whatOf(panel), panel.theme, ...(panel.hud ? [panel.hud.background, panel.hud.opacity, JSON.stringify(panel.hud.show)] : []), ...panel.buttons.map(({ id, ...one }) => JSON.stringify(one)).sort()
+]);
+const printPanel = (panel) => [panel.theme, ...panel.buttons.filter((one) => one.type !== "decor").map((one) => {
   const does = presses({ buttons: [one] }).map(({ key, action }) => action ?? keyText(key));
   const colors = [one.style.accent, one.style.backlight, one.style.shape, one.look && JSON.stringify(one.look)];
   return [one.card ?? one.control ?? one.type, one.state.field, does.join(","), Object.values(one.pos).join("."), one.label, ...colors].join("|");
@@ -64,7 +75,7 @@ export const print = (panel) => [panel.theme, ...panel.buttons.filter((one) => o
 
 const quote = (text) => `“${text}”`;
 
-/** `others`: [{title, print}] of the gallery and of what waits. `sentToday`: how many this person sent before this one. */
+/** `others`: [{title, print, insert}] of the gallery and of what waits (`insert`: every player has it in INSERT or ADD A HUD). `sentToday`: how many this person sent before this one. */
 export function look(data, others = [], sentToday = 0) {
   const checks = [];
   const doubts = [];
@@ -74,11 +85,12 @@ export function look(data, others = [], sentToday = 0) {
     return { answer, checks, doubts, ...more };
   };
 
+  const what = WHATS.includes(data.what) ? data.what : "panel";
   let panel, about;
   try {
-    panel = cleanPanel(data.panel);
+    panel = cleaners[what](data.panel);
     about = {
-      kind: KINDS.includes(data.kind) ? data.kind : null,
+      kind: what === "widget" ? widgetKind(panel.buttons[0]) : KINDS[what].includes(data.kind) ? data.kind : null,
       about: words(MAX_ABOUT, true)(data.about ?? "", "What it is for"),
       by: words(MAX_BY, true)(data.by ?? "", "The name to show")
     };
@@ -104,9 +116,9 @@ export function look(data, others = [], sentToday = 0) {
   add("keys", "ok");
 
   const parts = panel.buttons.filter((one) => one.type !== "decor");
-  const works = parts.filter((one) => ["card", "display"].includes(one.type) || presses({ buttons: [one] }).length);
-  if (works.length < FEWEST) {
-    add("full", "bad", `${works.length} of its buttons ${works.length === 1 ? "does" : "do"} something: ${FEWEST} at least`);
+  const works = (what === "widget" ? panel.buttons : parts).filter((one) => ["card", "display", "decor"].includes(one.type) || presses({ buttons: [one] }).length);
+  if (works.length < FEWEST[what]) {
+    add("full", "bad", { panel: `${works.length} of its buttons ${works.length === 1 ? "does" : "do"} something: ${FEWEST.panel} at least`, hud: "It shows nothing", widget: "It has no key and shows nothing" }[what]);
     return ends("refused");
   }
   if (works.length < parts.length / 2) {
@@ -138,11 +150,11 @@ export function look(data, others = [], sentToday = 0) {
   // Twice the very same would only fill the list. One that starts from another is welcome.
   const same = others.find((one) => one.print.join() === mine.join());
   if (same) {
-    add("new", "bad", `${quote(same.title)} is the same panel`);
+    add("new", "bad", same.insert ? `${what === "hud" ? "ADD A HUD" : "INSERT"} already has it: ${quote(same.title)}` : `${quote(same.title)} is the same ${NAMES[what].en}`);
     return ends("refused");
   }
   add("new", "ok");
 
-  if (sentToday >= MANY) doubts.push({ en: `The same person already sent ${sentToday} panels today.`, fr: `La même personne a déjà envoyé ${sentToday} panneaux aujourd'hui.` });
-  return ends(doubts.length ? "waiting" : "online", { panel, print: mine, ...about });
+  if (sentToday >= MANY) doubts.push({ en: `The same person already sent ${sentToday} ${NAMES[what].en}s today.`, fr: `La même personne a déjà envoyé ${sentToday} ${NAMES[what].fr} aujourd'hui.` });
+  return ends(doubts.length ? "waiting" : "online", { what, panel, print: mine, ...about });
 }

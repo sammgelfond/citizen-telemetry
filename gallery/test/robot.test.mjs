@@ -3,11 +3,15 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { keyCapLabel, SUPPORTED_KEY_CODES } from "../../web/src/cockpit.ts";
-import { make } from "../make-ours.mjs";
+import { hudFromPreset, HUD_BACKGROUNDS, HUD_PRESETS, HUD_SHOW, MAX_HUD_SIZE, MIN_HUD_SIZE, MIN_OPACITY } from "../../web/src/huds.ts";
+import { TEMPLATES } from "../../web/src/templates.ts";
+import { fromTemplate } from "../../web/src/cockpit.ts";
+import { make, makeInsert } from "../make-ours.mjs";
+import { insert as everyones } from "../src/insert.mjs";
 import { ours } from "../src/ours.mjs";
-import { CARDS, CONTROLS, DECORS, DISPLAYS, MAX_BUTTONS, MAX_PAGES, SHOW, THEMES, TYPES, cleanPanel, keyName } from "../src/panel.mjs";
+import { CARDS, CONTROLS, DECORS, DISPLAYS, HUD, MAX_BUTTONS, MAX_PAGES, SHOW, THEMES, TYPES, cleanHud, cleanPanel, cleanWidget, keyName } from "../src/panel.mjs";
 import { draw } from "../src/picture.mjs";
-import { insult, look, print, risksOf } from "../src/robot.mjs";
+import { MANY, insult, look, print, risksOf } from "../src/robot.mjs";
 
 const RULES = readFileSync(new URL("../../src-tauri/src/controls.rs", import.meta.url), "utf8");
 const copy = (value) => structuredClone(value);
@@ -20,6 +24,8 @@ const sent = (change = () => {}) => {
   change(data.panel, data);
   return data;
 };
+/** As the store gives them to the robot. */
+const insert = everyones.map((one) => ({ ...one, insert: true }));
 const state = (seen, id) => seen.checks.find((one) => one.id === id).state;
 
 test("the lists and limits are the app's", () => {
@@ -57,6 +63,7 @@ test("a panel the app accepts is accepted here, unless it holds a picture or som
 test("our own panels are up to date, and the robot has nothing against them", () => {
   // Git may write it with the line ends of Windows.
   assert.equal(readFileSync(new URL("../src/ours.mjs", import.meta.url), "utf8").replaceAll("\r\n", "\n"), make());
+  assert.equal(readFileSync(new URL("../src/insert.mjs", import.meta.url), "utf8").replaceAll("\r\n", "\n"), makeInsert());
   for (const one of ours) {
     const seen = look(one, ours.filter((other) => other !== one).map((other) => ({ title: other.panel.title, print: print(other.panel) })));
     assert.equal(seen.answer, "online", `${one.id} ${JSON.stringify(seen.checks)}`);
@@ -150,4 +157,107 @@ test("the drawing holds the player's words as words", () => {
   const svg = draw(panel);
   assert.ok(!svg.includes("<script") && svg.includes("&#60;script"));
   assert.ok(draw(ours[0].panel).includes("#7a1f1f"), "what ejects is red");
+});
+
+// --- HUDs and widgets ---------------------------------------------------------------------------------------------------
+
+const ready = (id) => fromTemplate(TEMPLATES.find((one) => one.id === id).widget, []);
+/** A HUD of a player: a ready-made one with another colour. */
+const hud = (change = () => {}, id = "combat") => {
+  const { name, theme, buttons, width, height, background, opacity, show } = hudFromPreset(HUD_PRESETS.find((one) => one.id === id), ready, new Set());
+  const panel = copy(JSON.parse(JSON.stringify({ title: name, grid: "48x27", theme, buttons, hud: { width, height, background, opacity, show } })));
+  panel.title = "MY HUD";
+  panel.buttons[0].style.accent = "#12ab34";
+  const data = { what: "hud", panel, kind: "COMBAT", about: "", by: "" };
+  change(panel, data);
+  return data;
+};
+const widget = (id, change = () => {}) => {
+  const panel = JSON.parse(JSON.stringify({ title: "MINE", size: { w: 2, h: 1.333 }, buttons: [{ ...ready(id), id: "one" }] }));
+  panel.buttons[0].style = { ...panel.buttons[0].style, accent: "#12ab34" };
+  const data = { what: "widget", panel, about: "", by: "" };
+  change(panel.buttons[0], panel, data);
+  return data;
+};
+
+test("a HUD's limits are the app's", () => {
+  assert.deepEqual([HUD.width, HUD.height, HUD.opacity], [[MIN_HUD_SIZE.width, MAX_HUD_SIZE.width], [MIN_HUD_SIZE.height, MAX_HUD_SIZE.height], [MIN_OPACITY, 100]]);
+  assert.deepEqual([HUD.backgrounds, HUD.show], [[...HUD_BACKGROUNDS], [...HUD_SHOW]]);
+});
+
+test("a clean HUD is in at once, and whatever could press a key is refused", () => {
+  const seen = look(hud(), insert);
+  assert.equal(seen.answer, "online", JSON.stringify(seen.checks));
+  assert.deepEqual([seen.what, seen.panel.hud.width > 0, seen.checks.length], ["hud", true, 6]);
+  assert.equal(look(hud((panel) => panel.buttons.splice(1))).answer, "online", "one part is enough");
+  assert.equal(look(hud((_, data) => (data.kind = "ON FOOT"))).answer, "online");
+  const bad = {
+    "a button": (panel) => (panel.buttons[0] = { ...copy(CARGO.panel.buttons.find((one) => one.key)), pos: panel.buttons[0].pos }),
+    "a zone with a key": (panel) => panel.buttons.push({ ...JSON.parse(JSON.stringify(ready("card-fuel"))), id: "z", pos: { page: 0, x: 0, y: 0, w: 1, h: 1 }, actions: [{ id: "a", label: "A", key: { code: "KeyN" } }] }) && panel.buttons.splice(0, panel.buttons.length - 1),
+    "another page": (panel) => (panel.buttons[0].pos.page = 1),
+    "another grid": (panel) => (panel.grid = "16x10"),
+    "too wide": (panel) => (panel.hud.width = 5000),
+    "its place on the screen": (panel) => (panel.hud.x = 5),
+    "no window": (panel) => delete panel.hud,
+    "a rule without a value": (panel) => (panel.hud.show = { when: "value", field: null, equals: null }),
+    "a link in its rule": (panel) => (panel.hud.show = { when: "value", field: "vehicle.speed", equals: "evil.com" }),
+    "a kind of the panels": (_, data) => (data.kind = "PHONE")
+  };
+  for (const [name, change] of Object.entries(bad)) assert.equal(state(look(hud(change)), "panel"), "bad", name);
+  assert.equal(state(look(hud((panel) => (panel.buttons = []))), "full"), "bad", "empty");
+  assert.equal(look(hud((panel) => (panel.title = "FUCK"))).answer, "refused");
+});
+
+test("what every player has already is not shared, whatever its name and its size", () => {
+  const same = look(hud((panel) => (panel.buttons[0].style.accent = ready(HUD_PRESETS.find((one) => one.id === "combat").widgets[0].template).style.accent)), insert);
+  assert.equal(state(same, "new"), "bad");
+  assert.match(same.checks.find((one) => one.id === "new").note, /^ADD A HUD already has it: “COMBAT HUD”$/);
+  for (const id of ["eject", "card-fuel", "gear"]) {
+    const seen = look(widget(id, (button) => (button.style = JSON.parse(JSON.stringify(ready(id).style)))), insert);
+    assert.match(seen.checks.find((one) => one.id === "new").note, /^INSERT already has it/, id);
+  }
+  assert.equal(look(widget("gear", (button) => (button.label = "WHEELS")), insert).answer, "online", "another name is another widget");
+});
+
+test("a clean widget is in at once, with the kind it has in INSERT", () => {
+  const kinds = { "flight-ready": "BUTTONS", eject: "SWITCHES", gear: "SWITCHES", "hydrogen-bar": "SCREENS", "card-fuel": "DASHBOARD" };
+  for (const [id, kind] of Object.entries(kinds)) {
+    const seen = look(widget(id), insert);
+    assert.deepEqual([seen.answer, seen.kind, seen.what], ["online", kind, "widget"], `${id} ${JSON.stringify(seen.checks)}`);
+    assert.deepEqual(seen.panel.size, { w: 2, h: 1.333 });
+  }
+  const pressed = ["key", "gameAction", "steps"];
+  for (const one of TEMPLATES.filter((one) => ["buttons", "switches", "screens", "dashboard", "decor"].includes(one.tab) && one.widget.decor !== "image" && (one.widget.type !== "display" || one.widget.state?.field))) {
+    const presses = pressed.some((name) => one.widget[name]) || one.widget.actions?.some((zone) => zone.key || zone.gameAction);
+    if (["buttons", "switches"].includes(one.tab) && !presses) continue; // Its key is still to choose.
+    const seen = look({ what: "widget", panel: JSON.parse(JSON.stringify({ title: one.name, size: one.size, buttons: [{ ...ready(one.id), id: "one" }] })) });
+    assert.equal(seen.answer, "online", `${one.id} ${JSON.stringify(seen.checks)}`);
+  }
+});
+
+test("a widget that does nothing, hides what it does or is not one widget", () => {
+  assert.equal(state(look(widget("flight-ready", (button) => Object.assign(button, { key: null, gameAction: null, press: "tap" }))), "full"), "bad");
+  const eject = look(widget("eject", (button) => (button.label = "COFFEE")));
+  assert.deepEqual([eject.answer, state(eject, "honest")], ["waiting", "doubt"]);
+  assert.equal(look(widget("eject")).answer, "online");
+  for (const change of [
+    (button, panel) => panel.buttons.push(button), (_, panel) => (panel.buttons = []), (_, panel) => (panel.size.w = 9), (_, panel) => (panel.size.h = 0), (_, panel) => delete panel.size,
+    (button) => (button.look = { idle: { background: { image: "0123456789abcdef0123456789abcdef.png" } } }), (button) => (button.hidden = true), (button) => (button.label = "")
+  ]) assert.equal(state(look(widget("flight-ready", change)), "panel"), "bad", String(change));
+  assert.throws(() => cleanWidget({ title: "A", size: { w: 1, h: 1 }, buttons: [{ ...ready("flight-ready"), type: "decor", decor: "image", key: null, gameAction: null }] }));
+  for (const nothing of [null, "x", {}, { hud: null }]) assert.throws(() => cleanHud(nothing)) || assert.throws(() => cleanWidget(nothing));
+});
+
+test("each sort is only like its own, and its doubts have its name", () => {
+  const one = look(widget("card-fuel")).panel;
+  assert.notEqual(print(one).join(), print({ ...one, size: undefined }).join());
+  assert.match(look(widget("card-fuel"), [], MANY).doubts[0].en, /3 widgets today/);
+  assert.match(look(hud(), [], MANY).doubts[0].fr, /3 HUDs aujourd'hui/);
+});
+
+test("a HUD and a widget are drawn in their own shape", () => {
+  const sides = (data) => /viewBox="0 0 (\d+) (\d+)"/.exec(draw(look(data).panel)).slice(1).map(Number);
+  const [width, height] = sides(hud((panel) => Object.assign(panel.hud, { width: 1000, height: 250 })));
+  assert.equal(width / height, 4);
+  assert.ok(sides(widget("eject"))[0] < 880);
 });

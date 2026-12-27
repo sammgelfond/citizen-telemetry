@@ -21,7 +21,9 @@
     onpick,
     ondrag = () => {},
     allow = (template) => template.tab !== "hud",
-    keys = true
+    keys = true,
+    tab = $bindable(null),
+    ongallery = null
   }: {
     theme: ThemeName;
     /** Name of the panel that receives the widget, or null when there is none yet. */
@@ -43,6 +45,10 @@
     allow?: (template: WidgetTemplate) => boolean;
     /** The widgets press keys (the cockpit): say that READY ones use the game's default keys. */
     keys?: boolean;
+    /** The tab open; null: the first one. */
+    tab?: GalleryTab | null;
+    /** MINE → GALLERY: widgets made by other players. Null where it is not offered. */
+    ongallery?: (() => void) | null;
   } = $props();
 
   function dragStart(event: DragEvent, template: WidgetTemplate) {
@@ -54,7 +60,6 @@
   // Previews are made once: templates never change (nor does `allow`).
   const previews = TEMPLATES.filter((template) => allow(template)).map((template) => ({ template, button: fromTemplate(template.widget, []) }));
   const tabs = GALLERY_TABS.filter((item) => item.id === "mine" || previews.some((preview) => preview.template.tab === item.id));
-  let tab = $state<GalleryTab>(tabs[0]?.id ?? "buttons");
   const current = $derived(tabs.find((item) => item.id === tab) ?? tabs[0]);
   /**
    * Templates already wired to a key or a game value come first, then the blank ones. A dashboard
@@ -68,7 +73,7 @@
         template.widget.actions?.some((action) => action.key)
     );
   const minePreviews = $derived(mine.filter((template) => allow(template)).map((template) => ({ template, button: fromTemplate(template.widget, []) })));
-  const shown = $derived(tab === "mine" ? minePreviews : previews.filter((item) => item.template.tab === tab));
+  const shown = $derived(current.id === "mine" ? minePreviews : previews.filter((item) => item.template.tab === current.id));
   const groups = $derived(
     [
       { label: "READY", items: shown.filter((item) => wired(item.template)) },
@@ -83,10 +88,10 @@
   <h3>INSERT</h3>
   <div class="tabs" role="tablist" aria-label="Kind of widget">
     {#each tabs as item (item.id)}
-      <button role="tab" aria-label={`${item.label} widgets`} aria-selected={tab === item.id} class:active={tab === item.id} onclick={() => (tab = item.id)}>{item.label}</button>
+      <button role="tab" aria-label={`${item.label} widgets`} aria-selected={current.id === item.id} class:active={current.id === item.id} onclick={() => (tab = item.id)}>{item.label}</button>
     {/each}
   </div>
-  {#if tab === "mine"}
+  {#if current.id === "mine"}
     <div class="pack-tools">
       <button class="tool" disabled={busy || mine.length === 0} title="Write all your templates in a pack file, to share them or keep a copy" onclick={onexport}>EXPORT</button>
       <label class="tool" class:disabled={busy} title="Add the templates of a pack file to yours">
@@ -104,12 +109,13 @@
           }}
         />
       </label>
+      {#if ongallery}<button class="tool wide" disabled={busy} title="Widgets made by other players, and where to share yours" onclick={ongallery}>★ GALLERY · MADE BY PLAYERS</button>{/if}
     </div>
   {/if}
   <small class="hint">{target ? `Drag onto the grid, or click to add to ${target}.` : "Click to add to a new panel."}</small>
   {#if shown.length === 0}
-    <p class="hint">{current.empty}</p>
-  {:else if tab === "mine"}
+    <p class="hint">{current.id === "mine" && ongallery ? "No template of yours yet. Take one in the GALLERY, or pick a widget, then SAVE AS TEMPLATE on the right." : current.empty}</p>
+  {:else if current.id === "mine"}
     <div class="cards">
       {#each shown as { template, button } (template.id)}
         <div class="mine">
@@ -132,7 +138,7 @@
       {/each}
     </div>
   {:else}
-    {#if groups.some((group) => group.label === "READY") && tab !== "screens" && keys}
+    {#if groups.some((group) => group.label === "READY") && current.id !== "screens" && keys}
       <small class="hint">READY widgets use the game's default keys. If you changed yours, pick it with FROM GAME.</small>
     {/if}
     {#each groups as group (group.label)}
@@ -281,6 +287,12 @@
     cursor: pointer;
     font: 700 0.6rem var(--font-mono);
     letter-spacing: 0.05em;
+  }
+
+  .tool.wide {
+    grid-column: 1 / -1;
+    min-height: 32px;
+    border-color: var(--accent);
   }
 
   .tool:hover:not(:disabled):not(.disabled) {

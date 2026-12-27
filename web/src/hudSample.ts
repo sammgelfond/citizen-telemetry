@@ -63,6 +63,11 @@ export const PANEL_VALUES: Readonly<Record<string, unknown>> = {
   [`${INSTRUMENTS}atmospheric_density`]: 0.74,
   "vehicle.state.flight.state.vtol": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
   "vehicle.state.flight.settings.ifcs_cruise_mode.enabled": false,
+  "vehicle.state.flight.settings.ifcs_esp.enabled": true,
+  "vehicle.state.flight.settings.ifcs_g_safe.enabled": true,
+  "vehicle.state.flight.settings.ifcs_speed_limiter.enabled": false,
+  [`${INSTRUMENTS}boost.engaged`]: false,
+  "vehicle.state.master_mode.spooled": false,
   "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_SCM",
   "vehicle.state.doors.open_state": "DOOR_OPEN_STATE_CLOSED",
   "vehicle.state.doors.lock_state": "DOOR_LOCK_STATE_LOCKED",
@@ -74,6 +79,7 @@ export const PANEL_VALUES: Readonly<Record<string, unknown>> = {
   ...lit(["prox", "hit", "misl"], "OFF"),
   "weapons.settings.gimbals_locked": false,
   "actor.environment.ambient_radiation_rate": 0.02,
+  [`${VITALS}body_temperature.current`]: 36.8,
   [`${VITALS}gravity`]: 0.92,
   [`${VITALS}pressure`]: 0.87
 };

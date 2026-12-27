@@ -3,9 +3,9 @@ import OwnerPanel from "./OwnerPanel.svelte";
 import "./fonts/fonts.css";
 import "./app.css";
 
-// The owner's pages of the panel gallery (gallery/src/page.mjs). They work the same if this fails.
+// The owner's pages of the gallery (gallery/src/page.mjs). They work the same if this fails.
 
-// One panel: it is in the page, and its simple drawing leaves its place.
+// One panel, HUD or widget: it is in the page, and its simple drawing leaves its place.
 const held = document.getElementById("panel");
 if (held) {
   mount(OwnerPanel, { target: document.getElementById("real")!, props: { panel: JSON.parse(held.textContent!) } });

@@ -76,7 +76,7 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `diagnostics.rs`, `app_log.rs` | `diagnostics.py` | bug report, `logs/app.log` |
 | `updates.rs`, `moving_in.rs` | `app_updates.py` | updates; the first start after the Python app |
 | `feedback.rs` | | the FEEDBACK window: what is sent, to the Worker in `feedback/` |
-| `gallery.rs` | | COCKPIT → GALLERY: panels players share, through the Worker in `gallery/`, whose robot checks each one; not in the builds for players yet (`OFFERED`) |
+| `gallery.rs` | | the GALLERY (COCKPIT, HUDS, INSERT → MINE): panels, HUDs and widgets players share, through the Worker in `gallery/`, whose robot checks each one; not in the builds for players yet (`OFFERED`) |
 | `party.rs`, `party_news.rs` | | the SOCIAL tab: a party by code, through the Worker in `party/` |
 | `worlds.rs` | | the map's planets (SOCIAL, MAP card), read in the player's `Data.p4k`; painted by `web/src/worlds.ts` |
 | `rewards.rs` | | the missions that give blueprints, and those the player wants |

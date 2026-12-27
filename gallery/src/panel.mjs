@@ -1,8 +1,13 @@
 /**
- * What a shared panel may be. The app checks its panels too (`src-tauri/src/controls.rs`), but anyone can write to this
- * server without the app: everything is checked again here, and whatever is not in this list is refused. A panel is data:
+ * What a shared panel, HUD or widget may be. The app checks them too (`src-tauri/src/controls.rs`, `huds.rs`), but anyone can write
+ * to this server without the app: everything is checked again here, and whatever is not in this list is refused. All is data:
  * nothing in it is ever run.
+ *
+ * The three have the shape of a panel, so that everything else here works for them: a HUD is one page of the fine grid with its
+ * window in `hud`; a widget is alone on its page, with its `size` in cells of the 8×5 grid.
  */
+export const WHATS = ["panel", "hud", "widget"];
+export const whatOf = (panel) => (panel.hud ? "hud" : panel.size ? "widget" : "panel");
 
 /** The same lists and limits as `controls.rs` (a test compares them). */
 export const TYPES = ["button", "toggle", "guarded", "display", "card", "decor"];
@@ -98,7 +103,7 @@ const step = (value, what) => {
 const zone = (value, what) => fields(value, {
   id: like(/^(?!main$)[a-z0-9-]{1,24}$/), label: or(words(40, true), ""), key, press, holdMs: held, gameAction: or(action)
 }, what);
-const noPicture = (value, what) => (value === null ? null : no(`${what}: a panel is shared without pictures`));
+const noPicture = (value, what) => (value === null ? null : no(`${what}: nothing is shared with a picture`));
 const lookState = (value, what) => value === null ? null : fields(value, {
   background: or((v, w) => fields(v, { color: or(color), opacity: or(whole(0, 100)), pattern: or(one(PATTERNS)), image: noPicture }, w)),
   border: or((v, w) => fields(v, { color: or(color), width: or(whole(0, 8)), corners: or(whole(0, 999)), glow: or(whole(0, 24)) }, w)),
@@ -123,9 +128,8 @@ const WIDGET = {
   hidden: (value, what) => (value === true ? no(`${what}: a hidden button`) : false), locked: () => false
 };
 
-function widget(value, index) {
-  const made = fields(value, WIDGET, `Button ${index + 1}`);
-  const what = `Button ${index + 1}`;
+function widget(value, index, what) {
+  const made = fields(value, WIDGET, what);
   const presses = made.key || made.gameAction || made.press !== "tap";
   if (!made.label && made.type !== "decor") no(`${what} has no name`);
   if (["display", "card", "decor"].includes(made.type) && presses) no(`${what} cannot press a key`);
@@ -141,14 +145,14 @@ function widget(value, index) {
   return { ...made, id: `b${index + 1}` };
 }
 
-/** The panel with only what we know, or NotAPanel. */
-export function cleanPanel(data) {
+/** The panel with only what we know, or NotAPanel. `what` and `part`: how the player calls it, and each thing on it. */
+export function cleanPanel(data, what = "This panel", part = (number) => `Button ${number}`) {
   const { buttons, ...panel } = fields(data, {
     id: () => "panel", title: words(40), grid: or(one(Object.keys(GRIDS)), "8x5"), theme: or(one(THEMES), "standard"),
     pageShow: list(or(one(SHOW)), MAX_PAGES), buttons: (value) => value
-  }, "This panel");
-  if (!Array.isArray(buttons) || buttons.length > MAX_BUTTONS) no("This panel has too many buttons");
-  const made = buttons.map(widget);
+  }, what);
+  if (!Array.isArray(buttons) || buttons.length > MAX_BUTTONS) no(`${what} has too many buttons`);
+  const made = buttons.map((one, index) => widget(one, index, part(index + 1)));
   const [columns, rows] = GRIDS[panel.grid];
   const placed = [];
   for (const { pos, type } of made) {
@@ -159,6 +163,37 @@ export function cleanPanel(data) {
   }
   return { ...panel, buttons: made };
 }
+
+/** The limits of `huds.rs` (a test compares them). */
+export const HUD = { width: [80, 3840], height: [40, 2160], opacity: [30, 100], backgrounds: ["none", "glass", "solid"], show: ["always", "ship", "foot", "value"] };
+const showRule = (value, what) => {
+  const { when, field: path, equals } = fields(value, { when: one(HUD.show), field: or(field), equals: or(words(80)) }, what);
+  if (when !== "value") return { when, field: null, equals: null };
+  return path ? { when, field: path, equals } : no(what);
+};
+
+/** A HUD only shows: whatever could press a key is refused, not taken out. */
+export function cleanHud(data) {
+  if (!data || typeof data !== "object") no("This HUD");
+  const { hud, ...rest } = data;
+  const panel = cleanPanel(rest, "This HUD", (number) => `Part ${number}`);
+  if (panel.grid !== "48x27" || panel.buttons.some((one) => one.pos.page !== 0)) no("A HUD has one page");
+  if (panel.buttons.some((one) => !["display", "card", "decor"].includes(one.type) || one.actions.length)) no("A HUD cannot press a key");
+  return { ...panel, pageShow: [], hud: fields(hud, {
+    width: whole(...HUD.width), height: whole(...HUD.height), background: one(HUD.backgrounds), opacity: whole(...HUD.opacity), show: showRule
+  }, "This HUD, its window") };
+}
+
+const cells = (most) => (value, what) => (real(value, what) > 0 && value <= most ? Math.round(value * 1000) / 1000 : no(what));
+export function cleanWidget(data) {
+  if (!data || typeof data !== "object") no("This widget");
+  const { size, buttons, title } = data;
+  if (!Array.isArray(buttons) || buttons.length !== 1) no("This widget is not one widget");
+  const panel = cleanPanel({ title, buttons: [{ ...buttons[0], pos: { page: 0, x: 0, y: 0, w: 8, h: 5 } }] }, "This widget", () => "This widget");
+  if (panel.buttons[0].decor === "image") no("This widget is only a picture");
+  return { ...panel, size: fields(size, { w: cells(8), h: cells(5) }, "This widget, its size") };
+}
+export const cleaners = { panel: (data) => cleanPanel(data), hud: cleanHud, widget: cleanWidget };
 
 /** A key as the app writes it: "R ALT + Y". */
 export const keyText = (key) => [
@@ -175,6 +210,6 @@ export function presses(panel) {
 }
 /** Every word a panel shows. */
 export const texts = (panel) => [
-  panel.title,
+  panel.title, panel.hud?.show.equals,
   ...panel.buttons.flatMap((one) => [one.label, one.look?.idle?.text?.content, one.look?.active?.text?.content, one.display?.unit, ...(one.display?.thresholds ?? []).map((limit) => limit.label), ...one.actions.map((zone) => zone.label)])
 ].filter(Boolean);

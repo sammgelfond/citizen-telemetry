@@ -6,9 +6,10 @@
  * owner's answer. Of a panel that was not accepted, a hash of what it is stays, so that the very same never comes back.
  */
 import { AGAIN, LANGUAGES, REASONS, WHYS, address, question } from "./messages.mjs";
+import { whatOf } from "./panel.mjs";
 import { risksOf, look, print } from "./robot.mjs";
 
-/** A day: panels for one address, for everyone, and everything else for one address. */
+/** A day: panels for one address (and as many HUDs, and widgets), all of them for everyone, and everything else for one address. */
 export const DAILY_EACH = 6;
 export const DAILY_ALL = 200;
 export const DAILY_OTHER = 300;
@@ -29,11 +30,12 @@ const random = (bytes) => hex(crypto.getRandomValues(new Uint8Array(bytes)));
 const day = () => new Date().toISOString().slice(0, 10);
 
 export class Store {
-  /** `ours`: the panels that come with the server (`ours.json`). */
-  constructor(state, env, ours) {
+  /** `ours`: what comes with the server (`ours.mjs`). `insert`: the widgets and HUDs every player has already (`insert.mjs`). */
+  constructor(state, env, ours, insert = []) {
     this.state = state;
     this.env = env;
     this.ours = ours;
+    this.insert = insert;
     this.sql = (query, ...values) => state.storage.sql.exec(query, ...values).toArray();
     this.sql(`CREATE TABLE IF NOT EXISTS panels (id TEXT PRIMARY KEY, status TEXT, title TEXT, by TEXT, kind TEXT, about TEXT, panel TEXT,
       print TEXT, risks TEXT, at INTEGER, owner TEXT, secret TEXT)`);
@@ -43,6 +45,8 @@ export class Store {
     this.sql("CREATE TABLE IF NOT EXISTS asked (id TEXT PRIMARY KEY, reported INTEGER, why TEXT, told INTEGER)");
     // How many times its maker changed it; why the owner did not accept it ("": they did not say); what never comes back.
     this.sql("CREATE TABLE IF NOT EXISTS versions (id TEXT PRIMARY KEY, number INTEGER)");
+    // "hud" or "widget": a panel has no line here.
+    this.sql("CREATE TABLE IF NOT EXISTS whats (id TEXT PRIMARY KEY, what TEXT)");
     this.sql("CREATE TABLE IF NOT EXISTS reasons (id TEXT PRIMARY KEY, why TEXT)");
     this.sql("CREATE TABLE IF NOT EXISTS banned (print TEXT PRIMARY KEY)");
     this.sql("CREATE TABLE IF NOT EXISTS counts (day TEXT, what TEXT, times INTEGER, PRIMARY KEY (day, what))");
@@ -102,8 +106,9 @@ export class Store {
     if (!this.flags.open) return answer(200, { ...this.flags, panels: [] });
     const times = Object.fromEntries(this.sql("SELECT id, times FROM added").map((one) => [one.id, one.times]));
     const versions = this.versions();
+    const whats = this.whats();
     const facts = (one, panel, risks) => ({
-      version: versions[one.id] ?? 0,
+      version: versions[one.id] ?? 0, what: panel ? whatOf(panel) : (whats[one.id] ?? "panel"),
       id: one.id, title: panel?.title ?? one.title, by: one.by, kind: one.kind, about: one.about, at: one.at, added: times[one.id] ?? 0, risks
     });
     const gone = this.sql("SELECT id FROM panels WHERE status IN ('gone', 'deleted')").map((one) => one.id);
@@ -117,6 +122,8 @@ export class Store {
   }
 
   versions = () => Object.fromEntries(this.sql("SELECT id, number FROM versions").map((one) => [one.id, one.number]));
+
+  whats = () => Object.fromEntries(this.sql("SELECT id, what FROM whats").map((one) => [one.id, one.what]));
 
   /** The panels themselves, a few at a time. */
   drawings(ids) {
@@ -134,18 +141,21 @@ export class Store {
   async look(data, address, row = null) {
     const { open, sends } = this.flags;
     if (!open || !sends) return { stop: answer(503, { error: "paused" }) };
-    const sent = this.count(`send ${await this.person(address)}`);
+    const what = row ? whatOf(JSON.parse(row.panel)) : data.what;
+    // Each sort has its own count: a few widgets do not keep a panel out.
+    const sent = this.count(`send${what === "panel" ? "" : ` ${what}`} ${await this.person(address)}`);
     if (sent > DAILY_EACH || this.count("send") > DAILY_ALL) return { stop: answer(429, { error: "limit" }) };
     const others = [
+      ...this.insert.map((one) => ({ ...one, insert: true })),
       ...this.ours.map((one) => ({ title: one.panel.title, print: print(one.panel) })),
       ...this.sql("SELECT title, print FROM panels WHERE status IN ('online', 'waiting') AND id <> ?", row?.id ?? "").map((one) => ({ title: one.title, print: JSON.parse(one.print) }))
     ];
     // A change to what is in the gallery is not one panel more.
-    const seen = look(data, others, row?.status === "online" ? 0 : sent - 1);
+    const seen = look({ ...data, what }, others, row?.status === "online" ? 0 : sent - 1);
     // The words around a refused panel may change without the panel: the owner sees it again.
     if (seen.answer !== "refused" && JSON.stringify(seen.print) !== row?.print && (await this.banned(seen.print))) {
       seen.answer = "refused";
-      seen.checks = seen.checks.map((one) => (one.id === "new" ? { id: "new", state: "bad", note: "This very panel was taken out of the gallery" } : one));
+      seen.checks = seen.checks.map((one) => (one.id === "new" ? { id: "new", state: "bad", note: "The very same was taken out of the gallery" } : one));
     }
     if (seen.answer === "refused") return { stop: answer(200, { answer: "refused", checks: seen.checks }) };
     return { seen, others };
@@ -187,6 +197,7 @@ export class Store {
     const [id, key] = [random(8), random(24)];
     this.sql("INSERT INTO panels VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, seen.answer, seen.panel.title, seen.by, seen.kind, seen.about,
       JSON.stringify(seen.panel), JSON.stringify(seen.print), JSON.stringify(risksOf(seen.panel)), Date.now(), await hash(key), random(16));
+    if (seen.what !== "panel") this.sql("INSERT INTO whats VALUES (?, ?)", id, seen.what);
     if (seen.answer === "waiting") await this.ask(id, false, seen.doubts);
     return answer(201, { answer: seen.answer, checks: seen.checks, id, key });
   }
@@ -245,7 +256,7 @@ export class Store {
   /** Nothing is left of it. */
   drop(id) {
     this.forget(id);
-    for (const table of ["added", "versions", "reasons", "panels"]) this.sql(`DELETE FROM ${table} WHERE id = ?`, id);
+    for (const table of ["added", "versions", "reasons", "whats", "panels"]) this.sql(`DELETE FROM ${table} WHERE id = ?`, id);
   }
 
   // --- the owner ----------------------------------------------------------------------------------------------------
@@ -295,7 +306,7 @@ export class Store {
   async tell({ id, reported, why }) {
     const one = this.known(id);
     if (!one) return this.forget(id);
-    await this.discord(question({ title: one.panel.title, why: reasonsOf(why), reported: reported === 1, url: this.url(`${id}-${one.secret}`) }, this.lang));
+    await this.discord(question({ what: whatOf(one.panel), title: one.panel.title, why: reasonsOf(why), reported: reported === 1, url: this.url(`${id}-${one.secret}`) }, this.lang));
     this.sql("UPDATE asked SET told = 1 WHERE id = ?", id);
   }
 
@@ -370,11 +381,12 @@ export class Store {
     if (!secret || secret !== this.setting("owner")) return answer(404);
     const asked = this.sql("SELECT id, reported FROM asked").flatMap(({ id, reported }) => {
       const one = this.known(id);
-      return one ? [{ id, secret: one.secret, title: one.panel.title, version: this.versions()[id] ?? 0, reported: reported === 1 }] : [];
+      return one ? [{ id, secret: one.secret, title: one.panel.title, what: whatOf(one.panel), version: this.versions()[id] ?? 0, reported: reported === 1 }] : [];
     });
     const times = Object.fromEntries(this.sql("SELECT id, times FROM added").map((one) => [one.id, one.times]));
     const versions = this.versions();
-    const line = ({ id, secret, title, by, ours = false }) => ({ id, secret, title, by, ours, added: times[id] ?? 0, version: versions[id] ?? 0, reason: this.reason(id) || null });
+    const whats = this.whats();
+    const line = ({ id, secret, title, by, panel, ours = false }) => ({ id, secret, title, by, ours, what: panel ? whatOf(panel) : (whats[id] ?? "panel"), added: times[id] ?? 0, version: versions[id] ?? 0, reason: this.reason(id) || null });
     const ours = this.ours.map((one) => this.known(one.id)).filter(Boolean).map((one) => ({ ...one, ours: true }));
     const list = (...states) => [
       ...this.sql(`SELECT id, secret, title, by FROM panels WHERE status IN (${states.map(() => "?").join()}) AND title IS NOT NULL ORDER BY at DESC LIMIT ?`, ...states, SHOWN).map(line),

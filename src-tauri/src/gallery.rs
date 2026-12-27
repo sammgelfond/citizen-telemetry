@@ -1,7 +1,8 @@
-//! COCKPIT → GALLERY: panels made by players, from our Cloudflare Worker (`gallery/`), whose robot checks each one.
+//! The GALLERY: cockpit panels, HUDs and widgets made by players, from our Cloudflare Worker (`gallery/`), whose robot checks each one.
 //!
-//! A panel that comes from there is checked here as well, as strictly as one the player saves: it is data, never run. What
-//! is sent is the panel, what the player wrote about it, and nothing else. The key that changes a panel or takes it back
+//! The three travel in the shape of a panel, as in `gallery/src/panel.mjs`: a HUD has its window in `hud`, a widget is alone on
+//! its page with its `size`. What comes from there is checked here as well, as strictly as what the player saves: it is data,
+//! never run. What is sent is that, what the player wrote about it, and nothing else. The key that changes a panel or takes it back
 //! stays in `gallery.json` and in the player's own backups: never in an answer or a log.
 
 use std::{
@@ -22,7 +23,7 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     app_log::say,
-    cockpit, http_get, packs,
+    cockpit, http_get, huds, packs,
     server::{Body, Failure, Shared},
     settings,
 };
@@ -32,7 +33,10 @@ const API_URL: &str = "https://gallery.citizen-telemetry.workers.dev";
 /// Tests and tools only: `node gallery/local.mjs`, on this PC, never anything else.
 const TEST_API: &str = "CT_GALLERY_API";
 /// The same lists and limits as the Worker's (`gallery/src`): a test compares them.
-const KINDS: [&str; 5] = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "PHONE"];
+const PANEL_KINDS: [&str; 5] = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "PHONE"];
+const HUD_KINDS: [&str; 5] = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "ON FOOT"];
+/// The Worker finds a widget's own.
+const WIDGET_KINDS: [&str; 5] = ["BUTTONS", "SWITCHES", "SCREENS", "DASHBOARD", "DECOR"];
 const RISKS: [&str; 2] = ["eject", "destruct"];
 const WHYS: [&str; 3] = ["words", "honest", "broken"];
 /// Why a panel was not accepted.
@@ -77,7 +81,7 @@ fn valid_id(id: &str) -> bool {
 }
 
 fn id_of(body: &Value) -> Result<&str, Failure> {
-    body["id"].as_str().filter(|id| valid_id(id)).ok_or_else(|| "This panel is unknown.".into())
+    body["id"].as_str().filter(|id| valid_id(id)).ok_or_else(|| "This is not in the gallery.".into())
 }
 
 fn version_of(body: &Value) -> Result<u64, Failure> {
@@ -102,25 +106,74 @@ fn open(panel: &Value) -> bool {
     }
 }
 
-/// A panel's line in the list, with only what the window shows.
+/// What a shape is, by what it holds.
+fn what_of(shape: &Value) -> &'static str {
+    if shape["hud"].is_object() {
+        "hud"
+    } else if shape["size"].is_object() {
+        "widget"
+    } else {
+        "panel"
+    }
+}
+
+/// None for what this version does not know.
+fn kinds(what: &str) -> Option<&'static [&'static str]> {
+    match what {
+        "panel" => Some(&PANEL_KINDS),
+        "hud" => Some(&HUD_KINDS),
+        "widget" => Some(&WIDGET_KINDS),
+        _ => None,
+    }
+}
+
+/// A clean copy of a panel, a HUD or a widget, by the same checks as the player's own.
+fn checked(shape: &Value) -> Result<Value, String> {
+    let mut panel = cockpit::one_panel(shape)?;
+    match what_of(shape) {
+        "hud" => {
+            let window = &shape["hud"];
+            let mut hud = huds::validate_hud(&json!({
+                "id": panel["id"], "name": panel["title"], "theme": panel["theme"], "buttons": panel["buttons"], "width": window["width"],
+                "height": window["height"], "background": window["background"], "opacity": window["opacity"], "show": window["show"]
+            }))?;
+            panel["grid"] = "48x27".into();
+            panel["pageShow"] = json!([]);
+            panel["buttons"] = hud["buttons"].take();
+            panel["hud"] = json!({"width": hud["width"], "height": hud["height"], "background": hud["background"], "opacity": hud["opacity"], "show": hud["show"]});
+        }
+        "widget" => {
+            if panel["buttons"].as_array().is_none_or(|buttons| buttons.len() != 1) {
+                return Err("This is not one widget.".into());
+            }
+            let template = json!({"id": "widget", "name": panel["title"], "size": shape["size"], "widget": panel["buttons"][0]});
+            panel["size"] = cockpit::validate_template(&template)?["size"].take();
+        }
+        _ => {}
+    }
+    Ok(panel)
+}
+
+/// A line in the list, with only what the window shows.
 fn entry(one: &Value) -> Option<Value> {
     let known = |value: &Value, names: &[&str]| value.as_str().is_some_and(|name| names.contains(&name));
-    if !valid_id(one["id"].as_str()?) || !known(&one["kind"], &KINDS) {
+    let what = one["what"].as_str().unwrap_or("panel");
+    if !valid_id(one["id"].as_str()?) || !known(&one["kind"], kinds(what)?) {
         return None;
     }
     let risks: Vec<_> = one["risks"].as_array()?.iter().filter(|risk| known(risk, &RISKS)).collect();
     Some(json!({
         "id": one["id"], "title": words(&one["title"], 40)?, "by": words(&one["by"], MAX_BY)?, "about": words(&one["about"], MAX_ABOUT)?,
-        "kind": one["kind"], "version": one["version"].as_u64().unwrap_or(0), "at": one["at"].as_i64()?, "added": one["added"].as_u64()?, "risks": risks, "ours": one["ours"] == true
+        "what": what, "kind": one["kind"], "version": one["version"].as_u64().unwrap_or(0), "at": one["at"].as_i64()?, "added": one["added"].as_u64()?, "risks": risks, "ours": one["ours"] == true
     }))
 }
 
 /// Why a request did not work, for the player.
 fn refused(status: u16) -> Failure {
     let (status, text) = match status {
-        404 => (StatusCode::NOT_FOUND, "This panel is not in the gallery any more."),
+        404 => (StatusCode::NOT_FOUND, "This is not in the gallery any more."),
         429 => (StatusCode::TOO_MANY_REQUESTS, "That is enough for today: try again tomorrow."),
-        503 => (StatusCode::SERVICE_UNAVAILABLE, "The gallery takes no new panels for now. Try again later."),
+        503 => (StatusCode::SERVICE_UNAVAILABLE, "The gallery takes nothing new for now. Try again later."),
         _ => (StatusCode::BAD_GATEWAY, "The gallery does not answer. Try again later."),
     };
     Failure(status, text.into())
@@ -166,7 +219,7 @@ impl Gallery {
         self.known.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// `{"sent": [{id, key, title, panel: the one in the cockpit it was made from}], "added": {id: the panel's in the cockpit},
+    /// `{"sent": [{id, key, title, what, panel: the player's own it was made from}], "added": {id: the player's copy},
     /// "versions": {id: the last one the player took, or chose not to}}`
     fn file(&self) -> Value {
         clean(&settings::read(&self.path).ok().flatten().unwrap_or_default())
@@ -238,10 +291,12 @@ impl Gallery {
         let mine: Vec<_> = sent.iter().rev().map(|one| {
             let found = said["panels"].as_array().and_then(|said| said.iter().find(|other| other["id"] == one["id"])).unwrap_or(&Value::Null);
             let known = |name: &str, names: &[&str]| found[name].as_str().filter(|value| names.contains(value));
+            // Those from before the HUDs and the widgets do not say it.
+            let (what, kinds) = one["what"].as_str().and_then(|what| Some((what, kinds(what)?))).unwrap_or(("panel", &PANEL_KINDS));
             json!({
-                "id": one["id"], "title": one["title"], "panel": one["panel"],
+                "id": one["id"], "title": one["title"], "what": what, "panel": one["panel"],
                 "status": known("status", &["online", "waiting", "refused", "hidden", "gone"]), "reason": known("reason", &REASONS),
-                "kind": known("kind", &KINDS), "about": words(&found["about"], MAX_ABOUT), "by": words(&found["by"], MAX_BY)
+                "kind": known("kind", kinds), "about": words(&found["about"], MAX_ABOUT), "by": words(&found["by"], MAX_BY)
             })
         }).collect();
         let mut known = self.known();
@@ -286,13 +341,13 @@ impl Gallery {
                 known.panels.clear();
             }
             for id in missing {
-                match cockpit::one_panel(&found["panels"][id]) {
+                match checked(&found["panels"][id]) {
                     Ok(mut panel) if open(&panel) => {
-                        panel["id"] = packs::new_id("panel").into();
+                        panel["id"] = packs::new_id(what_of(&panel)).into();
                         cockpit::buttons(&mut panel).for_each(|button| button["id"] = packs::new_id("button").into());
                         known.panels.insert(id.into(), panel);
                     }
-                    _ => say!("A panel of the gallery was not taken."),
+                    _ => say!("Something of the gallery was not taken."),
                 }
             }
         }
@@ -300,20 +355,21 @@ impl Gallery {
         Ok(json!({"panels": ids.iter().filter_map(|id| Some((id.to_string(), known.panels.get(*id)?.clone()))).collect::<serde_json::Map<_, _>>()}))
     }
 
-    /// A new panel, or with `update` a new version of one that was sent from here.
+    /// A new panel, HUD or widget, or with `update` a new version of one that was sent from here.
     fn share(&self, body: &Value) -> Result<Value, Failure> {
         let key = match &body["update"] {
             Value::Null => None,
             update => Some(self.key_of(update.as_str().unwrap_or_default())?),
         };
-        let panel = cockpit::one_panel(&body["panel"])?;
+        let panel = checked(&body["panel"])?;
         if !open(&panel) {
-            return Err("A panel is shared without pictures and without hidden buttons.".into());
+            return Err("Nothing is shared with a picture or a hidden button.".into());
         }
-        let kind = body["kind"].as_str().filter(|kind| KINDS.contains(kind)).ok_or("Choose what kind of panel it is.")?;
+        let what = what_of(&panel);
+        let kind = body["kind"].as_str().filter(|kind| kinds(what).is_some_and(|kinds| kinds.contains(kind))).ok_or("Choose its kind.")?;
         let about = words(&body["about"], MAX_ABOUT).ok_or_else(|| format!("What it is for: {MAX_ABOUT} characters at most."))?;
         let by = words(&body["by"], MAX_BY).ok_or_else(|| format!("The name to show: {MAX_BY} characters at most."))?;
-        let mut sent = json!({"panel": panel, "kind": kind, "about": about, "by": by});
+        let mut sent = json!({"what": what, "panel": panel, "kind": kind, "about": about, "by": by});
         let answer = if let Some(key) = &key {
             sent["id"] = body["update"].clone();
             sent["key"] = key.clone();
@@ -324,7 +380,7 @@ impl Gallery {
         let said = answer["answer"].as_str().filter(|said| ["online", "waiting", "refused"].contains(said)).ok_or_else(|| refused(502))?;
         let id = answer["id"].as_str().filter(|id| valid_id(id));
         if let Some((id, key)) = id.zip(key.or_else(|| answer["key"].as_str().map(Into::into))) {
-            let line = json!({"id": id, "key": key, "title": panel["title"], "panel": panel["id"]});
+            let line = json!({"id": id, "key": key, "title": panel["title"], "what": what, "panel": panel["id"]});
             self.change(|file| {
                 if let Some(sent) = file["sent"].as_array_mut() {
                     match sent.iter_mut().find(|one| one["id"] == id) {
@@ -340,7 +396,7 @@ impl Gallery {
         Ok(json!({"answer": said, "checks": answer["checks"], "id": id}))
     }
 
-    /// `panel`: its identifier in the cockpit, so that the gallery says it is there; `version`: the one it was.
+    /// `panel`: its identifier among the player's own, so that the gallery says it is there; `version`: the one it was.
     fn added(&self, id: &str, panel: &str, version: u64) -> Result<(), Failure> {
         let mut first = false;
         self.change(|file| {
@@ -348,7 +404,7 @@ impl Gallery {
             file["added"][id] = panel.into();
             file["versions"][id] = version.into();
         })?;
-        // Only the gallery's count: the panel is in the cockpit whatever it answers. A new version is not one add more.
+        // Only the gallery's count: the player has it whatever it answers. A new version is not one add more.
         if first {
             let _ = self.send("added", &json!({"id": id}));
         }
@@ -370,7 +426,7 @@ impl Gallery {
     fn key_of(&self, id: &str) -> Result<Value, Failure> {
         let file = self.file();
         let mine = file["sent"].as_array().and_then(|sent| sent.iter().find(|one| one["id"] == id));
-        mine.map(|one| one["key"].clone()).ok_or_else(|| "This panel was not sent from this PC.".into())
+        mine.map(|one| one["key"].clone()).ok_or_else(|| "It was not sent from this PC.".into())
     }
 
     fn take_back(&self, id: &str) -> Result<(), Failure> {
@@ -419,7 +475,7 @@ async fn panels(State(app): State<Shared>, Query(query): Query<HashMap<String, S
     let ids = query.get("ids").cloned().unwrap_or_default();
     let list: Vec<_> = ids.split(',').collect();
     if list.len() > MAX_AT_ONCE || !list.iter().all(|id| valid_id(id)) {
-        return Err("These panels are unknown.".into());
+        return Err("This is not in the gallery.".into());
     }
     aside(app, move |gallery| gallery.panels(&ids.split(',').collect::<Vec<_>>())).await.map(Json)
 }
@@ -430,7 +486,7 @@ async fn share(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value
 
 async fn added(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value>, Failure> {
     let id = id_of(&body)?.to_owned();
-    let panel = body["panel"].as_str().filter(|panel| crate::controls::valid_id(panel)).ok_or("'panel' must be a panel's identifier.")?.to_owned();
+    let panel = body["panel"].as_str().filter(|panel| crate::controls::valid_id(panel)).ok_or("'panel' must be an identifier.")?.to_owned();
     let version = version_of(&body)?;
     aside(app, move |gallery| gallery.added(&id, &panel, version)).await?;
     Ok(Json(json!({})))
@@ -543,7 +599,10 @@ mod tests {
     fn the_lists_and_limits_are_the_workers() {
         let main = include_str!("../../gallery/src/worker.mjs");
         let names = |list: &[&str]| list.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ");
-        assert!(ROBOT.contains(&format!("const KINDS = [{}];", names(&KINDS))));
+        for (name, list) in [("PANEL_KINDS", PANEL_KINDS), ("HUD_KINDS", HUD_KINDS), ("WIDGET_KINDS", WIDGET_KINDS)] {
+            assert!(ROBOT.contains(&format!("const {name} = [{}];", names(&list))), "{name}");
+        }
+        assert!(include_str!("../../gallery/src/panel.mjs").contains("const WHATS = [\"panel\", \"hud\", \"widget\"];"));
         assert!(ROBOT.contains(&format!("const MAX_ABOUT = {MAX_ABOUT};")) && ROBOT.contains(&format!("const MAX_BY = {MAX_BY};")));
         assert!(RISKS.iter().all(|id| ROBOT.contains(&format!("id: \"{id}\""))));
         assert!(WHYS.iter().all(|why| include_str!("../../gallery/src/messages.mjs").contains(&format!("  {why}: {{"))));
@@ -563,7 +622,7 @@ mod tests {
         assert_eq!(list["panels"][1]["risks"], json!(["eject"]));
         assert_eq!(list["panels"][1]["address"], Value::Null);
         assert_eq!(list["mine"], json!([{
-            "id": "sent-1", "title": "MINE", "panel": null, "status": "refused", "reason": "honest", "kind": "COMBAT", "about": "Up.", "by": null
+            "id": "sent-1", "title": "MINE", "what": "panel", "panel": null, "status": "refused", "reason": "honest", "kind": "COMBAT", "about": "Up.", "by": null
         }]));
         assert!(!list.to_string().contains(KEY));
 
@@ -630,14 +689,73 @@ mod tests {
         let answer = gallery.share(&mine()).unwrap();
         assert_eq!(answer, json!({"answer": "waiting", "checks": [], "id": "sent-1"}), "never the key");
         let sent: Value = serde_json::from_str(&asked.lock().unwrap()[0].1).unwrap();
-        assert_eq!(sent.as_object().unwrap().keys().collect::<Vec<_>>().len(), 4);
+        assert_eq!(sent.as_object().unwrap().keys().collect::<Vec<_>>(), ["about", "by", "kind", "panel", "what"]);
         assert_eq!((&sent["about"], &sent["by"], &sent["kind"]), (&json!("Up."), &json!(""), &json!("FLYING")));
-        assert_eq!(gallery.file()["sent"], json!([{"id": "sent-1", "key": KEY, "title": "COMPLETE", "panel": "panel"}]));
+        assert_eq!(gallery.file()["sent"], json!([{"id": "sent-1", "key": KEY, "title": "COMPLETE", "what": "panel", "panel": "panel"}]));
 
         gallery.take_back("sent-1").unwrap();
         assert_eq!(serde_json::from_str::<Value>(&asked.lock().unwrap()[1].1).unwrap(), json!({"id": "sent-1", "key": KEY}));
         assert_eq!(gallery.file()["sent"], json!([]));
         assert!(gallery.take_back("sent-1").is_err());
+    }
+
+    fn hud() -> Value {
+        let card = json!({"id": "b1", "type": "card", "card": "fuel", "label": "FUEL", "pos": {"page": 0, "x": 0, "y": 0, "w": 48, "h": 27}});
+        json!({"id": "hud-7", "title": "MY HUD", "grid": "48x27", "theme": "clear", "buttons": [card],
+            "hud": {"width": 400, "height": 200, "background": "glass", "opacity": 90, "show": {"when": "foot"}}})
+    }
+
+    fn widget() -> Value {
+        let button = json!({"id": "b1", "label": "LIGHTS", "key": {"code": "KeyL", "label": "L"}, "pos": {"page": 0, "x": 0, "y": 0, "w": 8, "h": 5}});
+        json!({"id": "tpl-7", "title": "MY LIGHTS", "grid": "8x5", "buttons": [button], "size": {"w": 2, "h": 1.3334}})
+    }
+
+    #[test]
+    fn a_hud_and_a_widget_are_checked_as_the_players_own() {
+        let (api, _) = worker(|_| {
+            let (mut presses, mut wide, mut two, mut flat) = (hud(), hud(), widget(), widget());
+            presses["buttons"][0] = widget()["buttons"][0].clone();
+            wide["hud"]["width"] = 9999.into();
+            two["buttons"].as_array_mut().unwrap().push(json!({"id": "b2", "type": "decor", "decor": "plate", "pos": {"page": 0, "x": 0, "y": 0, "w": 1, "h": 1}}));
+            flat["size"]["h"] = 0.into();
+            (200, json!({"panels": {"hud": hud(), "widget": widget(), "presses": presses, "wide": wide, "two": two, "flat": flat}}))
+        });
+        let gallery = Gallery::with(&settings::test_folder(), api);
+        let found = gallery.panels(&["hud", "widget", "presses", "wide", "two", "flat"]).unwrap();
+        assert_eq!(found["panels"].as_object().unwrap().keys().collect::<Vec<_>>(), ["hud", "widget"]);
+        let (hud, widget) = (&found["panels"]["hud"], &found["panels"]["widget"]);
+        assert_eq!(hud["hud"], json!({"width": 400, "height": 200, "background": "glass", "opacity": 90, "show": {"when": "foot", "field": null, "equals": null}}));
+        assert_eq!((&hud["title"], &hud["theme"], &widget["size"]), (&json!("MY HUD"), &json!("clear"), &json!({"w": 2.0, "h": 1.333})));
+        assert!(hud["id"].as_str().unwrap().starts_with("hud-") && widget["id"].as_str().unwrap().starts_with("widget-"));
+    }
+
+    #[test]
+    fn a_hud_and_a_widget_are_sent_with_what_they_are() {
+        let (api, asked) = worker(sending);
+        let gallery = Gallery::with(&settings::test_folder(), api);
+        let share = |panel: Value, kind: &str| gallery.share(&json!({"panel": panel, "kind": kind, "about": "", "by": ""}));
+        assert!(share(hud(), "PHONE").is_err() && share(widget(), "FLYING").is_err() && share(widget(), "ON FOOT").is_err());
+        let mut presses = hud();
+        presses["buttons"][0]["actions"] = json!([{"id": "a", "label": "A", "key": {"code": "KeyN"}}]);
+        share(presses, "ON FOOT").unwrap();
+        share(widget(), "BUTTONS").unwrap();
+        let asked = asked.lock().unwrap();
+        let sent: Vec<Value> = asked.iter().map(|(_, body)| serde_json::from_str(body).unwrap()).collect();
+        assert_eq!((&sent[0]["what"], &sent[1]["what"]), (&json!("hud"), &json!("widget")));
+        assert_eq!(sent[0]["panel"]["buttons"][0]["actions"], json!([]), "a HUD has no key");
+        assert_eq!(gallery.file()["sent"][0], json!({"id": "sent-1", "key": KEY, "title": "MY LIGHTS", "what": "widget", "panel": "tpl-7"}));
+    }
+
+    #[test]
+    fn each_kind_goes_with_what_it_is() {
+        let of = |what: Value, kind: &str| {
+            let mut one = line("abc-1");
+            one["kind"] = kind.into();
+            one["what"] = what;
+            entry(&one).map(|one| one["what"].clone())
+        };
+        assert_eq!([of(Value::Null, "PHONE"), of("hud".into(), "ON FOOT"), of("widget".into(), "DECOR")], [Some(json!("panel")), Some(json!("hud")), Some(json!("widget"))]);
+        assert_eq!([of("hud".into(), "PHONE"), of("widget".into(), "FLYING"), of("macro".into(), "FLYING")], [None, None, None]);
     }
 
     #[test]

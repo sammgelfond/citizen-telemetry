@@ -1,13 +1,16 @@
 /**
- * The panels that come with the gallery, made with the app's own templates: `node gallery/make-ours.mjs` writes
- * `src/ours.mjs`. A test checks that the file is up to date.
+ * The panels that come with the gallery, made with the app's own templates, and what every player has already in INSERT and
+ * in ADD A HUD, so that nobody shares it: `node gallery/make-ours.mjs` writes `src/ours.mjs` and `src/insert.mjs`. A test checks
+ * that both are up to date.
  */
 import { writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { panelFromPreset } from "../web/src/cockpit.ts";
+import { fromTemplate, panelFromPreset } from "../web/src/cockpit.ts";
+import { HUD_PRESETS, hudFromPreset } from "../web/src/huds.ts";
 import { PRESETS } from "../web/src/presets.ts";
 import { TEMPLATES } from "../web/src/templates.ts";
-import { cleanPanel } from "./src/panel.mjs";
+import { cleanHud, cleanPanel, cleanWidget } from "./src/panel.mjs";
+import { print } from "./src/robot.mjs";
 
 const at = (template, x, y, w, h, accent) => ({ template, x, y, w, h, ...(accent ? { accent } : {}) });
 const [ATTACK, DEFENCE] = ["#ff5a4a", "#5dd39e"];
@@ -65,4 +68,22 @@ export function make() {
   return `// Written by gallery/make-ours.mjs: do not change it by hand.\nexport const ours = ${JSON.stringify(made)};\n`;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) writeFileSync(fileURLToPath(new URL("src/ours.mjs", import.meta.url)), make());
+export function makeInsert() {
+  const plain = (value) => JSON.parse(JSON.stringify(value));
+  const widget = ({ name, size, widget }) => cleanWidget(plain({ title: name, size, buttons: [{ ...fromTemplate(widget, []), id: "one" }] }));
+  const build = (id) => {
+    const found = TEMPLATES.find((one) => one.id === id);
+    return found ? fromTemplate(found.widget, []) : null;
+  };
+  const hud = (preset) => {
+    const { name, theme, buttons, width, height, background, opacity, show } = hudFromPreset(preset, build, new Set());
+    return cleanHud(plain({ title: name, grid: "48x27", theme, buttons, hud: { width, height, background, opacity, show } }));
+  };
+  // Neither a PICTURE without its picture nor a screen whose value is still to choose is ever shared.
+  const made = [...TEMPLATES.filter(({ widget }) => widget.decor !== "image" && (widget.type !== "display" || widget.state?.field)).map(widget), ...HUD_PRESETS.map(hud)];
+  return `// Written by gallery/make-ours.mjs: do not change it by hand.\nexport const insert = ${JSON.stringify(made.map((one) => ({ title: one.title, print: print(one) })))};\n`;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  for (const [file, text] of [["ours", make()], ["insert", makeInsert()]]) writeFileSync(fileURLToPath(new URL(`src/${file}.mjs`, import.meta.url)), text);
+}

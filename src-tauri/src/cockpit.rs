@@ -243,7 +243,7 @@ async fn show_panel_file(State(app): State<Shared>) -> Answer {
 
 // --- SAVE AS TEMPLATE -------------------------------------------------------------------------------------------
 
-fn validate_template(template: &Value) -> Result<Value, String> {
+pub fn validate_template(template: &Value) -> Result<Value, String> {
     if !template.is_object() {
         return Err("A template is invalid.".into());
     }

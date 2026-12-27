@@ -1,10 +1,12 @@
 /**
- * The panel gallery's server (Cloudflare Workers, free plan): cockpit panels players share, without an account.
+ * The gallery's server (Cloudflare Workers, free plan): cockpit panels, HUDs and widgets players share, without an account.
  *
  * A robot (`robot.mjs`) accepts, refuses, or asks the owner, who answers on a page (`page.mjs`) whose secret address goes to
  * a private Discord channel. Without its secret, DISCORD_WEBHOOK, the gallery still works, and what is in doubt waits.
  */
+import { insert } from "./insert.mjs";
 import { ours } from "./ours.mjs";
+import { WHATS } from "./panel.mjs";
 import { deletedPage, headers, movedPage, nothingPage, panelPage, stopPage } from "./page.mjs";
 import { Store } from "./store.mjs";
 import { sender } from "./sender.mjs";
@@ -65,7 +67,7 @@ async function owner(request, pathname, ask) {
 const owned = (one) => ID.test(one?.id) && SECRET.test(one?.key);
 /** What each request may hold, or null. */
 const READ = {
-  "/v1/panels": (data) => ["send", { panel: data.panel, by: data.by, kind: data.kind, about: data.about }],
+  "/v1/panels": (data) => (WHATS.includes(data.what ?? "panel") ? ["send", { what: data.what ?? "panel", panel: data.panel, by: data.by, kind: data.kind, about: data.about }] : null),
   "/v1/update": (data) => (owned(data) ? ["update", { id: data.id, key: data.key, panel: data.panel, by: data.by, kind: data.kind, about: data.about }] : null),
   "/v1/mine": (data) => (Array.isArray(data.panels) && data.panels.length <= 100 && data.panels.every(owned) ? ["mine", data.panels.map(({ id, key }) => ({ id, key }))] : null),
   "/v1/take-back": (data) => (owned(data) ? ["takeBack", { id: data.id, key: data.key }] : null),
@@ -136,7 +138,7 @@ export default {
 
 export class Gallery {
   constructor(state, env) {
-    this.store = new Store(state, env, ours);
+    this.store = new Store(state, env, ours, insert);
     this.state = state;
   }
 

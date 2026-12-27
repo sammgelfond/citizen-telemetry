@@ -85,6 +85,7 @@
   import { mapStyle, mapStyleOf, type MapStyleId } from "./mapStyle";
   import { applyTextSize, textSize, type TextSizeId } from "./textSize";
   import { cardFlashes, motionMode, type CardFlash, type FlashTone } from "./motion";
+  import type { What } from "./gallery";
   import { NO_HUD_WINDOWS, parseHudWindows, type HudWindowsState } from "./huds";
   import PhonePairing from "./PhonePairing.svelte";
   import { restoredNotice, type RestoredNotice } from "./backup";
@@ -560,6 +561,21 @@
   let streamCard: StreamCardState | null = null;
   /** The app has the GALLERY: not yet in the builds for players (gallery.rs). */
   let galleryOffered = false;
+  /** Kept mounted: the GALLERY of the HUDS tab adds panels through it. */
+  let cockpitTab: CockpitTab | undefined;
+  /** The HUD just added from the GALLERY of the COCKPIT, for the HUDS tab to show. */
+  let hudToSee: string | null = null;
+  $: if (activeTab !== "huds") hudToSee = null;
+  /** A window with one tab only shows what is in it. */
+  const canSeeShared = (what: What): boolean => !detachedView || detachedView === (what === "hud" ? "huds" : "cockpit");
+  function seeSharedHud(id: string): void {
+    activeTab = "huds";
+    hudToSee = id;
+  }
+  function seeShared(what: What, id: string): void {
+    cockpitTab?.see(what, id);
+    activeTab = "cockpit";
+  }
   let socialStatus: SocialStatus | null = null;
   /** Where the player is, for the MAP cards. */
   let here: Here = NOWHERE;
@@ -3149,6 +3165,11 @@
       ondirty={(dirty) => (hudDirty = dirty)}
       cardData={hudsCardData}
       {streamCard}
+      see={hudToSee}
+      format={(value) => formatValue(value as Scalar | undefined)}
+      cockpit={galleryOffered ? (cockpitTab?.shelf ?? null) : null}
+      cansee={canSeeShared}
+      onsee={seeShared}
     />
   {:else if activeTab === "alerts"}
     <div id="alerts-panel" class="dashboard-tab-panel" role="tabpanel" aria-labelledby="alerts-tab" tabindex="0">
@@ -3192,6 +3213,7 @@
     tabindex="0"
   >
     <CockpitTab
+      bind:this={cockpitTab}
       active={cockpitShown}
       {clientId}
       externalRevision={externalRevisions.controls}
@@ -3202,6 +3224,9 @@
       format={(value) => formatValue(value as Scalar | undefined)}
       remote={isPhone}
       {galleryOffered}
+      hudsAvailable={hudWindows.available}
+      cansee={canSeeShared}
+      onseehud={seeSharedHud}
       {shipProfile}
       macro={runningMacro}
       cardData={cockpitCardData}

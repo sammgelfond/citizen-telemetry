@@ -7,13 +7,14 @@
   import GameBindPicker from "./GameBindPicker.svelte";
   import KeyCheck from "./KeyCheck.svelte";
   import GalleryView from "./GalleryView.svelte";
-  import { inPlaceOf } from "./gallery";
+  import { inPlaceOf, type PanelShelf, type What } from "./gallery";
   import GameActionPicker from "./GameActionPicker.svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
   import LookEditor from "./LookEditor.svelte";
   import InsertGallery from "./InsertGallery.svelte";
   import {
     asGalleryTemplate,
+    type GalleryTab,
     MAX_TEMPLATE_NAME,
     MAX_PACK_BYTES,
     MAX_USER_TEMPLATES,
@@ -140,6 +141,9 @@
     cardData = {},
     autoSwitch = true,
     galleryOffered = false,
+    hudsAvailable = false,
+    cansee = () => true,
+    onseehud = () => {},
     onautoswitch = () => {}
   }: {
     active: boolean;
@@ -163,6 +167,11 @@
     autoSwitch?: boolean;
     /** This app has the GALLERY. */
     galleryOffered?: boolean;
+    /** This app can open HUDs over the game. */
+    hudsAvailable?: boolean;
+    /** GALLERY: whether this window can show what was just added; a HUD is in another tab. */
+    cansee?: (what: What) => boolean;
+    onseehud?: (id: string) => void;
     onautoswitch?: (enabled: boolean) => void;
   } = $props();
 
@@ -561,30 +570,6 @@
     return templateFrom($state.snapshot(button) as CockpitButton, place, grid, name, newId("tpl", userTemplates.map((item) => item.id)));
   }
 
-  /** GALLERY: one widget of a shared panel in INSERT → MINE, without the panel. */
-  async function keepWidget(panel: CockpitPanel, button: CockpitButton, name: string): Promise<{ template: UserTemplate } | { error: string }> {
-    try {
-      await readTemplates();
-      if (userTemplates.length >= MAX_USER_TEMPLATES) return { error: TEMPLATES_FULL };
-      const template = templateOf(panel, button, name);
-      await writeTemplates([...userTemplates, template]);
-      return { template };
-    } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) };
-    }
-  }
-
-  /** Its UNDO; why it could not, or "". */
-  async function dropWidget(id: string): Promise<string> {
-    try {
-      await readTemplates();
-      await writeTemplates(userTemplates.filter((item) => item.id !== id));
-      return "";
-    } catch (error) {
-      return error instanceof Error ? error.message : String(error);
-    }
-  }
-
   /** SAVE AS TEMPLATE: a copy of the selected widget, as it looks now, in INSERT → MINE. */
   async function saveAsTemplate() {
     if (!selectedPanel || !selectedButton) return;
@@ -800,15 +785,23 @@
     );
   }
 
-  /** GALLERY: the panels players share, in place of the cockpit; it comes back on the page it left. */
-  let gallery = $state(false);
+  /** GALLERY: what players share, in place of the cockpit, which comes back on the page it left. What it opens on; null: closed. */
+  let gallery = $state<What | null>(null);
+  /** The open tab of INSERT. */
+  let insertTab = $state<GalleryTab | null>(null);
   let comeBack = $state<{ panelId: string; page: number } | null>(null);
 
-  function openGallery() {
+  function openGallery(what: What) {
     presetMenu = false;
     capturing = false;
     comeBack = place;
-    gallery = true;
+    gallery = what;
+  }
+
+  function closeGallery() {
+    gallery = null;
+    // It may have added or changed some.
+    if (editing) void loadTemplates();
   }
 
   /** In play it is saved at once; in the editor DONE saves it, with the other changes. */
@@ -857,10 +850,33 @@
     return saveProfile(info.profile, { ...copy(saved), panels: copy(saved).panels.filter((panel) => panel.id !== id) });
   }
 
-  function seeFromGallery(id: string) {
-    comeBack = { panelId: id, page: 0 };
-    if (editing) showPanel(id);
-    gallery = false;
+  /** The cockpit's panels for the GALLERY, wherever it is open. */
+  export const shelf: PanelShelf = {
+    get panels() {
+      return controls.panels;
+    },
+    get editing() {
+      return editing;
+    },
+    get busy() {
+      return saving;
+    },
+    add: addFromGallery,
+    replace: replaceFromGallery,
+    put: putPanel,
+    remove: removeFromGallery
+  };
+
+  /** SEE IT: the panel, or the widget in INSERT → MINE, which is only in the editor. */
+  export function see(what: What, id: string) {
+    if (what === "panel") {
+      comeBack = { panelId: id, page: 0 };
+      if (editing) showPanel(id);
+    } else if (what === "widget") {
+      [insertTab, galleryFolded] = ["mine", false];
+      if (!editing) startEditing();
+    }
+    closeGallery();
   }
 
   function showPanel(panelId: string) {
@@ -1431,7 +1447,7 @@
     {#if exported}
       <button class="button" onclick={showExportedFile} title="Open the folder of the file just exported">SHOW FILE</button>
     {/if}
-    {#if galleryOffered}<button class="button" onclick={openGallery} disabled={!loaded} title="Panels made by other players, and where to share yours">GALLERY</button>{/if}
+    {#if galleryOffered}<button class="button" onclick={() => openGallery("panel")} disabled={!loaded} title="Panels, HUDs and widgets made by other players, and where to share yours">GALLERY</button>{/if}
     <button class="button accent-button" onclick={startEditing} disabled={!loaded}>EDIT PANELS</button>
   {/if}
   {#if loaded && controls.panels.length > 0}
@@ -1444,19 +1460,22 @@
   aria-label="Cockpit control panels">
   {#if gallery && !remote}
   <GalleryView
-    panels={controls.panels}
-    {editing}
-    busy={saving}
+    first={gallery}
+    cockpit={shelf}
+    {hudsAvailable}
     here={cardData.here ?? NO_CARD_DATA.here}
     {format}
-    onadd={addFromGallery}
-    onreplace={replaceFromGallery}
-    onput={putPanel}
-    onremove={removeFromGallery}
-    onsee={seeFromGallery}
-    onkeep={keepWidget}
-    ondrop={dropWidget}
-    onclose={() => (gallery = false)}
+    {fields}
+    {enumLabels}
+    back={editing ? "MY PANELS" : "MY COCKPIT"}
+    {cansee}
+    onsee={(what, id) => {
+      if (what === "hud") {
+        closeGallery();
+        onseehud(id);
+      } else see(what, id);
+    }}
+    onclose={closeGallery}
   />
   {:else}
   {#if editing}
@@ -1505,8 +1524,8 @@
                   />
                 </label>
                 {#if galleryOffered}
-                  <button role="menuitem" onclick={openGallery}>
-                    <strong>PANEL GALLERY</strong>
+                  <button role="menuitem" onclick={() => openGallery("panel")}>
+                    <strong>GALLERY</strong>
                     <small>Panels made by other players, and where to share yours.</small>
                   </button>
                 {:else}
@@ -1581,6 +1600,8 @@
         onexport={exportTemplates}
         onimport={importTemplates}
         busy={savingTemplate}
+        bind:tab={insertTab}
+        ongallery={galleryOffered ? () => openGallery("widget") : null}
         onpick={(template) => insertTemplate(template)}
         ondrag={(template) => (dragged = template)}
       />

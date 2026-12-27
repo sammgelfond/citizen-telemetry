@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { cleanPanel } from "../../gallery/src/panel.mjs";
+import { insert } from "../../gallery/src/insert.mjs";
+import { cleaners, cleanPanel } from "../../gallery/src/panel.mjs";
 import { ours } from "../../gallery/src/ours.mjs";
-import { look, risksOf } from "../../gallery/src/robot.mjs";
-import { ANSWERS, changesOf, CHECKS, checkText, forGallery, inPlaceOf, KINDS, MARKS, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, newerPanels, newsText, parseAnswer, pressesOf, REASONS, REPORTS, RISK_TAGS, riskText, shownPanels, whenText } from "../src/gallery.ts";
+import { look, risksOf, widgetKind as robotsKind } from "../../gallery/src/robot.mjs";
+import { ANSWERS, changesOf, CHECKS, checkText, doesTag, forGallery, hudOfShape, inPlaceOf, KINDS, MARKS, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, newerPanels, newsText, parseAnswer, pressesOf, REASONS, REPORTS, RISK_TAGS, riskTag, riskText, shapeOfHud, shapeOfTemplate, shownPanels, showsOf, templateOfShape, inSentence, whatOf, whenShows, whenText, widgetKind } from "../src/gallery.ts";
 import { PANEL_VALUES } from "../src/hudSample.ts";
+import { HUD_PRESETS, hudFromPreset, hudIds, SHOW_ALWAYS } from "../src/huds.ts";
 import { PRESETS } from "../src/presets.ts";
 import { fromTemplate, gridOf, pageLayout, panelFromPreset } from "../src/cockpit.ts";
 import { MAX_TEMPLATE_NAME, parseUserTemplates, templateFrom, TEMPLATES } from "../src/templates.ts";
@@ -16,7 +18,7 @@ const DAY = 86_400_000;
 const line = (id, more = {}) => ({ id, title: id.toUpperCase(), by: "", kind: "HAULING", about: "", at: 0, added: 0, risks: [], ours: false, ...more });
 
 test("the lists and limits are the server's", () => {
-  assert.deepEqual([...KINDS], list("gallery", "KINDS"));
+  assert.deepEqual([[...KINDS.panel], [...KINDS.hud], [...KINDS.widget]], ["PANEL_KINDS", "HUD_KINDS", "WIDGET_KINDS"].map((name) => list("gallery", name)));
   assert.deepEqual(REPORTS.map((one) => one.id), list("gallery", "WHYS"));
   assert.deepEqual(Object.keys(REASONS), list("gallery", "REASONS"));
   assert.deepEqual([...MARKS], list("gallery", "MARKS"));
@@ -143,8 +145,8 @@ test("every ready-made panel can be shared as it is", () => {
 test("the robot's answer is read whatever is missing in it", () => {
   const seen = look({ panel: ours[0].panel, kind: "FLYING" });
   const answer = parseAnswer({ ...seen, id: "abc" });
-  assert.deepEqual(answer.checks.map((one) => one.state), Array(CHECKS.length).fill("ok"));
-  assert.deepEqual(seen.checks.map((one) => one.id).sort(), CHECKS.map((one) => one.id).sort());
+  assert.deepEqual(answer.checks.map((one) => one.state), Array(CHECKS.panel.length).fill("ok"));
+  assert.deepEqual(seen.checks.map((one) => one.id).sort(), CHECKS.panel.map((one) => one.id).sort());
   const poor = parseAnswer({ answer: "refused", checks: [{ id: "full", state: "bad", note: "One button" }, null, { id: "keys", state: "?" }] });
   assert.deepEqual(poor.checks.map(checkText), ["NOT CHECKED", "NOT CHECKED", "One button", "NOT CHECKED", "NOT CHECKED", "NOT CHECKED"]);
   for (const wrong of [null, {}, { answer: "yes" }]) assert.equal(parseAnswer(wrong), null);
@@ -173,4 +175,82 @@ test("the ready-made EJECT and SELF-DESTRUCT buttons are told, by their key or t
   assert.deepEqual(risks({ ...ready, label: "COFFEE" }), ["destruct"], "whatever its name");
   assert.deepEqual(risks({ ...ready, key: null, press: "tap", gameAction: "v_self_destruct" }), ["destruct"]);
   assert.deepEqual(risks({ ...ready, key: null, press: "tap", gameAction: "v_eject" }), ["eject"]);
+});
+
+// --- HUDs and widgets ---------------------------------------------------------------------------------------------------
+
+const make = (id) => fromTemplate(TEMPLATES.find((one) => one.id === id).widget, []);
+const hudOf = (id) => hudFromPreset(HUD_PRESETS.find((one) => one.id === id), make, new Set());
+
+test("a HUD goes to the gallery and comes back the same, hidden and placed nowhere", () => {
+  for (const preset of HUD_PRESETS.filter((one) => one.widgets.length)) {
+    const mine = { ...hudOf(preset.id), shown: true, x: 40, y: 80 };
+    const { panel, left } = forGallery(shapeOfHud(mine));
+    assert.equal(whatOf(panel), "hud");
+    assert.deepEqual(left, []);
+    assert.ok(!JSON.stringify(panel).includes('"shown"') && !("x" in panel.hud), "where it is on the screen stays here");
+    const taken = hudIds([mine]);
+    const back = hudOfShape(cleaners.hud(panel), taken);
+    assert.deepEqual([back.name, back.width, back.height, back.background, back.opacity, back.theme, back.show], [mine.name, mine.width, mine.height, mine.background, mine.opacity, mine.theme, mine.show ?? SHOW_ALWAYS]);
+    assert.deepEqual([back.shown, back.x, back.y], [false, null, null]);
+    assert.deepEqual(back.buttons.map((one) => [one.label, one.pos]), mine.buttons.map((one) => [one.label, one.pos]));
+    assert.equal(new Set([...hudIds([mine]), ...hudIds([back])]).size, 2 * hudIds([mine]).size, "identifiers of its own");
+    assert.match(look({ what: "hud", panel, kind: "FLYING" }, insert.map((one) => ({ ...one, insert: true }))).checks.find((one) => one.id === "new").note, /^ADD A HUD already has it/);
+  }
+});
+
+test("a template goes to the gallery and comes back the same", () => {
+  let count = 0;
+  for (const one of TEMPLATES.filter((one) => one.widget.decor !== "image" && (one.widget.type !== "display" || one.widget.state?.field))) {
+    const mine = templateFrom({ ...make(one.id), id: "b" }, { page: 0, x: 0, y: 0, w: 5, h: 3 }, { columns: 16, rows: 10 }, one.name, "tpl-1");
+    const { panel, left } = forGallery(shapeOfTemplate(mine));
+    assert.deepEqual([whatOf(panel), left], ["widget", []]);
+    const back = templateOfShape(cleaners.widget(panel), "tpl-2");
+    assert.deepEqual([back.name, back.size, back.id, back.widget.label], [mine.name, mine.size, "tpl-2", mine.widget.label]);
+    assert.ok(!("pos" in back.widget) && !("id" in back.widget));
+    assert.deepEqual(pressesOf({ buttons: [back.widget] }).map((press) => press.does), pressesOf({ buttons: [mine.widget] }).map((press) => press.does), one.id);
+    assert.equal(widgetKind(panel.buttons[0]), robotsKind(panel.buttons[0]), one.id);
+    count += 1;
+  }
+  assert.ok(count > 100);
+});
+
+test("a widget has the kind of its tab in INSERT", () => {
+  const tabs = { buttons: "BUTTONS", screens: "SCREENS", dashboard: "DASHBOARD", decor: "DECOR" };
+  for (const one of TEMPLATES.filter((one) => one.tab in tabs)) assert.equal(widgetKind(make(one.id)), tabs[one.tab], one.id);
+});
+
+test("what a HUD shows, and what a widget does, in words", () => {
+  assert.ok(showsOf(shapeOfHud(hudOf("flight"))).every((name, index, all) => name && all.indexOf(name) === index));
+  const does = (id) => doesTag({ buttons: [make(id)] });
+  assert.deepEqual([does("flight-ready"), does("hydrogen-bar"), does(TEMPLATES.find((one) => one.tab === "decor").id)], ["PRESSES 1 KEY", "ONLY SHOWS", "DECORATION"]);
+  assert.deepEqual([riskTag("eject", "panel"), riskTag("eject", "widget")], ["HAS EJECT", "EJECT"]);
+});
+
+test("when a HUD shows, in words, even before the game sends the value", () => {
+  const when = (field, equals, fields = []) => whenShows({ when: "value", field, equals }, fields, { GEAR_DOWN: "Deployed" });
+  assert.equal(when("vehicle.state.quantum_travel.state", "QUANTUM_TRAVEL_STATE_TRAVELING"), "during a jump");
+  assert.equal(when("vehicle.state.doors.lock_state", "DOOR_LOCK_STATE_LOCKED"), "when lock state is locked");
+  assert.equal(when("vehicle.state.flight.settings.ifcs_coupled.enabled", null), "when ifcs coupled is on");
+  assert.equal(when("a.gear", "GEAR_DOWN", [{ path: "a.gear", label: "Landing gear" }]), "when Landing gear is Deployed");
+  assert.deepEqual(["", "in a ship", "during a jump", "when gear is on"].map(inSentence), ["all the time", "when you are in a ship", "during a jump", "when gear is on"]);
+});
+
+test("every widget of INSERT has its made-up value in the pictures", () => {
+  for (const { id, widget } of TEMPLATES) for (const field of [widget.state?.field, widget.tile?.detail]) if (field?.includes(".")) assert.ok(field in PANEL_VALUES, `${id} ${field}`);
+});
+
+test("a template with the player's picture loses it: it is not shared like that", () => {
+  const widget = { ...make("flight-ready"), look: { idle: { background: { color: null, opacity: null, pattern: null, image: `${"0".repeat(32)}.png` }, border: null, text: null }, active: null } };
+  assert.deepEqual(forGallery(shapeOfTemplate({ id: "tpl-1", name: "MINE", size: { w: 2, h: 1 }, widget })).left, ["1 picture"]);
+});
+
+test("the robot's answer has the words of what was sent", () => {
+  for (const what of ["hud", "widget"]) {
+    const panel = what === "hud" ? shapeOfHud({ ...hudOf("flight"), background: "solid" }) : shapeOfTemplate({ id: "t", name: "MINE", size: { w: 2, h: 1 }, widget: make("flight-ready") });
+    const seen = look({ what, panel: forGallery(panel).panel, kind: "FLYING" });
+    const answer = parseAnswer({ ...seen, id: "abc" }, what);
+    assert.deepEqual([answer.answer, answer.checks.map((one) => one.id)], ["online", CHECKS[what].map((one) => one.id)]);
+    assert.ok(answer.checks.every((one) => one.state === "ok"));
+  }
 });

@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount, setContext } from "svelte";
+  import { onMount, setContext, untrack } from "svelte";
   import { CARD_DATA, type CardData } from "./cards";
   import { captureKey, fromTemplate, gridOf, isModifierCode, keyText, pageLayout, type CockpitPanel } from "./cockpit";
   import {
@@ -32,6 +32,8 @@
   import HudFace from "./HudFace.svelte";
   import HudEditor from "./HudEditor.svelte";
   import HudPicture from "./HudPicture.svelte";
+  import type { PanelShelf, What } from "./gallery";
+  import GalleryView from "./GalleryView.svelte";
   import StreamCardPanel from "./StreamCardPanel.svelte";
   import type { StreamCardState } from "./streamCard";
   import { TEMPLATES } from "./templates";
@@ -50,7 +52,12 @@
     enumLabels,
     ondirty = () => {},
     cardData,
-    streamCard
+    streamCard,
+    see = null,
+    format,
+    cockpit = null,
+    cansee = () => true,
+    onsee = () => {}
   }: {
     hudWindows: HudWindowsState;
     values: Record<string, unknown>;
@@ -67,6 +74,14 @@
     cardData: CardData;
     /** The card for OBS; null until the app says. */
     streamCard: StreamCardState | null;
+    /** The HUD to show at first: just added from the GALLERY. */
+    see?: string | null;
+    format: (value: unknown) => string;
+    /** The cockpit's panels for the GALLERY; null: this app does not have it. */
+    cockpit?: PanelShelf | null;
+    /** GALLERY: whether this window can show what was just added, and does it for what is in another tab. */
+    cansee?: (what: What) => boolean;
+    onsee?: (what: What, id: string) => void;
   } = $props();
 
   // Every card in this tab (previews and the editor) reads it through CardFace.
@@ -93,7 +108,9 @@
   let editing = $state.raw<Hud | null>(reopen);
   reopen = null;
   /** The HUD picked, in the list and on the screen's picture. */
-  let pickedId = $state<string | null>(null);
+  let pickedId = $state<string | null>(untrack(() => see));
+  /** The GALLERY, in place of the tab. */
+  let gallery = $state(false);
   let screens = $state.raw<Screen[]>(parseScreens(null));
   /** The screen the player asked to see; null: the one with the HUD picked, or with the first one shown. */
   let screenAsked = $state<number | null>(null);
@@ -211,6 +228,20 @@
   function pick(id: string) {
     pickedId = id;
     screenAsked = null;
+  }
+
+  function openGallery() {
+    // As for the editor: the windows let the mouse through again.
+    if (hudWindows.moving) move(false);
+    message = "";
+    gallery = true;
+  }
+
+  function closeGallery() {
+    gallery = false;
+    void run(async () => {
+      huds = parseHuds(await call("/api/huds"));
+    });
   }
 
   function duplicate(hud: Hud) {
@@ -417,6 +448,25 @@
 {/snippet}
 
 <div id="huds-panel" class="huds" role="tabpanel" aria-labelledby="huds-tab" tabindex="0">
+  {#if gallery && cockpit}
+  <GalleryView
+    first="hud"
+    {cockpit}
+    hudsAvailable={hudWindows.available}
+    here={cardData.here}
+    {format}
+    {fields}
+    {enumLabels}
+    back="MY HUDS"
+    {cansee}
+    onsee={(what, id) => {
+      closeGallery();
+      if (what === "hud") pick(id);
+      else onsee(what, id);
+    }}
+    onclose={closeGallery}
+  />
+  {:else}
   <header class="huds-heading">
     <div>
       <p>SMALL WINDOWS OVER THE GAME · THE MOUSE GOES THROUGH</p>
@@ -478,7 +528,7 @@
         {/if}
         <small>{hudWindows.moving ? "follows when you are done moving" : "click a HUD to pick it"}</small>
       </header>
-      <div class="scene stage" class:all-off={hudWindows.off} style={`aspect-ratio:${screen.width} / ${screen.height};max-width:calc(560px * ${screen.width / screen.height})`} bind:clientWidth={stageWidth}>
+      <div class="scene hud-scene stage" class:all-off={hudWindows.off} style={`aspect-ratio:${screen.width} / ${screen.height};max-width:calc(560px * ${screen.width / screen.height})`} bind:clientWidth={stageWidth}>
         {#each onStage as hud (hud.id)}
           {@const spot = spots.get(hud.id)}
           {#if spot && stageWidth}
@@ -568,6 +618,7 @@
       <button class="button" disabled={busy || full} onclick={() => addPreset(EMPTY)}>EMPTY</button>
       <button class="button" disabled={busy || full} aria-expanded={picking} onclick={() => void startPicking()}>FROM A COCKPIT PAGE…</button>
       <button class="button" disabled={busy || full} onclick={() => fileInput?.click()}>IMPORT FILE…</button>
+      {#if cockpit}<button class="button accent-button" disabled={busy} title="HUDs made by other players, and where to share yours" onclick={openGallery}>GALLERY · MADE BY PLAYERS</button>{/if}
       <input bind:this={fileInput} type="file" accept=".json,application/json" hidden onchange={importFile} />
     </div>
 
@@ -604,7 +655,7 @@
     <ul class="gallery">
       {#each READY as preset (preset.id)}
         <li class="card">
-          <div class="scene"><HudPicture {preset} here={cardData.here} /></div>
+          <div class="scene hud-scene"><HudPicture {preset} here={cardData.here} /></div>
           <div class="about">
             <strong>{presetLabel(preset)}</strong>
             <button class="button add" aria-label={`Add the ${preset.name}`} disabled={busy || full} onclick={() => addPreset(preset)}>+ ADD</button>
@@ -617,6 +668,7 @@
   </section>
 
   {#if streamCard}<StreamCardPanel state={streamCard} {values} data={cardData} />{/if}
+  {/if}
   {/if}
 </div>
 
@@ -731,19 +783,6 @@
   }
 
   /* A stand-in for the game behind, the same in every theme: the HUDs read as they will in play. */
-  .scene {
-    background:
-      radial-gradient(1px 1px at 12% 22%, #fff9, transparent),
-      radial-gradient(1px 1px at 31% 9%, #fffb, transparent),
-      radial-gradient(1.5px 1.5px at 47% 31%, #fffa, transparent),
-      radial-gradient(1px 1px at 63% 14%, #fff8, transparent),
-      radial-gradient(1px 1px at 78% 27%, #fffb, transparent),
-      radial-gradient(1px 1px at 90% 11%, #fff9, transparent),
-      radial-gradient(1px 1px at 22% 44%, #fff7, transparent),
-      radial-gradient(120% 95% at 74% 128%, #a5764c 0, #7d5538 34%, #3d2c25 47%, #33506b55 50%, transparent 58%),
-      linear-gradient(#070b12, #101a27 70%, #1a2633);
-  }
-
   .stage {
     position: relative;
     width: 100%;

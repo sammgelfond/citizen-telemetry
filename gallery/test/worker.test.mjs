@@ -193,7 +193,7 @@ test("reports: told at the first, hidden at the third, back with the owner's ans
   const path = link("is reported");
   assert.ok((await ask(path)).data.includes("KEEP"));
   await report("198.51.100.2", "honest");
-  assert.match((await ask(path)).data, /do not do what they say, 1 time</, "the page has them all");
+  assert.match((await ask(path)).data, /does not do what it says, 1 time</, "the page has them all");
   await report("198.51.100.3");
   assert.equal(HIDING, 3);
   await gallery.ring();
@@ -311,7 +311,7 @@ test("a panel that waits can be deleted from its own page", async (t) => {
   const path = link("waits for your answer");
   assert.ok((await ask(path)).data.includes("DELETE FOR GOOD"));
   const said = await click(path, "delete");
-  assert.ok(said.status === 200 && said.data.includes("Panel deleted"));
+  assert.ok(said.status === 200 && said.data.includes("<h1>Deleted"));
   assert.equal((await ask(path)).status, 404);
   assert.equal(gallery.base.prepare("SELECT * FROM panels").all().length, 0);
 });
@@ -358,7 +358,7 @@ test("its maker is told why a panel is not accepted", async (t) => {
   assert.equal((await mine(ask, data)).status, "waiting");
   await click(path, "no:honest");
   assert.deepEqual(await mine(ask, data), { id: data.id, status: "refused", kind: "HAULING", about: "Up and down.", by: "Marlow", reason: "honest" });
-  assert.ok((await ask(path)).data.includes("What you told its maker") && (await ask(stop)).data.includes("A button does not do what it says"));
+  assert.ok((await ask(path)).data.includes("What you told its maker") && (await ask(stop)).data.includes("It does not do what it says"));
   await click(path, "no:broken");
   assert.equal((await mine(ask, data)).reason, "broken", "another reason");
   await click(stop, `add:${data.id}`);
@@ -532,4 +532,72 @@ test("the owner's language: English first, French when they choose it, on Discor
   page = (await ask(path)).data;
   assert.ok(page.includes("ACCEPT<") && page.includes("ejects the pilot"), "what was said before is in both");
   assert.equal((await click(path, "lang:xx")).status, 400);
+});
+
+/** A widget and a HUD like no other. */
+const widget = (label = "WHEELS") => {
+  made += 1;
+  const { pos, ...button } = copy(CARGO.panel.buttons.find((one) => one.label === "LANDING GEAR"));
+  return { what: "widget", panel: { title: `WIDGET ${made}`, size: { w: 2, h: 1 }, buttons: [{ ...button, label: `${label} ${made}` }] }, about: "", by: "Marlow" };
+};
+const hud = () => {
+  made += 1;
+  const button = { ...copy(CARGO.panel.buttons.find((one) => one.type === "card")), label: `FUEL ${made}`, pos: { page: 0, x: 0, y: 0, w: 48, h: 27 } };
+  return { what: "hud", panel: { title: `HUD ${made}`, grid: "48x27", theme: "clear", buttons: [button], hud: { width: 400, height: 200, background: "glass", opacity: 90, show: { when: "ship" } } }, kind: "FLYING", about: "", by: "" };
+};
+
+test("HUDs and widgets: in the same gallery, each with what it is", async (t) => {
+  const { ask, gallery } = setUp(t);
+  const [a, b, c] = [await ask("/v1/panels", hud()), await ask("/v1/panels", widget()), await ask("/v1/panels", panel())];
+  assert.deepEqual([a, b, c].map((one) => one.data.answer), ["online", "online", "online"], JSON.stringify([a.data, b.data]));
+  const list = (await ask("/v1/panels")).data.panels;
+  const what = (said) => list.find((one) => one.id === said.data.id);
+  assert.deepEqual([a, b, c].map((one) => [what(one).what, what(one).kind]), [["hud", "FLYING"], ["widget", "SWITCHES"], ["panel", "HAULING"]]);
+  assert.ok(list.filter((one) => one.ours).every((one) => one.what === "panel"));
+  const drawings = (await ask(`/v1/drawings?ids=${a.data.id},${b.data.id}`)).data.panels;
+  assert.deepEqual([drawings[a.data.id].hud.width, drawings[b.data.id].size.w], [400, 2]);
+  assert.equal((await ask("/v1/panels", { ...hud(), what: "macro" })).status, 400);
+  assert.equal((await ask("/v1/panels", { ...hud(), what: "panel" })).data.answer, "refused", "it must be what it says");
+  await ask("/v1/take-back", { id: b.data.id, key: b.data.key });
+  assert.deepEqual(gallery.base.prepare("SELECT what FROM whats").all().map((one) => one.what), ["hud"], "nothing is left of it");
+});
+
+test("a new version stays what it was", async (t) => {
+  const { ask } = setUp(t);
+  const { data } = await ask("/v1/panels", hud());
+  const update = async (sent) => (await ask("/v1/update", { ...sent, id: data.id, key: data.key })).data.answer;
+  assert.equal(await update(hud()), "online");
+  assert.equal(await update(widget()), "refused");
+  assert.equal(await update(panel()), "refused");
+  const now = (await ask("/v1/panels")).data.panels.find((one) => one.id === data.id);
+  assert.deepEqual([now.what, now.version], ["hud", 1]);
+});
+
+test("many widgets do not keep a panel out", async (t) => {
+  const { ask } = setUp(t);
+  const answers = [];
+  for (let i = 0; i <= DAILY_EACH; i += 1) answers.push(await ask("/v1/panels", widget()));
+  assert.deepEqual(answers.map((one) => one.data.answer ?? one.status), ["online", "online", "online", "waiting", "waiting", "waiting", 429]);
+  assert.equal((await ask("/v1/panels", panel())).data.answer, "online");
+});
+
+test("the owner answers for a HUD or a widget as for a panel", async (t) => {
+  const { ask, titles, link, click, calls, gallery, greeted } = setUp(t);
+  const stop = await greeted();
+  const sent = widget();
+  Object.assign(sent.panel.buttons[0], { label: "LIGHTS", key: { code: "KeyY", alt: true, rightAlt: true } });
+  assert.equal((await ask("/v1/panels", sent)).data.answer, "waiting");
+  await gallery.ring();
+  assert.match(calls.at(-1).body.content, /A widget waits for your answer/);
+  const path = link("waits for your answer");
+  const page = (await ask(path)).data;
+  assert.ok(page.includes(">Widget</p>") && page.includes("ejects the pilot") && page.includes("<svg"));
+  assert.ok((await ask(stop)).data.includes("Widget"));
+  await click(path, "yes");
+  assert.ok((await titles()).includes(sent.panel.title));
+  const { data } = await ask("/v1/panels", hud());
+  await ask("/v1/report", { id: data.id, why: "broken" });
+  await gallery.ring();
+  assert.match(calls.at(-1).body.content, /A HUD is reported/);
+  assert.ok((await ask(link("is reported"))).data.includes("It presses nothing."));
 });

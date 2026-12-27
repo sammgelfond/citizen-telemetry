@@ -109,8 +109,9 @@ The Python app stays the one players get until the Rust one does everything it d
       Released 2026-12-27; to see in the real game.
 - [ ] 26. The PANEL GALLERY, after 2.7.0 (the user's choice, 2026-12-27): kept out of the builds for players (`OFFERED` in `gallery.rs`).
       Done: `gallery/`, `gallery.rs`, `GalleryView.svelte`, one widget kept as a template. Its server is online since 2026-12-27, tried from the
-      app with a made-up game; the owner is told on Discord and answers on two private pages of the server. Left: a try with the real
-      game, the HUDs in it (a mockup waits for the user's opinion), its texts for players, then `OFFERED`.
+      app with a made-up game; the owner is told on Discord and answers on two private pages of the server. HUDs and widgets in it too (coded
+      2026-12-27, from two approved mockups; the server online does not know them yet). Left: the owner's page redone, cleaner, for
+      the three sorts (mockup first), a try with the real game, its texts for players, then `OFFERED`.
 
 ## The interface of 2.1.0
 
