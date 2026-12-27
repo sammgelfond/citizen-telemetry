@@ -604,7 +604,9 @@
             </button>
           {/if}
         {:else}
-          {#if huds.some((hud) => hud.shown) || full || !starters.length}
+          {#if seen}
+            <!-- The title being looked at has the screen to itself. -->
+          {:else if huds.some((hud) => hud.shown) || full || !starters.length}
             <p>{huds.some((hud) => hud.shown) ? "No HUD here right now." : "Every HUD is hidden: switch one on in the list."}</p>
           {:else}
             <div class="starters">

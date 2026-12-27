@@ -111,7 +111,8 @@ The Python app stays the one players get until the Rust one does everything it d
       Discord and CLOUD SAVE. The gallery, the account and a save tried by the user with the real server, the real Discord and the real game.
 - [ ] 27. 2.9.0: TITLES (place reached, ship entered), the THEME MAKER, THEMES in the gallery, THE TOUR (after WELCOME, and in SETTINGS → HELP). Written 2026-12-27, from approved mockups, tried with
       made-up values. To see in the real game: when exactly the game names a place and a ship, and the sounds. The gallery's server is
-      online with the themes since 2026-12-27. Before the release: README, CHANGELOG, the WHAT'S NEW recap, ROADMAP, the site (its privacy pages name what is shared).
+      online with the themes since 2026-12-27. Prepared 2026-12-27: version, README, CHANGELOG,
+      the WHAT'S NEW recap, ROADMAP, pictures, the site and its privacy pages; the update from 2.8.0 tried. Left: push and publish, at the user's word.
 
 ## The interface of 2.1.0
 

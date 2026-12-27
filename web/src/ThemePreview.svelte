@@ -12,6 +12,7 @@
   import PowerPanel from "./PowerPanel.svelte";
   import SessionPanel from "./SessionPanel.svelte";
   import ShipShieldsPanel from "./ShipShieldsPanel.svelte";
+  import { fitBar } from "./topBar";
   import { formatValue } from "./valueText";
   import GearDiagram from "./visuals/GearDiagram.svelte";
   import VitalsPanel from "./VitalsPanel.svelte";
@@ -33,7 +34,7 @@
   const now = Date.now();
   const session = { started: new Date(now - 6_120_000).toISOString(), ended: new Date(now).toISOString(), quantum: 6, missions: 3, gain: 48_500 };
   const FILLING = new Set(["flight", "fuel", "power", "vitals", "environment", "systems"]);
-  const TABS = ["DASHBOARD", "ALERTS & SOUNDS", "COCKPIT", "HUDS", "LOGBOOK", "TRADE", "SOCIAL"];
+  const TABS = ["DASHBOARD", "ALERTS & SOUNDS", "COCKPIT", "HUDS", "GALLERY", "LOGBOOK", "TRADE", "SOCIAL"];
 
   onMount(() => {
     const listen = (event: MessageEvent) => {
@@ -50,7 +51,7 @@
 </script>
 
 <main class="app-shell bar-shell" inert>
-  <header class="top-bar">
+  <header class="top-bar" use:fitBar>
     <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
       <path d="M18 2 32 10v16L18 34 4 26V10Z" />
       <path d="m18 7 7 12-7 10-7-10Z" />

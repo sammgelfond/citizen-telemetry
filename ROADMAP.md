@@ -13,8 +13,8 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.8.0<br/><br/>THE GALLERY<br/>Optional Discord account<br/>CLOUD SAVE"]
-    NEXT["🎯 <b>NEXT</b><br/>2.9.0<br/><br/>Fixes from your reports"]
+    NOW["🧪 <b>NOW</b><br/>2.9.0<br/><br/>TITLES<br/>THEME MAKER<br/>Themes in the GALLERY"]
+    NEXT["🎯 <b>NEXT</b><br/>2.10.0<br/><br/>Fixes from your reports"]
     LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>HUDs in OBS, RGB lights"]
 
     NOW --> NEXT --> LATER
@@ -34,10 +34,13 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.8.0
+## 🧪 Now: 2.9.0
 
-A gallery of panels, HUDs and widgets made by players, and your settings on any PC ([what changed](CHANGELOG.md)). Your reports count most on these parts:
+Titles over the game, themes of your own, and a tour of the app ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
+- [ ] **TITLES**: the name at the right moment when you reach a place or get into a ship, never twice, and the sounds.
+- [ ] **THEME MAKER**: a theme of yours on the PC, the HUDs and the phone, and **THEMES** in the GALLERY.
+- [ ] **THE TOUR**: is something unclear, or missing?
 - [ ] **THE GALLERY**: panels, HUDs and widgets of other players in your own game (your keys may differ), sharing yours, and NEW VERSION.
 - [ ] **CLOUD SAVE** and the account with Discord, above all on a second PC.
 - [ ] **LANDING CALLS**: the heights at the right moment, the three warnings, and quiet when you do not land.
@@ -72,9 +75,9 @@ A gallery of panels, HUDs and widgets made by players, and your settings on any 
 - [ ] **LOGBOOK** with your own past sessions: restarts joined, the blueprints you received and those still to get, aUEC won or spent, and the summary when you quit the game.
 - [ ] **Cockpit buttons on a double-tap bind**, and **ground vehicles** such as the Ursa.
 
-## 🎯 Next: 2.9.0
+## 🎯 Next: 2.10.0
 
-- [ ] Fix what the 2.8 testing turns up.
+- [ ] Fix what the 2.9 testing turns up.
 
 ## 💡 Later
 

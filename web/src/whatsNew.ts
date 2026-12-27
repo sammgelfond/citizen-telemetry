@@ -10,6 +10,17 @@ export type Recap = {
 /** The newest first. Each X.Y.0 gets one before its release, and so does a fix version with something to show. */
 export const RECAPS: readonly Recap[] = [
   {
+    version: "2.9.0",
+    items: [
+      { name: "TITLES", text: "The name of the place you reach, or of the ship you get into, a few seconds over the game, with a sound if you like. Turn it on in HUDS." },
+      { name: "MAKE YOUR OWN THEME", text: "SETTINGS → APPEARANCE → + MAKE YOURS. Pick six colours, see them live on a dashboard, and FIX IT mends what could not be read." },
+      { name: "THEMES IN THE GALLERY", text: "Those of other players, and 8 of ours. TRY IT wears one at once: keep it, or put yours back." },
+      { name: "THE GALLERY HAS ITS TAB", text: "At the top, between HUDS and LOGBOOK: panels, HUDs, widgets and themes in one place." },
+      { name: "A TOUR OF THE APP", text: "What each tab is for, shown in the app itself. SETTINGS → HELP → TAKE THE TOUR." },
+      { name: "SETTINGS STAYS IN SIGHT", text: "In a small window, the bar at the top shortens itself instead of pushing its last button out." }
+    ]
+  },
+  {
     version: "2.8.0",
     items: [
       { name: "THE GALLERY", text: "Cockpit panels, HUDs and widgets made by players, and 28 of ours to begin with. COCKPIT → GALLERY: see what each button presses, then add it in one click." },

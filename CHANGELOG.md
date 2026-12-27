@@ -3,6 +3,21 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## 2.9.0 (2026-12-27)
+
+- **TITLES: the name of the place you reach, or of the ship you get into**, a few seconds over the game, like the opening of a film
+  scene. Four styles, six sounds or your own file, and what is low in the ship you just boarded. In the **HUDS** tab, off until you
+  turn it on; the game must be in Borderless mode.
+- **THEME MAKER: a theme of your own for the whole app**, in **⚙ SETTINGS → APPEARANCE → + MAKE YOURS**. Pick six colours and the app
+  works out the others, or set all thirteen; choose the letters, the corners and the background, and see it live on a dashboard. It
+  says what could not be read, and **FIX IT** mends it. The HUDs and the phone follow.
+- **THEMES in the GALLERY**: those of other players, and 8 of ours. **TRY IT** wears one at once, then keep it or put yours back.
+- **GALLERY has its own tab**, between HUDS and LOGBOOK.
+- **A tour of the app**: what each tab is for, in the app itself. New players are offered it after the welcome screen; it is also in
+  **⚙ SETTINGS → HELP → TAKE THE TOUR**.
+- Fixed: the **⚙ SETTINGS** button left a small window, above all with a phone connected, HUDs open or a recording. The bar now
+  shortens itself when it lacks room.
+
 ## 2.8.0 (2026-12-27)
 
 - **THE GALLERY: cockpit panels, HUDs and widgets made by other players**, in the app: **COCKPIT → GALLERY**, **HUDS → ADD A HUD** or

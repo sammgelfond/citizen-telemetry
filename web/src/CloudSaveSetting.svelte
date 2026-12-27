@@ -171,16 +171,16 @@
       <li class="yes">Your cockpit panels and your templates</li>
       <li class="yes">Your HUDs</li>
       <li class="yes">Your dashboards</li>
-      <li class="yes">Your alerts, the theme and your other choices</li>
+      <li class="yes">Your alerts with their sound files, your themes and your other choices</li>
     </ul>
     <ul>
-      <li>Your pictures and your voice lines, never</li>
+      <li>Your pictures, your voice lines and the sound file of your TITLES, never</li>
       <li>Your passphrase, paired phones, Stream Deck key</li>
       <li>Your player name and your party</li>
       <li class:yes={connected && account.logbook}>Your LOGBOOK{connected && account.logbook ? "" : ", unless you turn it on"}</li>
     </ul>
   </div>
-  <p class="note">Pictures and voice lines stay on this PC: BACK UP, in HELP, puts them in a file of yours.</p>
+  <p class="note">Pictures, voice lines and that sound stay on this PC: BACK UP, in HELP, puts them in a file of yours.</p>
   <a class="button again" href={PRIVACY} target="_blank" rel="noreferrer">PRIVACY</a>
 </div>
 

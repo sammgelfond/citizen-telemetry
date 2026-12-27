@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { fitBar } from "./topBar";
   import OwnerOne from "./OwnerOne.svelte";
   import OwnerThumb from "./OwnerThumb.svelte";
   import { ago, isOut, moment, nextOf, OWNER_TEXTS, today, waits, type OwnerData, type OwnerItem, type OwnerTexts, type OwnerWhole } from "./ownerTexts";
@@ -167,7 +168,7 @@
 {/snippet}
 
 <div class="owner-page">
-  <header class="top-bar">
+  <header class="top-bar" use:fitBar>
     <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true"><path d="M18 2 32 10v16L18 34 4 26V10Z" /><path d="m18 7 7 12-7 10-7-10Z" /><path d="M18 7v22M11 19h14" /></svg>
     <h1 class="name"><small>GALLERY</small>{t.title}</h1>
     <nav class="top-tabs">

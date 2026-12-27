@@ -295,9 +295,9 @@ class Page:
         return result["result"].get("value")
 
     async def click(self, text: str) -> None:
-        """A click on the button with this text or this name; on every box to tick, with TICK."""
-        if text == TICK:
-            await self.run("document.querySelectorAll('main input[type=checkbox]:not(:checked)').forEach(box=>box.click())")
+        """A click on the button with this text or this name; on every HUD's switch, with TICK, or the one of TITLES."""
+        if text in (TICK, TITLES):
+            await self.run(f"document.querySelectorAll('main {'.titles header' if text == TITLES else ':not(.titles *)'} > input[type=checkbox]:not(:checked)').forEach(box=>box.click())")
             return await asyncio.sleep(2)
         place = await self.run(
             f"(()=>{{const t={json.dumps(text)},all=[...document.querySelectorAll('button')].filter(b=>b.offsetParent);"
@@ -312,7 +312,7 @@ class Page:
         await asyncio.sleep(1)
 
 
-TICK = "(tick every box)"
+TICK, TITLES = "(tick every box)", "(turn TITLES on)"
 
 # name: (tab, height, buttons pressed, the part kept: a CSS selector, or None for the whole page)
 PICTURES = {
@@ -322,12 +322,15 @@ PICTURES = {
     "cockpit-sequence": ("cockpit", 1000, ["EDIT PANELS", "Move TAKEOFF"], None),
     "sound-alerts": ("alerts", 900, [], None),
     "sound-alert-rule": ("alerts", 900, ["Edit Gear down"], ".editor"),
+    # Before "huds", whose HUDs would be under the title.
+    "titles": ("huds", 740, [TITLES, "▶ PLACE"], None),
     "huds": ("huds", 1290, ["Add the COMBAT HUD", "Add the LANDING HUD", "Add the MISSION HUD", TICK], None),
     "logbook": ("logbook", 1100, ["Marauder · Gladiator"], None),
     "logbook-stats": ("logbook", 900, ["STATS"], None),
     # With `node gallery/local.mjs` and CT_GALLERY_API: only what is ours, never what players shared.
     "gallery": ("cockpit", 900, ["GALLERY"], None),
     "gallery-huds": ("huds", 900, ["GALLERY · MADE BY PLAYERS"], None),
+    "theme-maker": ("dashboard", 900, ["Settings", "APPEARANCE", "+ MAKE YOURS"], None),
     # The last one: the style chosen stays.
     "dashboard-bridge": ("dashboard", 900, ["STYLE", "BRIDGE"], None),
 }
