@@ -114,7 +114,7 @@ const RISKS: { id: RiskId; name: string; key: (key: BoundKey) => boolean; action
   { id: "destruct", name: "SELF-DESTRUCT", key: (key) => key.code === "Backspace", action: /self_?destruct/i }
 ];
 export const RISK_TAGS: Record<RiskId, string> = { eject: "HAS EJECT", destruct: "HAS SELF-DESTRUCT" };
-export const RISK_TITLES: Record<RiskId, string> = { eject: "This panel can eject you", destruct: "This panel can destroy your ship" };
+export const RISK_TITLES: Record<RiskId, string> = { eject: "can eject you", destruct: "can destroy your ship" };
 
 export type Press = { name: string; does: string; risk: RiskId | null; covered: boolean };
 
@@ -127,7 +127,7 @@ const doesText = (key: BoundKey | null, action: string | null | undefined) =>
   [action ? `GAME: ${gameActionLabel(action)}` : "", key ? keyText(key) : ""].filter(Boolean).join(" · ");
 
 /** Everything a panel can press; what costs a ship or a life comes first. */
-export function pressesOf(panel: CockpitPanel): Press[] {
+export function pressesOf(panel: Pick<CockpitPanel, "buttons">): Press[] {
   const all = panel.buttons.flatMap((button) => {
     const steps = button.press === "sequence" ? button.steps.map((step, index) => pressOf(button, `${button.label} · ${index + 1}`, step.key, null, doesText(step.key, null))) : [];
     const own = button.press !== "sequence" && (button.key || button.gameAction)

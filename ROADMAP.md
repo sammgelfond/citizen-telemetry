@@ -13,9 +13,9 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.7.0<br/><br/>PANEL GALLERY<br/>LANDING CALLS<br/>TRADE, there and back<br/>BACKUP"]
+    NOW["🧪 <b>NOW</b><br/>2.7.0<br/><br/>LANDING CALLS<br/>TRADE, there and back<br/>BACKUP"]
     NEXT["🎯 <b>NEXT</b><br/>2.8.0<br/><br/>Fixes from your reports"]
-    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>HUDs in OBS, RGB lights"]
+    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>HUDs in OBS, RGB lights<br/>Panel gallery"]
 
     NOW --> NEXT --> LATER
 
@@ -36,9 +36,8 @@ flowchart LR
 
 ## 🧪 Now: 2.7.0
 
-Panels made by other players, your height read aloud at landing, trade there and back, and a backup of your settings ([what changed](CHANGELOG.md)). Your reports count most on these parts:
+Your height read aloud at landing, trade there and back, and a backup of your settings ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
-- [ ] **PANEL GALLERY**, in COCKPIT: adding a panel, sharing yours, and what the robot answers. Your panels are welcome: it opens with ours.
 - [ ] **LANDING CALLS**: the heights at the right moment, the three warnings, and quiet when you do not land.
 - [ ] **ROUND TRIP**, in TRADE → ROUTES: the load there and the load back, against what the shops really take.
 - [ ] **BACKUP** and RESTORE with your own settings, above all on another PC.
@@ -83,6 +82,7 @@ Panels made by other players, your height read aloud at landing, trade there and
 | **Flight charts** | Curves of a recorded flight (speed, fuel, quantum jumps), read from RECORD TELEMETRY files. |
 | **Mission ending alert** | A sound when the time left on the mission you track runs out. |
 | **HUDs in OBS** | A source to show any of your HUDs in your streams. |
+| **Panel gallery** | Share cockpit panels with other players, and add theirs, from the app. |
 | **RGB lights** | Lighting (iCUE, VIRPIL…) that reacts to your alert rules. |
 
 ## 🚫 Not planned

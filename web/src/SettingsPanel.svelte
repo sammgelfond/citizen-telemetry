@@ -32,6 +32,7 @@
     telemetrySchema,
     streamDeck,
     updateBlocked,
+    galleryOffered,
     updateInstalling,
     updateError,
     onupdates,
@@ -56,6 +57,8 @@
     onfeedback,
     onclose
   }: {
+    /** This app has the GALLERY. */
+    galleryOffered: boolean;
     /** Opens on this category instead of the last one shown (HELP while recording telemetry). */
     startSection?: SettingsSectionId | null;
     /** The address, CONNECT and DISCONNECT. */
@@ -825,7 +828,7 @@
             <button class="button" onclick={onwelcome}>SHOW WELCOME SCREEN</button>
           </div>
 
-          <BackupSetting blocked={updateBlocked} />
+          <BackupSetting blocked={updateBlocked} {galleryOffered} />
 
           <div class="setting">
             <div class="setting-text">

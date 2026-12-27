@@ -3,7 +3,7 @@
   import { backupDate, backupHolds } from "./backup";
 
   /** SETTINGS → HELP: BACK UP everything in one file, and RESTORE one. */
-  let { blocked }: { /** Unsaved edits on screen: the restart waits for them. */ blocked: boolean } = $props();
+  let { blocked, galleryOffered }: { /** Unsaved edits on screen: the restart waits for them. */ blocked: boolean; galleryOffered: boolean } = $props();
 
   type Chosen = { created: unknown; app: unknown; holds: unknown };
 
@@ -80,7 +80,7 @@
 <div class="setting">
   <div class="setting-text">
     <span class="setting-name">Backup</span>
-    <span class="setting-hint">Everything you set up, in one file: cockpit, dashboards, HUDs, alerts, voices, pictures, LOGBOOK and choices. Keep it on a USB key or in your cloud, and restore it here or on another PC. The passphrase, paired phones, the Stream Deck's key and your party are never in it. It does hold what makes the panels you shared yours: do not give the file to anyone.</span>
+    <span class="setting-hint">Everything you set up, in one file: cockpit, dashboards, HUDs, alerts, voices, pictures, LOGBOOK and choices. Keep it on a USB key or in your cloud, and restore it here or on another PC. The passphrase, paired phones, the Stream Deck's key and your party are never in it.{#if galleryOffered}{" "}It does hold what makes the panels you shared yours: do not give the file to anyone.{/if}</span>
     {#if message}<span class="message" class:error={tone === "error"} role="status">{message}</span>{/if}
   </div>
   <div class="buttons">

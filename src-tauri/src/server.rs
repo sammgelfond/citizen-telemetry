@@ -245,6 +245,7 @@ impl Live {
             "trade": trade,
             "streamDeck": stream_deck,
             "streamCard": stream_card,
+            "gallery": gallery::OFFERED,
             "update": update,
         })
         .to_string()

@@ -139,6 +139,7 @@
     macro = null,
     cardData = {},
     autoSwitch = true,
+    galleryOffered = false,
     onautoswitch = () => {}
   }: {
     active: boolean;
@@ -160,6 +161,8 @@
     cardData?: Partial<Omit<CardData, "ship">>;
     /** AUTO (saved on the PC): panels with a SHOW WHEN rule turn up by themselves in play. */
     autoSwitch?: boolean;
+    /** This app has the GALLERY. */
+    galleryOffered?: boolean;
     onautoswitch?: (enabled: boolean) => void;
   } = $props();
 
@@ -509,11 +512,27 @@
   let savingTemplate = $state(false);
   const mineGallery = $derived(userTemplates.map(asGalleryTemplate));
 
+  /** Those of the app's file: a HUD's editor in another window may have saved one meanwhile. */
+  async function readTemplates() {
+    const response = await fetch("/api/templates", { cache: "no-store" });
+    if (!response.ok) throw new Error((await response.json()).error ?? "Could not load your templates.");
+    userTemplates = parseUserTemplates(await response.json());
+  }
+
+  async function writeTemplates(list: UserTemplate[]) {
+    const response = await fetch("/api/templates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ templates: list })
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error ?? "Could not save your templates.");
+    userTemplates = parseUserTemplates(body);
+  }
+
   async function loadTemplates() {
     try {
-      const response = await fetch("/api/templates");
-      if (!response.ok) throw new Error((await response.json()).error ?? "Could not load your templates.");
-      userTemplates = parseUserTemplates(await response.json());
+      await readTemplates();
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
     }
@@ -522,14 +541,7 @@
   async function storeTemplates(list: UserTemplate[]): Promise<boolean> {
     savingTemplate = true;
     try {
-      const response = await fetch("/api/templates", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ templates: list })
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "Could not save your templates.");
-      userTemplates = parseUserTemplates(body);
+      await writeTemplates(list);
       return true;
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
@@ -539,19 +551,48 @@
     }
   }
 
+  const TEMPLATES_FULL = `You can keep at most ${MAX_USER_TEMPLATES} templates: delete some in INSERT → MINE.`;
+
+  function templateOf(panel: CockpitPanel, button: CockpitButton, typed: string): UserTemplate {
+    const grid = gridOf(panel);
+    // Its size is the place it takes on the phone page now, even when placed automatically.
+    const place = pageLayout(panel.buttons, grid).flat().find((item) => item.button.id === button.id)?.pos ?? null;
+    const name = typed.trim() || button.label.trim() || "My widget";
+    return templateFrom($state.snapshot(button) as CockpitButton, place, grid, name, newId("tpl", userTemplates.map((item) => item.id)));
+  }
+
+  /** GALLERY: one widget of a shared panel in INSERT → MINE, without the panel. */
+  async function keepWidget(panel: CockpitPanel, button: CockpitButton, name: string): Promise<{ template: UserTemplate } | { error: string }> {
+    try {
+      await readTemplates();
+      if (userTemplates.length >= MAX_USER_TEMPLATES) return { error: TEMPLATES_FULL };
+      const template = templateOf(panel, button, name);
+      await writeTemplates([...userTemplates, template]);
+      return { template };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /** Its UNDO; why it could not, or "". */
+  async function dropWidget(id: string): Promise<string> {
+    try {
+      await readTemplates();
+      await writeTemplates(userTemplates.filter((item) => item.id !== id));
+      return "";
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+
   /** SAVE AS TEMPLATE: a copy of the selected widget, as it looks now, in INSERT → MINE. */
   async function saveAsTemplate() {
     if (!selectedPanel || !selectedButton) return;
-    const name = (templateName.trim() || selectedButton.label || "My widget").slice(0, MAX_TEMPLATE_NAME);
     if (userTemplates.length >= MAX_USER_TEMPLATES) {
-      say(`You can keep at most ${MAX_USER_TEMPLATES} templates: delete some in INSERT → MINE.`, "error");
+      say(TEMPLATES_FULL, "error");
       return;
     }
-    const grid = gridOf(selectedPanel);
-    // Its size is the place it takes on the phone page now, even when placed automatically.
-    const place = pageLayout(selectedPanel.buttons, grid).flat().find((item) => item.button.id === selectedButton?.id)?.pos ?? null;
-    const button = $state.snapshot(selectedButton) as CockpitButton;
-    const template = templateFrom(button, place, grid, name, newId("tpl", userTemplates.map((item) => item.id)));
+    const template = templateOf(selectedPanel, selectedButton, templateName);
     if (await storeTemplates([...userTemplates, template])) {
       templateName = "";
       say(`${template.name} saved: find it in INSERT → MINE.`, "good");
@@ -641,6 +682,9 @@
   let panelBusy = $state(false);
   /** The message is about a fresh EXPORT: SHOW FILE sits beside it. */
   let exported = $state(false);
+  /** Without the GALLERY: where players share their panels (GitHub Discussions, category "panels"). */
+  const SHARED_PANELS_URL = "https://github.com/sammgelfond/citizen-telemetry/discussions/categories/panels";
+
   /** EXPORT: the panel as shown (saved or not), with its pictures, in a file to share. */
   async function exportPanel(panel: CockpitPanel) {
     if (panel.buttons.length === 0) {
@@ -656,7 +700,7 @@
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Could not export the panel.");
-      say(`${panel.title || "The panel"} exported to ${body.file}. + PANEL → IMPORT FROM FILE adds it on another PC; the GALLERY shares it with every player.`, "good");
+      say(`${panel.title || "The panel"} exported to ${body.file}. ${galleryOffered ? "+ PANEL → IMPORT FROM FILE adds it on another PC; the GALLERY shares it with every player." : "Share it in + PANEL → BROWSE SHARED PANELS; + PANEL → IMPORT FROM FILE adds it on another PC."}`, "good");
       exported = true;
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
@@ -1387,7 +1431,7 @@
     {#if exported}
       <button class="button" onclick={showExportedFile} title="Open the folder of the file just exported">SHOW FILE</button>
     {/if}
-    <button class="button" onclick={openGallery} disabled={!loaded} title="Panels made by other players, and where to share yours">GALLERY</button>
+    {#if galleryOffered}<button class="button" onclick={openGallery} disabled={!loaded} title="Panels made by other players, and where to share yours">GALLERY</button>{/if}
     <button class="button accent-button" onclick={startEditing} disabled={!loaded}>EDIT PANELS</button>
   {/if}
   {#if loaded && controls.panels.length > 0}
@@ -1410,6 +1454,8 @@
     onput={putPanel}
     onremove={removeFromGallery}
     onsee={seeFromGallery}
+    onkeep={keepWidget}
+    ondrop={dropWidget}
     onclose={() => (gallery = false)}
   />
   {:else}
@@ -1458,10 +1504,17 @@
                     }}
                   />
                 </label>
-                <button role="menuitem" onclick={openGallery}>
-                  <strong>PANEL GALLERY</strong>
-                  <small>Panels made by other players, and where to share yours.</small>
-                </button>
+                {#if galleryOffered}
+                  <button role="menuitem" onclick={openGallery}>
+                    <strong>PANEL GALLERY</strong>
+                    <small>Panels made by other players, and where to share yours.</small>
+                  </button>
+                {:else}
+                  <a class="preset-link" role="menuitem" href={SHARED_PANELS_URL} target="_blank" rel="noreferrer" onclick={() => (presetMenu = false)}>
+                    <strong>BROWSE SHARED PANELS ↗</strong>
+                    <small>Panels made by other players, and where to share yours (opens GitHub in your browser).</small>
+                  </a>
+                {/if}
               </div>
             {/if}
           </div>
@@ -2302,6 +2355,18 @@
     cursor: default;
   }
 
+  .preset-link {
+    display: grid;
+    gap: 3px;
+    padding: 8px 10px;
+    border: 1px solid var(--edge-soft);
+    border-radius: calc(6px * var(--round));
+    background: var(--panel-deep);
+    text-decoration: none;
+  }
+
+  .preset-link:hover,
+  .preset-link:focus-visible,
   .preset-file:hover,
   .preset-file:focus-within,
   .preset-menu button:hover,

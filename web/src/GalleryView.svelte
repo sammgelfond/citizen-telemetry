@@ -1,16 +1,17 @@
 <script lang="ts">
   import { onMount, setContext, untrack } from "svelte";
   import { CARD_DATA, type CardData } from "./cards";
-  import { gridOf, pageLayout, type CockpitPanel } from "./cockpit";
+  import { gridOf, pageLayout, type CockpitButton, type CockpitPanel } from "./cockpit";
   import {
     ANSWERS, changesOf, CHECKS, checkText, countText, forGallery, KINDS, makerText, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, newerPanels, parseAnswer, pressesOf, REASONS, REPORTS,
-    RISK_TAGS, RISK_TITLES, riskText, SENT_STATUS, shownPanels, newsText, UPDATED, type Answer, type GalleryList, type Kind, type Maker, type Mark, type Sent, type SharedPanel, type Sort
+    RISK_TAGS, RISK_TITLES, riskText, SENT_STATUS, shownPanels, newsText, UPDATED, type Answer, type GalleryList, type Kind, type Maker, type Mark, type Press, type Sent, type SharedPanel, type Sort
   } from "./gallery";
   import GalleryPicture from "./GalleryPicture.svelte";
   import { sampleCardData } from "./hudSample";
+  import { MAX_TEMPLATE_NAME, type UserTemplate } from "./templates";
 
   /** COCKPIT → GALLERY (PC only): panels made by players, to add to one's own, and one's own to share. */
-  let { panels, editing, busy, here, format, onadd, onreplace, onput, onremove, onsee, onclose }: {
+  let { panels, editing, busy, here, format, onadd, onreplace, onput, onremove, onsee, onkeep, ondrop, onclose }: {
     /** The cockpit's own. */
     panels: CockpitPanel[];
     /** Opened from the editor: what is added there is kept by DONE. */
@@ -25,6 +26,9 @@
     onput: (panel: CockpitPanel) => Promise<boolean>;
     onremove: (id: string) => Promise<boolean>;
     onsee: (id: string) => void;
+    /** One widget of a panel in the player's templates; `ondrop` takes it out again, or says why it could not. */
+    onkeep: (panel: CockpitPanel, button: CockpitButton, name: string) => Promise<{ template: UserTemplate } | { error: string }>;
+    ondrop: (template: string) => Promise<string>;
     onclose: () => void;
   } = $props();
 
@@ -162,6 +166,7 @@
   let toast = $state.raw<
     | { kind: "added"; id: string; before: Had | null }
     | { kind: "replaced"; old: CockpitPanel; file: string; before: Had }
+    | { kind: "widget"; template: UserTemplate; from: string }
     | { kind: "kept" } | { kind: "reported" } | null
   >(null);
   /** The player's own before a new version came: its identifier in the cockpit, and which version it was. */
@@ -182,12 +187,52 @@
   const dangers = $derived(presses.filter((press) => press.risk));
   const added = $derived(one !== null && inCockpit.has(one.id));
 
+  /** The widget picked in the picture of the gallery's panel, to keep it alone. */
+  let pickedId = $state<string | null>(null);
+  let keepName = $state("");
+  /** Those kept since the gallery opened. */
+  let keptWidgets = $state.raw<Set<string>>(new Set());
+  const picked = $derived(drawing && pictured === drawing ? (drawing.buttons.find((button) => button.id === pickedId) ?? null) : null);
+  const pickedPresses = $derived(picked ? pressesOf({ buttons: [picked] }) : []);
+  const keptAs = (button: CockpitButton) => `${one?.id} ${one?.version} ${button.id}`;
+
+  function pick(id: string | null) {
+    pickedId = id;
+    keepName = "";
+  }
+
+  async function keepOne() {
+    if (!drawing || !picked || working) return;
+    working = true;
+    failed = "";
+    const from = keptAs(picked);
+    const done = await onkeep(drawing, picked, keepName);
+    if ("error" in done) failed = done.error;
+    else {
+      toast = { kind: "widget", template: done.template, from };
+      keptWidgets = new Set([...keptWidgets, from]);
+    }
+    working = false;
+  }
+
+  async function dropOne(template: string, from: string) {
+    if (working) return;
+    working = true;
+    failed = await ondrop(template);
+    if (!failed) {
+      toast = null;
+      keptWidgets = new Set([...keptWidgets].filter((widget) => widget !== from));
+    }
+    working = false;
+  }
+
   function go(next: typeof view) {
     view = next;
     failed = "";
     toast = null;
     justHidden = null;
     reporting = false;
+    pick(null);
     if (next === "list") void load();
     window.scrollTo(0, 0);
   }
@@ -367,6 +412,14 @@
   {#if panel.by}<button class="maker" class:ours={panel.ours} title={`Every panel by ${panel.by}`} onclick={() => seeMaker(panel)}>{panel.ours ? "★ " : ""}{panel.by}</button>{:else}<span>{makerText(panel)}</span>{/if}
 {/snippet}
 
+{#snippet warnings(dangers: Press[], what: "panel" | "button")}
+  {#each [...new Set(dangers.map((press) => press.risk))] as risk (risk)}
+    {#if risk}
+      <div class="warn"><b>⚠ This {what} {RISK_TITLES[risk]}</b>{#each dangers.filter((press) => press.risk === risk) as press, index (index)}<span>{riskText(press)}</span>{/each}</div>
+    {/if}
+  {/each}
+{/snippet}
+
 {#snippet markButtons(panel: SharedPanel)}
   {@const mark = marks[panel.id]}
   <button class="button mark star" class:on={mark === "favourite"} disabled={working} aria-pressed={mark === "favourite"} aria-label={`Favourite: ${panel.title}`}
@@ -378,7 +431,7 @@
 {#snippet pagePicker(count: number)}
   {#if count > 1}
     <div class="pick" role="group" aria-label="Pages">
-      {#each { length: count }, index}<button class:on={page === index} aria-pressed={page === index} onclick={() => (page = index)}>PAGE {index + 1}</button>{/each}
+      {#each { length: count }, index}<button class:on={page === index} aria-pressed={page === index} onclick={() => { page = index; pick(null); }}>PAGE {index + 1}</button>{/each}
     </div>
   {/if}
 {/snippet}
@@ -472,6 +525,12 @@
         <span>{one.title} is the new version now. {toast.file ? `Yours is saved in ${toast.file}: + PANEL → IMPORT FROM FILE brings it back.` : ""} {editing ? "Press DONE in the editor to keep the new one." : ""}</span><span class="grow"></span>
         <button class="button" disabled={working || busy} onclick={undo}>UNDO</button>
       </div>
+    {:else if toast?.kind === "widget"}
+      {@const { template, from } = toast}
+      <div class="toast" role="status">
+        <span>{template.name} is in your templates: {editing ? "" : "EDIT PANELS → "}INSERT → MINE puts it on any of your panels.</span><span class="grow"></span>
+        <button class="button" disabled={working} onclick={() => dropOne(template.id, from)}>UNDO</button>
+      </div>
     {:else if toast?.kind === "kept"}
       <div class="toast" role="status"><span>Yours stays as it is. The gallery tells you when there is another version.</span></div>
     {:else if toast}
@@ -483,24 +542,35 @@
         <div class="row">
           {#if comparing && mine}
             <div class="pick" role="group" aria-label="Compare">
-              {#each [["new", "THE GALLERY'S"], ["mine", "YOURS"]] as const as [name, text] (name)}<button class:on={side === name} aria-pressed={side === name} onclick={() => { side = name; page = 0; }}>{text}</button>{/each}
+              {#each [["new", "THE GALLERY'S"], ["mine", "YOURS"]] as const as [name, text] (name)}<button class:on={side === name} aria-pressed={side === name} onclick={() => { side = name; page = 0; pick(null); }}>{text}</button>{/each}
             </div>
           {/if}
           {@render pagePicker(pages)}
         </div>
-        {#if pictured}<div class="big"><GalleryPicture panel={pictured} {page} {format} /></div>
+        {#if pictured}<div class="big"><GalleryPicture panel={pictured} {page} {format} picked={pickedId} onpick={pictured === drawing ? pick : null} /></div>
         {:else}<div class="blank">{missing.has(one.id) ? "This panel cannot be read." : "Reading the panel…"}</div>{/if}
+        {#if picked}
+          {@const kept = keptWidgets.has(keptAs(picked))}
+          <div class="keep" role="group" aria-label="Keep one widget">
+            <div class="row"><b>ONLY THIS ONE: {picked.label.trim() || "WIDGET WITHOUT A NAME"}</b><span class="grow"></span><button class="button" onclick={() => pick(null)}>CLOSE</button></div>
+            {@render warnings(pickedPresses.filter((press) => press.risk), "button")}
+            {#if pickedPresses.length}<ul class="keys">{#each pickedPresses as press, index (index)}<li class:red={press.risk !== null}><span>{press.name}</span><kbd>{press.does}</kbd></li>{/each}</ul>
+            {:else}<span class="note">It presses nothing: it only shows something.</span>{/if}
+            <div class="row">
+              <input maxlength={MAX_TEMPLATE_NAME} bind:value={keepName} placeholder={picked.label.trim() || "My widget"} aria-label="Name in your templates" autocomplete="off" disabled={kept}
+                onkeydown={(event) => { if (event.key === "Enter" && !kept) void keepOne(); }} />
+              <button class="button accent-button" disabled={kept || working} onclick={keepOne}>{kept ? "✓ IN YOUR TEMPLATES" : "SAVE AS TEMPLATE"}</button>
+            </div>
+            <span class="note">It keeps its keys, look and size, and takes the theme of the panel you put it on.</span>
+          </div>
+        {:else if pictured && pictured === drawing}<p class="note"><b>Only want one widget of it?</b> Click it in the picture.</p>{/if}
         <p class="note">Drawn by your own app, with made-up values: no picture is downloaded.</p>
       </div>
       <div class="side">
         <div class="box">
           <div><p class="eye">{one.kind}</p><h2>{one.title}</h2><span class="by">by {@render makerName(one)} · {newsText(one, Date.now())}</span></div>
           {#if one.about}<p>{one.about}</p>{/if}
-          {#each [...new Set(dangers.map((press) => press.risk))] as risk (risk)}
-            {#if risk}
-              <div class="warn"><b>⚠ {RISK_TITLES[risk]}</b>{#each dangers.filter((press) => press.risk === risk) as press, index (index)}<span>{riskText(press)}</span>{/each}</div>
-            {/if}
-          {/each}
+          {@render warnings(dangers, "panel")}
           {#if comparing && mine}
             <div class="changes">
               <b>{newer.has(one.id) ? "Its maker made a new version" : "The gallery's and yours"}</b>
@@ -864,6 +934,23 @@
     border: 1px solid var(--accent);
     border-left-width: 4px;
     border-radius: calc(5px * var(--round));
+  }
+
+  .keep {
+    display: grid;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--accent);
+    border-left-width: 4px;
+    border-radius: calc(5px * var(--round));
+  }
+
+  .keep .keys {
+    max-height: 130px;
+  }
+
+  .note b {
+    color: var(--text);
   }
 
   .changes .keys {

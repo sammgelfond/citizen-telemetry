@@ -12,7 +12,6 @@ export const RECAPS: readonly Recap[] = [
   {
     version: "2.7.0",
     items: [
-      { name: "PANEL GALLERY", text: "COCKPIT → GALLERY: panels made by other players, added in a click, with every key they press. SHARE MINE sends yours, without an account." },
       { name: "LANDING CALLS", text: "Your height read aloud as you come down to land, with \"Check gear\" and \"Too fast\". ALERTS & SOUNDS → LANDING CALLS. Off until you turn it on." },
       { name: "TRADE: THE WAY BACK TOO", text: "TRADE → ROUTES → ROUND TRIP: what to sell there, what to bring back, and the total for both. The best one is on the TRADE card." },
       { name: "BACKUP", text: "SETTINGS → HELP: everything you set up in one file. Restore it after a mistake, or on a new PC." },

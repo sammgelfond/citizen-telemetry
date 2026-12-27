@@ -8,8 +8,8 @@ import { look, risksOf } from "../../gallery/src/robot.mjs";
 import { ANSWERS, changesOf, CHECKS, checkText, forGallery, inPlaceOf, KINDS, MARKS, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, newerPanels, newsText, parseAnswer, pressesOf, REASONS, REPORTS, RISK_TAGS, riskText, shownPanels, whenText } from "../src/gallery.ts";
 import { PANEL_VALUES } from "../src/hudSample.ts";
 import { PRESETS } from "../src/presets.ts";
-import { panelFromPreset } from "../src/cockpit.ts";
-import { TEMPLATES } from "../src/templates.ts";
+import { fromTemplate, gridOf, pageLayout, panelFromPreset } from "../src/cockpit.ts";
+import { MAX_TEMPLATE_NAME, parseUserTemplates, templateFrom, TEMPLATES } from "../src/templates.ts";
 import { list, number } from "./server.mjs";
 
 const DAY = 86_400_000;
@@ -149,4 +149,28 @@ test("the robot's answer is read whatever is missing in it", () => {
   assert.deepEqual(poor.checks.map(checkText), ["NOT CHECKED", "NOT CHECKED", "One button", "NOT CHECKED", "NOT CHECKED", "NOT CHECKED"]);
   for (const wrong of [null, {}, { answer: "yes" }]) assert.equal(parseAnswer(wrong), null);
   assert.ok(Object.values(ANSWERS).every((one) => one.title && one.text));
+});
+
+test("each widget of a shared panel can be kept alone, with what it presses", () => {
+  for (const { panel } of ours) {
+    const places = pageLayout(panel.buttons, gridOf(panel)).flat();
+    assert.equal(places.length, panel.buttons.length);
+    const kept = places.map(({ button, pos }, index) => templateFrom(button, pos, gridOf(panel), button.label || "My widget", `tpl-${index}`));
+    assert.equal(parseUserTemplates({ templates: kept }).length, kept.length);
+    for (const [index, { widget, size, name }] of kept.entries()) {
+      assert.ok(size.w > 0 && size.w <= 8 && size.h > 0 && size.h <= 5 && name.length <= MAX_TEMPLATE_NAME);
+      assert.ok(!("pos" in widget) && !("id" in widget));
+      assert.deepEqual(pressesOf({ buttons: [widget] }), pressesOf({ buttons: [places[index].button] }));
+    }
+    assert.equal(kept.flatMap(({ widget }) => pressesOf({ buttons: [widget] })).length, pressesOf(panel).length);
+  }
+});
+
+test("the ready-made EJECT and SELF-DESTRUCT buttons are told, by their key or their action", () => {
+  const risks = (widget) => pressesOf({ buttons: [{ ...fromTemplate(widget, []), id: "one" }] }).map((one) => one.risk).filter(Boolean);
+  const ready = TEMPLATES.find((one) => one.id === "self-destruct").widget;
+  assert.deepEqual(risks(ready), ["destruct"]);
+  assert.deepEqual(risks({ ...ready, label: "COFFEE" }), ["destruct"], "whatever its name");
+  assert.deepEqual(risks({ ...ready, key: null, press: "tap", gameAction: "v_self_destruct" }), ["destruct"]);
+  assert.deepEqual(risks({ ...ready, key: null, press: "tap", gameAction: "v_eject" }), ["eject"]);
 });

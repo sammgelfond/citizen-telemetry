@@ -558,6 +558,8 @@
   let tanksClosed: FuelKind[] = [];
   let streamDeck: StreamDeckState | null = null;
   let streamCard: StreamCardState | null = null;
+  /** The app has the GALLERY: not yet in the builds for players (gallery.rs). */
+  let galleryOffered = false;
   let socialStatus: SocialStatus | null = null;
   /** Where the player is, for the MAP cards. */
   let here: Here = NOWHERE;
@@ -1228,6 +1230,7 @@
         connectionActive = message.connectionActive === true;
         waitingForGame = message.waitingForGame === true;
         windowsAvailable = message.windowsAvailable === true;
+        galleryOffered = message.gallery === true;
         const nextHudWindows = parseHudWindows(message.hudWindows);
         if (differs(hudWindows, nextHudWindows)) hudWindows = nextHudWindows;
         const nextDetachedTabs = parseTabs(message.detachedTabs);
@@ -2441,6 +2444,7 @@
     {telemetrySchema}
     {streamDeck}
     {updateBlocked}
+    {galleryOffered}
     {updateInstalling}
     {updateError}
     onupdates={(enabled) => void setUpdates(enabled)}
@@ -3197,6 +3201,7 @@
       enumLabels={ENUM_LABELS}
       format={(value) => formatValue(value as Scalar | undefined)}
       remote={isPhone}
+      {galleryOffered}
       {shipProfile}
       macro={runningMacro}
       cardData={cockpitCardData}
