@@ -117,6 +117,7 @@ test("a doubt: the owner is told on Discord, and answers on their page", async (
   assert.equal(page.status, 200);
   assert.ok(!/https?:\/\//.test(page.data) && !page.data.includes(sent.panel.title), "nothing from elsewhere, nothing of a player's");
   assert.deepEqual(page.data.match(/<script[^>]*>/g), ['<script type="module" src="/look/panel.js">'], "no script but ours");
+  assert.match(page.data, /<link rel="icon" [^>]*href="\/look\/icon\.png">/, "the icon a shortcut on the desktop takes");
   assert.match(page.headers.get("Content-Security-Policy"), /default-src 'none'; script-src 'self';/);
 
   const waits = await item(stop, data.id);

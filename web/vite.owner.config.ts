@@ -4,7 +4,7 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 /** `npm run build:owner`: the real look of a panel, for the owner's page of the gallery's server, which serves `gallery/public`. */
 export default defineConfig({
   plugins: [svelte()],
-  publicDir: false,
+  publicDir: "owner-public",
   build: {
     outDir: "../gallery/public/look",
     emptyOutDir: true,

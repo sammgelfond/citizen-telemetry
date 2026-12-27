@@ -57,10 +57,10 @@ async function main() {
   const env = { DISCORD_WEBHOOK: `http://127.0.0.1:${outside}/discord`, ADDRESS: `http://127.0.0.1:${chosen}` };
   env.GALLERY = fakeGallery(Gallery, env);
   setInterval(() => env.GALLERY.state.alarm && env.GALLERY.state.alarm <= Date.now() && env.GALLERY.ring(), 500);
-  const types = { js: "text/javascript", css: "text/css", woff2: "font/woff2" };
+  const types = { js: "text/javascript", css: "text/css", woff2: "font/woff2", png: "image/png" };
   const port = await listen(chosen, async (request, body) => {
     // Cloudflare serves `public` by itself.
-    const [, file, type] = /^\/look\/([a-z0-9-]+\.(js|css|woff2))$/.exec(request.url) ?? [];
+    const [, file, type] = /^\/look\/([a-z0-9-]+\.(js|css|woff2|png))$/.exec(request.url) ?? [];
     const found = file && (await readFile(new URL(`public/look/${file}`, import.meta.url)).catch(() => null));
     if (found) return new Response(found, { headers: { "Content-Type": types[type] } });
     return worker.fetch(new Request(`http://127.0.0.1:${chosen}${request.url}`, { method: request.method, headers: request.headers, body: body.length ? body : undefined }), env);
