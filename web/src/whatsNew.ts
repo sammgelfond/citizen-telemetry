@@ -10,6 +10,17 @@ export type Recap = {
 /** The newest first. Each X.Y.0 gets one before its release, and so does a fix version with something to show. */
 export const RECAPS: readonly Recap[] = [
   {
+    version: "2.8.0",
+    items: [
+      { name: "THE GALLERY", text: "Cockpit panels, HUDs and widgets made by players, and 28 of ours to begin with. COCKPIT → GALLERY: see what each button presses, then add it in one click." },
+      { name: "SHARE YOURS", text: "GALLERY → SHARE MINE. No account needed, and your player name is never sent. TAKE BACK removes it whenever you want." },
+      { name: "ONLY THE WIDGET YOU LIKE", text: "In a panel of the GALLERY, click a widget, then SAVE AS TEMPLATE: it waits for you in INSERT → MINE." },
+      { name: "A NEW VERSION? YOU CHOOSE", text: "When its maker changes a panel you took, the GALLERY shows both. Replace yours, keep both, or keep yours." },
+      { name: "AN ACCOUNT, IF YOU WANT ONE", text: "Connect with Discord to find what you shared on any PC. The app never sees your password, and everything works without it." },
+      { name: "CLOUD SAVE", text: "SETTINGS → CLOUD SAVE, with that account: your panels, HUDs, dashboards and alerts on your other PC. Pictures and voice lines stay here." }
+    ]
+  },
+  {
     version: "2.7.0",
     items: [
       { name: "LANDING CALLS", text: "Your height read aloud as you come down to land, with \"Check gear\" and \"Too fast\". ALERTS & SOUNDS → LANDING CALLS. Off until you turn it on." },

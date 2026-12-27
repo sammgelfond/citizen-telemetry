@@ -325,6 +325,9 @@ PICTURES = {
     "huds": ("huds", 1290, ["Add the COMBAT HUD", "Add the LANDING HUD", "Add the MISSION HUD", TICK], None),
     "logbook": ("logbook", 1100, ["Marauder · Gladiator"], None),
     "logbook-stats": ("logbook", 900, ["STATS"], None),
+    # With `node gallery/local.mjs` and CT_GALLERY_API: only what is ours, never what players shared.
+    "gallery": ("cockpit", 900, ["GALLERY"], None),
+    "gallery-huds": ("huds", 900, ["GALLERY · MADE BY PLAYERS"], None),
     # The last one: the style chosen stays.
     "dashboard-bridge": ("dashboard", 900, ["STYLE", "BRIDGE"], None),
 }

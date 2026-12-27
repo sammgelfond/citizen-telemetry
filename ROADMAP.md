@@ -13,9 +13,9 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.7.0<br/><br/>LANDING CALLS<br/>TRADE, there and back<br/>BACKUP"]
-    NEXT["🎯 <b>NEXT</b><br/>2.8.0<br/><br/>Fixes from your reports"]
-    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>HUDs in OBS, RGB lights<br/>Panel gallery"]
+    NOW["🧪 <b>NOW</b><br/>2.8.0<br/><br/>THE GALLERY<br/>Optional Discord account<br/>CLOUD SAVE"]
+    NEXT["🎯 <b>NEXT</b><br/>2.9.0<br/><br/>Fixes from your reports"]
+    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>HUDs in OBS, RGB lights"]
 
     NOW --> NEXT --> LATER
 
@@ -34,10 +34,12 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.7.0
+## 🧪 Now: 2.8.0
 
-Your height read aloud at landing, trade there and back, and a backup of your settings ([what changed](CHANGELOG.md)). Your reports count most on these parts:
+A gallery of panels, HUDs and widgets made by players, and your settings on any PC ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
+- [ ] **THE GALLERY**: panels, HUDs and widgets of other players in your own game (your keys may differ), sharing yours, and NEW VERSION.
+- [ ] **CLOUD SAVE** and the account with Discord, above all on a second PC.
 - [ ] **LANDING CALLS**: the heights at the right moment, the three warnings, and quiet when you do not land.
 - [ ] **ROUND TRIP**, in TRADE → ROUTES: the load there and the load back, against what the shops really take.
 - [ ] **BACKUP** and RESTORE with your own settings, above all on another PC.
@@ -70,9 +72,9 @@ Your height read aloud at landing, trade there and back, and a backup of your se
 - [ ] **LOGBOOK** with your own past sessions: restarts joined, the blueprints you received and those still to get, aUEC won or spent, and the summary when you quit the game.
 - [ ] **Cockpit buttons on a double-tap bind**, and **ground vehicles** such as the Ursa.
 
-## 🎯 Next: 2.8.0
+## 🎯 Next: 2.9.0
 
-- [ ] Fix what the 2.7 testing turns up.
+- [ ] Fix what the 2.8 testing turns up.
 
 ## 💡 Later
 
@@ -82,7 +84,6 @@ Your height read aloud at landing, trade there and back, and a backup of your se
 | **Flight charts** | Curves of a recorded flight (speed, fuel, quantum jumps), read from RECORD TELEMETRY files. |
 | **Mission ending alert** | A sound when the time left on the mission you track runs out. |
 | **HUDs in OBS** | A source to show any of your HUDs in your streams. |
-| **Panel gallery** | Share cockpit panels with other players, and add theirs, from the app. |
 | **RGB lights** | Lighting (iCUE, VIRPIL…) that reacts to your alert rules. |
 
 ## 🚫 Not planned

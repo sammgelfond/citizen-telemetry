@@ -58,8 +58,8 @@ const LIST_MAX_AGE: Duration = Duration::from_secs(30);
 /// Panels kept in memory while the app runs.
 const MAX_KEPT: usize = 300;
 
-/// Not in the app for players yet (the user's choice, 2026-12-27: after 2.7.0). Without it: no button, no route, nothing asked of the server.
-pub const OFFERED: bool = !settings::FOR_PLAYERS;
+/// For every player since 2.8.0. False takes the gallery and the account out of the app: no button, no route, nothing asked of the server.
+pub const OFFERED: bool = true;
 
 pub struct Gallery {
     path: PathBuf,

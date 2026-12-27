@@ -107,13 +107,8 @@ The Python app stays the one players get until the Rust one does everything it d
 - [x] 24. 2.6.2 (2026-12-24): the CHRISTMAS theme.
 - [x] 25. 2.7.0: LANDING CALLS, ROUND TRIP, BACKUP, lighter HUDs, settings kept after a power cut, and the fixes (the user's choice, 2026-12-27).
       Released 2026-12-27; to see in the real game.
-- [ ] 26. The PANEL GALLERY, after 2.7.0 (the user's choice, 2026-12-27): kept out of the builds for players (`OFFERED` in `gallery.rs`).
-      Done: `gallery/`, `gallery.rs`, `GalleryView.svelte`, one widget kept as a template. Its server is online since 2026-12-27, tried from the
-      app with a made-up game; the owner is told on Discord and answers on two private pages of the server. HUDs and widgets in it too (coded
-      2026-12-27, from two approved mockups; online the same day). The owner's page redone for the three sorts,
-      from an approved mockup (2026-12-27). 8 HUDs and 12 widgets of ours for its opening (2026-12-27). The optional account with Discord and CLOUD SAVE coded
-      2026-12-27 from an approved mockup, tried with a made-up Discord; not online: it needs our application at Discord and its three secrets,
-      and the privacy page. Left: a try with the real game, its texts for players, then `OFFERED`.
+- [x] 26. 2.8.0 (2026-12-27): the PANEL GALLERY (cockpit panels, HUDs, widgets), the owner's page, 28 of ours, the optional account with
+      Discord and CLOUD SAVE. The gallery, the account and a save tried by the user with the real server, the real Discord and the real game.
 
 ## The interface of 2.1.0
 

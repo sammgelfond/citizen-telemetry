@@ -3,6 +3,23 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## 2.8.0 (2026-12-27)
+
+- **THE GALLERY: cockpit panels, HUDs and widgets made by other players**, in the app: **COCKPIT → GALLERY**, **HUDS → ADD A HUD** or
+  **INSERT → MINE**. Each is drawn with made-up values, tells what its buttons press, and is added in one click. 28 of ours are
+  there to begin with: 8 panels, 8 HUDs and 12 widgets.
+- **Share yours with SHARE MINE, without an account.** Each one is checked before it shows. Your player name and your own pictures are
+  never sent, only the name you type, if any. **UPDATE** sends a new version, **TAKE BACK** removes it.
+- **Keep only one widget** of somebody's panel: click it, then **SAVE AS TEMPLATE**.
+- **NEW VERSION** when the maker of a panel you took changed it: compare, replace yours, add it next to yours, or keep yours.
+- ★ keeps your favourites, **HIDE** puts away what you do not want to see, **REPORT** tells us about a bad one.
+- **An optional account, with Discord**, to find what you shared on any PC. We keep a scrambled form of your Discord number, not your name
+  nor your e-mail, and **DELETE MY ACCOUNT** erases everything. See the
+  [privacy page](https://sammgelfond.github.io/citizen-telemetry/privacy.html).
+- **CLOUD SAVE**, in **⚙ SETTINGS**, with that account: your panels, HUDs, dashboards, alerts and choices, to get on another PC. The last 3
+  saves are kept, in the European Union. Pictures and voice lines are not in it, the LOGBOOK only if you turn it on, and nothing
+  comes to a PC by itself.
+
 ## 2.7.0 (2026-12-27)
 
 - **LANDING CALLS: your height read aloud as you come down to land**, from 100 m to 5 m, with "Check gear", "Too fast" and
