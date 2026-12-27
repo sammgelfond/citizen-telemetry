@@ -1,6 +1,6 @@
 /**
- * TITLES (the HUDS tab): the name of the place reached, or of the ship entered, a few seconds over the game, like at the
- * start of a film's scene. Off until the player turns it on. Data and rules only: App.svelte asks for the window
+ * TITLES (the HUDS tab): the name of the place reached, of the ship entered, or what the player has just earned
+ * (rewardTitles.ts), a few seconds over the game, like at the start of a film's scene. Off until the player turns it on. Data and rules only: App.svelte asks for the window
  * (hud_windows.rs), TitleView.svelte draws it.
  */
 
@@ -61,6 +61,11 @@ export interface TitleChoices {
   ships: boolean;
   /** What is low in the ship entered. */
   low: boolean;
+  /** A mission completed, with its money. */
+  missions: boolean;
+  /** The items it gave: MG Scrip… */
+  items: boolean;
+  blueprints: boolean;
   sound: TitleSound;
   /** 0 to 100. */
   volume: number;
@@ -68,7 +73,8 @@ export interface TitleChoices {
 
 export const NO_TITLES: TitleChoices = {
   enabled: false, style: "cinema", x: "center", y: "top", size: "m", stay: 5, ink: "white", under: "planet",
-  cities: true, stations: true, worlds: true, outposts: false, law: false, ships: true, low: true, sound: "touch", volume: 70
+  cities: true, stations: true, worlds: true, outposts: false, law: false, ships: true, low: true,
+  missions: true, items: true, blueprints: true, sound: "touch", volume: 70
 };
 
 /** The state's `titles`, which the server has checked. */
@@ -82,26 +88,31 @@ export function parseTitles(raw: unknown): TitleChoices {
 // --- what it says -----------------------------------------------------------------------------------------------
 
 export interface Title {
-  kind: "place" | "ship";
+  kind: "place" | "ship" | "mission" | "blueprint";
+  /** A mission's: "+45,000 aUEC". */
   name: string;
-  /** A place's: those around it, the nearest first. A ship's: its maker and its role. */
+  /** A place's: those around it, the nearest first. A ship's: its maker and its role. A mission's: its title. */
   around: string[];
-  /** "Hydrogen 22 %", in a ship. */
+  /** "Hydrogen 22 %", in a ship; the items a mission gave. */
   low: string[];
   law: string | null;
   /** Of the PICTURE style: a planet, a moon or a station's shape (worlds.ts), or the ship's class name. */
   picture: string | null;
 }
 
+export const isReward = (kind: Title["kind"]): boolean => kind === "mission" || kind === "blueprint";
+
 /** The line under the name. */
 export function underText({ kind, around }: Pick<Title, "kind" | "around">, { style, under }: Pick<TitleChoices, "style" | "under">): string {
-  if (under === "nothing") return "";
+  // What was earned means nothing without its line.
+  if (under === "nothing" && !isReward(kind)) return "";
   const shown = kind === "place" && under === "system" ? around.slice(-1) : around;
   return shown.join(style === "dateline" ? ", " : "  ·  ");
 }
 
 /** The last line, and whether it is a warning. */
 export function noteText({ kind, low, law }: Pick<Title, "kind" | "low" | "law">, choices: Pick<TitleChoices, "law" | "low">): { text: string; warning: boolean } | null {
+  if (isReward(kind)) return low.length ? { text: low.join("  ·  "), warning: false } : null;
   if (kind === "ship") return choices.low && low.length ? { text: low.join("  ·  "), warning: true } : null;
   return choices.law && law ? { text: `Law: ${law}`, warning: false } : null;
 }
@@ -122,7 +133,8 @@ export function nameScale(name: string, style: TitleStyle, size: number): number
   return Math.min(1, 16 / length, (MOST_WIDE / size - beside) / (length * wide * letter));
 }
 
-export const titleSoundUrl = (sound: TitleSound, kind: Title["kind"]): string | null => (sound === "off" || sound === "mine" ? null : `/titles/${sound}-${kind}.ogg`);
+/** One for ships, one for the rest. */
+export const titleSoundUrl = (sound: TitleSound, kind: Title["kind"]): string | null => (sound === "off" || sound === "mine" ? null : `/titles/${sound}-${kind === "ship" ? "ship" : "place"}.ogg`);
 
 // --- places -----------------------------------------------------------------------------------------------------
 
@@ -166,6 +178,8 @@ export interface TitleFacts {
   specs: ShipSpecs | null;
   /** In the game's menu, or loading. */
   away: boolean;
+  /** What was just earned (rewardTitles.ts): shown in turn. */
+  earned?: readonly Title[];
 }
 
 /** A name that comes and goes at once is a place flown past. */
@@ -256,7 +270,7 @@ export function createTitleWatch(): TitleWatch {
   let calm: number | null = null;
   /** When each place and ship was last left. */
   const left = new Map<string, number>();
-  let waiting: { kind: "place" | "ship"; key: string; trail: readonly string[]; sort: PlaceSort; since: number }[] = [];
+  let waiting: ({ kind: "place" | "ship"; key: string; trail: readonly string[]; sort: PlaceSort; since: number } | { kind: "earned"; title: Title; since: number })[] = [];
   let free = 0;
 
   const known = (key: string, now: number) => now - (left.get(key) ?? -Infinity) < TITLE_AGAIN_MS;
@@ -304,12 +318,15 @@ export function createTitleWatch(): TitleWatch {
       }
       if (ships.value) left.set(`ship ${ships.value}`, now);
 
+      for (const title of facts.earned ?? []) waiting.push({ kind: "earned", title, since: now });
       if (!choices.enabled) waiting = [];
       // Still there, and not for too long.
-      waiting = waiting.filter(({ kind, key, since }) => now - since < LATE_MS && (kind === "ship" ? ships.value === key : !jumping && (places.value ?? []).includes(key)));
-      if (!waiting.length || busy || jumping || now < free) return null;
-      const next = waiting.shift()!;
+      waiting = waiting.filter((one) => now - one.since < LATE_MS && (one.kind === "earned" || (one.kind === "ship" ? ships.value === one.key : !jumping && (places.value ?? []).includes(one.key))));
+      const index = jumping ? waiting.findIndex((one) => one.kind === "earned") : 0;
+      if (index < 0 || !waiting.length || busy || now < free) return null;
+      const [next] = waiting.splice(index, 1);
       free = now + choices.stay * 1000 + BETWEEN_MS;
+      if (next.kind === "earned") return next.title;
       return next.kind === "ship" ? shipTitle(facts) : placeTitle(next.trail, next.sort, values);
     }
   };

@@ -23,8 +23,8 @@ from test_game_data import INI_NAME, packed, write_p4k  # noqa: E402
 from test_mission_texts import Strings  # noqa: E402
 
 NULL = 0xFFFFFFFF
-BOOLEAN, INT64, STRING, SINGLE, LOCALE, GUID, ENUM, CLASS, STRONG, REFERENCE = 0x01, 0x05, 0x0A, 0x0B, 0x0D, 0x0E, 0x0F, 0x10, 0x110, 0x310
-SIZES = {BOOLEAN: 1, INT64: 8, STRING: 4, SINGLE: 4, LOCALE: 4, GUID: 16, ENUM: 4, STRONG: 8, REFERENCE: 20}
+BOOLEAN, INT32, INT64, STRING, SINGLE, LOCALE, GUID, ENUM, CLASS, STRONG, REFERENCE = 0x01, 0x04, 0x05, 0x0A, 0x0B, 0x0D, 0x0E, 0x0F, 0x10, 0x110, 0x310
+SIZES = {BOOLEAN: 1, INT32: 4, INT64: 8, STRING: 4, SINGLE: 4, LOCALE: 4, GUID: 16, ENUM: 4, STRONG: 8, REFERENCE: 20}
 STRONG_ARRAY, REFERENCE_ARRAY = 15, 17  # bool, int8, int16, int32, int64, uint8, uint16, uint32, uint64, single, double, guid, string, locale, enum, strong…
 
 # (record, item type, name key)
@@ -35,6 +35,7 @@ ITEMS = [
     ("TEST_Rifle_Blue", "WeaponPersonal", "@item_test_rifle"),  # another blueprint, the same name
     ("TEST_Odd", "Unheard_Of", "@item_test_odd"),
     ("TEST_Draft", "WeaponGun", "@LOC_PLACEHOLDER"),
+    ("TEST_Scrip", "Misc", "@item_test_scrip"),
 ]
 # (record, the item it makes or None, in a pool of the missions')
 BLUEPRINTS = [
@@ -51,6 +52,7 @@ GLOBAL_INI = (
     "item_Test_Undersuit,P=Test Undersuit\n"
     "item_test_rifle=Test Rifle\n"
     "item_test_odd=Odd Thing\n"
+    "item_test_scrip=Test Scrip\n"
     "client_test=Test Guards\n"
     "client_other=Other Company\n"
     "rank_low=Beginner\n"
@@ -151,6 +153,20 @@ SOURCES = [
 BY_CONTRACT = {10: [1], 30: [0], 31: [0], 11: [2], 5: [3], 3: [4], 1: [5], 2: [5], 4: [5]}
 
 
+# The items a contract gives beside the money: one by one (item, amount, owner only), or by sets the game draws one of.
+ITEMS_GIVEN = {
+    1: [("TEST_Scrip", 4, False), ("TEST_Scrip", 2, False), ("TEST_Rifle", 1, True)],
+    2: [("TEST_Scrip", 3, True), ("TEST_Draft", 1, False), ("TEST_Rifle", 0, False)],  # no name, none given
+    7: [[[("TEST_Helmet", 1), ("TEST_Scrip", 20)]]],  # one set: known
+    8: [[[("TEST_Helmet", 1)], [("TEST_Rifle", 1)]]],  # two: not known
+}
+GIFTS = {
+    1: [["Test Scrip", 6, False], ["Test Rifle", 1, True]],
+    2: [["Test Scrip", 3, True]], 3: [["Test Scrip", 3, True]], 4: [["Test Scrip", 3, True]],
+    7: [["Test Helmet \"Rust\"", 1, True], ["Test Scrip", 20, True]],
+}
+
+
 def guid(number: int) -> bytes:
     return struct.pack("<IIII", 0x51E7, number, 0, number * 7 + 1)
 
@@ -202,6 +218,10 @@ def build_database() -> bytes:
     scenario = add("MissionScenario", [("enabled", BOOLEAN, 0, 0)])
     gives = add("BlueprintRewards", [("chance", SINGLE, 0, 0), ("blueprintPool", REFERENCE, 0, pool)])
     pays = add("ContractResult_Reward", [("amount", SINGLE, 0, 0)])
+    hands = add("ContractResult_Item", [("amount", INT32, 0, 0), ("entityClass", REFERENCE, 0, entity), ("awardOnlyToMissionOwner", BOOLEAN, 0, 0)])
+    award = add("ItemAwardEntityClass", [("entityClass", REFERENCE, 0, entity), ("amountToAward", INT32, 0, 0)])
+    award_set = add("ItemAwardWeightings", [("weighting", SINGLE, 0, 0), ("awards", CLASS, 1, award)])
+    draws = add("ContractResult_ItemsWeighting", [("itemAwardStructure", CLASS, 1, award_set), ("awardOnlyToMissionOwner", BOOLEAN, 0, 0)])
     results = add("ContractResults", [("contractResults", STRONG, 1, 0)])
     sub_contract = add("SubContract", [("stringParamOverrides", CLASS, 1, text_param), ("id", GUID, 0, 0), ("additionalPrerequisites", STRONG, 1, 0)])
     career = add("CareerContract", [
@@ -312,6 +332,21 @@ def build_database() -> bytes:
                 instance(sub_contract, sub)
             rewards = [(pays, instance(pays, struct.pack("<f", 100)))]
             rewards += [(gives, instance(gives, struct.pack("<f", chance) + refer(pool_guids[name]))) for name, chance in one["pools"]]
+            for given in ITEMS_GIVEN.get(one["number"], []):
+                if isinstance(given, tuple):
+                    item, amount, owner = given
+                    rewards.append((hands, instance(hands, struct.pack("<i", amount) + refer(item_guids[item]) + struct.pack("<?", owner))))
+                    continue
+                sets = b""
+                for awards in given:
+                    start = counts[award]
+                    for item, amount in awards:
+                        instance(award, refer(item_guids[item]) + struct.pack("<i", amount))
+                    sets += struct.pack("<fII", 1.0, len(awards), start)
+                start = counts[award_set]
+                for at in range(0, len(sets), 12):
+                    instance(award_set, sets[at:at + 12])
+                rewards.append((draws, instance(draws, struct.pack("<II?", len(given), start, True))))
             made.append(
                 guid(1000 + one["number"]) + struct.pack("<??", one.get("unreleased", False), False) + referred([opened] if one.get("event") else [])
                 + params(Title=one["title"]) + struct.pack("<II", len(subs), first) + rules(one.get("place"), one.get("asks", ())) + pointers(rewards)
@@ -349,6 +384,6 @@ with tempfile.TemporaryDirectory() as directory:
     archive = base64.b64encode(path.read_bytes()).decode()
 out = ROOT / "src-tauri" / "tests" / "data" / "blueprints.json"
 by_contract = {shown(number): found for number, found in BY_CONTRACT.items()}
-answer = {"archive": archive, "blueprints": ANSWER, "sources": SOURCES, "byContract": by_contract}
+answer = {"archive": archive, "blueprints": ANSWER, "sources": SOURCES, "byContract": by_contract, "gifts": {shown(number): found for number, found in GIFTS.items()}}
 out.write_text(json.dumps(answer, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 print(out, out.stat().st_size, "bytes")

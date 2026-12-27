@@ -162,6 +162,7 @@
   import { NO_MISSIONS, parseMissions, wantedNews, type MissionsState, type WantedNews } from "./missions";
   import { gameStatus, performanceParts, SHOWN_PATHS } from "./gameState";
   import { gameName, parseItemNames, type ItemNames } from "./weapons";
+  import { createRewardWatch } from "./rewardTitles";
   import { createTitleWatch, NO_TITLES, parseTitles, type Title, type TitleChoices } from "./titles";
   import { parseShipSpecs, specsFor, type ShipSpecs } from "./shipSpecs";
   import { SYSTEM_INDICATORS, type CardData } from "./cards";
@@ -664,6 +665,7 @@
   const shieldWatch = createShieldWatch();
   const landingWatch = createLandingWatch();
   const titleWatch = createTitleWatch();
+  const rewardWatch = createRewardWatch();
 
   $: availableCards = cardsFor(dashboardView).filter((card) => !grid.some((item) => item.id === card));
   // AUTO follows the player only when what they do changes, so a manual switch holds until then.
@@ -1372,10 +1374,15 @@
         // From the main window only, like the alerts, whose voices it waits for.
         if (detachedView || isPhone) {
           // no title here
-        } else if (nextStatusTone !== "good") titleWatch.reset();
-        else if (frameArrived) {
+        } else if (nextStatusTone !== "good") {
+          titleWatch.reset();
+          rewardWatch.reset();
+        } else if (frameArrived) {
           const status = gameStatus(nextValues);
-          const facts = { values: nextValues, here: nextHere, placeKind: message.placeKind, names: parseItemNames(message.itemNames), specs: nextShipSpecs, away: status === "MAIN MENU" || status === "LOADING" };
+          const away = status === "MAIN MENU" || status === "LOADING";
+          if (away) rewardWatch.reset();
+          const earned = away ? [] : rewardWatch.update({ missions: nextMissions, balance: nextValues["actor.state.uec_balance"] }, titles, Date.now());
+          const facts = { values: nextValues, here: nextHere, placeKind: message.placeKind, names: parseItemNames(message.itemNames), specs: nextShipSpecs, away, earned };
           const title = titleWatch.update(facts, titles, Date.now(), voicePlayer.busy || playingSounds.length > 0 || status !== null);
           if (title) void showTitle(title);
         }

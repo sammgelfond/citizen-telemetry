@@ -351,6 +351,7 @@
     const title = flown ?? { kind: "ship", name: "Cutlass Black", around: ["Drake", "Medium Freight"], low: [], law: null, picture: "DRAK_Cutlass_Black" };
     return title.low.length ? title : { ...title, low: ["Hydrogen 22 %"] };
   });
+  const exampleReward: Title = { kind: "mission", name: "+45,000 aUEC", around: ["Clear the Board"], low: ["4 MG Scrip"], law: null, picture: null };
   let placePicture = $state<string | null>(null);
   $effect(() => {
     const { picture } = examplePlace;
@@ -669,7 +670,7 @@
       </ul>
       {#if hudWindows.available}{@render settings()}{:else}<p class="note settings">HUD windows open only in the desktop app.</p>{/if}
     </section>
-    <TitlesPanel choices={titles} available={hudWindows.available} place={examplePlace} ship={exampleShip} picture={placePicture} {soundsOn} onchange={ontitles} onsee={(title, choices) => void seeTitle(title, choices)} />
+    <TitlesPanel choices={titles} available={hudWindows.available} place={examplePlace} ship={exampleShip} reward={exampleReward} picture={placePicture} {soundsOn} onchange={ontitles} onsee={(title, choices) => void seeTitle(title, choices)} />
     </div>
   </div>
 

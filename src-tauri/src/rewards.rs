@@ -464,6 +464,71 @@ impl Sources {
     }
 }
 
+// --- the items ----------------------------------------------------------------------------------------------------
+
+/// An item a contract gives once done, beside the money: "MG Scrip", 4.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gift<Name = Box<str>> {
+    pub name: Name,
+    pub amount: u32,
+    /// Only for the player who took the contract, not for those they shared it with.
+    pub owner_only: bool,
+}
+
+/// By contract id. With the keys of the names while the database is read.
+pub type Gifts<Name = Box<str>> = HashMap<String, Vec<Gift<Name>>>;
+
+/// What every contract gives, a sub-contract as its parent. A set the game draws among several is left out: it is not
+/// known which one the player gets.
+pub fn read_gifts(forge: &DataForge, name_key: impl Fn(Instance) -> Checked<Option<String>>) -> Checked<Gifts<String>> {
+    let mut found = Gifts::new();
+    for class in forge.classes().filter(|class| forge.is_contract(*class)) {
+        for contract in forge.instances(class) {
+            let Some(results) = forge.one(contract, "contractResults")? else { continue };
+            let mut gifts: Vec<Gift<String>> = Vec::new();
+            for result in forge.list(results, "contractResults")? {
+                let (items, amount) = match forge.class_name(result.class) {
+                    "ContractResult_Item" => (vec![result], "amount"),
+                    "ContractResult_ItemsWeighting" => match forge.list(result, "itemAwardStructure")?[..] {
+                        [only] => (forge.list(only, "awards")?, "amountToAward"),
+                        _ => continue,
+                    },
+                    _ => continue,
+                };
+                let owner_only = forge.flag(result, "awardOnlyToMissionOwner")? == Some(true);
+                for item in items {
+                    let amount = forge.number(item, amount)?.map_or(0, |amount| amount.real() as u32);
+                    let Some(name) = forge.one(item, "entityClass")?.map_or(Ok(None), &name_key)?.filter(|_| amount > 0) else { continue };
+                    match gifts.iter_mut().find(|known| known.name == name && known.owner_only == owner_only) {
+                        Some(known) => known.amount = known.amount.saturating_add(amount),
+                        None => gifts.push(Gift { name, amount, owner_only }),
+                    }
+                }
+            }
+            if gifts.is_empty() {
+                continue;
+            }
+            for sub in forge.list(contract, "subContracts")? {
+                found.extend(forge.guid(sub, "id")?.map(|id| (id, gifts.clone())));
+            }
+            found.extend(forge.guid(contract, "id")?.map(|id| (id, gifts)));
+        }
+    }
+    Ok(found)
+}
+
+/// Adds `gives` to each completed mission that gave the player items.
+pub fn add_gifts(missions: &mut Value, gifts: &Gifts) {
+    for mission in missions["missions"].as_array_mut().into_iter().flatten().filter(|mission| mission["state"] == "completed") {
+        let Some(found) = mission["definitionId"].as_str().and_then(|id| gifts.get(id)) else { continue };
+        let given = found.iter().filter(|gift| !(gift.owner_only && mission["shared"] == true));
+        let given: Vec<_> = given.map(|gift| json!({"name": gift.name, "amount": gift.amount})).collect();
+        if !given.is_empty() {
+            mission["gives"] = given.into();
+        }
+    }
+}
+
 // --- the missions under way -------------------------------------------------------------------------------------
 
 /// The keys of the blueprints the player has, and when each was first received.
@@ -603,6 +668,21 @@ mod tests {
         let mut unread = log.clone();
         add_to_missions(&mut unread, &Sources::default(), &Received::new());
         assert_eq!(unread, log);
+    }
+
+    #[test]
+    fn a_completed_mission_says_the_items_it_gave() {
+        let gift = |name: &str, amount, owner_only| Gift { name: name.into(), amount, owner_only };
+        let gifts = [("both".to_owned(), vec![gift("Test Scrip", 4, false), gift("Test Hat", 1, true)]), ("mine".to_owned(), vec![gift("Test Hat", 1, true)])].into();
+        let mission = |state: &str, contract: &str, shared: bool| json!({"state": state, "definitionId": contract, "shared": shared});
+        let mut missions = json!({"missions": [
+            mission("completed", "both", false), mission("completed", "both", true), mission("completed", "mine", true),
+            mission("failed", "both", false), mission("active", "both", false), mission("completed", "other", false),
+        ]});
+        add_gifts(&mut missions, &gifts);
+        let given: Vec<_> = missions["missions"].as_array().unwrap().iter().map(|mission| mission["gives"].clone()).collect();
+        let scrip = json!({"name": "Test Scrip", "amount": 4});
+        assert_eq!(given, [json!([scrip, {"name": "Test Hat", "amount": 1}]), json!([scrip]), Value::Null, Value::Null, Value::Null, Value::Null]);
     }
 
     #[test]

@@ -272,6 +272,7 @@ pub fn start(app: &Shared) {
                     crate::crafting::add_imported(&mut received, branch, &app.imported_blueprints());
                     if let Some(tables) = &tables {
                         rewards::add_to_missions(&mut missions, &tables.sources, &received);
+                        rewards::add_gifts(&mut missions, &tables.gifts);
                     }
                     rewards::add_received(&mut missions, &blueprints, &received, &app.wanted_blueprints());
                 }

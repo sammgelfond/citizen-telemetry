@@ -1,5 +1,5 @@
-//! TITLES (the HUDS tab): the name of the place reached, or of the ship entered, a few seconds over the game. The main
-//! window decides when (`web/src/titles.ts`); here are the choices, the player's own sound and the window's routes.
+//! TITLES (the HUDS tab): the name of the place reached, of the ship entered, or what a mission gave, a few seconds over
+//! the game. The main window decides when (`web/src/titles.ts`); here are the choices, the player's own sound and the window's routes.
 
 use std::path::Path;
 
@@ -29,6 +29,8 @@ const INKS: [&str; 2] = ["white", "theme"];
 const UNDER: [&str; 3] = ["planet", "system", "nothing"];
 const SOUNDS: [&str; 8] = ["off", "touch", "cabin", "piano", "horizon", "impact", "airlock", "mine"];
 const SWITCHES: [&str; 8] = ["enabled", "cities", "stations", "worlds", "outposts", "law", "ships", "low"];
+/// Since after 2.10.0: choices saved before do not have them, and keep the rest.
+const REWARD_SWITCHES: [&str; 3] = ["missions", "items", "blueprints"];
 
 /// The same limit as in titles.ts, for the file; as text it takes a third more.
 const MAX_SOUND_BYTES: usize = 1_500_000;
@@ -49,6 +51,7 @@ pub fn defaults() -> Value {
     json!({
         "enabled": false, "style": "cinema", "x": "center", "y": "top", "size": "m", "stay": 5, "ink": "white", "under": "planet",
         "cities": true, "stations": true, "worlds": true, "outposts": false, "law": false, "ships": true, "low": true,
+        "missions": true, "items": true, "blueprints": true,
         "sound": "touch", "volume": 70,
     })
 }
@@ -65,6 +68,9 @@ pub fn checked(data: &Value) -> Option<Value> {
     for key in SWITCHES {
         choices[key] = data[key].as_bool()?.into();
     }
+    for key in REWARD_SWITCHES {
+        choices[key] = data.get(key).map_or(Some(true), Value::as_bool)?.into();
+    }
     Some(choices)
 }
 
@@ -73,7 +79,7 @@ fn title(data: &Value) -> Option<Value> {
     let short = |text: &Value| text.as_str().filter(|text| (1..=MAX_NAME).contains(&text.chars().count())).map(str::to_owned);
     let maybe = |key: &str| if data[key].is_null() { Some(None) } else { short(&data[key]).map(Some) };
     let list = |key: &str| data[key].as_array().filter(|list| list.len() <= 4)?.iter().map(short).collect::<Option<Vec<_>>>();
-    let kind = data["kind"].as_str().filter(|kind| matches!(*kind, "place" | "ship"))?;
+    let kind = data["kind"].as_str().filter(|kind| matches!(*kind, "place" | "ship" | "mission" | "blueprint"))?;
     Some(json!({"kind": kind, "name": short(&data["name"])?, "around": list("around")?, "low": list("low")?, "law": maybe("law")?, "picture": maybe("picture")?}))
 }
 
@@ -151,8 +157,16 @@ mod tests {
         };
         assert_eq!(with("style", json!("picture")).unwrap()["style"], "picture");
         assert_eq!(with("more", json!(1)), Some(defaults()), "nothing else is written");
+        let mut before = defaults();
+        for key in REWARD_SWITCHES {
+            before.as_object_mut().unwrap().remove(key);
+        }
+        before["enabled"] = json!(true);
+        let kept = checked(&before).expect("saved by 2.10.0");
+        assert_eq!((&kept["enabled"], &kept["missions"], &kept["items"], &kept["blueprints"]), (&json!(true), &json!(true), &json!(true), &json!(true)));
+        assert_eq!(with("items", json!(false)).unwrap()["items"], false);
         for (key, bad) in [
-            ("style", json!("neon")), ("x", json!(null)), ("y", json!("low ")), ("size", json!("xl")), ("stay", json!(60)), ("ink", json!(1)),
+            ("items", json!("no")), ("style", json!("neon")), ("x", json!(null)), ("y", json!("low ")), ("size", json!("xl")), ("stay", json!(60)), ("ink", json!(1)),
             ("under", json!("")), ("sound", json!("soft")), ("volume", json!(101)), ("volume", json!(-1)), ("enabled", json!("yes")), ("law", json!(null)),
         ] {
             assert_eq!(with(key, bad.clone()), None, "{key}: {bad}");
@@ -163,6 +177,11 @@ mod tests {
     fn a_title_is_short_and_has_a_name() {
         let good = json!({"kind": "ship", "name": "Made-up Ship", "around": ["Maker", "Role"], "low": ["Hull 40 %"], "law": null, "picture": "TEST_Ship"});
         assert_eq!(title(&good), Some(good.clone()));
+        for kind in ["place", "mission", "blueprint"] {
+            let mut other = good.clone();
+            other["kind"] = json!(kind);
+            assert_eq!(title(&other), Some(other.clone()));
+        }
         for (key, bad) in [("kind", json!("x")), ("name", json!("")), ("name", json!("x".repeat(121))), ("around", json!(null)), ("low", json!([1])), ("law", json!(3)), ("around", json!(["a", "b", "c", "d", "e"]))] {
             let mut wrong = good.clone();
             wrong[key] = bad;

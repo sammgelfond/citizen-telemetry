@@ -108,6 +108,8 @@ pub struct Mission {
     pub accepted: bool,
     /// 'Contract Accepted' was shown: the only sign of some missions. With the game in English.
     pub announced: bool,
+    /// Another player took it and shared it. With the game in English.
+    shared: bool,
     /// How the game says it ended, and why: 'Complete', 'Mission Ended'.
     pub ending: Option<(String, String)>,
     objectives: Vec<Objective>,
@@ -174,6 +176,7 @@ impl Mission {
             ended_at: None,
             accepted: false,
             announced: false,
+            shared: false,
             ending: None,
             objectives: Vec::new(),
         }
@@ -201,6 +204,7 @@ impl Mission {
         fill(&mut self.organization, old.organization.as_deref());
         fill(&mut self.world, old.world.as_deref());
         fill(&mut self.accepted_at, old.accepted_at.as_deref());
+        self.shared |= old.shared;
         for objective in self.objectives.iter_mut().filter(|objective| objective.text.is_none()) {
             objective.text = old.objectives.iter().find(|known| known.id == objective.id).and_then(|known| known.text.clone());
         }
@@ -242,6 +246,9 @@ impl Mission {
         if let Some(world) = self.world.as_ref().filter(|_| self.active()) {
             view["world"] = json!(world);
         }
+        if self.shared {
+            view["shared"] = true.into();
+        }
         view
     }
 }
@@ -277,6 +284,8 @@ pub struct MissionTracker {
     pub injuries: InjuryTracker,
     /// In the order they came.
     pub blueprints: Vec<Blueprint>,
+    /// The title of the contract another player shares, until one is accepted.
+    shared: Option<String>,
     pending: Option<Pending>,
 }
 
@@ -451,17 +460,25 @@ impl MissionTracker {
             self.blueprints.push(Blueprint { name, at: time.unwrap_or_default().into() });
             return true;
         }
-        if id == ZERO_GUID {
-            self.injuries.notification(text, time);
-            return true;
-        }
         // 'Contract Accepted:  Title: ' → ('contract accepted', 'Title').
         let (label, content) = text.split_once(':').unwrap_or(("", text));
         let (label, content) = (one_line(label).to_lowercase(), clean_text(content));
+        if id == ZERO_GUID {
+            if label == "contract shared" {
+                self.shared = Some(content);
+            } else {
+                self.injuries.notification(text, time);
+            }
+            return true;
+        }
         let objective = found["objective"].trim();
         if objective.is_empty() {
+            let accepted = label == "contract accepted";
+            // The offer may still say ~mission(Contractor|Title): the game names it once accepted.
+            let shared = accepted && self.shared.take().is_some_and(|title| title == content || title.contains("~mission("));
             let mission = self.mission(id);
-            mission.announced |= label == "contract accepted";
+            mission.announced |= accepted;
+            mission.shared |= shared;
             if mission.title.is_none() && !content.is_empty() {
                 mission.title = Some(content);
             }
@@ -667,6 +684,24 @@ mod tests {
         assert_eq!(after(&[&late]), (false, vec![]), "a late line does not bring it back");
         assert_eq!(after(&[&told]), (true, vec!["active".into()]), "the player still had it");
         assert_eq!(after(&[&end, &join]), (false, vec!["completed".into()]), "one that ended stays so");
+    }
+
+    #[test]
+    fn a_contract_another_player_shared_is_told_apart() {
+        let told = |text: &str, id: &str| {
+            format!("<2030-01-01T10:00:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification \"{text}: \" [1] to queue. New queue size: 1, MissionId: [{id}], ObjectiveId: [] [T]")
+        };
+        let id = |number: u8| format!("11111111-2222-3333-4444-00000000000{number}");
+        let mut tracker = MissionTracker::default();
+        for (text, id) in [
+            ("Contract Shared: Test Patrol", ZERO_GUID.to_owned()), ("Contract Accepted:  Test Patrol", id(1)), ("Contract Accepted:  Test Patrol", id(2)),
+            ("Contract Shared: ~mission(Contractor|Title)", ZERO_GUID.to_owned()), ("Contract Accepted:  Test Haul", id(3)),
+            ("Contract Shared: Not Taken", ZERO_GUID.to_owned()), ("Contract Accepted:  Mine", id(4)),
+        ] {
+            tracker.feed(&told(text, &id));
+        }
+        let shared: Vec<_> = tracker.snapshot(None).1.iter().map(|mission| mission["shared"] == true).collect();
+        assert_eq!(shared, [true, false, true, false]);
     }
 
     #[test]

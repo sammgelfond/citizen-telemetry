@@ -33,13 +33,13 @@ use crate::{
     logbook::ship_class,
     missions::one_line,
     p4k::{self, Checked},
-    rewards::{Rewards, Sources},
+    rewards::{self, Gift, Gifts, Rewards, Sources},
     server::{Failure, Shared},
     settings,
 };
 
 /// Bump when the reading or the cleaning of a text changes: what is kept is then made again.
-const READER_VERSION: u64 = 7;
+const READER_VERSION: u64 = 8;
 const MAX_DESCRIPTION: usize = 4000;
 const MAX_NAME: usize = 80;
 const MAX_TITLE: usize = 120;
@@ -81,6 +81,8 @@ pub struct Tables {
     pub blueprints: Vec<Blueprint>,
     /// The missions that give them.
     pub sources: Sources,
+    /// The items missions give beside the money (MG Scrip, Council Scrip…).
+    pub gifts: Gifts,
     /// Outposts and cities (true), stations (false), by name in lower case.
     places: HashMap<String, bool>,
     /// What shops buy and sell by the SCU: its name, by the id Game.log gives (`resourceGUID`).
@@ -546,6 +548,8 @@ impl Tables {
             Vec::new()
         });
         let goods = or_empty(goods(&forge), &mut problems);
+        let gifts = entities.as_ref().map_err(String::clone).and_then(|all| rewards::read_gifts(&forge, |item| Ok(all.name_keys(item)?.map(|(name, _)| name))));
+        let gifts = or_empty(gifts, &mut problems);
         let crafting = entities.as_ref().map_err(String::clone).and_then(|all| {
             Crafting::read(&forge, &blueprints, &|item| Ok(all.name_keys(item)?.map(|(name, _)| name)))
         });
@@ -562,6 +566,7 @@ impl Tables {
         wanted.extend(blueprints.iter().map(|blueprint| blueprint.name.clone()));
         wanted.extend(places.iter().map(|(key, _)| key.clone()));
         wanted.extend(rewards.keys().cloned());
+        wanted.extend(gifts.values().flatten().map(|gift| gift.name.clone()));
         wanted.extend(goods.values().cloned());
         wanted.extend(crafting.keys().cloned());
         wanted.remove("");
@@ -587,6 +592,8 @@ impl Tables {
             }
         }
         made.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        let gift = |gift: Gift<String>| Some(Gift { name: text(&gift.name)?.into(), amount: gift.amount, owner_only: gift.owner_only });
+        let gifts = gifts.into_iter().map(|(id, found)| (id, found.into_iter().filter_map(gift).collect::<Vec<_>>()));
         // A name for both says nothing.
         let mut kinds: HashMap<String, Option<bool>> = HashMap::new();
         for (key, ground) in &places {
@@ -597,6 +604,7 @@ impl Tables {
             places: kinds.into_iter().filter_map(|(name, ground)| Some((name, ground?))).collect(),
             blueprints: made,
             sources: rewards.sources(|key| labels.get(key).cloned(), text),
+            gifts: gifts.filter(|(_, found)| !found.is_empty()).collect(),
             crafting: crafting.to_json(|key| label(&without_tags(labels.get(key)?))).into(),
             briefs: contracts.iter().filter_map(|(id, contract)| Some((id.clone(), contract.brief(&labels)?))).collect(),
             goods: goods.into_iter().filter_map(|(id, key)| Some((id, label(&without_tags(labels.get(&key)?))?.into()))).collect(),
@@ -609,6 +617,7 @@ impl Tables {
     fn to_json(&self, source: &Value, version: Option<String>) -> Value {
         let briefs = self.briefs.iter().map(|(id, brief)| (id.clone(), json!([brief.title, brief.description])));
         let names = self.names.iter().map(|(class, name)| (class.clone(), json!([name.name, name.short])));
+        let gifts = self.gifts.iter().map(|(id, found)| (id.clone(), found.iter().map(|gift| json!([gift.name, gift.amount, gift.owner_only])).collect()));
         json!({
             "source": source,
             "version": version,
@@ -617,6 +626,7 @@ impl Tables {
             "specs": self.ships,
             "blueprints": self.blueprints.iter().map(|blueprint| json!([blueprint.name, blueprint.kind, blueprint.missions])).collect::<Vec<_>>(),
             "sources": self.sources.to_json(),
+            "gifts": gifts.collect::<Map<_, _>>(),
             "places": self.places,
             "goods": self.goods,
             "crafting": self.crafting,
@@ -646,6 +656,14 @@ impl Tables {
                 .filter_map(|item| Some(Blueprint { name: text(&item[0])?, kind: text(&item[1])?, missions: item[2].as_bool()? }))
                 .collect(),
             sources: Sources::from_json(&data["sources"])?,
+            gifts: data["gifts"]
+                .as_object()?
+                .iter()
+                .map(|(id, found)| {
+                    let gift = |gift: &Value| Some(Gift { name: text(&gift[0])?, amount: gift[1].as_u64()?.try_into().ok()?, owner_only: gift[2].as_bool()? });
+                    (id.clone(), found.as_array().into_iter().flatten().filter_map(gift).collect())
+                })
+                .collect(),
             crafting: text(&data["crafting"])?,
             goods: data["goods"].as_object()?.iter().filter_map(|(id, name)| Some((id.clone(), text(name)?))).collect(),
             places: data["places"].as_object()?.iter().filter_map(|(name, ground)| Some((name.clone(), ground.as_bool()?))).collect(),
@@ -1015,6 +1033,8 @@ mod tests {
         assert_eq!(json!(view(&tables)), case["blueprints"]);
         assert_eq!(json!(tables.sources.list), case["sources"]);
         assert_eq!(json!(tables.sources.by_contract), case["byContract"]);
+        let gifts = |found: &Vec<Gift>| found.iter().map(|gift| json!([gift.name, gift.amount, gift.owner_only])).collect::<Vec<_>>();
+        assert_eq!(json!(tables.gifts.iter().map(|(id, found)| (id.clone(), gifts(found))).collect::<HashMap<_, _>>()), case["gifts"]);
         assert_eq!(tables.problem, None);
         assert_eq!(load(&root.join("LIVE"), &root, false).unwrap(), tables, "kept as it is");
         fs::remove_dir_all(root).unwrap();
@@ -1098,6 +1118,10 @@ mod tests {
         assert!(given.iter().all(|name| known.contains(name.as_str())));
         assert!(given.len() > 500 && tables.sources.by_contract.len() > 500, "{} {}", given.len(), tables.sources.by_contract.len());
         println!("{} blueprints, {} sources, {} contracts, {} bytes", given.len(), list.len(), tables.sources.by_contract.len(), json!(list).to_string().len());
+        let scrip = |name: &str| tables.gifts.values().flatten().filter(|gift| &*gift.name == name).count();
+        let owners = tables.gifts.values().flatten().filter(|gift| gift.owner_only && gift.name.ends_with(" Scrip")).count();
+        println!("{} contracts give items: MG Scrip {}, Council Scrip {}, {owners} of them for the owner only", tables.gifts.len(), scrip("MG Scrip"), scrip("Council Scrip"));
+        assert!(scrip("MG Scrip") > 50 && scrip("Council Scrip") > 50);
         // The same mission gives something else in each region of Pyro.
         let orders: Vec<_> = list.iter().filter(|source| source["missions"].as_array().unwrap().iter().any(|mission| mission["title"] == "Kill Order")).collect();
         assert!(orders.len() >= 4 && orders.iter().all(|source| source["client"] == "Headhunters" && source["areas"][0]["systems"] == json!(["Pyro"])));

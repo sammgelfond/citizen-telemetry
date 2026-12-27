@@ -30,7 +30,7 @@
 </script>
 
 {#snippet lines()}
-  <span class="name">{title.name}</span>
+  <span class="name" class:asis={title.kind === "mission"}>{title.name}</span>
   {#if style === "cinema" && under}<i></i>{/if}
   {#if under}<span class="under">{under}</span>{/if}
   {#if note}<span class="note" class:warning={note.warning}>{note.text}</span>{/if}
@@ -46,7 +46,7 @@
     {:else if style === "picture"}
       <span class="ball" class:none={!picture} class:ship={title.kind === "ship"}>{#if picture}<img src={picture} alt="" />{/if}</span><span>{@render lines()}</span>
     {:else if style === "dateline"}
-      <span class="name">{@render typed(title.name, 0)}</span>
+      <span class="name" class:asis={title.kind === "mission"}>{@render typed(title.name, 0)}</span>
       {#if under}<span class="under">{@render typed(under, title.name.length + 6)}</span>{/if}
       {#if note}<span class="note" class:warning={note.warning}>{@render typed(note.text, title.name.length + under.length + 12)}</span>{/if}
     {:else}
@@ -128,6 +128,11 @@
   .name,
   .under {
     text-transform: uppercase;
+  }
+
+  /* "+45,000 aUEC" */
+  .name.asis {
+    text-transform: none;
   }
 
   .note {

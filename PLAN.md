@@ -210,6 +210,10 @@ work, no new default over a layout the player saved.
       made-up game, restart included. To see: with the player's own settings. For its release: README, WHAT'S NEW.
 - [x] TRADE, ROUND TRIP (2026-12-26): a load there and one back (`roundTrips()`), in ROUTES and on the TRADE card. Tried with UEX's
       real prices and a made-up game. To see: with a real trip. For its release: README, WHAT'S NEW, pictures.
+- [ ] TITLES for what is earned (2026-12-27, asked for by the user, who tried it: "it works"): a mission completed with its money and its items (MG Scrip, Council
+      Scrip…), and a blueprint received. Tried with a made-up game; the contracts of the user's 69 completed missions are all found in the
+      game's files. To see in the real game: how soon the balance moves after a mission, a mission that gives Scrip, one shared by a
+      friend. For its release: README, CHANGELOG, WHAT'S NEW, the site.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

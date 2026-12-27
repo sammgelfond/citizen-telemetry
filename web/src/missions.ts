@@ -42,6 +42,8 @@ export type MissionInfo = {
   endsAt: string | null;
   /** The blueprints it can give, while it is active; null when not known (yet). */
   rewards: MissionReward[] | null;
+  /** Completed: the items it gave the player beside the money, from the game's files. */
+  gives?: { name: string; amount: number }[];
 };
 export type MissionsState = {
   /** A Game.log was found. */
@@ -95,6 +97,7 @@ function parseMission(value: unknown): MissionInfo | null {
   const raw = value as Record<string, unknown>;
   const id = text(raw.id);
   if (id === null) return null;
+  const gives = parseGifts(raw.gives);
   const objectives = Array.isArray(raw.objectives)
     ? raw.objectives.flatMap((item) => {
         const objective = item as Record<string, unknown> | null;
@@ -119,8 +122,17 @@ function parseMission(value: unknown): MissionInfo | null {
     giver: plain(raw.giver),
     progress: parseProgress(raw.progress),
     endsAt: text(raw.endsAt),
-    rewards: Array.isArray(raw.rewards) ? raw.rewards.flatMap((item) => parseReward(item) ?? []) : null
+    rewards: Array.isArray(raw.rewards) ? raw.rewards.flatMap((item) => parseReward(item) ?? []) : null,
+    ...(gives.length ? { gives } : {})
   };
+}
+
+function parseGifts(value: unknown): { name: string; amount: number }[] {
+  return (Array.isArray(value) ? value : []).flatMap((item) => {
+    const gift = item as Record<string, unknown> | null;
+    const name = text(gift?.name);
+    return name !== null && typeof gift?.amount === "number" && gift.amount > 0 ? [{ name, amount: gift.amount }] : [];
+  });
 }
 
 function parseReward(value: unknown): MissionReward | null {
