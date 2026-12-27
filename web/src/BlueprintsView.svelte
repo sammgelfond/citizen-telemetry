@@ -1,13 +1,19 @@
+<script module lang="ts">
+  /** The page shown last, kept while the app is open. */
+  let lastPage: "get" | "craft" = "get";
+</script>
+
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import BlueprintSources from "./BlueprintSources.svelte";
   import { blueprintIndex, blueprintView, isIn, missionsText, ownedOn, parseGameBlueprints, systemsOf, type GameBlueprints, type WantedBlueprint } from "./blueprints";
+  import CraftView from "./CraftView.svelte";
   import type { LogbookSession } from "./logbook";
 
   /**
    * LOGBOOK → BLUEPRINTS: those the player wants, with the missions that give them, those received (from the logbook),
-   * and those the missions can still give (from the game's files).
+   * and those the missions can still give (from the game's files). TO CRAFT: what those one has take.
    */
   let {
     sessions,
@@ -15,7 +21,9 @@
     wantedSound,
     onwantedsound,
     system,
-    canEdit
+    canEdit,
+    clientId,
+    revision
   }: {
     sessions: readonly LogbookSession[];
     /** The names of those the player wants. */
@@ -27,10 +35,14 @@
     system: string | null;
     /** The PC picks the wanted ones; the phone only shows them. */
     canEdit: boolean;
+    clientId: string;
+    /** The list to craft, or the imported ones, changed in another window. */
+    revision: number;
   } = $props();
 
   const READING_RETRY_MS = 2500;
 
+  let page = $state(lastPage);
   let game = $state.raw<GameBlueprints | null>(null);
   let branch = $state<string | null>(null);
   let loadError = $state("");
@@ -52,7 +64,10 @@
     }
   }
 
-  void load(null);
+  $effect(() => {
+    void revision;
+    untrack(() => void load(branch));
+  });
   onDestroy(() => {
     if (retry) clearTimeout(retry);
   });
@@ -62,7 +77,7 @@
   const index = $derived(blueprintIndex(game ?? NOTHING));
   /** WHERE: only what this system's missions give; null for everywhere. */
   let where = $state<string | null>(null);
-  const view = $derived(blueprintView(owned, game ?? NOTHING, index, { words, system: where, wanted }));
+  const view = $derived(blueprintView(owned, game ?? NOTHING, index, { words, system: where, wanted, imported: game?.imported }));
   const systems = $derived(systemsOf(game?.sources ?? []));
   const isHere = (blueprint: WantedBlueprint) => system !== null && isIn(blueprint.sources, system);
   /** What the player can go for where they are, first. */
@@ -121,15 +136,41 @@
   </div>
 {/snippet}
 
-<section class="blueprints" aria-label="Blueprints">
-  <div class="blueprint-tools">
-    {#if game && game.branches.length > 1}
-      <div class="branch-switch" role="radiogroup" aria-label="Game branch">
-        {#each game.branches as name (name)}
-          <button role="radio" aria-checked={branch === name} class:active={branch === name} onclick={() => void load(name)}>{name}</button>
+{#snippet pages()}
+  {#if game && game.branches.length > 1}
+    <div class="branch-switch" role="radiogroup" aria-label="Game branch">
+      {#each game.branches as name (name)}
+        <button role="radio" aria-checked={branch === name} class:active={branch === name} onclick={() => void load(name)}>{name}</button>
+      {/each}
+    </div>
+  {/if}
+  <div class="branch-switch main" role="radiogroup" aria-label="Blueprints page">
+    <button role="radio" aria-checked={page === "get"} class:active={page === "get"} onclick={() => (page = lastPage = "get")}>★ TO GET</button>
+    <button role="radio" aria-checked={page === "craft"} class:active={page === "craft"} onclick={() => (page = lastPage = "craft")}>TO CRAFT</button>
+  </div>
+{/snippet}
+
+{#snippet places()}
+  {#if systems.length}
+    <div class="where">
+      WHERE
+      <div class="branch-switch" role="radiogroup" aria-label="Show only">
+        <button role="radio" aria-checked={where === null} class:active={where === null} onclick={() => (where = null)}>ALL</button>
+        {#each systems as name (name)}
+          <button role="radio" aria-checked={where === name} class:active={where === name} title={name === system ? "You are here" : undefined} onclick={() => (where = name)}>{name.toUpperCase()}{#if name === system}<i class="here"></i>{/if}</button>
         {/each}
       </div>
-    {/if}
+    </div>
+  {/if}
+{/snippet}
+
+<section class="blueprints" aria-label="Blueprints">
+{#if page === "craft"}
+  {#if loadError}<p class="note error" role="alert">{loadError}</p>{/if}
+  <CraftView {game} {index} {branch} received={owned.map((blueprint) => blueprint.name)} {where} {canEdit} {clientId} {revision} {pages} {places} onimported={() => load(branch)} />
+{:else}
+  <div class="blueprint-tools">
+    {@render pages()}
     <p class="score">
       {#if game?.blueprints.length}
         <b>{view.ownedFromMissions}</b> OF <b>{view.fromMissions}</b> THAT MISSIONS GIVE{game.version ? ` · ${game.branch} ${game.version}` : ""}
@@ -137,17 +178,7 @@
         <b>{owned.length}</b> RECEIVED
       {/if}
     </p>
-    {#if systems.length}
-      <div class="where">
-        WHERE
-        <div class="branch-switch" role="radiogroup" aria-label="Show the missions of">
-          <button role="radio" aria-checked={where === null} class:active={where === null} onclick={() => (where = null)}>ALL</button>
-          {#each systems as name (name)}
-            <button role="radio" aria-checked={where === name} class:active={where === name} title={name === system ? "You are here" : undefined} onclick={() => (where = name)}>{name.toUpperCase()}{#if name === system}<i class="here"></i>{/if}</button>
-          {/each}
-        </div>
-      </div>
-    {/if}
+    {@render places()}
     <input
       class="find"
       type="search"
@@ -191,6 +222,17 @@
       {:else}
         <p class="note">{searching ? "None matches." : "None yet. Each blueprint a mission gives shows up here, with the game in English."}</p>
       {/if}
+      {#if view.imported.length}
+        {@const shown = searching || open.has("imported")}
+        <div class="group">
+          <button class="group-title" aria-expanded={shown} disabled={searching} title="Those you imported in TO CRAFT" onclick={() => flip("imported")}><span>FROM SCMDB</span><small>{view.imported.length}</small></button>
+          {#if shown}
+            <ul class="owned">
+              {#each view.imported as blueprint (blueprint.name)}<li><span class="name">{blueprint.name}</span>{#if blueprint.kind}<small>{blueprint.kind}</small>{/if}</li>{/each}
+            </ul>
+          {/if}
+        </div>
+      {/if}
     </section>
 
     <section class="column" aria-label="Still to get">
@@ -212,6 +254,7 @@
     mission gives one of several blueprints, not always the one you want. Received: read from the game's logs, with the
     game in English.
   </p>
+{/if}
 </section>
 
 <style>
@@ -243,6 +286,11 @@
     font: 600 0.64rem var(--font-mono);
     letter-spacing: 0.08em;
     cursor: pointer;
+  }
+
+  .branch-switch.main button {
+    padding: 7px 16px;
+    font-size: 0.72rem;
   }
 
   .branch-switch button:last-child {

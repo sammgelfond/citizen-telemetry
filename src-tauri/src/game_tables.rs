@@ -26,6 +26,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::Notify;
 
 use crate::{
+    crafting::Crafting,
     dataforge::{DataForge, Instance, Number},
     frame::Values,
     game::{self, BRANCHES},
@@ -38,7 +39,7 @@ use crate::{
 };
 
 /// Bump when the reading or the cleaning of a text changes: what is kept is then made again.
-const READER_VERSION: u64 = 6;
+const READER_VERSION: u64 = 7;
 const MAX_DESCRIPTION: usize = 4000;
 const MAX_NAME: usize = 80;
 const MAX_TITLE: usize = 120;
@@ -84,13 +85,15 @@ pub struct Tables {
     places: HashMap<String, bool>,
     /// What shops buy and sell by the SCU: its name, by the id Game.log gives (`resourceGUID`).
     goods: HashMap<String, Box<str>>,
+    /// What each blueprint takes, and where it is mined (crafting.rs), in JSON; empty when it could not be read.
+    pub crafting: Box<str>,
     problem: Option<String>,
 }
 
 // --- texts ----------------------------------------------------------------------------------------------
 
 /// Keys that mean "no text".
-fn is_empty_key(key: &str) -> bool {
+pub fn is_empty_key(key: &str) -> bool {
     ["", "loc_uninitialized", "loc_empty"].iter().any(|empty| key.eq_ignore_ascii_case(empty))
 }
 
@@ -408,10 +411,11 @@ impl<'a> Entities<'a> {
 // --- blueprints ---------------------------------------------------------------------------------------------
 
 /// A blueprint as the database says it: the key of its item's name, the item's type, given by a mission.
-struct BlueprintKeys {
-    record: Instance,
-    name: String,
-    kind: String,
+pub struct BlueprintKeys {
+    pub record: Instance,
+    pub name: String,
+    pub kind: String,
+    pub size: Option<i64>,
     missions: bool,
 }
 
@@ -434,7 +438,8 @@ impl Entities<'_> {
             let Some((name, _)) = self.name_keys(item)? else { continue };
             let definition = self.follow(self.component(item, "SAttachableComponentParams")?, &["AttachDef"])?;
             let kind = self.text(definition, "Type")?.unwrap_or_default();
-            found.push(BlueprintKeys { record, name, kind, missions: given.contains(&record) });
+            let size = self.number(definition, "Size")?.map(|size| size as i64);
+            found.push(BlueprintKeys { record, name, kind, size, missions: given.contains(&record) });
         }
         Ok(found)
     }
@@ -468,7 +473,7 @@ fn goods(forge: &DataForge) -> Checked<HashMap<String, String>> {
 }
 
 /// The item types of the database ("Char_Armor_Torso", "WeaponPersonal"…), as a player says them.
-fn blueprint_kind(kind: &str) -> &'static str {
+pub fn blueprint_kind(kind: &str) -> &'static str {
     KINDS.iter().find(|(prefix, _)| kind.starts_with(prefix)).map_or("Other", |(_, shown)| shown)
 }
 
@@ -541,6 +546,13 @@ impl Tables {
             Vec::new()
         });
         let goods = or_empty(goods(&forge), &mut problems);
+        let crafting = entities.as_ref().map_err(String::clone).and_then(|all| {
+            Crafting::read(&forge, &blueprints, &|item| Ok(all.name_keys(item)?.map(|(name, _)| name)))
+        });
+        let crafting = crafting.unwrap_or_else(|problem| {
+            problems.push(problem);
+            Crafting::default()
+        });
         problems.dedup();
 
         let mut wanted: HashSet<String> = HashSet::new();
@@ -551,6 +563,7 @@ impl Tables {
         wanted.extend(places.iter().map(|(key, _)| key.clone()));
         wanted.extend(rewards.keys().cloned());
         wanted.extend(goods.values().cloned());
+        wanted.extend(crafting.keys().cloned());
         wanted.remove("");
         let labels = labels(texts, &wanted);
         let text = |key: &str| labels.get(key).and_then(|text| label(text));
@@ -584,6 +597,7 @@ impl Tables {
             places: kinds.into_iter().filter_map(|(name, ground)| Some((name, ground?))).collect(),
             blueprints: made,
             sources: rewards.sources(|key| labels.get(key).cloned(), text),
+            crafting: crafting.to_json(|key| label(&without_tags(labels.get(key)?))).into(),
             briefs: contracts.iter().filter_map(|(id, contract)| Some((id.clone(), contract.brief(&labels)?))).collect(),
             goods: goods.into_iter().filter_map(|(id, key)| Some((id, label(&without_tags(labels.get(&key)?))?.into()))).collect(),
             names: names.into_iter().filter_map(name).collect(),
@@ -605,6 +619,7 @@ impl Tables {
             "sources": self.sources.to_json(),
             "places": self.places,
             "goods": self.goods,
+            "crafting": self.crafting,
             "problem": self.problem,
         })
     }
@@ -631,6 +646,7 @@ impl Tables {
                 .filter_map(|item| Some(Blueprint { name: text(&item[0])?, kind: text(&item[1])?, missions: item[2].as_bool()? }))
                 .collect(),
             sources: Sources::from_json(&data["sources"])?,
+            crafting: text(&data["crafting"])?,
             goods: data["goods"].as_object()?.iter().filter_map(|(id, name)| Some((id.clone(), text(name)?))).collect(),
             places: data["places"].as_object()?.iter().filter_map(|(name, ground)| Some((name.clone(), ground.as_bool()?))).collect(),
             problem: data["problem"].as_str().map(str::to_owned),
@@ -698,6 +714,26 @@ fn find<'a, T>(table: &'a HashMap<String, T>, class: &str) -> Option<&'a T> {
     }
 }
 
+/// A made-up game folder with a test case's archive: its root, to be removed, and its LIVE branch.
+#[cfg(test)]
+pub fn made_up_branch(case: &Value) -> (PathBuf, PathBuf) {
+    use base64::{Engine, prelude::BASE64_STANDARD};
+    let root = settings::test_folder();
+    let branch = root.join("LIVE");
+    std::fs::create_dir_all(&branch).unwrap();
+    std::fs::write(branch.join("Data.p4k"), BASE64_STANDARD.decode(case["archive"].as_str().unwrap()).unwrap()).unwrap();
+    (root, branch)
+}
+
+/// The tables of an installed game, for the tests that read one.
+#[cfg(test)]
+pub fn read_now(branch: &Path) -> Tables {
+    let (database, texts) = p4k::read_database(branch).unwrap();
+    let tables = Tables::read(&database, &texts).unwrap();
+    assert_eq!(tables.problem, None);
+    tables
+}
+
 /// None for a table that could not be read.
 fn shown_count(count: usize, problem: bool) -> Option<usize> {
     (count > 0 || !problem).then_some(count)
@@ -755,6 +791,11 @@ impl GameTables {
     #[cfg(test)]
     pub fn asked(&self) -> bool {
         !self.tables().is_empty()
+    }
+
+    /// The player says they have other blueprints: what the missions give is worked out again.
+    pub fn changed_for_missions(&self) {
+        self.revision.fetch_add(1, Ordering::Release);
     }
 
     fn set(&self, branch: &Path, tables: Tables) {
@@ -846,8 +887,27 @@ pub fn routes() -> Router<Shared> {
 /// The blueprints of a branch's game: the one asked for, else the one followed, else LIVE, else the first one there.
 /// `sources`: the missions that give them. `reading` while its database is read: ask again a moment later.
 pub async fn get_blueprints(State(app): State<Shared>, Query(asked): Query<HashMap<String, String>>) -> Json<Value> {
+    let (installed, chosen) = chosen(&app, &asked);
+    let tables = chosen.as_ref().map(|(_, branch)| app.tables.get(branch));
+    let blueprints = tables.as_ref().and_then(Option::as_ref).map_or_else(Vec::new, |tables| {
+        tables.blueprints.iter().map(|blueprint| json!({"name": blueprint.name, "kind": blueprint.kind, "missions": blueprint.missions})).collect()
+    });
+    let sources = tables.as_ref().and_then(Option::as_ref).map_or_else(Vec::new, |tables| tables.sources.list.clone());
+    Json(json!({
+        "branches": installed,
+        "branch": chosen.as_ref().map(|(name, _)| name),
+        "version": chosen.and_then(|(_, branch)| p4k::version(&branch)),
+        "reading": matches!(tables, Some(None)),
+        "blueprints": blueprints,
+        "sources": sources,
+        "imported": app.imported_blueprints(),
+    }))
+}
+
+/// The branches installed, and the one to show: asked for, else followed, else LIVE, else the first one.
+pub fn chosen(app: &Shared, asked: &HashMap<String, String>) -> (Vec<&'static str>, Option<(&'static str, PathBuf)>) {
     let folders = game::folders(&app.folder);
-    let installed: Vec<(&str, PathBuf)> = BRANCHES
+    let installed: Vec<(&'static str, PathBuf)> = BRANCHES
         .into_iter()
         .filter_map(|name| Some((name, folders.iter().map(|folder| folder.join(name)).find(|branch| branch.join("Data.p4k").is_file())?)))
         .collect();
@@ -858,20 +918,9 @@ pub async fn get_blueprints(State(app): State<Shared>, Query(asked): Query<HashM
         .find(|(name, _)| Some(*name) == wanted)
         .or_else(|| installed.iter().find(|(_, branch)| Some(branch) == followed.as_ref()))
         .or_else(|| installed.iter().find(|(name, _)| *name == "LIVE"))
-        .or(installed.first());
-    let tables = chosen.map(|(_, branch)| app.tables.get(branch));
-    let blueprints = tables.as_ref().and_then(Option::as_ref).map_or_else(Vec::new, |tables| {
-        tables.blueprints.iter().map(|blueprint| json!({"name": blueprint.name, "kind": blueprint.kind, "missions": blueprint.missions})).collect()
-    });
-    let sources = tables.as_ref().and_then(Option::as_ref).map_or_else(Vec::new, |tables| tables.sources.list.clone());
-    Json(json!({
-        "branches": installed.iter().map(|(name, _)| name).collect::<Vec<_>>(),
-        "branch": chosen.map(|(name, _)| name),
-        "version": chosen.and_then(|(_, branch)| p4k::version(branch)),
-        "reading": matches!(tables, Some(None)),
-        "blueprints": blueprints,
-        "sources": sources,
-    }))
+        .or(installed.first())
+        .cloned();
+    (installed.into_iter().map(|(name, _)| name).collect(), chosen)
 }
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, Failure> {

@@ -195,7 +195,7 @@ impl Live {
         // The first reading takes a while: only once there is something to name.
         let named = game_tables::classes_on_screen(&self.values).next().is_some();
         let tables = self.branch.as_ref().filter(|_| named).and_then(|branch| tables.get(branch));
-        let revisions: serde_json::Map<_, _> = ["grid", "sounds", "controls", "huds"]
+        let revisions: serde_json::Map<_, _> = ["grid", "sounds", "controls", "huds", "crafting"]
             .into_iter()
             .map(|key| {
                 let (n, by) = self.revisions.get(key).cloned().unwrap_or_default();
@@ -470,6 +470,14 @@ impl App {
     }
 
     /// The names of the blueprints the player wants.
+    pub fn craft_list(&self) -> crate::crafting::CraftList {
+        self.live().preferences.craft_list.clone()
+    }
+
+    pub fn imported_blueprints(&self) -> Vec<String> {
+        self.live().preferences.imported.clone()
+    }
+
     pub fn wanted_blueprints(&self) -> Vec<String> {
         self.live().preferences.wanted.clone()
     }
@@ -1031,6 +1039,7 @@ pub fn router(app: Shared) -> Router {
         .merge(runs::routes())
         .merge(rewards::routes())
         .merge(game_tables::routes())
+        .merge(crate::crafting::routes())
         .merge(ship_images::routes())
         .merge(phone::pc_routes())
         .merge(diagnostics::routes())

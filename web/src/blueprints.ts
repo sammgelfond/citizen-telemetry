@@ -37,6 +37,8 @@ export type GameBlueprints = {
   reading: boolean;
   blueprints: GameBlueprint[];
   sources: BlueprintSource[];
+  /** Those the player has on scmdb.net (IMPORT FROM SCMDB): none but on LIVE. */
+  imported: string[];
 };
 
 /** The kinds, in the order they are shown (game_tables.rs names them). */
@@ -99,7 +101,8 @@ export function parseGameBlueprints(raw: unknown): GameBlueprints {
       const name = text(entry.name)?.trim();
       return name ? [{ name, kind: text(entry.kind) ?? "Other", missions: entry.missions === true }] : [];
     }),
-    sources: objects(data.sources).flatMap((source) => parseSource(source) ?? [])
+    sources: objects(data.sources).flatMap((source) => parseSource(source) ?? []),
+    imported: text(data.branch) === "LIVE" ? texts(data.imported) : []
   };
 }
 
@@ -118,6 +121,8 @@ export type BlueprintGroup = { kind: string; blueprints: WantedBlueprint[] };
 export type BlueprintView = {
   /** Received, the newest first, each once. */
   owned: OwnedBlueprint[];
+  /** The player's own on scmdb.net, that the logbook knows nothing of, by name. */
+  imported: { name: string; kind: string | null }[];
   /** Those the player wants and has not received, in the order they were ticked. */
   wanted: WantedBlueprint[];
   /** The others the missions can give and none was received yet, by kind. */
@@ -174,10 +179,14 @@ export type BlueprintFilter = {
   system?: string | null;
   /** The names the player wants. */
   wanted?: readonly string[];
+  /** Those the player has on scmdb.net. */
+  imported?: readonly string[];
 };
 
 export function blueprintView(owned: readonly LogbookBlueprint[], game: Pick<GameBlueprints, "blueprints" | "sources">, index: BlueprintIndex, filter: BlueprintFilter = {}): BlueprintView {
-  const have = new Set(owned.map((blueprint) => blueprintKey(blueprint.name)));
+  const received = new Set(owned.map((blueprint) => blueprintKey(blueprint.name)));
+  const imported = [...new Map((filter.imported ?? []).map((name) => [blueprintKey(name), name]))].filter(([key]) => !received.has(key));
+  const have = new Set([...received, ...imported.map(([key]) => key)]);
   const find = blueprintKey(filter.words ?? "");
   const system = filter.system ?? null;
   const shown = (blueprint: WantedBlueprint) => {
@@ -208,6 +217,10 @@ export function blueprintView(owned: readonly LogbookBlueprint[], game: Pick<Gam
     owned: owned
       .map((blueprint) => ({ ...blueprint, kind: index.get(blueprintKey(blueprint.name))?.kind ?? null }))
       .filter((blueprint) => !find || blueprintKey(`${blueprint.name} ${blueprint.kind ?? ""} ${blueprint.mission ?? ""}`).includes(find)),
+    imported: imported
+      .map(([key, name]) => ({ name, kind: index.get(key)?.kind ?? null }))
+      .filter((blueprint) => !find || blueprintKey(`${blueprint.name} ${blueprint.kind ?? ""}`).includes(find))
+      .sort((a, b) => a.name.localeCompare(b.name)),
     wanted: wanted.filter(shown),
     missing: [...groups].sort(([a], [b]) => order(a) - order(b) || a.localeCompare(b)).map(([kind, blueprints]) => ({ kind, blueprints: blueprints.sort(byName) })),
     unknown: others.filter((blueprint) => !blueprint.missions && kept.has(blueprintKey(blueprint.name)) && shown(blueprint)).sort(byName),

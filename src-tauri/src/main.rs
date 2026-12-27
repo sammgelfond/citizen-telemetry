@@ -9,6 +9,7 @@ mod backup;
 mod clipboard;
 mod cockpit;
 mod controls;
+mod crafting;
 mod dataforge;
 mod diagnostics;
 mod feedback;

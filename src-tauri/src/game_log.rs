@@ -268,7 +268,8 @@ pub fn start(app: &Shared) {
                     app.logbook.follow_trades(|| app.place());
                 }
                 if let Some((branch, _)) = reader.followed() {
-                    let received = app.logbook.received(branch);
+                    let mut received = app.logbook.received(branch);
+                    crate::crafting::add_imported(&mut received, branch, &app.imported_blueprints());
                     if let Some(tables) = &tables {
                         rewards::add_to_missions(&mut missions, &tables.sources, &received);
                     }

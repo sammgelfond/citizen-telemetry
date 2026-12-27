@@ -34,7 +34,7 @@ const sessions = [
 test("the game's blueprints are checked before use", () => {
   assert.deepEqual(game.branches, ["LIVE", "PTU"]);
   assert.equal(game.blueprints.length, 6);
-  assert.deepEqual(parseGameBlueprints(null), { branches: [], branch: null, version: null, reading: false, blueprints: [], sources: [] });
+  assert.deepEqual(parseGameBlueprints(null), { branches: [], branch: null, version: null, reading: false, blueprints: [], sources: [], imported: [] });
   assert.equal(blueprintKey("  Test  Helmet “Rust” "), blueprintKey("test helmet \"rust\""));
 });
 
@@ -124,4 +124,16 @@ test("the missions in words", () => {
   assert.deepEqual(needTexts(rocky.missions[1], "Test Guards"), ["Beginner · 1", "Test Guild: Veteran · 2,600"]);
   const others = [need("Test Guards", "Applicant", 0), need("Test Guards", "Junior", 350, { to: "Senior", kind: "Hauling" }), need(null, "Senior", 750, { to: "Senior" })];
   assert.deepEqual(needTexts({ needs: others }, "Test Guards"), ["Applicant", "Hauling: Junior to Senior · 350", "Senior only · 750"]);
+});
+
+test("those of scmdb.net are no longer to get, and stay apart from the received ones", () => {
+  const raw = { branch: "LIVE", blueprints: [{ name: "Test Legs", kind: "Armor", missions: true }, { name: "Test Rifle", kind: "Personal weapon", missions: true }], imported: ["test legs", "Test Gone", "Test Rifle", 4] };
+  const read = parseGameBlueprints(raw);
+  assert.deepEqual(read.imported, ["test legs", "Test Gone", "Test Rifle"]);
+  assert.deepEqual(parseGameBlueprints({ ...raw, branch: "PTU" }).imported, [], "SCMDB only knows LIVE");
+  const owned = [{ name: "Test Rifle", at: "2026-12-13T20:00:00Z", mission: null }];
+  const view = (words) => blueprintView(owned, read, blueprintIndex(read), { imported: read.imported, wanted: ["Test Legs"], words });
+  assert.deepEqual(view("").imported, [{ name: "Test Gone", kind: null }, { name: "test legs", kind: "Armor" }]);
+  assert.deepEqual([view("").missingCount, view("").wantedCount, view("").ownedFromMissions, view("").owned.length], [0, 0, 2, 1]);
+  assert.deepEqual(view("armor").imported.map((one) => one.name), ["test legs"]);
 });

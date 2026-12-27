@@ -44,7 +44,9 @@
     wantedSound,
     onwantedsound,
     page = $bindable("sessions"),
-    system
+    system,
+    craftRevision,
+    clientId
   }: {
     /** The state's `logbook`: its revision says when to fetch it again. */
     status: LogbookStatus | null;
@@ -60,6 +62,9 @@
     page?: "sessions" | "stats" | "blueprints";
     /** The star system the player is in, when the game says it. */
     system: string | null;
+    /** The list to craft, or the imported blueprints, changed: read them again. */
+    craftRevision: number;
+    clientId: string;
   } = $props();
 
   // Fetched again when the revision changes, at most this often (the live session changes a lot).
@@ -255,7 +260,7 @@
   {#if loadError}<p class="logbook-error" role="alert">{loadError}</p>{/if}
 
   {#if page === "blueprints"}
-    <BlueprintsView sessions={all} {wanted} {wantedSound} {onwantedsound} {system} {canEdit} />
+    <BlueprintsView sessions={all} {wanted} {wantedSound} {onwantedsound} {system} {canEdit} {clientId} revision={craftRevision} />
   {:else}
   {#if all.length > 0}
     <div class="logbook-filters" role="group" aria-label="Sessions shown">

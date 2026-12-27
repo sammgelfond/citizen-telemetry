@@ -17,6 +17,7 @@ use axum::{
 use serde_json::{Value, json};
 
 use crate::{
+    crafting::{self, CraftList},
     game, rewards,
     server::{Body, Shared, error, read_error},
     settings, themes, titles,
@@ -79,6 +80,10 @@ pub struct Preferences {
     pub tips: Vec<&'static str>,
     /// LOGBOOK → BLUEPRINTS: the names of those the player wants.
     pub wanted: Vec<String>,
+    /// What they want to craft, and the materials they have (crafting.rs).
+    pub craft_list: CraftList,
+    /// The blueprints they have, by a file of scmdb.net.
+    pub imported: Vec<String>,
     /// A chime when an accepted mission can give one of them.
     pub wanted_sound: bool,
     /// ALERTS & SOUNDS: SOUNDS ON; off, the app makes no sound by itself.
@@ -109,6 +114,8 @@ impl Preferences {
             session_end: on(SESSION_END, "enabled"),
             tips: load_tips(folder, new_player),
             wanted: rewards::load_wanted(folder),
+            craft_list: crafting::load_list(folder),
+            imported: crafting::load_imported(folder),
             wanted_sound: on(WANTED_SOUND, "enabled"),
             alert_sounds: on(ALERT_SOUNDS, "enabled"),
             landing_calls: landing_calls(&saved(LANDING_CALLS)).unwrap_or_else(no_landing_calls),

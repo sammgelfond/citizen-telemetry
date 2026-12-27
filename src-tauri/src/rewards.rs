@@ -520,7 +520,7 @@ const WANTED: &str = "wanted-blueprints.json";
 const MOST_WANTED: usize = 200;
 const LONGEST_NAME: usize = 120;
 
-fn known_name(name: &Value) -> Option<&str> {
+pub fn known_name(name: &Value) -> Option<&str> {
     name.as_str().map(str::trim).filter(|name| !name.is_empty() && name.chars().count() <= LONGEST_NAME)
 }
 

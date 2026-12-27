@@ -2,7 +2,7 @@
 
 export const TABS = ["dashboard", "alerts", "cockpit", "huds", "logbook", "trade", "social"] as const;
 export type Tab = (typeof TABS)[number];
-export type RevisionKey = "grid" | "sounds" | "controls" | "huds";
+export type RevisionKey = "grid" | "sounds" | "controls" | "huds" | "crafting";
 export type Revisions = Record<RevisionKey, { n: number; by: string | null }>;
 
 /** The GALLERY is a tab of the main window only: what it adds goes to the other tabs. */
@@ -40,7 +40,7 @@ export function newClientId(): string {
 export function parseRevisions(raw: unknown): Partial<Revisions> {
   if (typeof raw !== "object" || raw === null) return {};
   const result: Partial<Revisions> = {};
-  for (const key of ["grid", "sounds", "controls", "huds"] as const) {
+  for (const key of ["grid", "sounds", "controls", "huds", "crafting"] as const) {
     const entry = (raw as Record<string, unknown>)[key];
     if (typeof entry !== "object" || entry === null) continue;
     const { n, by } = entry as { n?: unknown; by?: unknown };

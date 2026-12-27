@@ -564,7 +564,7 @@
   // HUD windows over the game: open ones and MOVE HUDS (the HUDS tab).
   let hudWindows: HudWindowsState = NO_HUD_WINDOWS;
   let knownRevisions: Partial<Record<RevisionKey, number>> = {};
-  let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0, huds: 0 };
+  let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0, huds: 0, crafting: 0 };
   let cockpitDirty = false;
   /** The HUD editor (HUDS tab) holds unsaved changes. */
   let hudDirty = false;
@@ -935,7 +935,7 @@
     for (const key of result.changed) {
       if (key === "grid" && !editLayout && (!detachedView || detachedView === "dashboard")) void loadGrid();
       if (key === "sounds" && usesSounds) void loadSavedSounds();
-      if (key === "controls" || key === "huds") {
+      if (key === "controls" || key === "huds" || key === "crafting") {
         externalRevisions = { ...externalRevisions, [key]: externalRevisions[key] + 1 };
       }
     }
@@ -3265,7 +3265,7 @@
     </div>
     </div>
   {:else if activeTab === "logbook"}
-    <LogbookTab status={logbookStatus} canEdit={!isPhone} scmdb={isPhone ? null : scmdb} wanted={wantedBlueprints} {wantedSound} onwantedsound={(enabled) => void setWantedSound(enabled)} bind:page={logbookPage} system={hereSystem} />
+    <LogbookTab status={logbookStatus} canEdit={!isPhone} scmdb={isPhone ? null : scmdb} wanted={wantedBlueprints} {wantedSound} onwantedsound={(enabled) => void setWantedSound(enabled)} bind:page={logbookPage} system={hereSystem} craftRevision={externalRevisions.crafting} {clientId} />
   {:else if activeTab === "trade"}
     <TradeTab status={trade} lists={tradeLists} {here} ship={tradeShip} balance={tradeBalance} range={fuelEstimate.range} shipName={tradeShipName} {traded} book={runBook} since={sessionSince} shipImages={shipImagesEnabled} {shipImagesCleared} remote={isPhone} onenable={setTrade} ongone={setGone} />
   {:else if activeTab === "social" && !isPhone}

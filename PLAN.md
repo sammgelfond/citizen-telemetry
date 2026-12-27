@@ -109,10 +109,14 @@ The Python app stays the one players get until the Rust one does everything it d
       Released 2026-12-27; to see in the real game.
 - [x] 26. 2.8.0 (2026-12-27): the PANEL GALLERY (cockpit panels, HUDs, widgets), the owner's page, 28 of ours, the optional account with
       Discord and CLOUD SAVE. The gallery, the account and a save tried by the user with the real server, the real Discord and the real game.
-- [ ] 27. 2.9.0: TITLES (place reached, ship entered), the THEME MAKER, THEMES in the gallery, THE TOUR (after WELCOME, and in SETTINGS → HELP). Written 2026-12-27, from approved mockups, tried with
+- [x] 27. 2.9.0 (2026-12-27): TITLES (place reached, ship entered), the THEME MAKER, THEMES in the gallery, THE TOUR (after WELCOME, and in SETTINGS → HELP). Written 2026-12-27, from approved mockups, tried with
       made-up values. To see in the real game: when exactly the game names a place and a ship, and the sounds. The gallery's server is
       online with the themes since 2026-12-27. Prepared 2026-12-27: version, README, CHANGELOG,
-      the WHAT'S NEW recap, ROADMAP, pictures, the site and its privacy pages; the update from 2.8.0 tried. Left: push and publish, at the user's word.
+      the WHAT'S NEW recap, ROADMAP, pictures, the site and its privacy pages; the update from 2.8.0 tried. Released 2026-12-27.
+- [ ] 28. TO CRAFT (2026-12-27, from an approved mockup): LOGBOOK → BLUEPRINTS → TO CRAFT, recipes and mining places from the game's
+      files, a quality bar for each material, IMPORT FROM SCMDB by file (`crafting.rs`). Tried in the real app with a made-up game and
+      the user's own SCMDB file: 1,706 recipes opened one by one. To see: by the player, in their app. For its release: README,
+      CHANGELOG, WHAT'S NEW, the site, pictures. Next, if the user wants it: SCMDB kept in step by itself (its sync sinks).
 
 ## The interface of 2.1.0
 

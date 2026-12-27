@@ -12,6 +12,8 @@ const THINGS = [
   ["sessions", "LOGBOOK session", "LOGBOOK sessions"],
   ["shared", "shared panel that stays yours", "shared panels that stay yours"],
   ["wanted", "wanted blueprint", "wanted blueprints"],
+  ["crafted", "blueprint to craft", "blueprints to craft"],
+  ["imported", "blueprint from SCMDB", "blueprints from SCMDB"],
   ["exports", "exported file", "exported files"]
 ] as const;
 
