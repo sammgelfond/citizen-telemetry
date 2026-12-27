@@ -8,7 +8,9 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
 - **PANEL GALLERY: cockpit panels made by other players, added in a click.** **COCKPIT → GALLERY**: see a panel as it will look and every key
   it presses, then **ADD TO MY COCKPIT**. A red warning says when one can eject you or destroy your ship. **SHARE MINE** sends yours,
   without an account: its buttons and what you write about it, never your name, your settings or your pictures. A robot checks each one, and
-  **REPORT** tells us about a bad one.
+  **REPORT** tells us about a bad one. **★** keeps the ones you like together, and **HIDE** takes away those you do not.
+  A maker's name shows all their panels. **UPDATE** changes one you sent and keeps how many times it was added, and when one is not accepted,
+  you see why.
 - **LANDING CALLS: your height read aloud as you come down to land**, from 100 m to 5 m, with "Check gear", "Too fast" and
   "Pull up" when they are needed, then "Touchdown". Pick the voice, the style, the volume and the heights in **ALERTS & SOUNDS**.
   Off until you turn it on, and quiet when you only fly past, mine or salvage.

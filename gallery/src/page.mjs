@@ -5,6 +5,7 @@
  * keeps its simple drawing, and works the same.
  */
 import { keyText, presses } from "./panel.mjs";
+import { REASONS } from "./messages.mjs";
 import { draw } from "./picture.mjs";
 import { risk } from "./robot.mjs";
 
@@ -12,7 +13,7 @@ const safe = (text) => String(text).replace(/[&<>"']/g, (sign) => `&#${sign.char
 
 /** All inside `.o`, but not in its pictures: a real panel keeps the app's own styles (`web/src/owner.ts`). */
 const STYLE = `
-:root{color-scheme:dark}html body{margin:0;min-width:0;min-height:0;background:#0c0f13}main{display:block;max-width:920px;margin:0 auto;padding:20px 16px 40px}[hidden]{display:none!important}
+:root{color-scheme:dark}html body{margin:0;min-width:0;min-height:0;background:#0c0f13}main{display:block;max-width:920px;margin:0 auto;padding:20px 16px 40px}main.wide{max-width:1240px}[hidden]{display:none!important}
 .real{margin:0 0 12px;border:1px solid #3a3429;border-radius:10px;overflow:hidden}
 .thumb{overflow:hidden;color:var(--text);font:400 16px/normal var(--font-ui);overflow-wrap:normal;aspect-ratio:1180/580;border-radius:6px;background:#0c0f13}.thumb .real{margin:0;border:0;border-radius:0}
 @scope (.o) to (.thumb){
@@ -29,9 +30,13 @@ form{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0}button{flex:1 1 220px;mi
 .yes{background:#1f7a45}.no{background:#a32a22}.plain{flex:0 1 auto;min-height:44px;padding:0 18px;font-size:15px;background:#2b3139}
 button:hover{filter:brightness(1.15)}button:focus-visible,a:focus-visible{outline:3px solid #ffc861;outline-offset:2px}a{color:#ffc861}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}.row>div{flex:1 1 260px}.row form{margin:8px 0;flex:1 1 240px}
-.list{display:block;margin:8px 0}.list li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px 0;border-bottom:1px solid #2a2e35}.list ul{list-style:none;margin:0;padding:0}
-.list .picture-link{flex:0 0 250px}.list span{flex:1 1 140px}@media(max-width:640px){.list .picture-link{flex:1 0 100%}}.list button{flex:0 0 130px;min-height:44px;font-size:14px}
-.answer{flex:0 0 130px;display:grid;place-items:center;min-height:44px;border-radius:10px;background:#e0b368;color:#0c0f13;font-weight:700;font-size:14px;text-decoration:none}
+.parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:0 12px}
+.list{display:block;margin:8px 0}.list ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px;list-style:none;margin:0;padding:0}
+.list li{display:flex;flex-direction:column;gap:8px;min-width:0;padding:10px;border:1px solid #3a3429;border-radius:10px;background:#14181e}.list li>span{flex:1}
+.list .do{display:flex;flex-wrap:wrap;gap:8px;align-items:start}.list .do>*{flex:1 1 130px}.list button{min-height:44px;font-size:14px}
+.sure{flex:0 1 auto}.sure summary{display:grid;place-items:center;min-height:44px;padding:0 16px;border:1px solid #a32a22;border-radius:10px;color:#ff8b80;font-weight:700;font-size:14px;cursor:pointer;list-style:none}.sure summary::-webkit-details-marker{display:none}
+.sure .full{background:#a32a22;color:#fff}.sure .full:hover{background:#b8372e}.sure .why{margin:0 0 6px;background:#2b3139;font-weight:600}.sure[open]{flex-basis:100%}.sure p{margin:8px 0 4px}.sure button{width:100%;min-height:44px;font-size:14px}summary:hover{background:#a32a2233}summary:focus-visible{outline:3px solid #ffc861;outline-offset:2px}
+.answer{flex:1 1 130px;display:grid;place-items:center;min-height:44px;border-radius:10px;background:#e0b368;color:#0c0f13;font-weight:700;font-size:14px;text-decoration:none}
 .top{display:flex;align-items:center;gap:8px}.top p{flex:1}.top form{margin:0;gap:4px;flex-wrap:nowrap}.top button{flex:none;min-height:36px;min-width:44px;padding:0 10px;font-size:13px;background:#2b3139;color:#a79f8f}.top button.on{color:#0c0f13;background:#e0b368}
 }`;
 
@@ -47,21 +52,23 @@ export const headers = (origin) => ({
 const TEXTS = {
   en: {
     gallery: "Panel gallery", why: "Why the robot is not sure", reported: "Why players report it", accept: "ACCEPT", keep: "KEEP", back: "PUT BACK", refuse: "REFUSE", remove: "REMOVE",
+    erase: "DELETE…", sure: "DELETE FOR GOOD", sureWhat: "It can never be put back.", erased: "Panel deleted", tell: "Its maker sees why, in SHARE MINE, and can change it.", noReason: "WITHOUT A REASON", told: "What you told its maker", another: "CHANGE THE REASON…", erasedWhat: "It is out of the gallery, and the very same cannot be sent again. Players who had already added it keep it. You can close this page.",
     look: "What players see", keys: "What its buttons do", button: "Button", key: "Key", game: "game", wrote: "What the player wrote", text: "Text", name: "Name shown", kind: "Kind", none: "none", nobody: "anonymous",
     states: { waiting: "Hidden, it waits for your answer", hidden: "Hidden after several reports", online: "In the gallery", refused: "Refused, players do not see it", gone: "Taken out of the gallery" },
     manage: "Manage the gallery", on: "Running", off: "STOP", start: "START AGAIN", sends: "Sends", sendsOff: "Stopped", sendsWhat: "If you stop them: nobody can send a panel, but the gallery can still be seen.",
-    all: "The whole gallery", allOff: "Stopped", allWhat: "If you stop it: nobody sees or sends a panel.", minutes: "Sends stop at once. In the players' app, the list may take a few minutes to change.",
+    all: "The whole gallery", allOff: "Stopped", allWhat: "If you stop it: nobody sees or sends a panel.", minutes: "Sends stop at once. In the players' app, the list may take a minute or two to change.",
     waits: "Panels that wait for you", answer: "ANSWER", flagged: "reported", empty: "None.", online: "In the gallery", out: "Removed or refused", outWhat: "Players do not see them. Those who had already added one keep it.", added: (times) => `added ${times} ${times === 1 ? "time" : "times"}`,
     other: "If someone else has this address", otherWhat: "A new one comes on Discord, and this one stops working.", move: "Change the address", failed: "Discord does not answer: the address did not change.",
     moved: "Address changed", movedWhat: "The new one is on Discord. You can close this page."
   },
   fr: {
-    gallery: "Galerie de panneaux", why: "Pourquoi le robot doute", reported: "Pourquoi des joueurs le signalent", accept: "ACCEPTER", keep: "GARDER", back: "RÉACTIVER", refuse: "REFUSER", remove: "SUPPRIMER",
+    gallery: "Galerie de panneaux", why: "Pourquoi le robot doute", reported: "Pourquoi des joueurs le signalent", accept: "ACCEPTER", keep: "GARDER", back: "RÉACTIVER", refuse: "REFUSER", remove: "RETIRER",
+    erase: "SUPPRIMER…", sure: "SUPPRIMER POUR TOUJOURS", sureWhat: "Impossible de le remettre ensuite.", erased: "Panneau supprimé", tell: "Son auteur voit pourquoi, dans SHARE MINE, et peut le corriger.", noReason: "SANS RAISON", told: "Ce que tu as dit à son auteur", another: "CHANGER LA RAISON…", erasedWhat: "Il n'est plus dans la galerie, et le même ne peut pas être renvoyé. Ceux qui l'avaient déjà ajouté le gardent. Tu peux fermer cette page.",
     look: "Ce que les joueurs voient", keys: "Ce que font ses boutons", button: "Bouton", key: "Touche", game: "jeu", wrote: "Ce que le joueur a écrit", text: "Texte", name: "Nom affiché", kind: "Sorte", none: "aucun", nobody: "anonyme",
     states: { waiting: "Caché, il attend ta réponse", hidden: "Caché après plusieurs signalements", online: "Dans la galerie", refused: "Refusé, les joueurs ne le voient pas", gone: "Enlevé de la galerie" },
     manage: "Gérer la galerie", on: "En marche", off: "COUPER", start: "REMETTRE EN MARCHE", sends: "Les envois", sendsOff: "Coupés", sendsWhat: "Si tu coupes : plus personne ne peut envoyer de panneau, mais on voit encore la galerie.",
-    all: "Toute la galerie", allOff: "Coupée", allWhat: "Si tu coupes : plus personne ne voit de panneau, ni n'en envoie.", minutes: "Les envois s'arrêtent tout de suite. Dans l'app des joueurs, la liste peut mettre quelques minutes à changer.",
-    waits: "Panneaux qui t'attendent", answer: "RÉPONDRE", flagged: "signalé", empty: "Aucun.", online: "Dans la galerie", out: "Supprimés ou refusés", outWhat: "Les joueurs ne les voient pas. Ceux qui en avaient déjà ajouté un le gardent.", added: (times) => `ajouté ${times} fois`,
+    all: "Toute la galerie", allOff: "Coupée", allWhat: "Si tu coupes : plus personne ne voit de panneau, ni n'en envoie.", minutes: "Les envois s'arrêtent tout de suite. Dans l'app des joueurs, la liste peut mettre une ou deux minutes à changer.",
+    waits: "Panneaux qui t'attendent", answer: "RÉPONDRE", flagged: "signalé", empty: "Aucun.", online: "Dans la galerie", out: "Retirés ou refusés", outWhat: "Les joueurs ne les voient pas. Ceux qui en avaient déjà ajouté un le gardent.", added: (times) => `ajouté ${times} fois`,
     other: "Si quelqu'un d'autre a cette adresse", otherWhat: "Une nouvelle arrive sur Discord, et celle-ci ne marche plus.", move: "Changer l'adresse", failed: "Discord ne répond pas : l'adresse n'a pas changé.",
     moved: "Adresse changée", movedWhat: "La nouvelle est sur Discord. Tu peux fermer cette page."
   }
@@ -70,13 +77,19 @@ const TEXTS = {
 const APP = '<link rel="stylesheet" href="/look/panel.css"><script type="module" src="/look/panel.js"></script>';
 const LOOKS = { waiting: "wait", hidden: "wait", online: "good", refused: "bad", gone: "bad" };
 
-const page = (title, body, lang = "en", head = "") => `<!doctype html><html lang="${lang}" translate="no"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safe(title)}</title>${head}<style>${STYLE}</style><main><div class="o">${body}</div></main></html>`;
+const page = (title, body, lang = "en", head = "", look = "") => `<!doctype html><html lang="${lang}" translate="no"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safe(title)}</title>${head}<style>${STYLE}</style><main${look && ` class="${look}"`}><div class="o">${body}</div></main></html>`;
 const button = (value, look, text, name = "") => `<button class="${look}" name="do" value="${value}"${name && ` aria-label="${safe(name)}"`}>${text}</button>`;
 const form = (...buttons) => `<form method="post">${buttons.filter(Boolean).join("")}</form>`;
+/** Two presses, without a script: what is deleted never comes back. */
+const erase = (t, value, name = "") => `<details class="sure"><summary${name && ` aria-label="${safe(`${t.erase} ${name}`)}"`}>${t.erase}</summary><p class="small">${t.sureWhat}</p>${button(value, "no", t.sure, name && `${t.sure}: ${name}`)}</details>`;
+/** Not accepted, or taken out: a reason is the second press. Ours have no maker to tell. */
+const refuse = (t, lang, value, text, ours, name = "") => (ours ? button(value, "no", text, name && `${text} ${name}`)
+  : `<details class="sure"><summary class="full"${name && ` aria-label="${safe(`${text}… ${name}`)}"`}>${text.replace(/…$/, "")}…</summary><p class="small">${t.tell}</p>`
+    + `${Object.entries(REASONS).map(([id, one]) => button(`${value}:${id}`, "why", safe(one[lang]))).join("")}${button(value, "no", t.noReason)}</details>`);
 const top = (lang) => `<div class="top"><p class="small">${TEXTS[lang].gallery}</p>${form(...[["en", "English"], ["fr", "Français"]].map(([one, name]) => button(`lang:${one}`, one === lang ? "on" : "", one.toUpperCase(), name)))}</div>`;
 
 /** One panel. `why`: null when it waits for no answer. */
-export function panelPage({ title, by, about, kind, panel, status, why, reported, lang }) {
+export function panelPage({ title, by, about, kind, panel, status, why, reported, reason, ours, lang }) {
   const t = TEXTS[lang];
   const shown = status === "online";
   const rows = presses(panel).map((one) => {
@@ -86,10 +99,12 @@ export function panelPage({ title, by, about, kind, panel, status, why, reported
   const first = status === "waiting";
   const answers = form(
     (!shown || why) && button("yes", "yes", first ? t.accept : shown ? t.keep : t.back),
-    status !== "refused" && status !== "gone" && button("no", "no", first ? t.refuse : t.remove)
+    status !== "gone" && refuse(t, lang, "no", status === "refused" ? t.another : first ? t.refuse : t.remove, ours),
+    erase(t, "delete")
   );
   return page(title, `${top(lang)}<h1>${safe(title)}</h1><span class="state ${LOOKS[status]}">${t.states[status]}</span>`
     + (why ? `<div class="box"><b>${reported ? t.reported : t.why}</b><ul>${why.map((one) => `<li>${safe(one[lang])}</li>`).join("")}</ul></div>` : "")
+    + (reason ? `<div class="box"><b>${t.told}</b><br>${safe(REASONS[reason][lang])}</div>` : "")
     + answers
     + `<h2>${t.look}</h2><div id="simple" class="drawing">${draw(panel)}</div></div><div id="real"></div><div class="o">`
     // Data, never run: "<" cannot close it.
@@ -103,21 +118,22 @@ export function stopPage({ open, sends, asked, online, off, lang }, moved) {
   const t = TEXTS[lang];
   const none = `<p class="small">${t.empty}</p>`;
   const url = (one) => `/owner/${one.id}-${one.secret}`;
-  const line = (one, small, end = "") => `<li><a class="picture-link" href="${url(one)}" tabindex="-1" aria-hidden="true"><div class="thumb" data-panel="${url(one)}/panel"></div></a>`
-    + `<span><a href="${url(one)}">${safe(one.title)}</a><br><small class="small">${small}</small></span>${end}</li>`;
-  const list = (panels, value, look, text) => (panels.length ? `<form method="post" class="box list"><ul>${panels.map((one) =>
-    line(one, `${one.by ? safe(one.by) : t.nobody}${one.added ? ` · ${t.added(one.added)}` : ""}`, button(`${value}:${one.id}`, look, text, `${text} ${one.title}`))).join("")}</ul></form>` : none);
+  const line = (one, small, end = "") => `<li><a class="picture-link" href="${url(one)}" tabindex="-1" aria-hidden="true"><div class="thumb" data-panel="${url(one)}/panel?v=${one.version}"></div></a>`
+    + `<span><a href="${url(one)}">${safe(one.title)}</a><br><small class="small">${small}</small></span><div class="do">${end}</div></li>`;
+  const list = (panels, value, look, text) => (panels.length ? `<form method="post" class="list"><ul>${panels.map((one) =>
+    line(one, `${one.by ? safe(one.by) : t.nobody}${one.added ? ` · ${t.added(one.added)}` : ""}${one.reason ? `<br>${safe(REASONS[one.reason][lang])}` : ""}`,
+    (value === "remove" ? refuse(t, lang, `${value}:${one.id}`, text, one.ours, one.title) : button(`${value}:${one.id}`, look, text, `${text} ${one.title}`)) + erase(t, `delete:${one.id}`, one.title))).join("")}</ul></form>` : none);
   const part = (name, on, stopped, what, text) => `<div class="box row"><div><b>${name}</b> <span class="state ${on ? "good" : "bad"}">${on ? t.on : stopped}</span><p class="small">${text}</p></div>`
     + `${form(on ? button(`${what}-off`, "no", t.off) : button(`${what}-on`, "yes", t.start))}</div>`;
   return page(t.manage, `${top(lang)}<h1>${t.manage}</h1>`
-    + part(t.sends, sends, t.sendsOff, "sends", t.sendsWhat)
-    + part(t.all, open, t.allOff, "gallery", t.allWhat)
+    + `<div class="parts">${part(t.sends, sends, t.sendsOff, "sends", t.sendsWhat)}${part(t.all, open, t.allOff, "gallery", t.allWhat)}</div>`
     + `<p class="small">${t.minutes}</p>`
-    + `<h2>${t.waits}</h2>${asked.length ? `<div class="box list"><ul>${asked.map((one) => line(one, one.reported ? t.flagged : "", `<a class="answer" href="${url(one)}">${t.answer}</a>`)).join("")}</ul></div>` : none}`
+    + `<h2>${t.waits}</h2>${asked.length ? `<div class="list"><ul>${asked.map((one) => line(one, one.reported ? t.flagged : "", `<a class="answer" href="${url(one)}">${t.answer}</a>`)).join("")}</ul></div>` : none}`
     + `<h2 id="panels">${t.online} (${online.length})</h2>${list(online, "remove", "no", t.remove)}`
-    + `<h2>${t.out} (${off.length})</h2><p class="small">${t.outWhat}</p>${list(off, "add", "yes", t.back)}`
-    + `<h2>${t.other}</h2><p class="small">${moved === "failed" ? `<b class="bad">${t.failed}</b>` : t.otherWhat}</p>${form(button("move", "plain", t.move))}`, lang, APP);
+    + `<h2 id="out">${t.out} (${off.length})</h2><p class="small">${t.outWhat}</p>${list(off, "add", "yes", t.back)}`
+    + `<h2>${t.other}</h2><p class="small">${moved === "failed" ? `<b class="bad">${t.failed}</b>` : t.otherWhat}</p>${form(button("move", "plain", t.move))}`, lang, APP, "wide");
 }
 
 export const movedPage = (lang) => page(TEXTS[lang].moved, `<h1>${TEXTS[lang].moved}</h1><p>${TEXTS[lang].movedWhat}</p>`, lang);
+export const deletedPage = (lang) => page(TEXTS[lang].erased, `<h1>${TEXTS[lang].erased}</h1><p>${TEXTS[lang].erasedWhat}</p>`, lang);
 export const nothingPage = () => page("Nothing here", `<h1>Nothing here</h1><p>The player took their panel back, or this address is not the right one any more.</p><p lang="fr">Le joueur a retiré son panneau, ou l'adresse n'est plus la bonne.</p>`);

@@ -54,6 +54,7 @@ const SETTINGS: &[&str] = &[
     "dashboard-style.json",
     "dashboard-views.json",
     "cockpit-auto.json",
+    "gallery-marks.json",
     "app-theme.json",
     "text-size.json",
     "map-style.json",

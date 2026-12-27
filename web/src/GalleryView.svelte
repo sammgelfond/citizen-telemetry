@@ -3,8 +3,8 @@
   import { CARD_DATA, type CardData } from "./cards";
   import { gridOf, pageLayout, type CockpitPanel } from "./cockpit";
   import {
-    ANSWERS, CHECKS, checkText, countText, forGallery, KINDS, makerText, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, parseAnswer, pressesOf, REPORTS,
-    RISK_TAGS, RISK_TITLES, riskText, SENT_STATUS, shownPanels, newsText, type Answer, type GalleryList, type Kind, type SharedPanel, type Sort
+    ANSWERS, CHECKS, checkText, countText, forGallery, KINDS, makerText, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, parseAnswer, pressesOf, REASONS, REPORTS,
+    RISK_TAGS, RISK_TITLES, riskText, SENT_STATUS, shownPanels, newsText, UPDATED, type Answer, type GalleryList, type Kind, type Maker, type Mark, type Sent, type SharedPanel, type Sort
   } from "./gallery";
   import GalleryPicture from "./GalleryPicture.svelte";
   import { sampleCardData } from "./hudSample";
@@ -40,7 +40,15 @@
   let find = $state("");
   let working = $state(false);
 
-  const shown = $derived(list ? shownPanels(list.panels, kind, find, sort) : []);
+  /** Only the favourites, or only what the player hid. */
+  let only = $state<Mark | null>(null);
+
+  /** Only this maker's panels. */
+  let maker = $state.raw<Maker | null>(null);
+
+  const marks = $derived(list?.marks ?? {});
+  const shown = $derived(list ? shownPanels(list.panels, { kind, find, sort, marks, only, maker }) : []);
+  const marked = (mark: Mark) => list?.panels.filter((panel) => marks[panel.id] === mark).length ?? 0;
   const inCockpit = $derived(new Set(Object.entries(list?.added ?? {}).filter(([, id]) => panels.some((panel) => panel.id === id)).map(([id]) => id)));
 
   const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -56,12 +64,39 @@
   async function load() {
     problem = "";
     try {
+      const before = new Map(list?.panels.map((panel) => [panel.id, panel.version]));
       list = (await ask("")) as GalleryList;
+      drawAgain(list.panels.filter((panel) => before.has(panel.id) && before.get(panel.id) !== panel.version).map((panel) => panel.id));
     } catch (error) {
       if (!list) problem = said(error);
     }
   }
   onMount(() => void load());
+
+  // --- the player's favourites, and what they hid ------------------------------------------------------------------------
+
+  /** The last one hidden from the list, to bring it back at once, still a favourite if it was one. */
+  let justHidden = $state.raw<{ panel: SharedPanel; before: Mark | null } | null>(null);
+
+  async function setMark(panel: SharedPanel, mark: Mark | null) {
+    if (working) return;
+    working = true;
+    failed = "";
+    const before = marks[panel.id] ?? null;
+    try {
+      await ask("/mark", { id: panel.id, mark });
+      if (list) {
+        const { [panel.id]: _, ...others } = list.marks;
+        list = { ...list, marks: mark ? { ...others, [panel.id]: mark } : others };
+      }
+      justHidden = mark === "hidden" ? { panel, before } : null;
+      if (only && marked(only) === 0) only = null;
+    } catch (error) {
+      failed = said(error);
+    } finally {
+      working = false;
+    }
+  }
 
   // --- the panels themselves, read when their card comes near the screen -------------------------------------------------
 
@@ -90,6 +125,14 @@
     asked.add(id);
     waiting.push(id);
     if (waiting.length === 1) window.setTimeout(readDrawings, 60);
+  }
+  /** Panels their maker changed since. */
+  function drawAgain(ids: string[]) {
+    if (ids.length === 0) return;
+    drawings = Object.fromEntries(Object.entries(drawings).filter(([id]) => !ids.includes(id)));
+    missing = new Set([...missing].filter((id) => !ids.includes(id)));
+    ids.forEach((id) => asked.delete(id));
+    ids.filter((id) => near.has(id)).forEach(want);
   }
   /** Draws a card only near the screen: a page of widgets each. */
   let near = $state.raw<Set<string>>(new Set());
@@ -127,9 +170,15 @@
     view = next;
     failed = "";
     toast = null;
+    justHidden = null;
     reporting = false;
     if (next === "list") void load();
     window.scrollTo(0, 0);
+  }
+
+  function seeMaker(panel: SharedPanel) {
+    [maker, kind, find, only] = [{ by: panel.by, ours: panel.ours }, "ALL", "", null];
+    go("list");
   }
 
   function open(panel: SharedPanel) {
@@ -171,7 +220,7 @@
     try {
       await ask("/report", { id, why });
       toast = { kind: "reported" };
-      if (list) list = { ...list, panels: list.panels.filter((panel) => panel.id !== id) };
+      if (list) list = { ...list, marks: { ...list.marks, [id]: "hidden" } };
     } catch (error) {
       failed = said(error);
     } finally {
@@ -187,6 +236,26 @@
   let mineKind = $state<Kind>("FLYING");
   let by = $state("");
   let answer = $state.raw<Answer | null>(null);
+  /** The one already sent that this is a new version of. */
+  let updating = $state.raw<Sent | null>(null);
+  const isThere = (sent: Sent) => sent.status !== null && sent.status !== "gone";
+  /** The panel chosen was sent already: a new version is most often what is wanted. */
+  const already = $derived(updating ? null : (list?.mine.find((sent) => sent.panel === mineId && isThere(sent)) ?? null));
+
+  function share() {
+    page = 0;
+    updating = null;
+    go("share");
+  }
+
+  function update(sent: Sent) {
+    updating = sent;
+    page = 0;
+    if (panels.some((panel) => panel.id === sent.panel)) mineId = sent.panel!;
+    [about, by, mineKind] = [sent.about ?? "", sent.by ?? "", sent.kind ?? "FLYING"];
+    failed = "";
+    window.scrollTo(0, 0);
+  }
   const sharing = $derived(panels.find((panel) => panel.id === mineId) ?? null);
   const ready = $derived(sharing && forGallery(sharing));
   const readyPages = $derived(ready ? pageLayout(ready.panel.buttons, gridOf(ready.panel)).length : 0);
@@ -196,7 +265,7 @@
     working = true;
     failed = "";
     try {
-      answer = parseAnswer(await ask("/share", { panel: ready.panel, kind: mineKind, about, by }));
+      answer = parseAnswer(await ask("/share", { panel: ready.panel, kind: mineKind, about, by, update: updating?.id ?? null }));
       if (!answer) throw new Error("The gallery's answer could not be read.");
       go("answer");
       void load();
@@ -212,6 +281,7 @@
     failed = "";
     try {
       await ask("/take-back", { id });
+      if (updating?.id === id) updating = null;
       await load();
     } catch (error) {
       failed = said(error);
@@ -221,9 +291,21 @@
   }
 </script>
 
-<svelte:window onkeydown={(event) => { if (event.key === "Escape" && reporting) { event.preventDefault(); reporting = false; } }} />
+<!-- Back from another window: what the gallery removed or accepted meanwhile. -->
+<svelte:window onfocus={() => { if (view === "list") void load(); }}
+  onkeydown={(event) => { if (event.key === "Escape" && reporting) { event.preventDefault(); reporting = false; } }} />
 
-{#snippet maker(panel: SharedPanel)}{#if panel.ours}<i>★ {panel.by}</i>{:else}{makerText(panel)}{/if}{/snippet}
+{#snippet makerName(panel: SharedPanel)}
+  {#if panel.by}<button class="maker" class:ours={panel.ours} title={`Every panel by ${panel.by}`} onclick={() => seeMaker(panel)}>{panel.ours ? "★ " : ""}{panel.by}</button>{:else}<span>{makerText(panel)}</span>{/if}
+{/snippet}
+
+{#snippet markButtons(panel: SharedPanel)}
+  {@const mark = marks[panel.id]}
+  <button class="button mark star" class:on={mark === "favourite"} disabled={working} aria-pressed={mark === "favourite"} aria-label={`Favourite: ${panel.title}`}
+    title={mark === "favourite" ? "Take it out of your favourites" : "Add it to your favourites"} onclick={() => setMark(panel, mark === "favourite" ? null : "favourite")}>{mark === "favourite" ? "★" : "☆"}</button>
+  <button class="button mark" disabled={working} aria-label={`${mark === "hidden" ? "Show" : "Hide"} ${panel.title}`}
+    title={mark === "hidden" ? "Show it in the gallery again" : "Hide it, on this PC only"} onclick={() => setMark(panel, mark === "hidden" ? null : "hidden")}>{mark === "hidden" ? "SHOW" : "HIDE"}</button>
+{/snippet}
 
 {#snippet pagePicker(count: number)}
   {#if count > 1}
@@ -240,7 +322,7 @@
       <span class="grow"></span>
       <button class="button" onclick={onclose}>← {editing ? "MY PANELS" : "MY COCKPIT"}</button>
       {#if list?.open}
-        <button class="button accent-button" title="Share a panel, or see how yours stand" onclick={() => { page = 0; go("share"); }}>SHARE MINE</button>
+        <button class="button accent-button" title="Share a panel, or see how yours stand" onclick={share}>SHARE MINE</button>
       {/if}
     </header>
     {#if problem}
@@ -255,30 +337,51 @@
         <div class="pick" role="group" aria-label="Kind">
           {#each ["ALL", ...KINDS] as const as name (name)}<button class:on={kind === name} aria-pressed={kind === name} onclick={() => (kind = name)}>{name}</button>{/each}
         </div>
+        {#if marked("favourite") || marked("hidden")}
+          <div class="pick" role="group" aria-label="My choices">
+            {#each [["favourite", "★ FAVOURITES"], ["hidden", "HIDDEN"]] as const as [mark, name] (mark)}
+              {@const count = marked(mark)}
+              {#if count}<button class:on={only === mark} aria-pressed={only === mark} onclick={() => (only = only === mark ? null : mark)}>{name} · {count}</button>{/if}
+            {/each}
+          </div>
+        {/if}
         <span class="grow"></span>
         <div class="pick" role="group" aria-label="Order">
           {#each ["MOST ADDED", "NEWEST"] as const as name (name)}<button class:on={sort === name} aria-pressed={sort === name} onclick={() => (sort = name)}>{name}</button>{/each}
         </div>
       </div>
+      {#if maker}
+        <div class="row"><span class="tag gold">BY {maker.by.toUpperCase()} · {countText(shown.length, "PANEL")}</span><button class="button" onclick={() => (maker = null)}>✕ EVERY MAKER</button></div>
+      {/if}
+      {#if justHidden}
+        {@const { panel, before } = justHidden}
+        <div class="toast" role="status">
+          <span>{panel.title} is hidden, for you only. HIDDEN shows it again.</span><span class="grow"></span>
+          <button class="button" disabled={working} onclick={() => setMark(panel, before)}>UNDO</button>
+        </div>
+      {/if}
+      {#if failed}<p class="problem" role="alert">{failed}</p>{/if}
       <div class="cards">
         {#each shown as panel (panel.id)}
           {@const drawn = drawings[panel.id]}
-          <button class="card" use:seen={panel.id} onclick={() => open(panel)}>
-            <span class="shot">
-              {#if drawn && near.has(panel.id)}<GalleryPicture panel={drawn} {format} />{:else if missing.has(panel.id)}<small>NO PICTURE</small>{/if}
-            </span>
-            <span class="text">
-              <span class="line"><b>{panel.title}</b><span class="by">{@render maker(panel)}</span></span>
-              <span class="about">{panel.about}</span>
-              <span class="tags">
-                {#if inCockpit.has(panel.id)}<span class="tag good">✓ IN YOUR COCKPIT</span>{/if}
-                <span class="tag gold">{panel.kind}</span>
-                {#if drawn}{@const count = pageLayout(drawn.buttons, gridOf(drawn)).length}<span class="tag">{countText(drawn.buttons.length, "WIDGET")} · {countText(count, "PAGE")}</span>{/if}
-                {#each panel.risks as risk (risk)}<span class="tag red">{RISK_TAGS[risk]}</span>{/each}
+          <div class="card" use:seen={panel.id}>
+            <button class="open" onclick={() => open(panel)}>
+              <span class="shot">
+                {#if drawn && near.has(panel.id)}<GalleryPicture panel={drawn} {format} />{:else if missing.has(panel.id)}<small>NO PICTURE</small>{/if}
               </span>
-              <span class="by">{newsText(panel, Date.now())}</span>
-            </span>
-          </button>
+              <span class="text">
+                <span class="line"><b>{panel.title}</b></span>
+                <span class="about">{panel.about}</span>
+                <span class="tags">
+                  {#if inCockpit.has(panel.id)}<span class="tag good">✓ IN YOUR COCKPIT</span>{/if}
+                  <span class="tag gold">{panel.kind}</span>
+                  {#if drawn}{@const count = pageLayout(drawn.buttons, gridOf(drawn)).length}<span class="tag">{countText(drawn.buttons.length, "WIDGET")} · {countText(count, "PAGE")}</span>{/if}
+                  {#each panel.risks as risk (risk)}<span class="tag red">{RISK_TAGS[risk]}</span>{/each}
+                </span>
+              </span>
+            </button>
+            <div class="foot"><span class="by who">{@render makerName(panel)}<span>{newsText(panel, Date.now())}</span></span><span class="grow"></span>{@render markButtons(panel)}</div>
+          </div>
         {:else}
           <p class="note">No panel like that yet.</p>
         {/each}
@@ -294,7 +397,7 @@
         <button class="button" disabled={working || busy} onclick={() => undo(id)}>UNDO</button>
       </div>
     {:else if toast}
-      <div class="toast" role="status"><span>Thank you. This panel is hidden for you, and we will look at it.</span></div>
+      <div class="toast" role="status"><span>Thank you. This panel is hidden for you, and we will look at it. HIDDEN, above the list, shows it again.</span></div>
     {/if}
     {#if failed}<p class="problem" role="alert">{failed}</p>{/if}
     <div class="detail">
@@ -306,7 +409,7 @@
       </div>
       <div class="side">
         <div class="box">
-          <div><p class="eye">{one.kind}</p><h2>{one.title}</h2><span class="by">by {@render maker(one)} · {newsText(one, Date.now())}</span></div>
+          <div><p class="eye">{one.kind}</p><h2>{one.title}</h2><span class="by">by {@render makerName(one)} · {newsText(one, Date.now())}</span></div>
           {#if one.about}<p>{one.about}</p>{/if}
           {#each [...new Set(dangers.map((press) => press.risk))] as risk (risk)}
             {#if risk}
@@ -314,7 +417,10 @@
             {/if}
           {/each}
           <button class="button accent-button go" disabled={added || !drawing || working || busy} onclick={add}>{added ? "✓ IN YOUR COCKPIT" : "ADD TO MY COCKPIT"}</button>
-          <button class="button" disabled={toast?.kind === "reported"} onclick={() => (reporting = true)}>REPORT…</button>
+          <div class="row">
+            {@render markButtons(one)}<span class="grow"></span>
+            <button class="button" disabled={toast?.kind === "reported"} onclick={() => (reporting = true)}>REPORT…</button>
+          </div>
         </div>
         <div class="box">
           <h3>WHAT ITS BUTTONS PRESS · {presses.length}</h3>
@@ -336,7 +442,7 @@
     {/if}
   {:else if view === "share"}
     <header>
-      <div><p class="eye">COCKPIT · PANEL GALLERY</p><h2>SHARE A PANEL</h2></div><span class="grow"></span>
+      <div><p class="eye">COCKPIT · PANEL GALLERY</p><h2>{updating ? `NEW VERSION OF ${updating.title}` : "SHARE A PANEL"}</h2></div><span class="grow"></span>
       <button class="button" onclick={() => go("list")}>← GALLERY</button>
     </header>
     {#if failed}<p class="problem" role="alert">{failed}</p>{/if}
@@ -350,11 +456,19 @@
       </div>
       <div class="side">
         <div class="box form">
+          {#if updating}
+            {#if updating.reason}<div class="warn"><b>Why it was not accepted</b><span>{REASONS[updating.reason]}</span></div>{/if}
+            <p class="note">It takes the place of the one in the gallery, and keeps how many times it was added.</p>
+          {:else if already}
+            {@const sent = already}
+            <div class="row"><span class="note">You already sent this panel.</span><button class="button" onclick={() => update(sent)}>UPDATE IT</button></div>
+          {/if}
           <label>MY PANEL<select bind:value={mineId} onchange={() => (page = 0)}>{#each panels as panel (panel.id)}<option value={panel.id}>{panel.title || "PANEL"}</option>{/each}</select></label>
           <label>WHAT IT IS FOR<textarea maxlength={MAX_ABOUT} rows="2" bind:value={about} placeholder="In a few words, for the other players"></textarea></label>
           <label>KIND<select bind:value={mineKind}>{#each KINDS as name (name)}<option>{name}</option>{/each}</select></label>
           <label>A NAME TO SHOW (OPTIONAL)<input maxlength={MAX_BY} bind:value={by} placeholder="ANONYMOUS" autocomplete="off" /></label>
-          <button class="button accent-button go" disabled={working || !list?.sends || !ready?.panel.buttons.length} onclick={send}>{list && !list.sends ? "SHARING IS PAUSED FOR NOW" : working ? "SENDING…" : "SEND TO THE GALLERY"}</button>
+          <button class="button accent-button go" disabled={working || !list?.sends || !ready?.panel.buttons.length} onclick={send}>{list && !list.sends ? "SHARING IS PAUSED FOR NOW" : working ? "SENDING…" : updating ? "SEND THE NEW VERSION" : "SEND TO THE GALLERY"}</button>
+          {#if updating}<button class="button" disabled={working} onclick={() => (updating = null)}>SEND A NEW PANEL INSTEAD</button>{/if}
         </div>
         <div class="box">
           <h3>WHAT IS SENT</h3>
@@ -370,7 +484,9 @@
               {#each list.mine as sent (sent.id)}
                 {@const status = sent.status && SENT_STATUS[sent.status]}
                 <li>
-                  <span><b>{sent.title}</b><small class={status ? status.tone : "quiet"}>{status ? status.text : "NO NEWS: THE GALLERY DOES NOT ANSWER"}</small></span>
+                  <span><b>{sent.title}</b><small class={status ? status.tone : "quiet"}>{status ? status.text : "NO NEWS: THE GALLERY DOES NOT ANSWER"}</small>{#if sent.reason}<span class="note">{REASONS[sent.reason]}</span>{/if}</span>
+                  <span class="grow"></span>
+                  {#if isThere(sent)}<button class="button" disabled={working || !list.sends} title="Send a new version of it: it keeps how many times it was added" onclick={() => update(sent)}>UPDATE</button>{/if}
                   <button class="button" disabled={working} title={sent.status === "gone" || sent.status === "refused" ? "Take it off this list" : "Take it out of the gallery; players who added it keep it"} onclick={() => takeBack(sent.id)}>{sent.status === "gone" || sent.status === "refused" ? "CLEAR" : "TAKE BACK"}</button>
                 </li>
               {/each}
@@ -380,7 +496,7 @@
       </div>
     </div>
   {:else if view === "answer" && answer}
-    {@const told = ANSWERS[answer.answer]}
+    {@const told = { ...ANSWERS[answer.answer], ...(updating ? UPDATED[answer.answer] : {}) }}
     <header>
       <div><p class="eye">SHARE A PANEL</p><h2>{ready?.panel.title}</h2></div><span class="grow"></span>
       {#if answer.answer === "refused"}<button class="button" onclick={() => go("share")}>← CHANGE IT</button>{/if}
@@ -497,21 +613,55 @@
 
   .card {
     display: grid;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: 1fr auto;
     overflow: hidden;
-    padding: 0;
     border: 1px solid var(--edge);
     border-radius: calc(7px * var(--round));
     background: var(--panel);
+  }
+
+  .card:hover,
+  .card:has(.open:focus-visible) {
+    border-color: var(--accent);
+  }
+
+  .open {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
     color: var(--text);
     text-align: left;
     cursor: pointer;
   }
 
-  .card:hover,
-  .card:focus-visible {
-    border-color: var(--accent);
+  .open:focus-visible {
     outline: none;
+  }
+
+  .foot {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px 10px;
+  }
+
+  .mark {
+    min-width: 34px;
+    min-height: 30px;
+    padding: 4px 9px;
+  }
+
+  .star {
+    padding: 0 8px;
+    font-size: 1.15rem;
+    line-height: 1;
+  }
+
+  .mark.on {
+    color: var(--accent-bright);
   }
 
   .shot {
@@ -528,7 +678,7 @@
     display: grid;
     align-content: start;
     gap: 6px;
-    padding: 10px 12px 12px;
+    padding: 10px 12px 8px;
   }
 
   .line {
@@ -542,11 +692,6 @@
     letter-spacing: 0.03em;
   }
 
-  .line .by {
-    margin-left: auto;
-    text-align: right;
-  }
-
   .about {
     font: 0.86rem/1.35 var(--font-ui);
     overflow-wrap: anywhere;
@@ -557,9 +702,33 @@
     font: 600 0.74rem var(--font-ui);
   }
 
-  .by i {
+  .who {
+    display: grid;
+    justify-items: start;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .maker {
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  .maker.ours {
     color: var(--accent);
-    font-style: normal;
+  }
+
+  .maker:hover,
+  .maker:focus-visible {
+    outline: none;
+    text-decoration: underline;
   }
 
   .tags {

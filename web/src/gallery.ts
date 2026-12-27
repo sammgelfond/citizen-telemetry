@@ -13,19 +13,32 @@ export const MAX_AT_ONCE = 12;
 export type RiskId = "eject" | "destruct";
 export type SharedPanel = {
   id: string; title: string; by: string; kind: Kind; about: string; at: number; added: number; risks: RiskId[];
+  /** How many times its maker changed it. */
+  version: number;
   /** Made by us. */
   ours: boolean;
 };
 export type SentStatus = "online" | "waiting" | "refused" | "hidden" | "gone";
+/** What was sent from this PC. The server says the rest: all null when it did not. */
+export type Sent = {
+  id: string; title: string;
+  /** The one in the cockpit it was made from. */
+  panel: string | null;
+  status: SentStatus | null; reason: ReasonId | null; kind: Kind | null; about: string | null; by: string | null;
+};
 export type GalleryList = {
   open: boolean;
   sends: boolean;
   panels: SharedPanel[];
-  /** What was sent from this PC; no status: the server did not say. */
-  mine: { id: string; title: string; status: SentStatus | null }[];
+  mine: Sent[];
   /** The gallery's panels added here, with their identifier in the cockpit. */
   added: Record<string, string>;
+  /** What this player said of a panel, for themselves only. */
+  marks: Record<string, Mark>;
 };
+/** Same as `MARKS` in gallery.rs: a panel is never both. */
+export const MARKS = ["favourite", "hidden"] as const;
+export type Mark = (typeof MARKS)[number];
 
 export const SENT_STATUS: Record<SentStatus, { text: string; tone: "ok" | "maybe" | "bad" | "quiet" }> = {
   online: { text: "IN THE GALLERY", tone: "ok" },
@@ -34,6 +47,16 @@ export const SENT_STATUS: Record<SentStatus, { text: string; tone: "ok" | "maybe
   hidden: { text: "HIDDEN: PLAYERS REPORTED IT, WE WILL LOOK AT IT", tone: "maybe" },
   gone: { text: "NOT THERE ANY MORE", tone: "quiet" }
 };
+
+/** Why a panel was not accepted, for its maker. Same as `REASONS` in gallery.rs. */
+export const REASONS = {
+  words: "A word in it is insulting or shocking.",
+  honest: "A button does not do what it says.",
+  broken: "It is empty, broken or hard to read.",
+  personal: "It shows someone's name or address.",
+  other: "It does not fit the gallery."
+} as const;
+export type ReasonId = keyof typeof REASONS;
 
 /** What a player can say is wrong with a panel. */
 export const REPORTS: readonly { id: string; text: string }[] = [
@@ -46,11 +69,19 @@ export const REPORTS: readonly { id: string; text: string }[] = [
 
 export type Sort = "MOST ADDED" | "NEWEST";
 
-export function shownPanels(panels: readonly SharedPanel[], kind: Kind | "ALL", find: string, sort: Sort): SharedPanel[] {
+export type Maker = Pick<SharedPanel, "by" | "ours">;
+/** Two players may use the same name: it is only what they typed. Ours is ours alone. */
+const sameMaker = (one: Maker, other: Maker) => one.ours === other.ours && one.by.toLowerCase() === other.by.toLowerCase();
+
+/** `only`: the favourites, or what the player hid; without it, everything they did not hide. */
+export function shownPanels(panels: readonly SharedPanel[], { kind, find, sort, marks = {}, only = null, maker = null }: {
+  kind: Kind | "ALL"; find: string; sort: Sort; marks?: Record<string, Mark>; only?: Mark | null; maker?: Maker | null;
+}): SharedPanel[] {
   const words = find.toLowerCase().split(/\s+/).filter(Boolean);
   const found = panels.filter((one) => {
     const text = `${one.title} ${one.by} ${one.about}`.toLowerCase();
-    return (kind === "ALL" || one.kind === kind) && words.every((word) => text.includes(word));
+    const mark = marks[one.id];
+    return (only ? mark === only : mark !== "hidden") && (!maker || sameMaker(one, maker)) && (kind === "ALL" || one.kind === kind) && words.every((word) => text.includes(word));
   });
   return found.sort((a, b) => (sort === "NEWEST" ? b.at - a.at : b.added - a.added || b.at - a.at));
 }
@@ -152,6 +183,13 @@ export const ANSWERS: Record<Answer["answer"], { tone: "signal" | "warning" | "e
   online: { tone: "signal", title: "It is in the gallery", text: "Every player can see it now. You can take it back whenever you want, from this PC." },
   waiting: { tone: "warning", title: "One of us will look at it first", text: "Something is not clear, so it waits. You will see the answer in SHARE MINE." },
   refused: { tone: "error", title: "Not accepted", text: "Change what is marked here, then send it again." }
+};
+
+/** The same, for a new version of a panel already sent; a refusal changes nothing in the gallery. */
+export const UPDATED: Record<Answer["answer"], { title: string; text: string }> = {
+  online: { title: "The new version is in the gallery", text: "It keeps its place and how many times it was added. Players who added the old one keep it as it was." },
+  waiting: { title: "One of us will look at it first", text: "The panel is out of the gallery until we answer. You will see the answer in SHARE MINE." },
+  refused: { title: "New version not accepted", text: "What you sent before did not change. Change what is marked here, then send it again." }
 };
 
 export function parseAnswer(raw: unknown): Answer | null {

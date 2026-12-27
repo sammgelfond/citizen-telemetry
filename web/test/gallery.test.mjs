@@ -5,7 +5,7 @@ import test from "node:test";
 import { cleanPanel } from "../../gallery/src/panel.mjs";
 import { ours } from "../../gallery/src/ours.mjs";
 import { look, risksOf } from "../../gallery/src/robot.mjs";
-import { ANSWERS, CHECKS, checkText, forGallery, KINDS, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, newsText, parseAnswer, pressesOf, REPORTS, RISK_TAGS, riskText, shownPanels, whenText } from "../src/gallery.ts";
+import { ANSWERS, CHECKS, checkText, forGallery, KINDS, MARKS, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, newsText, parseAnswer, pressesOf, REASONS, REPORTS, RISK_TAGS, riskText, shownPanels, whenText } from "../src/gallery.ts";
 import { PANEL_VALUES } from "../src/hudSample.ts";
 import { PRESETS } from "../src/presets.ts";
 import { panelFromPreset } from "../src/cockpit.ts";
@@ -18,18 +18,39 @@ const line = (id, more = {}) => ({ id, title: id.toUpperCase(), by: "", kind: "H
 test("the lists and limits are the server's", () => {
   assert.deepEqual([...KINDS], list("gallery", "KINDS"));
   assert.deepEqual(REPORTS.map((one) => one.id), list("gallery", "WHYS"));
+  assert.deepEqual(Object.keys(REASONS), list("gallery", "REASONS"));
+  assert.deepEqual([...MARKS], list("gallery", "MARKS"));
   assert.deepEqual(Object.keys(RISK_TAGS), list("gallery", "RISKS"));
   for (const [name, mine] of Object.entries({ MAX_ABOUT, MAX_BY, MAX_AT_ONCE })) assert.equal(mine, number("gallery", name));
 });
 
 test("panels are found by kind and by words, and put in order", () => {
   const all = [line("cargo", { added: 2, at: 1 }), line("mole", { kind: "MINING & SALVAGE", by: "Kestrel", about: "For the big rocks", added: 5, at: 3 }), line("night", { added: 2, at: 2 })];
-  const ids = (...given) => shownPanels(all, ...given).map((one) => one.id);
+  const ids = (kind, find, sort) => shownPanels(all, { kind, find, sort }).map((one) => one.id);
   assert.deepEqual(ids("ALL", "", "MOST ADDED"), ["mole", "night", "cargo"]);
   assert.deepEqual(ids("ALL", "", "NEWEST"), ["mole", "night", "cargo"]);
   assert.deepEqual(ids("HAULING", " ", "NEWEST"), ["night", "cargo"]);
   assert.deepEqual(ids("ALL", "ROCKS kest", "NEWEST"), ["mole"]);
   assert.deepEqual(all.map((one) => one.id), ["cargo", "mole", "night"], "the list itself does not move");
+});
+
+test("what a player hid is out of the way, and their favourites are together", () => {
+  const all = [line("cargo", { at: 3 }), line("mole", { kind: "MINING & SALVAGE", at: 2 }), line("night", { at: 1 })];
+  const marks = { cargo: "hidden", night: "favourite", gone: "favourite" };
+  const ids = (kind, find, only) => shownPanels(all, { kind, find, sort: "NEWEST", marks, only }).map((one) => one.id);
+  assert.deepEqual(ids("ALL", "", null), ["mole", "night"]);
+  assert.deepEqual(ids("ALL", "", "favourite"), ["night"]);
+  assert.deepEqual(ids("ALL", "", "hidden"), ["cargo"]);
+  assert.deepEqual(ids("ALL", "cargo", null), [], "not even when it is looked for");
+  assert.deepEqual(ids("MINING & SALVAGE", "", "favourite"), []);
+});
+
+test("every panel of one maker", () => {
+  const all = [line("a", { by: "Marlow", at: 3 }), line("b", { by: "MARLOW", at: 2 }), line("c", { by: "Kestrel", at: 1 }), line("d", { by: "Marlow", ours: true })];
+  const ids = (maker, marks) => shownPanels(all, { kind: "ALL", find: "", sort: "NEWEST", maker, marks }).map((one) => one.id);
+  assert.deepEqual(ids(all[0]), ["a", "b"]);
+  assert.deepEqual(ids(all[3]), ["d"], "nobody passes for us");
+  assert.deepEqual(ids(all[0], { a: "hidden" }), ["b"]);
 });
 
 test("how long ago, in words", () => {

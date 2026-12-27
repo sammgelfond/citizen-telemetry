@@ -5,7 +5,7 @@
  * a private Discord channel. Without its secret, DISCORD_WEBHOOK, the gallery still works, and what is in doubt waits.
  */
 import { ours } from "./ours.mjs";
-import { headers, movedPage, nothingPage, panelPage, stopPage } from "./page.mjs";
+import { deletedPage, headers, movedPage, nothingPage, panelPage, stopPage } from "./page.mjs";
 import { Store } from "./store.mjs";
 import { sender } from "./sender.mjs";
 
@@ -36,7 +36,7 @@ async function owner(request, pathname, ask) {
   const show = (html, status = 200) => new Response(html, { status, headers: headers(new URL(request.url).origin) });
   const [, stop, id, own, alone] = /^\/owner\/(?:([0-9a-f]{32})|([a-z0-9-]{3,40})-([0-9a-f]{32})(\/panel)?)$/.exec(pathname) ?? [];
   if (!stop && !id) return show(nothingPage(), 404);
-  // A panel alone, for the pictures of the list. It never changes.
+  // A panel alone, for the pictures of the list, whose address says which version of it.
   if (alone) {
     const { status, data } = request.method === "GET" ? await ask("question", { id, secret: own }) : { status: 405 };
     return status === 200 ? Response.json(data.panel, { headers: { "Cache-Control": "private, max-age=86400" } }) : reply(status, { error: "not-found" });
@@ -56,14 +56,17 @@ async function owner(request, pathname, ask) {
   if (data.moved) return show(movedPage(data.moved));
   if (status === 502) return page("failed");
   if (status !== 200) return show(nothingPage(), status);
+  if (data.deleted && !stop) return show(deletedPage(data.deleted));
   // Shown again by a GET: reloading the page never answers twice.
-  return new Response(null, { status: 303, headers: { Location: /^(add|remove):/.test(what) ? `${pathname}#panels` : pathname, "Cache-Control": "no-store" } });
+  const list = /^(add|remove|delete):/.test(what) ? (what.startsWith("add:") || (data.deleted && data.was !== "online") ? "#out" : "#panels") : "";
+  return new Response(null, { status: 303, headers: { Location: `${pathname}${list}`, "Cache-Control": "no-store" } });
 }
 
 const owned = (one) => ID.test(one?.id) && SECRET.test(one?.key);
 /** What each request may hold, or null. */
 const READ = {
   "/v1/panels": (data) => ["send", { panel: data.panel, by: data.by, kind: data.kind, about: data.about }],
+  "/v1/update": (data) => (owned(data) ? ["update", { id: data.id, key: data.key, panel: data.panel, by: data.by, kind: data.kind, about: data.about }] : null),
   "/v1/mine": (data) => (Array.isArray(data.panels) && data.panels.length <= 100 && data.panels.every(owned) ? ["mine", data.panels.map(({ id, key }) => ({ id, key }))] : null),
   "/v1/take-back": (data) => (owned(data) ? ["takeBack", { id: data.id, key: data.key }] : null),
   "/v1/added": (data) => (ID.test(data.id) ? ["added", data.id] : null),
@@ -115,7 +118,7 @@ async function handle(request, env) {
   const read = READ[pathname](data);
   if (!read) return reply(400, { error: "request" });
   const said = await ask(...read, sender(request.headers.get("CF-Connecting-IP") ?? "unknown"));
-  if (pathname === "/v1/panels" || pathname === "/v1/take-back") listed = { at: 0, text: "" };
+  if (["/v1/panels", "/v1/update", "/v1/take-back"].includes(pathname)) listed = { at: 0, text: "" };
   return reply(said.status, said.data);
 }
 
@@ -161,6 +164,7 @@ export class Gallery {
     if (what === "stop") return store.stop(data);
     if (what === "turn") return store.turn(data);
     if (what === "mine") return store.mine(data);
+    if (what === "update") return store.update(data, from);
     if (what === "takeBack") return store.takeBack(data);
     if (what === "added") return store.added(data, from);
     if (what === "report") return store.report(data, from);

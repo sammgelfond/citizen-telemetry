@@ -18,7 +18,7 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::{
     app_log::say,
@@ -35,6 +35,10 @@ const TEST_API: &str = "CT_GALLERY_API";
 const KINDS: [&str; 5] = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "PHONE"];
 const RISKS: [&str; 2] = ["eject", "destruct"];
 const WHYS: [&str; 3] = ["words", "honest", "broken"];
+/// Why a panel was not accepted.
+const REASONS: [&str; 5] = ["words", "honest", "broken", "personal", "other"];
+/// What a player says of a panel, for themselves only: never sent.
+const MARKS: [&str; 2] = ["favourite", "hidden"];
 const MAX_ABOUT: usize = 140;
 const MAX_BY: usize = 24;
 const MAX_AT_ONCE: usize = 12;
@@ -43,12 +47,15 @@ const MAX_SENT: usize = 100;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_ANSWER: u64 = 4 * 1024 * 1024;
-const LIST_MAX_AGE: Duration = Duration::from_secs(300);
+/// Short: a panel the gallery removed must not stay on the screen. The Worker keeps its own list for a minute.
+const LIST_MAX_AGE: Duration = Duration::from_secs(30);
 /// Panels kept in memory while the app runs.
 const MAX_KEPT: usize = 300;
 
 pub struct Gallery {
     path: PathBuf,
+    /// Apart from `gallery.json`, which holds secrets: a backup takes this one.
+    marks: PathBuf,
     /// None with a made-up game, where nothing leaves the app (see CLAUDE.md).
     api: Option<String>,
     known: Mutex<Known>,
@@ -58,6 +65,8 @@ pub struct Gallery {
 struct Known {
     list: Option<(Instant, Value)>,
     panels: HashMap<String, Value>,
+    /// Each panel's version in the last list: one its maker changed is read again.
+    versions: HashMap<String, u64>,
 }
 
 /// An identifier of the Worker's: it goes into an address.
@@ -96,7 +105,7 @@ fn entry(one: &Value) -> Option<Value> {
     let risks: Vec<_> = one["risks"].as_array()?.iter().filter(|risk| known(risk, &RISKS)).collect();
     Some(json!({
         "id": one["id"], "title": words(&one["title"], 40)?, "by": words(&one["by"], MAX_BY)?, "about": words(&one["about"], MAX_ABOUT)?,
-        "kind": one["kind"], "at": one["at"].as_i64()?, "added": one["added"].as_u64()?, "risks": risks, "ours": one["ours"] == true
+        "kind": one["kind"], "version": one["version"].as_u64().unwrap_or(0), "at": one["at"].as_i64()?, "added": one["added"].as_u64()?, "risks": risks, "ours": one["ours"] == true
     }))
 }
 
@@ -124,21 +133,20 @@ impl Gallery {
     }
 
     fn with(folder: &Path, api: Option<String>) -> Self {
-        Self { path: folder.join("gallery.json"), api, known: Mutex::default() }
+        Self { path: folder.join("gallery.json"), marks: folder.join("gallery-marks.json"), api, known: Mutex::default() }
     }
 
     fn known(&self) -> MutexGuard<'_, Known> {
         self.known.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// `{"sent": [{id, key, title}], "added": {id: the panel's in the cockpit}, "reported": [id]}`
+    /// `{"sent": [{id, key, title, panel: the one in the cockpit it was made from}], "added": {id: the panel's in the cockpit}}`
     fn file(&self) -> Value {
         let saved = settings::read(&self.path).ok().flatten().unwrap_or_default();
         let list = |name: &str| saved[name].as_array().cloned().unwrap_or_default();
         let text = |value: &Value| value.is_string();
         let sent: Vec<_> = list("sent").into_iter().filter(|one| ["id", "key", "title"].iter().all(|name| text(&one[name]))).collect();
-        let reported: Vec<_> = list("reported").into_iter().filter(text).collect();
-        json!({"sent": sent, "added": saved["added"].as_object().cloned().unwrap_or_default(), "reported": reported})
+        json!({"sent": sent, "added": saved["added"].as_object().cloned().unwrap_or_default()})
     }
 
     /// Read, changed and written back while nothing else does.
@@ -147,6 +155,24 @@ impl Gallery {
         let mut file = self.file();
         change(&mut file);
         settings::write(&self.path, &file).map_err(|problem| Failure::broken("Could not save this", problem))
+    }
+
+    /// `{id: "favourite" or "hidden"}`: a panel is never both.
+    fn marks(&self) -> Map<String, Value> {
+        let mut marks = settings::read(&self.marks).ok().flatten().and_then(|saved| saved.as_object().cloned()).unwrap_or_default();
+        marks.retain(|id, mark| valid_id(id) && mark.as_str().is_some_and(|mark| MARKS.contains(&mark)));
+        marks
+    }
+
+    /// `None` takes the mark off.
+    fn mark(&self, id: &str, mark: Option<&str>) -> Result<(), Failure> {
+        let _held = self.known();
+        let mut marks = self.marks();
+        match mark {
+            Some(mark) => marks.insert(id.into(), mark.into()),
+            None => marks.remove(id),
+        };
+        settings::write(&self.marks, &Value::Object(marks)).map_err(|problem| Failure::broken("Could not save this", problem))
     }
 
     fn api(&self) -> Result<&str, Failure> {
@@ -186,15 +212,27 @@ impl Gallery {
         let asked: Vec<_> = sent.iter().rev().take(MAX_SENT).map(|one| json!({"id": one["id"], "key": one["key"]})).collect();
         // A list without news of the player's own is better than no list.
         let said = if asked.is_empty() { Value::Null } else { self.send("mine", &json!({"panels": asked})).unwrap_or_default() };
-        let status = |id: &Value| {
-            let found = said["panels"].as_array()?.iter().find(|one| one["id"] == *id)?;
-            found["status"].as_str().filter(|status| ["online", "waiting", "refused", "hidden", "gone"].contains(status)).map(str::to_owned)
-        };
-        let mine: Vec<_> = sent.iter().rev().map(|one| json!({"id": one["id"], "title": one["title"], "status": status(&one["id"])})).collect();
+        let mine: Vec<_> = sent.iter().rev().map(|one| {
+            let found = said["panels"].as_array().and_then(|said| said.iter().find(|other| other["id"] == one["id"])).unwrap_or(&Value::Null);
+            let known = |name: &str, names: &[&str]| found[name].as_str().filter(|value| names.contains(value));
+            json!({
+                "id": one["id"], "title": one["title"], "panel": one["panel"],
+                "status": known("status", &["online", "waiting", "refused", "hidden", "gone"]), "reason": known("reason", &REASONS),
+                "kind": known("kind", &KINDS), "about": words(&found["about"], MAX_ABOUT), "by": words(&found["by"], MAX_BY)
+            })
+        }).collect();
+        let mut known = self.known();
+        for one in &panels {
+            let (id, version) = (one["id"].as_str().unwrap_or_default(), one["version"].as_u64().unwrap_or(0));
+            if known.versions.insert(id.into(), version).is_some_and(|before| before != version) {
+                known.panels.remove(id);
+            }
+        }
+        drop(known);
         Ok(json!({"open": list["open"] == true, "sends": list["sends"] == true, "panels": panels, "mine": mine}))
     }
 
-    /// The list, read again when it is old, with what this player did: their reports hide a panel for them at once.
+    /// The list, read again when it is old, with what this player did. The window sorts out what they hid.
     fn list(&self) -> Result<Value, Failure> {
         let kept = self.known().list.clone().filter(|(read, _)| read.elapsed() < LIST_MAX_AGE);
         let mut list = match kept {
@@ -205,12 +243,8 @@ impl Gallery {
                 list
             }
         };
-        let file = self.file();
-        let hidden = |id: &Value| file["reported"].as_array().is_some_and(|reported| reported.contains(id));
-        if let Some(panels) = list["panels"].as_array_mut() {
-            panels.retain(|one| !hidden(&one["id"]));
-        }
-        list["added"] = file["added"].clone();
+        list["marks"] = self.marks().into();
+        list["added"] = self.file()["added"].take();
         Ok(list)
     }
 
@@ -241,7 +275,12 @@ impl Gallery {
         Ok(json!({"panels": ids.iter().filter_map(|id| Some((id.to_string(), known.panels.get(*id)?.clone()))).collect::<serde_json::Map<_, _>>()}))
     }
 
+    /// A new panel, or with `update` a new version of one that was sent from here.
     fn share(&self, body: &Value) -> Result<Value, Failure> {
+        let key = match &body["update"] {
+            Value::Null => None,
+            update => Some(self.key_of(update.as_str().unwrap_or_default())?),
+        };
         let panel = cockpit::one_panel(&body["panel"])?;
         if !open(&panel) {
             return Err("A panel is shared without pictures and without hidden buttons.".into());
@@ -249,16 +288,29 @@ impl Gallery {
         let kind = body["kind"].as_str().filter(|kind| KINDS.contains(kind)).ok_or("Choose what kind of panel it is.")?;
         let about = words(&body["about"], MAX_ABOUT).ok_or_else(|| format!("What it is for: {MAX_ABOUT} characters at most."))?;
         let by = words(&body["by"], MAX_BY).ok_or_else(|| format!("The name to show: {MAX_BY} characters at most."))?;
-        let answer = self.send("panels", &json!({"panel": panel, "kind": kind, "about": about, "by": by}))?;
+        let mut sent = json!({"panel": panel, "kind": kind, "about": about, "by": by});
+        let answer = if let Some(key) = &key {
+            sent["id"] = body["update"].clone();
+            sent["key"] = key.clone();
+            self.send("update", &sent)?
+        } else {
+            self.send("panels", &sent)?
+        };
         let said = answer["answer"].as_str().filter(|said| ["online", "waiting", "refused"].contains(said)).ok_or_else(|| refused(502))?;
         let id = answer["id"].as_str().filter(|id| valid_id(id));
-        if let (Some(id), Some(key)) = (id, answer["key"].as_str()) {
+        if let Some((id, key)) = id.zip(key.or_else(|| answer["key"].as_str().map(Into::into))) {
+            let line = json!({"id": id, "key": key, "title": panel["title"], "panel": panel["id"]});
             self.change(|file| {
                 if let Some(sent) = file["sent"].as_array_mut() {
-                    sent.push(json!({"id": id, "key": key, "title": panel["title"]}));
+                    match sent.iter_mut().find(|one| one["id"] == id) {
+                        Some(one) => *one = line,
+                        None => sent.push(line),
+                    }
                 }
             })?;
-            self.known().list = None;
+            let mut known = self.known();
+            known.list = None;
+            known.panels.remove(id);
         }
         Ok(json!({"answer": said, "checks": answer["checks"], "id": id}))
     }
@@ -271,21 +323,21 @@ impl Gallery {
         Ok(())
     }
 
+    /// A panel this player reports is hidden for them at once.
     fn report(&self, id: &str, why: &str) -> Result<(), Failure> {
         self.send("report", &json!({"id": id, "why": why}))?;
-        self.change(|file| {
-            if let Some(reported) = file["reported"].as_array_mut()
-                && !reported.contains(&id.into())
-            {
-                reported.push(id.into());
-            }
-        })
+        self.mark(id, Some("hidden"))
+    }
+
+    /// The secret that says a panel was sent from here.
+    fn key_of(&self, id: &str) -> Result<Value, Failure> {
+        let file = self.file();
+        let mine = file["sent"].as_array().and_then(|sent| sent.iter().find(|one| one["id"] == id));
+        mine.map(|one| one["key"].clone()).ok_or_else(|| "This panel was not sent from this PC.".into())
     }
 
     fn take_back(&self, id: &str) -> Result<(), Failure> {
-        let file = self.file();
-        let mine = file["sent"].as_array().and_then(|sent| sent.iter().find(|one| one["id"] == id)).ok_or("This panel was not sent from this PC.")?;
-        match self.send("take-back", &json!({"id": id, "key": mine["key"]})) {
+        match self.send("take-back", &json!({"id": id, "key": self.key_of(id)?})) {
             // Not there any more: nothing is left to take back.
             Ok(_) | Err(Failure(StatusCode::NOT_FOUND, _)) => {}
             Err(problem) => return Err(problem),
@@ -309,6 +361,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/gallery/share", post(share))
         .route("/api/gallery/added", post(added))
         .route("/api/gallery/report", post(report))
+        .route("/api/gallery/mark", post(mark))
         .route("/api/gallery/take-back", post(take_back))
 }
 
@@ -345,6 +398,16 @@ async fn report(State(app): State<Shared>, Body(body): Body) -> Result<Json<Valu
     let id = id_of(&body)?.to_owned();
     let why = body["why"].as_str().filter(|why| WHYS.contains(why)).ok_or("Choose what is wrong with it.")?.to_owned();
     aside(app, move |gallery| gallery.report(&id, &why)).await?;
+    Ok(Json(json!({})))
+}
+
+async fn mark(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value>, Failure> {
+    let id = id_of(&body)?.to_owned();
+    let mark = match &body["mark"] {
+        Value::Null => None,
+        mark => Some(mark.as_str().filter(|mark| MARKS.contains(mark)).ok_or("'mark' must be favourite, hidden or null.")?.to_owned()),
+    };
+    aside(app, move |gallery| gallery.mark(&id, mark.as_deref())).await?;
     Ok(Json(json!({})))
 }
 
@@ -415,7 +478,7 @@ mod tests {
     fn usual(path: &str) -> (u16, Value) {
         match path {
             "/v1/panels" => (200, json!({"open": true, "sends": true, "panels": [line("ours-cargo-run"), line("abc-1"), line("../x"), {"id": "abc-2"}]})),
-            "/v1/mine" => (200, json!({"panels": [{"id": "sent-1", "status": "waiting"}]})),
+            "/v1/mine" => (200, json!({"panels": [{"id": "sent-1", "status": "refused", "reason": "honest", "kind": "COMBAT", "about": "Up.", "by": "x".repeat(99)}]})),
             _ => (200, json!({})),
         }
     }
@@ -436,12 +499,13 @@ mod tests {
         assert!(ROBOT.contains(&format!("const MAX_ABOUT = {MAX_ABOUT};")) && ROBOT.contains(&format!("const MAX_BY = {MAX_BY};")));
         assert!(RISKS.iter().all(|id| ROBOT.contains(&format!("id: \"{id}\""))));
         assert!(WHYS.iter().all(|why| include_str!("../../gallery/src/messages.mjs").contains(&format!("  {why}: {{"))));
+        assert!(REASONS.iter().all(|why| include_str!("../../gallery/src/messages.mjs").split("REASONS = {").nth(1).unwrap().contains(&format!("  {why}: {{"))));
         assert!(main.contains(&format!("const MAX_AT_ONCE = {MAX_AT_ONCE};")) && main.contains(&format!("data.panels.length <= {MAX_SENT} ")));
         assert!(include_str!("../../gallery/wrangler.jsonc").contains("\"name\": \"gallery\"") && API_URL.starts_with("https://gallery."));
     }
 
     #[test]
-    fn the_list_holds_only_what_is_right_and_not_what_the_player_reported() {
+    fn the_list_holds_only_what_is_right_and_what_the_player_did() {
         let folder = settings::test_folder();
         let (api, asked) = worker(usual);
         let gallery = Gallery::with(&folder, api);
@@ -450,18 +514,37 @@ mod tests {
         assert_eq!(list["panels"].as_array().unwrap().iter().map(|one| &one["id"]).collect::<Vec<_>>(), ["ours-cargo-run", "abc-1"]);
         assert_eq!(list["panels"][1]["risks"], json!(["eject"]));
         assert_eq!(list["panels"][1]["address"], Value::Null);
-        assert_eq!(list["mine"], json!([{"id": "sent-1", "title": "MINE", "status": "waiting"}]));
+        assert_eq!(list["mine"], json!([{
+            "id": "sent-1", "title": "MINE", "panel": null, "status": "refused", "reason": "honest", "kind": "COMBAT", "about": "Up.", "by": null
+        }]));
         assert!(!list.to_string().contains(KEY));
 
         gallery.report("abc-1", "words").unwrap();
         gallery.added("ours-cargo-run", "panel-1").unwrap();
         let list = gallery.list().unwrap();
-        assert_eq!(list["panels"].as_array().unwrap().len(), 1);
-        assert_eq!(list["added"], json!({"ours-cargo-run": "panel-1"}));
+        assert_eq!((&list["added"], &list["marks"]), (&json!({"ours-cargo-run": "panel-1"}), &json!({"abc-1": "hidden"})), "a reported panel is hidden");
+        assert_eq!(list["panels"].as_array().unwrap().len(), 2, "still there, to be shown again");
         let asked = asked.lock().unwrap();
         let paths: Vec<_> = asked.iter().map(|(head, _)| head.split(' ').nth(1).unwrap()).collect();
         assert_eq!(paths, ["/v1/panels", "/v1/mine", "/v1/report", "/v1/added"], "the list is read once");
         assert!(asked.iter().all(|(head, _)| head.contains("user-agent: citizentelemetry") && !head.contains("origin:")));
+    }
+
+    #[test]
+    fn a_panel_is_a_favourite_or_hidden_and_nobody_else_knows() {
+        let folder = settings::test_folder();
+        let (api, asked) = worker(usual);
+        let gallery = Gallery::with(&folder, api);
+        gallery.mark("abc-1", Some("favourite")).unwrap();
+        gallery.mark("abc-2", Some("favourite")).unwrap();
+        gallery.mark("abc-1", Some("hidden")).unwrap();
+        assert_eq!(Value::Object(gallery.marks()), json!({"abc-1": "hidden", "abc-2": "favourite"}));
+        gallery.mark("abc-1", None).unwrap();
+        gallery.mark("never-marked", None).unwrap();
+        assert_eq!(Value::Object(Gallery::with(&folder, None).marks()), json!({"abc-2": "favourite"}), "kept for the next start");
+        assert!(asked.lock().unwrap().is_empty());
+        settings::write(&folder.join("gallery-marks.json"), &json!({"abc-1": "loved", "../x": "hidden", "abc-3": "hidden", "abc-4": 5})).unwrap();
+        assert_eq!(Value::Object(gallery.marks()), json!({"abc-3": "hidden"}));
     }
 
     #[test]
@@ -501,12 +584,55 @@ mod tests {
         let sent: Value = serde_json::from_str(&asked.lock().unwrap()[0].1).unwrap();
         assert_eq!(sent.as_object().unwrap().keys().collect::<Vec<_>>().len(), 4);
         assert_eq!((&sent["about"], &sent["by"], &sent["kind"]), (&json!("Up."), &json!(""), &json!("FLYING")));
-        assert_eq!(gallery.file()["sent"], json!([{"id": "sent-1", "key": KEY, "title": "COMPLETE"}]));
+        assert_eq!(gallery.file()["sent"], json!([{"id": "sent-1", "key": KEY, "title": "COMPLETE", "panel": "panel"}]));
 
         gallery.take_back("sent-1").unwrap();
         assert_eq!(serde_json::from_str::<Value>(&asked.lock().unwrap()[1].1).unwrap(), json!({"id": "sent-1", "key": KEY}));
         assert_eq!(gallery.file()["sent"], json!([]));
         assert!(gallery.take_back("sent-1").is_err());
+    }
+
+    #[test]
+    fn a_new_version_goes_with_its_key_and_is_read_again() {
+        let folder = settings::test_folder();
+        let (api, asked) = worker(|path| match path {
+            "/v1/update" => (200, json!({"answer": "online", "checks": [], "id": "sent-1"})),
+            path if path.starts_with("/v1/drawings") => (200, json!({"panels": {"sent-1": ours()[0]["panel"]}})),
+            _ => usual(path),
+        });
+        let gallery = Gallery::with(&folder, api);
+        let mut body = mine();
+        body["update"] = "sent-1".into();
+        assert!(gallery.share(&body).is_err() && asked.lock().unwrap().is_empty(), "not sent from here");
+        gallery.change(|file| file["sent"] = json!([{"id": "sent-0", "key": KEY, "title": "A"}, {"id": "sent-1", "key": KEY, "title": "OLD"}])).unwrap();
+        gallery.panels(&["sent-1"]).unwrap();
+        assert_eq!(gallery.share(&body).unwrap(), json!({"answer": "online", "checks": [], "id": "sent-1"}), "never the key");
+        let sent: Value = serde_json::from_str(&asked.lock().unwrap()[1].1).unwrap();
+        assert_eq!((&sent["id"], &sent["key"], &sent["about"]), (&json!("sent-1"), &json!(KEY), &json!("Up.")));
+        let file = gallery.file();
+        assert_eq!((file["sent"].as_array().unwrap().len(), &file["sent"][1]["title"], &file["sent"][1]["key"]), (2, &json!("COMPLETE"), &json!(KEY)));
+        gallery.panels(&["sent-1"]).unwrap();
+        assert_eq!(asked.lock().unwrap().len(), 3, "its drawing is read again");
+    }
+
+    #[test]
+    fn a_panel_its_maker_changed_is_read_again() {
+        let version = Arc::new(Mutex::new(0));
+        let now = version.clone();
+        let (api, asked) = worker(move |path| {
+            let mut one = line("abc-1");
+            one["version"] = (*now.lock().unwrap()).into();
+            if path == "/v1/panels" { (200, json!({"open": true, "sends": true, "panels": [one]})) } else { (200, json!({"panels": {"abc-1": ours()[0]["panel"]}})) }
+        });
+        let gallery = Gallery::with(&settings::test_folder(), api);
+        let read = |changed| {
+            *version.lock().unwrap() = changed;
+            gallery.known().list = None;
+            gallery.list().unwrap();
+            gallery.panels(&["abc-1"]).unwrap();
+            asked.lock().unwrap().iter().filter(|(head, _)| head.contains("/v1/drawings")).count()
+        };
+        assert_eq!([read(0), read(0), read(1), read(1)], [1, 1, 2, 2]);
     }
 
     #[test]

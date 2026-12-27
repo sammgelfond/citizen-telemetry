@@ -6,16 +6,26 @@ export const WHYS = {
   honest: { en: "its buttons do not do what they say", fr: "ses boutons ne font pas ce qu'ils disent" },
   broken: { en: "empty or broken", fr: "vide ou cassé" }
 };
+/** Why the owner does not accept a panel, for its maker: the app has its own words for each (`web/src/gallery.ts`). */
+export const REASONS = {
+  words: { en: "A word is insulting or shocking", fr: "Un mot est insultant ou choquant" },
+  honest: { en: "A button does not do what it says", fr: "Un bouton ne fait pas ce qu'il dit" },
+  broken: { en: "It is empty, broken or hard to read", fr: "Il est vide, cassé ou illisible" },
+  personal: { en: "It shows someone's name or address", fr: "Il montre le nom ou l'adresse de quelqu'un" },
+  other: { en: "It does not fit the gallery", fr: "Il n'a pas sa place dans la galerie" }
+};
+/** In the question to the owner, when a panel they refused comes back changed. */
+export const AGAIN = { en: "You did not accept it before: this is its new version", fr: "Tu ne l'avais pas accepté : voici sa nouvelle version" };
 export const LANGUAGES = ["en", "fr"];
 
 const TEXTS = {
   en: {
     reported: "A panel is reported", waiting: "A panel waits for your answer", answer: "Answer",
-    page: ["The gallery's own page, for you", "Pin this message: the page stops the sends or the whole gallery, shows the panels that wait for you, and removes or puts back any other.", "Keep this link to yourself: whoever has it can use it. The page can be in French too."]
+    page: ["The gallery's own page, for you", "Pin this message: the page stops the sends or the whole gallery, shows the panels that wait for you, and removes, puts back or deletes any other.", "Keep this link to yourself: whoever has it can use it. The page can be in French too."]
   },
   fr: {
     reported: "Un panneau est signalé", waiting: "Un panneau attend ta réponse", answer: "Répondre",
-    page: ["La page pour gérer la galerie", "Épingle ce message : la page coupe les envois ou toute la galerie, montre les panneaux qui t'attendent, et supprime ou réactive les autres.", "Garde ce lien pour toi : qui l'a peut s'en servir."]
+    page: ["La page pour gérer la galerie", "Épingle ce message : la page coupe les envois ou toute la galerie, montre les panneaux qui t'attendent, et retire, réactive ou supprime les autres.", "Garde ce lien pour toi : qui l'a peut s'en servir."]
   }
 };
 
