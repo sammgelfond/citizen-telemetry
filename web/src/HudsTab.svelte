@@ -33,6 +33,7 @@
   import HudEditor from "./HudEditor.svelte";
   import HudPicture from "./HudPicture.svelte";
   import type { PanelShelf, What } from "./gallery";
+  import type { AccountStatus } from "./account";
   import GalleryView from "./GalleryView.svelte";
   import StreamCardPanel from "./StreamCardPanel.svelte";
   import type { StreamCardState } from "./streamCard";
@@ -56,6 +57,8 @@
     see = null,
     format,
     cockpit = null,
+    account = null,
+    oncloudsave = null,
     cansee = () => true,
     onsee = () => {}
   }: {
@@ -79,6 +82,9 @@
     format: (value: unknown) => string;
     /** The cockpit's panels for the GALLERY; null: this app does not have it. */
     cockpit?: PanelShelf | null;
+    /** For the GALLERY: the state's `account`, and how SETTINGS → CLOUD SAVE opens. */
+    account?: AccountStatus | null;
+    oncloudsave?: (() => void) | null;
     /** GALLERY: whether this window can show what was just added, and does it for what is in another tab. */
     cansee?: (what: What) => boolean;
     onsee?: (what: What, id: string) => void;
@@ -452,6 +458,8 @@
   <GalleryView
     first="hud"
     {cockpit}
+    {account}
+    {oncloudsave}
     hudsAvailable={hudWindows.available}
     here={cardData.here}
     {format}

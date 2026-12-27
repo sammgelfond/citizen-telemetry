@@ -322,7 +322,7 @@ impl<B: Backend> Windows<B> {
 
 /// The sites the interface links to: nothing else is ever opened.
 fn may_open(url: &Url) -> bool {
-    url.scheme() == "https" && matches!(url.host_str(), Some("github.com" | "ko-fi.com" | "scmdb.net" | "uexcorp.space" | "www.elgato.com"))
+    url.scheme() == "https" && matches!(url.host_str(), Some("github.com" | "ko-fi.com" | "scmdb.net" | "uexcorp.space" | "www.elgato.com" | "sammgelfond.github.io"))
 }
 
 /// A link of the page (`target="_blank"`), in the player's browser.
@@ -330,12 +330,17 @@ fn open_link(url: &Url) {
     if !may_open(url) {
         return say!("A link was not opened: its site is not one of the app's.");
     }
+    open_in_browser(url.as_str());
+}
+
+/// An address already checked.
+pub fn open_in_browser(url: &str) {
     // With a made-up game, nothing leaves the app: see CLAUDE.md.
     if std::env::var_os("CT_GAME_FOLDER").is_some() {
         return say!("Link: {url}");
     }
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let (verb, address) = (wide("open"), wide(url.as_str()));
+    let (verb, address) = (wide("open"), wide(url));
     // On its own thread: a browser may take a while to start, and the window must not wait.
     thread::spawn(move || {
         // SAFETY: both texts end with a zero and outlive the call.

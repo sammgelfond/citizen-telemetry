@@ -9,13 +9,15 @@
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import { APP_THEMES, type AppTheme } from "./appThemes";
   import type { TradeStatus } from "./trade";
+  import type { AccountStatus } from "./account";
   import BackupSetting from "./BackupSetting.svelte";
+  import CloudSaveSetting from "./CloudSaveSetting.svelte";
   import { updateStatusText, type UpdateState } from "./updates";
   import { telemetrySchemaText, type TelemetrySchemaState } from "./telemetrySchema";
   import { DASHBOARD_STYLES, type DashboardStyleId } from "./dashboardStyle";
   import { MAP_STYLES, mapStyle, type MapStyleId } from "./mapStyle";
   import { TEXT_SIZES, type TextSizeId } from "./textSize";
-  import { SETTINGS_SECTIONS, sectionBadge, stepSection } from "./settingsSections";
+  import { sectionBadge, sectionsWith, stepSection } from "./settingsSections";
   import { STREAM_DECK_LABELS, streamDeckHint, type StreamDeckState } from "./streamDeck";
 
   /** SETTINGS (PC only): a category list on the left (settingsSections.ts), one category's settings on the right. */
@@ -33,6 +35,7 @@
     streamDeck,
     updateBlocked,
     galleryOffered,
+    account,
     updateInstalling,
     updateError,
     onupdates,
@@ -59,6 +62,8 @@
   }: {
     /** This app has the GALLERY. */
     galleryOffered: boolean;
+    /** The state's `account`, with the GALLERY only. */
+    account: AccountStatus | null;
     /** Opens on this category instead of the last one shown (HELP while recording telemetry). */
     startSection?: SettingsSectionId | null;
     /** The address, CONNECT and DISCONNECT. */
@@ -460,7 +465,8 @@
   $effect(() => {
     lastSection = section;
   });
-  const shown = $derived(SETTINGS_SECTIONS.find((entry) => entry.id === section) ?? SETTINGS_SECTIONS[0]);
+  const sections = $derived(sectionsWith(account !== null));
+  const shown = $derived(sections.find((entry) => entry.id === section) ?? sections[0]);
   let tabs: Record<string, HTMLButtonElement> = {};
   let pane = $state<HTMLElement | null>(null);
 
@@ -473,7 +479,7 @@
     const step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
     event.preventDefault();
-    pick(stepSection(section, step));
+    pick(stepSection(section, step, sections));
     await tick();
     tabs[section]?.focus();
   }
@@ -499,7 +505,7 @@
     <nav class="settings-nav">
       <h2 id="settings-title">⚙ SETTINGS</h2>
       <div class="settings-tabs" role="tablist" aria-label="Settings categories" aria-orientation="vertical" tabindex="-1" onkeydown={onListKey}>
-        {#each SETTINGS_SECTIONS as entry (entry.id)}
+        {#each sections as entry (entry.id)}
           {@const badge = sectionBadge(entry.id, { updateReady: update?.status === "ready", recording: logActive })}
           <button
             bind:this={tabs[entry.id]}
@@ -780,6 +786,8 @@
               <span class="setting-hint">The keys are the buttons of your COCKPIT, for the ship you fly: change one there, its key follows. One press of a key is one press of its button, only while the game is in front. Only the plugin on this PC can connect.</span>
             </div>
           </div>
+        {:else if section === "cloud-save"}
+          {#if account}<CloudSaveSetting {account} blocked={updateBlocked} />{/if}
         {:else if section === "updates"}
           <div class="setting">
             <div class="setting-text">

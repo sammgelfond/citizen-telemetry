@@ -1,6 +1,7 @@
 #![recursion_limit = "256"] // the state message is one large json!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod account;
 mod actions;
 mod app_log;
 mod autostart;
@@ -172,6 +173,10 @@ fn run(folder: PathBuf, first: one_copy::FirstCopy) -> Result<(), String> {
                         }
                         server.keys.close();
                         server.logbook.close();
+                        // Not before a restore: what is here is about to be replaced.
+                        if !server.start_again.load(Ordering::Relaxed) {
+                            server.account.close();
+                        }
                         if server.start_again.load(Ordering::Relaxed) {
                             start_again();
                         }

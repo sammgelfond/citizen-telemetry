@@ -49,6 +49,10 @@ export type Sent = {
   /** The player's own it was made from. */
   panel: string | null;
   status: SentStatus | null; reason: ReasonId | null; kind: Kind | null; about: string | null; by: string | null;
+  /** Null when the gallery does not answer. */
+  at: number | null; added: number | null; version: number | null;
+  /** In the player's account; sent from this PC, which can change it without one. */
+  tied: boolean; here: boolean;
 };
 export type GalleryList = {
   open: boolean;

@@ -85,6 +85,7 @@
   import { mapStyle, mapStyleOf, type MapStyleId } from "./mapStyle";
   import { applyTextSize, textSize, type TextSizeId } from "./textSize";
   import { cardFlashes, motionMode, type CardFlash, type FlashTone } from "./motion";
+  import { parseAccount, type AccountStatus } from "./account";
   import type { What } from "./gallery";
   import { NO_HUD_WINDOWS, parseHudWindows, type HudWindowsState } from "./huds";
   import PhonePairing from "./PhonePairing.svelte";
@@ -561,6 +562,7 @@
   let streamCard: StreamCardState | null = null;
   /** The app has the GALLERY: not yet in the builds for players (gallery.rs). */
   let galleryOffered = false;
+  let account: AccountStatus | null = null;
   /** Kept mounted: the GALLERY of the HUDS tab adds panels through it. */
   let cockpitTab: CockpitTab | undefined;
   /** The HUD just added from the GALLERY of the COCKPIT, for the HUDS tab to show. */
@@ -1247,6 +1249,8 @@
         waitingForGame = message.waitingForGame === true;
         windowsAvailable = message.windowsAvailable === true;
         galleryOffered = message.gallery === true;
+        const nextAccount = parseAccount(message.account);
+        if (differs(account, nextAccount)) account = nextAccount;
         const nextHudWindows = parseHudWindows(message.hudWindows);
         if (differs(hudWindows, nextHudWindows)) hudWindows = nextHudWindows;
         const nextDetachedTabs = parseTabs(message.detachedTabs);
@@ -2461,6 +2465,7 @@
     {streamDeck}
     {updateBlocked}
     {galleryOffered}
+    {account}
     {updateInstalling}
     {updateError}
     onupdates={(enabled) => void setUpdates(enabled)}
@@ -3168,6 +3173,8 @@
       see={hudToSee}
       format={(value) => formatValue(value as Scalar | undefined)}
       cockpit={galleryOffered ? (cockpitTab?.shelf ?? null) : null}
+      {account}
+      oncloudsave={detachedView ? null : () => openSettings("cloud-save")}
       cansee={canSeeShared}
       onsee={seeShared}
     />
@@ -3224,6 +3231,8 @@
       format={(value) => formatValue(value as Scalar | undefined)}
       remote={isPhone}
       {galleryOffered}
+      {account}
+      oncloudsave={detachedView ? null : () => openSettings("cloud-save")}
       hudsAvailable={hudWindows.available}
       cansee={canSeeShared}
       onseehud={seeSharedHud}

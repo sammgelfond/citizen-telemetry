@@ -66,7 +66,7 @@ function setUp(t, { secrets = true, answer = null } = {}) {
 }
 
 test("the main file exports only what Cloudflare accepts", () => {
-  assert.deepEqual(Object.keys(main).sort(), ["Gallery", "default"]);
+  assert.deepEqual(Object.keys(main).sort(), ["Gallery", "Vault", "default"]);
 });
 
 test("the gallery opens with our own panels", async (t) => {
@@ -398,7 +398,9 @@ test("its maker is told why a panel is not accepted", async (t) => {
   for (const [what, why] of [["no", "toString"], ["yes", "honest"], ["no", 5]]) assert.equal((await click(stop, what, data.id, why)).status, 400, String(why));
   assert.equal((await mine(ask, data)).status, "waiting");
   await click(stop, "no", data.id, "honest");
-  assert.deepEqual(await mine(ask, data), { id: data.id, status: "refused", kind: "HAULING", about: "Up and down.", by: "Marlow", reason: "honest" });
+  const { at, title, ...said } = await mine(ask, data);
+  assert.deepEqual(said, { id: data.id, status: "refused", what: "panel", kind: "HAULING", about: "Up and down.", by: "Marlow", added: 0, version: 0, reason: "honest" });
+  assert.ok(at > 0 && title.startsWith("RUN "));
   assert.equal((await item(stop, data.id)).reason, "honest");
   await click(stop, "no", data.id, "broken");
   assert.equal((await mine(ask, data)).reason, "broken", "another reason");

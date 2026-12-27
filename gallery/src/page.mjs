@@ -30,4 +30,7 @@ export function ownerPage({ open, sends, lang }) {
     lang, '<link rel="icon" type="image/png" sizes="256x256" href="/look/icon.png"><link rel="apple-touch-icon" href="/look/icon.png"><link rel="stylesheet" href="/look/panel.css"><script type="module" src="/look/panel.js"></script>');
 }
 
+/** In the player's browser, when it cannot be sent on to the app. */
+export const latePage = () => page("Citizen Telemetry", '<div class="plain"><h1>This took too long</h1><p>Go back to Citizen Telemetry and connect again. Nothing was changed.</p></div>');
+
 export const nothingPage = () => page("Nothing here", '<div class="plain"><h1>Nothing here</h1><p>This address is not the right one any more: the last one is on Discord.</p><p lang="fr">Cette adresse n\'est plus la bonne : la dernière est sur Discord.</p></div>');

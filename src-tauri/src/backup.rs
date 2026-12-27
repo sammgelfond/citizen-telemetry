@@ -16,6 +16,7 @@ use std::{
 use axum::{Json, Router, body::Bytes, extract::{DefaultBodyLimit, State}, http::StatusCode, routing::post};
 use chrono::{DateTime, Local, SecondsFormat};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::{
@@ -194,11 +195,12 @@ fn gather(folder: &Path) -> Result<Content, String> {
 // --- the file ---------------------------------------------------------------------------------------------------
 
 fn pack(content: &Content, now: DateTime<Local>) -> io::Result<Vec<u8>> {
-    // `settings`: those this version knows. One of them that is not in the file was at its default.
-    let about = json!({
-        "format": FORMAT, "version": VERSION, "app": app_log::version(),
-        "created": now.to_rfc3339_opts(SecondsFormat::Secs, false), "settings": SETTINGS,
-    });
+    pack_as(content, &now.to_rfc3339_opts(SecondsFormat::Secs, false).into(), SETTINGS)
+}
+
+/// `listed`: those this version knows. One of them that is not in the file was at its default.
+fn pack_as(content: &Content, created: &Value, listed: &[&str]) -> io::Result<Vec<u8>> {
+    let about = json!({"format": FORMAT, "version": VERSION, "app": app_log::version(), "created": created, "settings": listed});
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     let about = format!("{about:#}\n").into_bytes();
     for (name, data) in [(ABOUT, &about)].into_iter().chain(content.iter().map(|(name, data)| (name.as_str(), data))) {
@@ -282,6 +284,53 @@ fn write(folder: &Path, start: &str, content: &Content) -> Result<std::path::Pat
     let data = pack(content, now).map_err(|problem| problem.to_string())?;
     settings::write_bytes(&path, &data).map_err(|problem| problem.to_string())?;
     Ok(path)
+}
+
+// --- the cloud's (account.rs) -------------------------------------------------------------------------------------
+
+/// Two backups: the settings, and the LOGBOOK apart, which the player may take out of the cloud. `print`: what they hold.
+pub struct ForCloud {
+    pub settings: Vec<u8>,
+    pub logbook: Option<Vec<u8>>,
+    pub print: String,
+}
+
+/// Neither pictures nor voices, and none of the gallery's keys: the account has what was shared.
+fn cloud_settings() -> Vec<&'static str> {
+    SETTINGS.iter().copied().filter(|file| ![LOGBOOK, GALLERY].contains(file)).collect()
+}
+
+pub fn for_cloud(folder: &Path, with_logbook: bool) -> Result<ForCloud, String> {
+    let now = Local::now().to_rfc3339_opts(SecondsFormat::Secs, false).into();
+    let mut print = Sha256::new();
+    let mut made = |files: &[&str]| {
+        let mut content = Content::new();
+        for file in files {
+            add(&mut content, folder, format!("settings/{file}"), file)?;
+        }
+        for (name, data) in &content {
+            print.update(format!("{name} {}\n", data.len()));
+            print.update(data);
+        }
+        pack_as(&content, &now, files).map_err(|problem| problem.to_string())
+    };
+    let settings = made(&cloud_settings())?;
+    let logbook = with_logbook.then(|| made(&[LOGBOOK])).transpose()?;
+    Ok(ForCloud { settings, logbook, print: print.finalize().iter().map(|byte| format!("{byte:02x}")).collect() })
+}
+
+/// Checked like any backup, then ready for the next start. Of what came, only what `for_cloud` sends is kept.
+pub fn from_cloud(folder: &Path, settings: &[u8], logbook: Option<&[u8]>) -> Result<(), String> {
+    let (about, mut content) = unpack(settings)?;
+    let known = cloud_settings();
+    content.retain(|name, _| name.strip_prefix("settings/").is_some_and(|file| known.contains(&file)));
+    if let Some(logbook) = logbook {
+        let name = format!("settings/{LOGBOOK}");
+        content.extend(unpack(logbook)?.1.remove_entry(&name));
+    }
+    let listed: Vec<_> = known.into_iter().filter(|file| about["settings"].as_array().is_some_and(|listed| listed.iter().any(|name| name == file))).collect();
+    let data = pack_as(&content, &about["created"], &listed).map_err(|problem| problem.to_string())?;
+    settings::write_bytes(&folder.join(RESTORE).join(READY), &data).map_err(|problem| format!("Could not keep the save: {problem}"))
 }
 
 // --- its return, as the app starts --------------------------------------------------------------------------------
@@ -422,15 +471,20 @@ async fn restore(State(app): State<Shared>) -> Answer {
         return Err(Failure(StatusCode::CONFLICT, "Choose a backup first.".into()));
     }
     fs::rename(folder.join(CHOSEN), folder.join(READY)).map_err(|problem| Failure::broken("Could not start", problem))?;
-    say!("Closing to restore a backup.");
     app.start_again.store(true, Ordering::Relaxed);
+    close_window(app);
+    Ok(Json(json!({"restarting": true})))
+}
+
+/// As the player would close it, so that the last saves are done.
+pub fn close_window(app: Shared) {
+    say!("Closing to restore a backup.");
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(500)).await; // the page gets its answer first
         if let Some(window) = app.main_window() {
             let _ = window.close();
         }
     });
-    Ok(Json(json!({"restarting": true})))
 }
 
 #[cfg(test)]
@@ -441,8 +495,8 @@ mod tests {
     use crate::packs::tests::PNG;
 
     /// Secrets, what belongs to this PC, what the app finds again by itself, and files that are not settings.
-    const LEFT_OUT: [&str; 17] = [
-        "telemetry-passphrase.json", "phone-access.json", "stream-deck.json", "social.json", // secrets
+    const LEFT_OUT: [&str; 18] = [
+        "telemetry-passphrase.json", "phone-access.json", "stream-deck.json", "social.json", "account.json", // secrets
         "game-folder.json", "windows.json", // this PC
         "telemetry-schema.json", "uex-prices.json", "index.json", "source.json", // found again
         "default-cockpit.json", "summary.json", "damaged.json", "backup.json", "settings.json", "package.json", "default_huds.json",
@@ -506,7 +560,7 @@ mod tests {
         ];
         files.iter().for_each(|(name, data)| put(&here, name, data));
         put(&here, &format!("images/{picture}"), PNG);
-        for secret in ["telemetry-passphrase.json", "phone-access.json", "stream-deck.json", "social.json", "windows.json", "logs/app.json", "saves/backups/a.json"] {
+        for secret in ["telemetry-passphrase.json", "phone-access.json", "stream-deck.json", "social.json", "account.json", "windows.json", "logs/app.json", "saves/backups/a.json"] {
             put(&here, secret, r#""made-up secret""#);
         }
         put(&here, "app-theme.json", "{damaged");

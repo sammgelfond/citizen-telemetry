@@ -1,5 +1,13 @@
+<script lang="ts" module>
+  /** "NOT NOW" to putting in the account what was sent before it, kept while the app runs. */
+  let later = false;
+</script>
+
 <script lang="ts">
   import { onMount, setContext, untrack } from "svelte";
+  import { PROBLEMS, askAccount, type AccountStatus } from "./account";
+  import AccountBox from "./AccountBox.svelte";
+  import AccountDialog from "./AccountDialog.svelte";
   import { CARD_DATA, type CardData } from "./cards";
   import { gridOf, pageLayout, type CockpitButton, type CockpitPanel, type ThemeName } from "./cockpit";
   import {
@@ -13,11 +21,15 @@
   import { MAX_TEMPLATE_NAME, MAX_USER_TEMPLATES, parseUserTemplates, templateFrom, type UserTemplate } from "./templates";
 
   /** The GALLERY (PC only): cockpit panels, HUDs and widgets made by players, to add to one's own, and one's own to share. */
-  let { first = "panel", cockpit, hudsAvailable, here, format, fields, enumLabels, back, cansee, onsee, onclose }: {
+  let { first = "panel", cockpit, account, oncloudsave, hudsAvailable, here, format, fields, enumLabels, back, cansee, onsee, onclose }: {
     /** What it opens on. */
     first?: What;
     /** The cockpit's own panels. */
     cockpit: PanelShelf;
+    /** The state's `account`; null until the app says. */
+    account: AccountStatus | null;
+    /** Opens SETTINGS → CLOUD SAVE; null in a window without SETTINGS. */
+    oncloudsave: (() => void) | null;
     /** This app can open HUDs over the game. */
     hudsAvailable: boolean;
     here: CardData["here"];
@@ -343,6 +355,7 @@
     toast = null;
     justHidden = null;
     reporting = false;
+    told = "";
     pick(null);
     if (next === "list") void load();
     window.scrollTo(0, 0);
@@ -460,12 +473,15 @@
     if (!own[what].some((shape) => shape.id === mineId)) chooseMine(what);
     page = 0;
     updating = null;
+    half = "send";
     go("share");
   }
 
   function update(sent: Sent) {
     [what, kind] = [sent.what, "ALL"];
     updating = sent;
+    half = "send";
+    told = "";
     page = 0;
     mineId = (own[what].find((shape) => shape.id === sent.panel) ?? own[what].find((shape) => shape.buttons.length > 0))?.id ?? "";
     [about, by, mineKind] = [sent.about ?? "", sent.by ?? "", sent.kind ?? KINDS[what][0]];
@@ -491,10 +507,70 @@
   });
 
   const takeBack = (id: string) => run(async () => {
+    const sent = list?.mine.find((one) => one.id === id);
+    told = "";
     await ask("/take-back", { id });
     if (updating?.id === id) updating = null;
     await load();
+    if (sent && sent.status !== "gone" && sent.status !== "refused") told = `${sent.title} is out of the gallery. Players who added it keep it.`;
   });
+
+  // --- what the player shared, from this PC or with their account ---------------------------------------------------------
+
+  let half = $state<"send" | "mine">("send");
+  /** What was just done there. */
+  let told = $state("");
+  let dialog = $state<"connect" | "delete" | null>(null);
+  let notNow = $state(later);
+  const shares = (count: number) => `${count} ${count === 1 ? "share" : "shares"}`;
+  /** Sent from this PC, and not in the account they are connected to. */
+  const loose = $derived(account?.connected && list ? list.mine.filter((sent) => sent.here && !sent.tied && isThere(sent)) : []);
+  const copyOf = (sent: Sent) => own[sent.what].find((shape) => shape.id === sent.panel) ?? null;
+  /** The gallery gives its picture, and the thing itself. */
+  const readable = (sent: Sent) => sent.status === "online" || (sent.tied && isThere(sent));
+
+  function seenMine(node: HTMLElement, sent: Sent) {
+    return readable(sent) ? seen(node, sent.id) : {};
+  }
+
+  const attach = (id: string | null) => run(async () => {
+    told = "";
+    await ask("/attach", { id });
+    await load();
+    told = "Done: you will find what you shared on any PC where you connect.";
+  });
+
+  function putOff() {
+    later = notNow = true;
+  }
+
+  /** Their own back on this PC, to use it or to change it. */
+  const getBack = (sent: Sent) => run(async () => {
+    told = "";
+    const found = drawings[sent.id] ?? ((await ask(`/panels?ids=${sent.id}`)).panels as Record<string, Shape>)[sent.id];
+    if (!found) throw new Error("It cannot be read now. Try again later.");
+    const done = await addOwn(found);
+    if ("error" in done) throw new Error(done.error);
+    await has(sent.id, { panel: done.id, version: sent.version ?? 0 });
+    // The next one added from this picture is another one.
+    drawAgain([sent.id]);
+    await load();
+    told = `${sent.title} is on this PC: you can use it and change it.${sent.what === "panel" && cockpit.editing ? " Press DONE in the editor to keep it." : ""}`;
+  });
+
+  // Connected or not any more, here, in SETTINGS or in the browser.
+  let was = untrack(() => account?.connected === true);
+  $effect(() => {
+    const on = account?.connected === true;
+    if (on === was) return;
+    was = on;
+    untrack(() => void follow(on));
+  });
+  async function follow(on: boolean) {
+    await load();
+    const far = list?.mine.filter((sent) => !sent.here && isThere(sent)).length ?? 0;
+    if (on && far) told = `Your ${shares(far)} from your other PCs ${far === 1 ? "is" : "are"} here.`;
+  }
 
   const SENT: Record<What, { yes: string[]; no: string[] }> = {
     panel: { yes: ["The buttons, their names, keys and colours"], no: ["Your player name, your ship, your settings", "Your own pictures: a panel is shared without them"] },
@@ -538,6 +614,68 @@
 {#snippet whatPicker(names: "many" | "a", choose: (what: What) => void)}
   <div class="whats" role="group" aria-label="What to look at">
     {#each WHATS as name (name)}<button class:on={what === name} aria-pressed={what === name} onclick={() => choose(name)}>{WORDS[name][names]}</button>{/each}
+  </div>
+{/snippet}
+
+{#snippet whatIShared()}
+  {#if account?.problem && !account.connected}
+    {@const problem = PROBLEMS[account.problem]}
+    <div class="toast warnish" role="alert">
+      <span><b>{problem.title}</b> {problem.text}</span><span class="grow"></span>
+      <button class="button accent-button" onclick={() => (dialog = "connect")}>{problem.again}</button>
+      <button class="button" title="Close" aria-label="Close" onclick={() => void askAccount("cancel", {}).catch(() => {})}>✕</button>
+    </div>
+  {/if}
+  {#if told}
+    <div class="toast" role="status"><span>{told}</span><span class="grow"></span><button class="button" onclick={() => (told = "")}>OK</button></div>
+  {/if}
+  {#if loose.length && !notNow}
+    <div class="offer">
+      <div><b>Put {loose.length === 1 ? "this share" : `these ${shares(loose.length)}`} in your account?</b><span>{loose.length === 1 ? "It was" : "They were"} sent from this PC before you connected. Nothing changes in the gallery.</span></div>
+      <button class="button" onclick={putOff}>NOT NOW</button>
+      <button class="button accent-button go" disabled={working} onclick={() => attach(null)}>ADD {loose.length === 1 ? "IT" : `ALL ${loose.length}`}</button>
+    </div>
+  {/if}
+  <div class="detail">
+    <div>
+      {#if list?.mine.length}
+        <ul class="shares">
+          {#each list.mine as sent (sent.id)}
+            {@const status = sent.status && SENT_STATUS[sent.status]}
+            {@const copy = copyOf(sent)}
+            {@const drawn = drawings[sent.id] ?? copy}
+            <li>
+              <!-- Read again once it is readable: put in the account, or accepted. -->
+              {#key readable(sent)}
+                <div class="shot" use:seenMine={sent}>{#if drawn && (near.has(sent.id) || !readable(sent))}<SharedPicture shape={drawn} {format} />{:else if !readable(sent) || missing.has(sent.id)}<small>NO PICTURE</small>{/if}</div>
+              {/key}
+              <div class="about-it">
+                <b>{sent.title}</b>
+                <span class="by"><span class={status ? status.tone : "quiet"}>{status ? status.text : "NO NEWS: THE GALLERY DOES NOT ANSWER"}</span>{#if sent.at !== null && isThere(sent)}{" · "}{newsText({ added: sent.added ?? 0, at: sent.at }, Date.now())}{/if}</span>
+                {#if sent.reason}<span class="note">{REASONS[sent.reason]}</span>{/if}
+                <div class="tags">
+                  <span class="tag gold">{WORDS[sent.what].one}</span>{#if sent.kind}<span class="tag">{sent.kind}</span>{/if}
+                  {#if account?.connected && isThere(sent)}<span class="tag" class:good={sent.tied}>{sent.tied ? "✓ IN YOUR ACCOUNT" : "ONLY ON THIS PC"}</span>{/if}
+                  {#if !copy}<span class="tag">NOT ON THIS PC</span>{/if}
+                </div>
+              </div>
+              <div class="acts">
+                {#if !copy && readable(sent)}<button class="button accent-button" disabled={working || cockpit.busy || full[sent.what] !== null} title={full[sent.what]?.title ?? "Put your own copy back on this PC, to use it or change it"} onclick={() => getBack(sent)}>GET IT HERE</button>
+                {:else if isThere(sent)}<button class="button" disabled={working || !list.sends} title="Send a new version of it: it keeps how many times it was added" onclick={() => update(sent)}>UPDATE</button>{/if}
+                {#if loose.includes(sent)}<button class="button accent-button" disabled={working} onclick={() => attach(sent.id)}>ADD TO ACCOUNT</button>{/if}
+                <button class="button" disabled={working} title={sent.status === "gone" || sent.status === "refused" ? "Take it off this list" : "Take it out of the gallery; players who added it keep it"} onclick={() => takeBack(sent.id)}>{sent.status === "gone" || sent.status === "refused" ? "CLEAR" : "TAKE BACK"}</button>
+              </div>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <div class="blank"><b>Nothing here yet</b><span>{account?.connected ? "What you share will be here, on all your PCs." : "What you share from this PC will be here. What your account has comes back when you connect."}</span></div>
+      {/if}
+    </div>
+    {#if account}
+      <AccountBox {account} empty={!list?.mine.length} {oncloudsave} onconnect={() => (dialog = "connect")} ondelete={() => (dialog = "delete")}
+        onsaid={(text, good) => ([told, failed] = good ? [text, ""] : ["", text])} />
+    {/if}
   </div>
 {/snippet}
 
@@ -761,12 +899,18 @@
     {/if}
   {:else if view === "share"}
     <header>
-      <div><p class="eye">GALLERY</p><h2>{updating ? `NEW VERSION OF ${updating.title}` : `SHARE A ${WORDS[what].one}`}</h2></div>
-      {#if !updating}{@render whatPicker("a", chooseMine)}{/if}
+      <div><p class="eye">GALLERY</p><h2>{updating ? `NEW VERSION OF ${updating.title}` : "SHARE MINE"}</h2></div>
+      <div class="whats" role="group" aria-label="Share, or see what was shared">
+        {#each [["send", "SEND ONE"], ["mine", `WHAT I SHARED · ${list?.mine.length ?? 0}`]] as const as [name, text] (name)}
+          <button class:on={half === name} aria-pressed={half === name} onclick={() => { half = name; failed = told = ""; updating = null; }}>{text}</button>
+        {/each}
+      </div>
       <span class="grow"></span>
       <button class="button" onclick={() => go("list")}>← GALLERY</button>
     </header>
     {#if failed}<p class="problem" role="alert">{failed}</p>{/if}
+    {#if half === "mine"}{@render whatIShared()}{:else}
+    {#if !updating}<div class="row">{@render whatPicker("a", chooseMine)}</div>{/if}
     <div class="detail">
       <div class="box">
         {#if ready && ready.panel.buttons.length > 0}
@@ -801,26 +945,11 @@
             {#each SENT[what].no as text (text)}<li>{text}</li>{/each}
           </ul>
         </div>
-        {#if list && list.mine.length > 0}
-          <div class="box">
-            <h3>SENT FROM THIS PC · {list.mine.length}</h3>
-            <ul class="mine">
-              {#each list.mine as sent (sent.id)}
-                {@const status = sent.status && SENT_STATUS[sent.status]}
-                <li>
-                  <span><b>{sent.title}{#if sent.what !== "panel"}{" "}<span class="tag">{WORDS[sent.what].one}</span>{/if}</b><small class={status ? status.tone : "quiet"}>{status ? status.text : "NO NEWS: THE GALLERY DOES NOT ANSWER"}</small>{#if sent.reason}<span class="note">{REASONS[sent.reason]}</span>{/if}</span>
-                  <span class="grow"></span>
-                  {#if isThere(sent)}<button class="button" disabled={working || !list.sends} title="Send a new version of it: it keeps how many times it was added" onclick={() => update(sent)}>UPDATE</button>{/if}
-                  <button class="button" disabled={working} title={sent.status === "gone" || sent.status === "refused" ? "Take it off this list" : "Take it out of the gallery; players who added it keep it"} onclick={() => takeBack(sent.id)}>{sent.status === "gone" || sent.status === "refused" ? "CLEAR" : "TAKE BACK"}</button>
-                </li>
-              {/each}
-            </ul>
-          </div>
-        {/if}
       </div>
     </div>
+    {/if}
   {:else if view === "answer" && answer}
-    {@const told = { ...ANSWERS[answer.answer], ...(updating ? UPDATED[answer.answer] : {}) }}
+    {@const end = { ...ANSWERS[answer.answer], ...(updating ? UPDATED[answer.answer] : {}) }}
     <header>
       <div><p class="eye">SHARE A {WORDS[what].one}</p><h2>{ready?.panel.title}</h2></div><span class="grow"></span>
       {#if answer.answer === "refused"}<button class="button" onclick={() => go("share")}>← CHANGE IT</button>{/if}
@@ -828,7 +957,7 @@
     </header>
     <div class="detail">
       <div class="side">
-        <div class="answer" style={`--tone:var(--${told.tone})`} role="status"><b>{told.title}</b><p>{told.text}</p></div>
+        <div class="answer" style={`--tone:var(--${end.tone})`} role="status"><b>{end.title}</b><p>{end.text}</p></div>
         {#if ready?.panel.buttons.length}<div class="box"><div class="big"><SharedPicture shape={ready.panel} {format} /></div></div>{/if}
       </div>
       <div class="box">
@@ -838,6 +967,12 @@
     </div>
   {/if}
 </div>
+
+{#if dialog}
+  <AccountDialog what={dialog} onclose={() => (dialog = null)} ondeleted={(end) => {
+    void load().then(() => (told = `Your account is deleted.${end === "all" ? " Your shares are out of the gallery." : end === "keep" ? " Your shares stay in the gallery." : ""}`));
+  }} />
+{/if}
 
 <style>
   .gallery {
@@ -1263,8 +1398,7 @@
   }
 
   .keys li,
-  .checks li,
-  .mine li {
+  .checks li {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1275,8 +1409,7 @@
   }
 
   .keys li:first-child,
-  .checks li:first-child,
-  .mine li:first-child {
+  .checks li:first-child {
     border-top: 0;
   }
 
@@ -1322,17 +1455,70 @@
     color: var(--signal);
   }
 
-  .mine li {
-    padding: 6px 0;
-  }
-
-  .mine span {
+  .shares {
     display: grid;
-    gap: 2px;
-    min-width: 0;
+    gap: 10px;
   }
 
-  .mine small,
+  .shares li {
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    padding: 10px;
+    border: 1px solid var(--edge);
+    border-radius: calc(7px * var(--round));
+    background: var(--panel);
+  }
+
+  .shares .shot {
+    border: 1px solid var(--edge-soft);
+    border-radius: calc(5px * var(--round));
+  }
+
+  .about-it {
+    display: grid;
+    gap: 5px;
+  }
+
+  .about-it b {
+    font: 700 1.08rem var(--font-ui);
+    letter-spacing: 0.03em;
+    overflow-wrap: anywhere;
+  }
+
+  .acts {
+    display: grid;
+    gap: 6px;
+    min-width: 128px;
+  }
+
+  .offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    padding: 13px 15px;
+    border: 1px solid var(--accent);
+    border-left-width: 4px;
+    border-radius: calc(6px * var(--round));
+    background: color-mix(in srgb, var(--accent) 9%, var(--panel));
+  }
+
+  .offer div {
+    display: grid;
+    flex: 1 1 320px;
+    gap: 3px;
+  }
+
+  .offer b {
+    font: 700 1.05rem var(--font-ui);
+  }
+
+  .offer span {
+    font: 0.88rem/1.4 var(--font-ui);
+  }
+
   .checks em {
     font: 700 0.68rem var(--font-mono);
   }
@@ -1395,6 +1581,11 @@
     border-radius: calc(5px * var(--round));
     background: color-mix(in srgb, var(--signal) 9%, var(--panel));
     font: 600 0.92rem var(--font-ui);
+  }
+
+  .toast.warnish {
+    border-color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 9%, var(--panel));
   }
 
   .blank {
@@ -1460,6 +1651,16 @@
   @media (max-width: 1000px) {
     .detail {
       grid-template-columns: minmax(0, 1fr);
+    }
+
+    .shares li {
+      grid-template-columns: 130px minmax(0, 1fr);
+    }
+
+    .acts {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
     }
   }
 </style>

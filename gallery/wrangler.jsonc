@@ -7,9 +7,10 @@
   "assets": { "directory": "./public" },
   "workers_dev": true,
   "preview_urls": false,
-  "durable_objects": { "bindings": [{ "name": "GALLERY", "class_name": "Gallery" }] },
-  "exports": { "Gallery": { "type": "durable-object", "storage": "sqlite" } },
-  // A secret, never here: DISCORD_WEBHOOK (the owner's private channel).
+  "durable_objects": { "bindings": [{ "name": "GALLERY", "class_name": "Gallery" }, { "name": "VAULT", "class_name": "Vault" }] },
+  "exports": { "Gallery": { "type": "durable-object", "storage": "sqlite" }, "Vault": { "type": "durable-object", "storage": "sqlite" } },
+  // Secrets, never here: DISCORD_WEBHOOK (the owner's private channel), and for the accounts, closed without all three: DISCORD_ID and
+  // DISCORD_SECRET (our application at Discord), ACCOUNT_KEY (32 characters or more: lost or changed, every account is lost).
   // Our own lines only: Cloudflare's log of each request would hold the player's address.
   "observability": { "enabled": true, "logs": { "invocation_logs": false } }
 }

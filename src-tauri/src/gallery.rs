@@ -3,13 +3,14 @@
 //! The three travel in the shape of a panel, as in `gallery/src/panel.mjs`: a HUD has its window in `hud`, a widget is alone on
 //! its page with its `size`. What comes from there is checked here as well, as strictly as what the player saves: it is data,
 //! never run. What is sent is that, what the player wrote about it, and nothing else. The key that changes a panel or takes it back
-//! stays in `gallery.json` and in the player's own backups: never in an answer or a log.
+//! stays in `gallery.json` and in the player's own backups: never in an answer or a log. A player with an account (`account.rs`) finds what
+//! they shared on their other PCs, without those keys.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     env,
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
 
@@ -22,6 +23,7 @@ use axum::{
 use serde_json::{Map, Value, json};
 
 use crate::{
+    account::{Account, ENDED},
     app_log::say,
     cockpit, http_get, huds, packs,
     server::{Body, Failure, Shared},
@@ -64,15 +66,18 @@ pub struct Gallery {
     marks: PathBuf,
     /// None with a made-up game, where nothing leaves the app (see CLAUDE.md).
     api: Option<String>,
+    account: Arc<Account>,
     known: Mutex<Known>,
 }
 
 #[derive(Default)]
 struct Known {
-    list: Option<(Instant, Value)>,
+    list: Option<(Instant, Option<String>, Value)>,
     panels: HashMap<String, Value>,
     /// Each panel's version in the last list: one its maker changed is read again.
     versions: HashMap<String, u64>,
+    /// Those of the player's account.
+    tied: HashSet<String>,
 }
 
 /// An identifier of the Worker's: it goes into an address.
@@ -171,6 +176,7 @@ fn entry(one: &Value) -> Option<Value> {
 /// Why a request did not work, for the player.
 fn refused(status: u16) -> Failure {
     let (status, text) = match status {
+        401 => (StatusCode::UNAUTHORIZED, ENDED),
         404 => (StatusCode::NOT_FOUND, "This is not in the gallery any more."),
         429 => (StatusCode::TOO_MANY_REQUESTS, "That is enough for today: try again tomorrow."),
         503 => (StatusCode::SERVICE_UNAVAILABLE, "The gallery takes nothing new for now. Try again later."),
@@ -179,7 +185,7 @@ fn refused(status: u16) -> Failure {
     Failure(status, text.into())
 }
 
-fn address() -> Option<String> {
+pub fn address() -> Option<String> {
     let test = env::var(TEST_API).ok().filter(|api| api.starts_with("http://127.0.0.1:"));
     test.or_else(|| (!cfg!(test) && env::var_os("CT_GAME_FOLDER").is_none()).then(|| API_URL.into()))
 }
@@ -207,12 +213,24 @@ pub fn merged(here: &Value, there: &Value) -> Value {
 }
 
 impl Gallery {
-    pub fn load(folder: &Path) -> Self {
-        Self::with(folder, address())
+    pub fn load(folder: &Path, account: Arc<Account>) -> Self {
+        Self::with(folder, address(), account)
     }
 
-    fn with(folder: &Path, api: Option<String>) -> Self {
-        Self { path: folder.join("gallery.json"), marks: folder.join("gallery-marks.json"), api, known: Mutex::default() }
+    fn with(folder: &Path, api: Option<String>, account: Arc<Account>) -> Self {
+        Self { path: folder.join("gallery.json"), marks: folder.join("gallery-marks.json"), api, account, known: Mutex::default() }
+    }
+
+    /// The account is deleted with what was shared: nothing is left to change from here.
+    pub fn forget_shares(&self) -> Result<(), Failure> {
+        let tied = self.known().tied.clone();
+        self.change(|file| {
+            if let Some(sent) = file["sent"].as_array_mut() {
+                sent.retain(|one| !one["id"].as_str().is_some_and(|id| tied.contains(id)));
+            }
+        })?;
+        self.known().list = None;
+        Ok(())
     }
 
     fn known(&self) -> MutexGuard<'_, Known> {
@@ -271,6 +289,9 @@ impl Gallery {
             Ok((200 | 201, answer)) => Ok(answer),
             Ok((status, _)) => {
                 say!("The gallery answered {status} to {path}.");
+                if status == 401 {
+                    self.account.ended();
+                }
                 Err(refused(status))
             }
             Err(problem) => {
@@ -286,20 +307,37 @@ impl Gallery {
         let sent = self.file()["sent"].take();
         let sent = sent.as_array().map(Vec::as_slice).unwrap_or_default();
         let asked: Vec<_> = sent.iter().rev().take(MAX_SENT).map(|one| json!({"id": one["id"], "key": one["key"]})).collect();
+        let session = self.account.session();
+        let mut body = json!({"panels": asked});
+        if let Some(session) = &session {
+            body["session"] = session.as_str().into();
+        }
         // A list without news of the player's own is better than no list.
-        let said = if asked.is_empty() { Value::Null } else { self.send("mine", &json!({"panels": asked})).unwrap_or_default() };
-        let mine: Vec<_> = sent.iter().rev().map(|one| {
-            let found = said["panels"].as_array().and_then(|said| said.iter().find(|other| other["id"] == one["id"])).unwrap_or(&Value::Null);
+        let said = if asked.is_empty() && session.is_none() { Value::Null } else { self.send("mine", &body).unwrap_or_default() };
+        if session.is_some() && said["session"] == false {
+            self.account.ended();
+        }
+        let theirs: Vec<_> = said["account"].as_array().into_iter().flatten().filter(|one| one["id"].as_str().is_some_and(valid_id)).collect();
+        let tied: HashSet<String> = theirs.iter().filter_map(|one| one["id"].as_str().map(str::to_owned)).collect();
+        let elsewhere: Vec<_> = theirs.iter().filter(|one| !sent.iter().any(|other| other["id"] == one["id"])).filter_map(|one| {
+            Some(json!({"id": one["id"], "title": words(&one["title"], 40)?, "what": one["what"], "far": true}))
+        }).collect();
+        let mine: Vec<_> = elsewhere.iter().chain(sent.iter().rev()).map(|one| {
+            let find = |list: &Value| list.as_array().and_then(|list| list.iter().find(|other| other["id"] == one["id"])).cloned();
+            let found = find(&said["account"]).or_else(|| find(&said["panels"])).unwrap_or_default();
             let known = |name: &str, names: &[&str]| found[name].as_str().filter(|value| names.contains(value));
             // Those from before the HUDs and the widgets do not say it.
             let (what, kinds) = one["what"].as_str().and_then(|what| Some((what, kinds(what)?))).unwrap_or(("panel", &PANEL_KINDS));
             json!({
-                "id": one["id"], "title": one["title"], "what": what, "panel": one["panel"],
+                "id": one["id"], "title": words(&found["title"], 40).filter(|title| !title.is_empty()).map_or_else(|| one["title"].clone(), Value::from), "what": what, "panel": one["panel"],
                 "status": known("status", &["online", "waiting", "refused", "hidden", "gone"]), "reason": known("reason", &REASONS),
-                "kind": known("kind", kinds), "about": words(&found["about"], MAX_ABOUT), "by": words(&found["by"], MAX_BY)
+                "kind": known("kind", kinds), "about": words(&found["about"], MAX_ABOUT), "by": words(&found["by"], MAX_BY),
+                "at": found["at"].as_i64(), "added": found["added"].as_u64(), "version": found["version"].as_u64(),
+                "tied": one["id"].as_str().is_some_and(|id| tied.contains(id)), "here": one["far"] != true
             })
         }).collect();
         let mut known = self.known();
+        known.tied = tied;
         for one in &panels {
             let (id, version) = (one["id"].as_str().unwrap_or_default(), one["version"].as_u64().unwrap_or(0));
             if known.versions.insert(id.into(), version).is_some_and(|before| before != version) {
@@ -312,18 +350,28 @@ impl Gallery {
 
     /// The list, read again when it is old, with what this player did. The window sorts out what they hid.
     fn list(&self) -> Result<Value, Failure> {
-        let kept = self.known().list.clone().filter(|(read, _)| read.elapsed() < LIST_MAX_AGE);
+        let session = self.account.session();
+        let kept = self.known().list.clone().filter(|(read, whose, _)| read.elapsed() < LIST_MAX_AGE && *whose == session);
         let mut list = match kept {
-            Some((_, list)) => list,
+            Some((_, _, list)) => list,
             None => {
                 let list = self.read_list()?;
-                self.known().list = Some((Instant::now(), list.clone()));
+                self.known().list = Some((Instant::now(), self.account.session(), list.clone()));
                 list
             }
         };
         list["marks"] = self.marks().into();
         let mut file = self.file();
         list["added"] = file["added"].take();
+        // Sent from another PC: which of the player's own it is here, once they took it.
+        let (added, sent) = (list["added"].clone(), file["sent"].take());
+        for one in list["mine"].as_array_mut().into_iter().flatten() {
+            let copy = match one["here"] == true {
+                true => sent.as_array().and_then(|sent| sent.iter().find(|other| other["id"] == one["id"])).map_or(&Value::Null, |other| &other["panel"]),
+                false => &added[one["id"].as_str().unwrap_or_default()],
+            };
+            one["panel"] = copy.clone();
+        }
         list["versions"] = file["versions"].take();
         Ok(list)
     }
@@ -335,7 +383,18 @@ impl Gallery {
             ids.iter().filter(|id| !known.panels.contains_key(**id)).copied().collect()
         };
         if !missing.is_empty() {
-            let found = self.read(&format!("drawings?ids={}", missing.join(",")))?;
+            let mut found = self.read(&format!("drawings?ids={}", missing.join(",")))?;
+            // The player's own, whatever became of them: everybody else sees only what is in the gallery.
+            let own: Vec<_> = {
+                let known = self.known();
+                missing.iter().filter(|id| found["panels"][**id].is_null() && known.tied.contains(**id)).collect()
+            };
+            if let Some(session) = self.account.session().filter(|_| !own.is_empty()) {
+                let said = self.send("account/drawings", &json!({"session": session, "ids": own})).unwrap_or_default();
+                for id in own {
+                    found["panels"][*id] = said["panels"][*id].clone();
+                }
+            }
             let mut known = self.known();
             if known.panels.len() + missing.len() > MAX_KEPT {
                 known.panels.clear();
@@ -359,7 +418,7 @@ impl Gallery {
     fn share(&self, body: &Value) -> Result<Value, Failure> {
         let key = match &body["update"] {
             Value::Null => None,
-            update => Some(self.key_of(update.as_str().unwrap_or_default())?),
+            update => Some(self.right_to(update.as_str().unwrap_or_default())?),
         };
         let panel = checked(&body["panel"])?;
         if !open(&panel) {
@@ -370,16 +429,33 @@ impl Gallery {
         let about = words(&body["about"], MAX_ABOUT).ok_or_else(|| format!("What it is for: {MAX_ABOUT} characters at most."))?;
         let by = words(&body["by"], MAX_BY).ok_or_else(|| format!("The name to show: {MAX_BY} characters at most."))?;
         let mut sent = json!({"what": what, "panel": panel, "kind": kind, "about": about, "by": by});
-        let answer = if let Some(key) = &key {
+        let answer = if let Some((name, secret)) = &key {
             sent["id"] = body["update"].clone();
-            sent["key"] = key.clone();
+            sent[*name] = secret.clone();
             self.send("update", &sent)?
         } else {
+            if let Some(session) = self.account.session() {
+                sent["session"] = session.into();
+            }
             self.send("panels", &sent)?
         };
+        if answer["session"] == false {
+            self.account.ended();
+        }
         let said = answer["answer"].as_str().filter(|said| ["online", "waiting", "refused"].contains(said)).ok_or_else(|| refused(502))?;
         let id = answer["id"].as_str().filter(|id| valid_id(id));
-        if let Some((id, key)) = id.zip(key.or_else(|| answer["key"].as_str().map(Into::into))) {
+        // Changed by the account, without its key: this PC has a copy, which is now that version.
+        if let (Some(id), Some(("session", _))) = (id, &key) {
+            self.change(|file| {
+                file["added"][id] = panel["id"].clone();
+                file["versions"][id] = answer["version"].as_u64().unwrap_or(0).into();
+            })?;
+            let mut known = self.known();
+            known.list = None;
+            known.panels.remove(id);
+        }
+        let key = key.map_or_else(|| answer["key"].as_str().map(Into::into), |(name, secret)| (name == "key").then_some(secret));
+        if let Some((id, key)) = id.zip(key) {
             let line = json!({"id": id, "key": key, "title": panel["title"], "what": what, "panel": panel["id"]});
             self.change(|file| {
                 if let Some(sent) = file["sent"].as_array_mut() {
@@ -403,9 +479,14 @@ impl Gallery {
             first = file["added"][id].is_null();
             file["added"][id] = panel.into();
             file["versions"][id] = version.into();
+            // Their own, which was not here any more.
+            if let Some(one) = file["sent"].as_array_mut().and_then(|sent| sent.iter_mut().find(|one| one["id"] == id)) {
+                one["panel"] = panel.into();
+            }
         })?;
-        // Only the gallery's count: the player has it whatever it answers. A new version is not one add more.
-        if first {
+        // Only the gallery's count: the player has it whatever it answers. A new version is not one add more, nor is their own on another PC.
+        let own = self.known().tied.contains(id);
+        if first && !own {
             let _ = self.send("added", &json!({"id": id}));
         }
         Ok(())
@@ -429,8 +510,30 @@ impl Gallery {
         mine.map(|one| one["key"].clone()).ok_or_else(|| "It was not sent from this PC.".into())
     }
 
+    /// Its key, or the account it is in when it was sent from another PC, each under its name in a request.
+    fn right_to(&self, id: &str) -> Result<(&'static str, Value), Failure> {
+        let own = self.known().tied.contains(id);
+        self.key_of(id).map(|key| ("key", key)).or_else(|refusal| match self.account.session() {
+            Some(session) if own => Ok(("session", session.into())),
+            _ => Err(refusal),
+        })
+    }
+
+    /// What was sent from here goes in the account: one of them, or all.
+    fn attach(&self, only: Option<&str>) -> Result<(), Failure> {
+        let session = self.account.session().ok_or_else(|| refused(401))?;
+        let sent = self.file()["sent"].take();
+        let keys: Vec<_> = sent.as_array().into_iter().flatten().filter(|one| only.is_none_or(|id| one["id"] == id)).map(|one| json!({"id": one["id"], "key": one["key"]})).collect();
+        for some in keys.chunks(MAX_SENT) {
+            self.send("account/attach", &json!({"session": session, "panels": some}))?;
+        }
+        self.known().list = None;
+        Ok(())
+    }
+
     fn take_back(&self, id: &str) -> Result<(), Failure> {
-        match self.send("take-back", &json!({"id": id, "key": self.key_of(id)?})) {
+        let (name, secret) = self.right_to(id)?;
+        match self.send("take-back", &json!({"id": id, name: secret})) {
             // Not there any more: nothing is left to take back.
             Ok(_) | Err(Failure(StatusCode::NOT_FOUND, _)) => {}
             Err(problem) => return Err(problem),
@@ -460,6 +563,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/gallery/report", post(report))
         .route("/api/gallery/mark", post(mark))
         .route("/api/gallery/take-back", post(take_back))
+        .route("/api/gallery/attach", post(attach))
 }
 
 async fn aside<T: Send + 'static>(app: Shared, work: impl FnOnce(&Gallery) -> Result<T, Failure> + Send + 'static) -> Result<T, Failure> {
@@ -521,8 +625,13 @@ async fn take_back(State(app): State<Shared>, Body(body): Body) -> Result<Json<V
     Ok(Json(json!({})))
 }
 
+async fn attach(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value>, Failure> {
+    aside(app, move |gallery| gallery.attach(body["id"].as_str())).await?;
+    Ok(Json(json!({})))
+}
+
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::{
         io::{Read, Write},
         net::TcpListener,
@@ -542,14 +651,19 @@ mod tests {
         serde_json::from_str(&text[start..end]).unwrap()
     }
 
+    /// Without an account.
+    fn gallery(folder: &Path, api: Option<String>) -> Gallery {
+        Gallery::with(folder, api, Arc::new(Account::with(folder, None, Arc::default())))
+    }
+
     fn line(id: &str) -> Value {
         json!({"id": id, "title": "MY RUN", "by": "", "kind": "HAULING", "about": "", "at": 5, "added": 2, "risks": ["eject", "new"], "address": "x"})
     }
 
-    type Asked = Arc<Mutex<Vec<(String, String)>>>;
+    pub type Asked = Arc<Mutex<Vec<(String, String)>>>;
 
     /// A made-up Worker: what it was asked (the first line and headers, the body) is kept.
-    fn worker(answer: impl Fn(&str) -> (u16, Value) + Send + 'static) -> (Option<String>, Asked) {
+    pub fn worker(answer: impl Fn(&str) -> (u16, Value) + Send + 'static) -> (Option<String>, Asked) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let (url, asked) = (format!("http://{}", listener.local_addr().unwrap()), Asked::default());
         let kept = asked.clone();
@@ -607,7 +721,7 @@ mod tests {
         assert!(RISKS.iter().all(|id| ROBOT.contains(&format!("id: \"{id}\""))));
         assert!(WHYS.iter().all(|why| include_str!("../../gallery/src/messages.mjs").contains(&format!("  {why}: {{"))));
         assert!(REASONS.iter().all(|why| include_str!("../../gallery/src/messages.mjs").split("REASONS = {").nth(1).unwrap().contains(&format!("  {why}: {{"))));
-        assert!(main.contains(&format!("const MAX_AT_ONCE = {MAX_AT_ONCE};")) && main.contains(&format!("data.panels.length <= {MAX_SENT} ")));
+        assert!(main.contains(&format!("const MAX_AT_ONCE = {MAX_AT_ONCE};")) && main.contains(&format!("panels.length <= {MAX_SENT} ")));
         assert!(include_str!("../../gallery/wrangler.jsonc").contains("\"name\": \"gallery\"") && API_URL.starts_with("https://gallery."));
     }
 
@@ -615,14 +729,15 @@ mod tests {
     fn the_list_holds_only_what_is_right_and_what_the_player_did() {
         let folder = settings::test_folder();
         let (api, asked) = worker(usual);
-        let gallery = Gallery::with(&folder, api);
+        let gallery = gallery(&folder, api);
         gallery.change(|file| file["sent"] = json!([{"id": "sent-1", "key": KEY, "title": "MINE"}])).unwrap();
         let list = gallery.list().unwrap();
         assert_eq!(list["panels"].as_array().unwrap().iter().map(|one| &one["id"]).collect::<Vec<_>>(), ["ours-cargo-run", "abc-1"]);
         assert_eq!(list["panels"][1]["risks"], json!(["eject"]));
         assert_eq!(list["panels"][1]["address"], Value::Null);
         assert_eq!(list["mine"], json!([{
-            "id": "sent-1", "title": "MINE", "what": "panel", "panel": null, "status": "refused", "reason": "honest", "kind": "COMBAT", "about": "Up.", "by": null
+            "id": "sent-1", "title": "MINE", "what": "panel", "panel": null, "status": "refused", "reason": "honest", "kind": "COMBAT", "about": "Up.", "by": null,
+            "at": null, "added": null, "version": null, "tied": false, "here": true
         }]));
         assert!(!list.to_string().contains(KEY));
 
@@ -637,18 +752,79 @@ mod tests {
         assert!(asked.iter().all(|(head, _)| head.contains("user-agent: citizentelemetry") && !head.contains("origin:")));
     }
 
+    /// Connected: "far-1" was sent from another PC, "sent-1" from this one, in the account too.
+    #[test]
+    fn what_the_account_shared_is_the_players_on_any_pc() {
+        const SESSION: &str = "0011223344556677889900112233445566778899001122334455667788990011";
+        let folder = settings::test_folder();
+        settings::write(&folder.join("account.json"), &json!({"session": SESSION})).unwrap();
+        let (api, asked) = worker(|path| match path {
+            "/v1/mine" => {
+                let one = |id: &str, title: &str| json!({"id": id, "status": "online", "title": title, "kind": "COMBAT", "about": "", "by": "", "at": 7, "what": "panel", "version": 3, "added": 4, "reason": null});
+                (200, json!({"session": true, "panels": [{"id": "sent-1", "status": "online"}], "account": [one("far-1", "FAR"), one("sent-1", "NEW NAME"), {"id": "../x"}]}))
+            }
+            "/v1/update" => (200, json!({"id": "far-1", "answer": "online", "checks": [], "version": 4})),
+            "/v1/account/drawings" => (200, json!({"panels": {"far-1": ours()[0]["panel"]}})),
+            "/v1/drawings?ids=far-1" => (200, json!({"panels": {}})),
+            "/v1/account/attach" => (200, json!({"tied": 1})),
+            "/v1/report" => (401, json!({"error": "session"})),
+            "/v1/panels" => {
+                let mut said = usual(path).1;
+                said.as_object_mut().unwrap().extend(json!({"id": "new-1", "key": KEY, "answer": "online", "checks": [], "session": true}).as_object().unwrap().clone());
+                (200, said)
+            }
+            _ => usual(path),
+        });
+        let account = Arc::new(Account::with(&folder, None, Arc::default()));
+        let gallery = Gallery::with(&folder, api, account.clone());
+        gallery.change(|file| file["sent"] = json!([{"id": "sent-1", "key": KEY, "title": "MINE", "what": "panel", "panel": "panel-1"}])).unwrap();
+        let list = gallery.list().unwrap();
+        let seen: Vec<_> = list["mine"].as_array().unwrap().iter().map(|one| json!([one["id"], one["title"], one["panel"], one["here"], one["tied"], one["added"]])).collect();
+        assert_eq!(seen, [json!(["far-1", "FAR", null, false, true, 4]), json!(["sent-1", "NEW NAME", "panel-1", true, true, 4])]);
+        assert!(!list.to_string().contains(SESSION) && !list.to_string().contains(KEY));
+
+        // On this PC, then changed and taken back from it.
+        assert_eq!(gallery.panels(&["far-1"]).unwrap()["panels"]["far-1"]["title"], ours()[0]["panel"]["title"]);
+        gallery.added("far-1", "panel-9", 3).unwrap();
+        gallery.added("sent-1", "panel-8", 3).unwrap();
+        let mine_now = gallery.list().unwrap()["mine"].take();
+        assert_eq!((&mine_now[0]["panel"], &mine_now[1]["panel"]), (&json!("panel-9"), &json!("panel-8")));
+        let mut newer = mine();
+        newer["update"] = "far-1".into();
+        gallery.share(&newer).unwrap();
+        gallery.take_back("far-1").unwrap();
+        gallery.take_back("sent-1").unwrap();
+        gallery.share(&mine()).unwrap();
+        gallery.attach(None).unwrap();
+        gallery.attach(Some("other")).unwrap();
+        assert!(gallery.take_back("abc-1").is_err(), "somebody else's");
+        assert_eq!((&gallery.file()["versions"]["far-1"], gallery.file()["sent"].as_array().unwrap().len()), (&json!(4), 1));
+
+        let asked: Vec<_> = asked.lock().unwrap().iter().map(|(head, body)| (head.split(' ').nth(1).unwrap().to_owned(), serde_json::from_str::<Value>(body).unwrap_or_default())).collect();
+        let sent = |path: &str| asked.iter().filter(|(to, _)| to == path).map(|(_, body)| body.clone()).collect::<Vec<_>>();
+        assert!(sent("/v1/added").is_empty(), "their own on another PC is not one add more");
+        assert_eq!((&sent("/v1/update")[0]["session"], &sent("/v1/update")[0]["key"]), (&json!(SESSION), &Value::Null));
+        assert_eq!(sent("/v1/take-back"), [json!({"id": "far-1", "session": SESSION}), json!({"id": "sent-1", "key": KEY})]);
+        assert_eq!(sent("/v1/panels").last().unwrap()["session"], SESSION);
+        assert_eq!(sent("/v1/account/attach")[0]["panels"].as_array().unwrap().len(), 1);
+
+        assert_eq!(gallery.report("abc-1", "words").unwrap_err().0, StatusCode::UNAUTHORIZED);
+        assert!(account.session().is_none() && gallery.right_to("far-1").is_err(), "the connection ended");
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
     #[test]
     fn a_panel_is_a_favourite_or_hidden_and_nobody_else_knows() {
         let folder = settings::test_folder();
         let (api, asked) = worker(usual);
-        let gallery = Gallery::with(&folder, api);
+        let gallery = gallery(&folder, api);
         gallery.mark("abc-1", Some("favourite")).unwrap();
         gallery.mark("abc-2", Some("favourite")).unwrap();
         gallery.mark("abc-1", Some("hidden")).unwrap();
         assert_eq!(Value::Object(gallery.marks()), json!({"abc-1": "hidden", "abc-2": "favourite"}));
         gallery.mark("abc-1", None).unwrap();
         gallery.mark("never-marked", None).unwrap();
-        assert_eq!(Value::Object(Gallery::with(&folder, None).marks()), json!({"abc-2": "favourite"}), "kept for the next start");
+        assert_eq!(Value::Object(self::gallery(&folder, None).marks()), json!({"abc-2": "favourite"}), "kept for the next start");
         assert!(asked.lock().unwrap().is_empty());
         settings::write(&folder.join("gallery-marks.json"), &json!({"abc-1": "loved", "../x": "hidden", "abc-3": "hidden", "abc-4": 5})).unwrap();
         assert_eq!(Value::Object(gallery.marks()), json!({"abc-3": "hidden"}));
@@ -664,7 +840,7 @@ mod tests {
             wrong["buttons"][0]["key"] = json!({"code": "MetaLeft"});
             (200, json!({"panels": {"good": good, "picture": picture, "hidden": hidden, "wrong": wrong, "other": good}}))
         });
-        let gallery = Gallery::with(&settings::test_folder(), api);
+        let gallery = gallery(&settings::test_folder(), api);
         let ids = ["good", "picture", "hidden", "wrong", "absent"];
         let found = gallery.panels(&ids).unwrap();
         assert_eq!(found["panels"].as_object().unwrap().keys().collect::<Vec<_>>(), ["good"]);
@@ -685,7 +861,7 @@ mod tests {
     #[test]
     fn only_the_panel_and_what_was_written_are_sent() {
         let (api, asked) = worker(sending);
-        let gallery = Gallery::with(&settings::test_folder(), api);
+        let gallery = gallery(&settings::test_folder(), api);
         let answer = gallery.share(&mine()).unwrap();
         assert_eq!(answer, json!({"answer": "waiting", "checks": [], "id": "sent-1"}), "never the key");
         let sent: Value = serde_json::from_str(&asked.lock().unwrap()[0].1).unwrap();
@@ -720,7 +896,7 @@ mod tests {
             flat["size"]["h"] = 0.into();
             (200, json!({"panels": {"hud": hud(), "widget": widget(), "presses": presses, "wide": wide, "two": two, "flat": flat}}))
         });
-        let gallery = Gallery::with(&settings::test_folder(), api);
+        let gallery = gallery(&settings::test_folder(), api);
         let found = gallery.panels(&["hud", "widget", "presses", "wide", "two", "flat"]).unwrap();
         assert_eq!(found["panels"].as_object().unwrap().keys().collect::<Vec<_>>(), ["hud", "widget"]);
         let (hud, widget) = (&found["panels"]["hud"], &found["panels"]["widget"]);
@@ -732,7 +908,7 @@ mod tests {
     #[test]
     fn a_hud_and_a_widget_are_sent_with_what_they_are() {
         let (api, asked) = worker(sending);
-        let gallery = Gallery::with(&settings::test_folder(), api);
+        let gallery = gallery(&settings::test_folder(), api);
         let share = |panel: Value, kind: &str| gallery.share(&json!({"panel": panel, "kind": kind, "about": "", "by": ""}));
         assert!(share(hud(), "PHONE").is_err() && share(widget(), "FLYING").is_err() && share(widget(), "ON FOOT").is_err());
         let mut presses = hud();
@@ -766,7 +942,7 @@ mod tests {
             path if path.starts_with("/v1/drawings") => (200, json!({"panels": {"sent-1": ours()[0]["panel"]}})),
             _ => usual(path),
         });
-        let gallery = Gallery::with(&folder, api);
+        let gallery = gallery(&folder, api);
         let mut body = mine();
         body["update"] = "sent-1".into();
         assert!(gallery.share(&body).is_err() && asked.lock().unwrap().is_empty(), "not sent from here");
@@ -785,7 +961,7 @@ mod tests {
     fn the_version_the_player_has_is_kept_and_counted_once() {
         let folder = settings::test_folder();
         let (api, asked) = worker(usual);
-        let gallery = Gallery::with(&folder, api);
+        let gallery = gallery(&folder, api);
         gallery.added("abc-1", "panel-1", 2).unwrap();
         gallery.added("abc-1", "panel-2", 3).unwrap();
         gallery.keep("abc-1", 4).unwrap();
@@ -806,7 +982,7 @@ mod tests {
             one["version"] = (*now.lock().unwrap()).into();
             if path == "/v1/panels" { (200, json!({"open": true, "sends": true, "panels": [one]})) } else { (200, json!({"panels": {"abc-1": ours()[0]["panel"]}})) }
         });
-        let gallery = Gallery::with(&settings::test_folder(), api);
+        let gallery = gallery(&settings::test_folder(), api);
         let read = |changed| {
             *version.lock().unwrap() = changed;
             gallery.known().list = None;
@@ -820,7 +996,7 @@ mod tests {
     #[test]
     fn a_panel_with_a_picture_or_something_hidden_never_leaves() {
         let (api, asked) = worker(sending);
-        let gallery = Gallery::with(&settings::test_folder(), api);
+        let gallery = gallery(&settings::test_folder(), api);
         let refuse = |change: fn(&mut Value)| {
             let mut body = mine();
             change(&mut body);
@@ -839,14 +1015,14 @@ mod tests {
     fn a_refusal_is_told_and_nothing_is_sent_with_a_made_up_game() {
         let folder = settings::test_folder();
         for (status, told) in [(429, StatusCode::TOO_MANY_REQUESTS), (503, StatusCode::SERVICE_UNAVAILABLE), (500, StatusCode::BAD_GATEWAY)] {
-            let gallery = Gallery::with(&folder, worker(move |_| (status, json!({}))).0);
+            let gallery = gallery(&folder, worker(move |_| (status, json!({}))).0);
             assert_eq!(gallery.share(&mine()).unwrap_err().0, told);
             assert!(gallery.report("abc-1", "words").is_err() && gallery.list().is_err());
             // The panel is in the cockpit all the same.
             gallery.added("abc-1", "panel-1", 0).unwrap();
         }
         assert_eq!(address(), None);
-        assert!(Gallery::with(&folder, None).list().is_err());
+        assert!(gallery(&folder, None).list().is_err());
     }
 
     #[test]

@@ -6,6 +6,7 @@
   import ProfileBar from "./ProfileBar.svelte";
   import GameBindPicker from "./GameBindPicker.svelte";
   import KeyCheck from "./KeyCheck.svelte";
+  import type { AccountStatus } from "./account";
   import GalleryView from "./GalleryView.svelte";
   import { inPlaceOf, type PanelShelf, type What } from "./gallery";
   import GameActionPicker from "./GameActionPicker.svelte";
@@ -141,6 +142,8 @@
     cardData = {},
     autoSwitch = true,
     galleryOffered = false,
+    account = null,
+    oncloudsave = null,
     hudsAvailable = false,
     cansee = () => true,
     onseehud = () => {},
@@ -167,6 +170,9 @@
     autoSwitch?: boolean;
     /** This app has the GALLERY. */
     galleryOffered?: boolean;
+    /** For the GALLERY: the state's `account`, and how SETTINGS → CLOUD SAVE opens. */
+    account?: AccountStatus | null;
+    oncloudsave?: (() => void) | null;
     /** This app can open HUDs over the game. */
     hudsAvailable?: boolean;
     /** GALLERY: whether this window can show what was just added; a HUD is in another tab. */
@@ -1462,6 +1468,8 @@
   <GalleryView
     first={gallery}
     cockpit={shelf}
+    {account}
+    {oncloudsave}
     {hudsAvailable}
     here={cardData.here ?? NO_CARD_DATA.here}
     {format}

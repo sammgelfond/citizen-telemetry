@@ -1,14 +1,17 @@
 /**
  * The gallery itself (one Durable Object, SQLite): the panels, what waits for the owner, and today's counts.
  *
- * Nothing says who sent a panel: only a hash of the secret their app keeps, to take it back. An address is kept only as a
+ * Nothing says who sent a panel: only a hash of the secret their app keeps, to take it back, and the account it is in when they chose
+ * to have one (`accounts.mjs`: a scrambled number). An address is kept only as a
  * hash salted with a random number: for the day's counts, deleted at midnight (UTC), and for a panel's reports, deleted with the
  * owner's answer (at midnight, since they can undo it). Of a panel that was not accepted, a hash of what it is stays, so that the
  * very same never comes back. The owner's history keeps the titles of what was sent, for 30 days.
  */
+import { Accounts } from "./accounts.mjs";
 import { AGAIN, LANGUAGES, REASONS, REFUSED, WHYS, address, question } from "./messages.mjs";
 import { keyText, presses, whatOf } from "./panel.mjs";
 import { look, print, risk, risksOf } from "./robot.mjs";
+import { answer, hash, random } from "./tools.mjs";
 
 /** A day: panels for one address (and as many HUDs, and widgets), all of them for everyone, and everything else for one address. */
 export const DAILY_EACH = 6;
@@ -28,10 +31,6 @@ const DAY_MS = 24 * 3600_000;
 
 /** Reasons kept before the pages had two languages are in French only. */
 const reasonsOf = (why) => JSON.parse(why).map((one) => (typeof one === "string" ? { en: one, fr: one } : one));
-const answer = (status, data = {}) => ({ status, data });
-const hex = (bytes) => [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-const hash = async (text) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))));
-const random = (bytes) => hex(crypto.getRandomValues(new Uint8Array(bytes)));
 const day = () => new Date().toISOString().slice(0, 10);
 
 export class Store {
@@ -59,6 +58,7 @@ export class Store {
     this.sql("CREATE TABLE IF NOT EXISTS banned (print TEXT PRIMARY KEY)");
     this.sql("CREATE TABLE IF NOT EXISTS counts (day TEXT, what TEXT, times INTEGER, PRIMARY KEY (day, what))");
     this.sql("CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT)");
+    this.accounts = new Accounts(this);
   }
 
   setting(name, value) {
@@ -185,10 +185,26 @@ export class Store {
     this.sql(yes ? "INSERT OR IGNORE INTO banned VALUES (?)" : "DELETE FROM banned WHERE print = ?", await hash(JSON.parse(row.print).join()));
   }
 
-  /** A new version, by the app that sent the panel: it keeps its place, its page and how many times it was added. */
-  async update({ id, key, ...data }, address) {
+  /** Sent by the app that has this key. */
+  async isTheirs({ id, key }) {
+    const owner = key && this.sql("SELECT owner FROM panels WHERE id = ?", id)[0]?.owner;
+    return Boolean(owner) && owner === (await hash(key));
+  }
+
+  /** Null when the key or the account may change it, or why not. */
+  async refusal({ id, key, session }) {
+    if (await this.isTheirs({ id, key })) return null;
+    if (!session) return answer(404, { error: "not-found" });
+    const account = await this.accounts.of(session);
+    if (!account) return answer(401, { error: "session" });
+    return this.accounts.owns(account, id) ? null : answer(404, { error: "not-found" });
+  }
+
+  /** A new version, by who sent the panel: it keeps its place, its page and how many times it was added. */
+  async update({ id, key, session, ...data }, address) {
+    const no = await this.refusal({ id, key, session });
+    if (no) return no;
     const row = this.sql("SELECT * FROM panels WHERE id = ?", id)[0];
-    if (!row?.owner || row.owner !== (await hash(key))) return answer(404, { error: "not-found" });
     const { stop, seen } = await this.look(data, address, row);
     if (stop) return stop;
     const asked = this.sql("SELECT reported, why FROM asked WHERE id = ?", id)[0];
@@ -203,13 +219,14 @@ export class Store {
     this.note("robot", status === "waiting" ? "waiting" : "update", { id, title: seen.panel.title }, status === "waiting" ? why : []);
     if (status === "waiting") await this.ask(id, false, why);
     else if (asked && !asked.reported) this.sql("DELETE FROM asked WHERE id = ?", id);
-    return answer(200, { answer: status, checks: seen.checks, id });
+    return answer(200, { answer: status, checks: seen.checks, id, version: this.versions()[id] });
   }
 
   /** Why the owner did not accept it, "" when they did not say, null when they never refused it. */
   reason = (id) => this.sql("SELECT why FROM reasons WHERE id = ?", id)[0]?.why ?? null;
 
-  async send(data, address) {
+  /** `session`: it goes into that account too. Ended, the panel is sent all the same, and the app is told. */
+  async send({ session, ...data }, address) {
     const { stop, seen, others } = await this.look(data, address);
     if (stop) return stop;
     if (others.length >= MOST) return answer(503, { error: "full" });
@@ -219,27 +236,43 @@ export class Store {
     if (seen.what !== "panel") this.sql("INSERT INTO whats VALUES (?, ?)", id, seen.what);
     this.note("robot", seen.answer, { id, title: seen.panel.title }, seen.doubts);
     if (seen.answer === "waiting") await this.ask(id, false, seen.doubts);
-    return answer(201, { answer: seen.answer, checks: seen.checks, id, key });
+    const account = await this.accounts.of(session);
+    if (account) this.accounts.give(id, account);
+    return answer(201, { answer: seen.answer, checks: seen.checks, id, key, ...(session ? { session: account !== null } : {}) });
   }
 
-  /** The panels an app sent, by their ids and keys. */
-  async mine(list) {
+  /** How one of theirs stands. */
+  stands(id) {
+    const row = this.sql("SELECT status, title, kind, about, by, at FROM panels WHERE id = ?", id)[0];
+    return row && {
+      id, ...row, what: this.sql("SELECT what FROM whats WHERE id = ?", id)[0]?.what ?? "panel", version: this.sql("SELECT number FROM versions WHERE id = ?", id)[0]?.number ?? 0,
+      added: this.sql("SELECT times FROM added WHERE id = ?", id)[0]?.times ?? 0, reason: row.status === "refused" ? this.reason(id) || null : null
+    };
+  }
+
+  /** The panels an app sent, by their ids and keys, and those of its account when it is connected. */
+  async mine({ panels: list, session }) {
     const panels = [];
-    for (const { id, key } of list) {
-      const row = this.sql("SELECT status, owner, kind, about, by FROM panels WHERE id = ?", id)[0];
-      if (!row || row.owner !== (await hash(key))) panels.push({ id, status: "gone" });
-      else panels.push({ id, status: row.status, kind: row.kind, about: row.about, by: row.by, reason: row.status === "refused" ? this.reason(id) || null : null });
-    }
-    return answer(200, { panels });
+    for (const one of list) panels.push((await this.isTheirs(one)) ? this.stands(one.id) : { id: one.id, status: "gone" });
+    if (!session) return answer(200, { panels });
+    const account = await this.accounts.of(session);
+    return answer(200, { panels, session: account !== null, account: account ? this.accounts.owned(account).map((id) => this.stands(id)).filter(Boolean) : [] });
   }
 
-  async takeBack({ id, key }) {
-    const row = this.sql("SELECT owner, status, print FROM panels WHERE id = ?", id)[0];
-    if (!row || row.owner !== (await hash(key))) return answer(404, { error: "not-found" });
+  async takeBack(given) {
+    const no = await this.refusal(given);
+    if (no) return no;
+    await this.withdraw(given.id);
+    return answer(200);
+  }
+
+  /** Out of the gallery, by its maker. */
+  async withdraw(id) {
+    const row = this.sql("SELECT status, print FROM panels WHERE id = ?", id)[0];
+    if (!row) return;
     // Taken back while it is hidden or refused, it does not come back as a new one.
     if (row.status === "hidden" || this.reason(id) !== null) await this.ban(row, true);
     this.drop(id);
-    return answer(200);
   }
 
   async added(id, address) {
@@ -278,7 +311,7 @@ export class Store {
   drop(id) {
     this.forget(id);
     if (this.undoing()?.id === id) this.sql("DELETE FROM settings WHERE name LIKE 'undo %'");
-    for (const table of ["added", "versions", "reasons", "whats", "befores", "log", "panels"]) this.sql(`DELETE FROM ${table} WHERE id = ?`, id);
+    for (const table of ["added", "versions", "reasons", "whats", "befores", "log", "owners", "panels"]) this.sql(`DELETE FROM ${table} WHERE id = ?`, id);
   }
 
   // --- the owner ----------------------------------------------------------------------------------------------------
@@ -299,6 +332,8 @@ export class Store {
 
   async alarm() {
     this.clean();
+    this.accounts.clean();
+    await this.accounts.forget().catch((problem) => console.error(`Old accounts were not erased: ${problem instanceof Error ? problem.message : problem}`));
     let left = false;
     const tries = this.sql("SELECT * FROM asked WHERE told = 0").map((row) => () => this.tell(row));
     if (!this.setting("owner")) tries.unshift(() => this.move());

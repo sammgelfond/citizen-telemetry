@@ -30,6 +30,7 @@ use tokio::{
 };
 
 use crate::{
+    account::{self, Account},
     actions, app_log,
     app_log::say,
     backup, cockpit, diagnostics, feedback,
@@ -149,6 +150,7 @@ pub struct App {
     pub party: Party,
     pub scmdb: Scmdb,
     pub uex: Uex,
+    pub account: Arc<Account>,
     pub gallery: Gallery,
     quantum: QuantumUse,
     pub stream_deck: StreamDeck,
@@ -182,7 +184,7 @@ impl Live {
         logbook: Value,
         (ship_images, images_cleared): (bool, i64),
         phone_access: Value,
-        (social, (here, quantum_use), scmdb, trade, stream_deck, stream_card, update): (Value, (Value, Value), Value, Value, Value, Value, Value),
+        (social, (here, quantum_use), scmdb, trade, stream_deck, stream_card, (account, update)): (Value, (Value, Value), Value, Value, Value, Value, (Value, Value)),
     ) -> String {
         // The first reading takes a while: only once there is something to name.
         let named = game_tables::classes_on_screen(&self.values).next().is_some();
@@ -246,6 +248,7 @@ impl Live {
             "streamDeck": stream_deck,
             "streamCard": stream_card,
             "gallery": gallery::OFFERED,
+            "account": account,
             "update": update,
         })
         .to_string()
@@ -289,7 +292,7 @@ impl App {
         let (logbook, images, phone) = (self.logbook.status(), self.ship_images.status(), self.phone.state());
         let here = self.with_player(|_, values, _, _| (self.party.here(values), self.quantum.state(values)));
         let (deck, card) = (self.stream_deck.state(), self.stream_card.state());
-        let news = (self.party.state(), here, self.scmdb.state(), self.uex.state(), deck, card, self.updates.state());
+        let news = (self.party.state(), here, self.scmdb.state(), self.uex.state(), deck, card, (self.account.state(), self.updates.state()));
         self.live().message(&self.tables, (windows, hud_windows), logbook, images, phone, news)
     }
 
@@ -1017,6 +1020,7 @@ pub fn router(app: Shared) -> Router {
         .merge(worlds::routes())
         .merge(scmdb::routes())
         .merge(uex::routes())
+        .merge(account::routes())
         .merge(gallery::routes())
         .merge(stream_deck::routes())
         .merge(stream_card::routes())
@@ -1037,6 +1041,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
     if !all {
         damaged.push(json!({"what": "HUDS", "how": "part"}));
     }
+    let account = Arc::new(Account::load(&folder, changed.clone()));
     Arc::new(App {
         live: Mutex::new(Live {
             values: Values::new(),
@@ -1073,7 +1078,8 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         party: Party::load(&folder, changed.clone()),
         scmdb: Scmdb::load(&folder, changed.clone()),
         uex: Uex::load(&folder, changed.clone()),
-        gallery: Gallery::load(&folder),
+        gallery: Gallery::load(&folder, account.clone()),
+        account,
         quantum: QuantumUse::load(&folder),
         stream_deck: StreamDeck::load(&folder, changed.clone()),
         stream_card: StreamCard::load(&folder, changed.clone()),
