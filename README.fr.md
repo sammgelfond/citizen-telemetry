@@ -141,7 +141,7 @@ Ce que le jeu envoie aujourd’hui décide de ce qui s’affiche. Pour Star Citi
 
 Le jeu n’envoie aucune télémétrie tant qu’elle n’est pas activée :
 
-1. Dans les options du jeu, sous **Local Services**, activez **Game Telemetry** et laissez **Local Services Access** sur **Local Only** (le téléphone passe par votre PC).
+1. Dans les options du jeu, tout en bas de **Comms, FOIP, VR & Head Tracking**, activez **Game Telemetry** et laissez **Local Services Access** sur **Local Only** (le téléphone passe par votre PC).
 2. Pour utiliser **GAME ACTION** sur les boutons du cockpit, activez aussi **Game Telemetry Actions** au même endroit.
 
 Le jeu crée alors une **passphrase** que les applications doivent envoyer. Citizen Telemetry la lit seule dans les réglages du jeu à chaque connexion : rien à copier. Si elle n’y arrive pas, collez-la dans **⚙ SETTINGS → TELEMETRY**. Après **Regenerate** dans le jeu, l’application réessaie seule.

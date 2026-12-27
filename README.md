@@ -141,7 +141,7 @@ What the game sends today decides what shows. For Star Citizen LIVE 5.0:
 
 The game sends no telemetry until you turn it on:
 
-1. In the game's options, under **Local Services**, turn on **Game Telemetry**, and keep **Local Services Access** on **Local Only** (the phone goes through your PC).
+1. In the game's options, at the very bottom of **Comms, FOIP, VR & Head Tracking**, turn on **Game Telemetry**, and keep **Local Services Access** on **Local Only** (the phone goes through your PC).
 2. To use **GAME ACTION** on cockpit buttons, turn on **Game Telemetry Actions** there too.
 
 The game then makes a **passphrase** that apps must send. Citizen Telemetry reads it from the game's settings on its own at each connection, so there is nothing to copy; if it ever cannot, paste it in **⚙ SETTINGS → TELEMETRY**. After **Regenerate** in the game, the app tries again on its own.

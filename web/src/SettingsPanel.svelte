@@ -778,7 +778,7 @@
           <div class="setting block">
             <div class="setting-text">
               <span class="setting-name">Passphrase</span>
-              <span class="setting-hint">Star Citizen 5.0 and later. The game makes it when Game Telemetry is on (Options → Local Services); the app reads it at each connection, so you never copy it.</span>
+              <span class="setting-hint">Star Citizen 5.0 and later. The game makes it when Game Telemetry is on (Options → Comms, FOIP, VR &amp; Head Tracking, at the very bottom); the app reads it at each connection, so you never copy it.</span>
             </div>
             <p class="value">{passphraseText(passphrase)}</p>
             <input

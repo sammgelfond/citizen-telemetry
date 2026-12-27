@@ -163,7 +163,7 @@ pub async fn list(address: &str, passphrase: Option<String>) -> Value {
             let off = [Code::PermissionDenied, Code::Unimplemented, Code::FailedPrecondition];
             let text = match problem {
                 Problem::Refused(status) if off.contains(&status.code()) => {
-                    "Turn on Game Telemetry Actions in the game's options (Local Services)."
+                    "Turn on Game Telemetry Actions in the game's options (at the bottom of Comms, FOIP, VR & Head Tracking)."
                 }
                 _ => "The game did not give its list of actions.",
             };
