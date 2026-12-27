@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { askAccount, MAX_SAVES, parseSaves, PROBLEMS, saveDate, saveText, type AccountStatus, type CloudSave } from "./account";
+  import { askAccount, MAX_SAVES, parseSaves, PRIVACY, PROBLEMS, saveDate, saveText, type AccountStatus, type CloudSave } from "./account";
   import AccountDialog from "./AccountDialog.svelte";
 
   /** SETTINGS → CLOUD SAVE: the settings in the player's account, to get them on another PC. */
@@ -164,7 +164,7 @@
 <div class="setting block">
   <div class="setting-text">
     <span class="setting-name">What is saved</span>
-    <span class="setting-hint">Only this, and only for you: no other player can see it.</span>
+    <span class="setting-hint">Only this, and only for you: no other player can see it. Kept in the European Union.</span>
   </div>
   <div class="lists">
     <ul>
@@ -181,6 +181,7 @@
     </ul>
   </div>
   <p class="note">Pictures and voice lines stay on this PC: BACK UP, in HELP, puts them in a file of yours.</p>
+  <a class="button again" href={PRIVACY} target="_blank" rel="noreferrer">PRIVACY</a>
 </div>
 
 {#if dialog}
@@ -302,6 +303,12 @@
 
   .grow {
     flex: 1;
+  }
+
+  a.button {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
   }
 
   .again {

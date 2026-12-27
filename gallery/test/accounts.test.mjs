@@ -235,7 +235,8 @@ test("a deleted account leaves nothing, and its shares go or stay as the player 
     assert.equal((await ask("/v1/account/delete", { session, shares })).status, 200);
     assert.deepEqual(["accounts", "sessions", "owners"].map((table) => rows(table).length), [0, 0, 0]);
     assert.equal(env.GALLERY.object.store.setting("saved"), "0");
-    const [vault] = env.VAULT.all.values();
+    const [[where, vault]] = env.VAULT.all;
+    assert.match(where, /^eu /, "kept in Europe");
     assert.equal(vault.base.prepare("SELECT COUNT(*) AS n FROM sqlite_master").get().n, 0, "not even its table");
     assert.equal((await ask("/v1/account/saves", { session: elsewhere })).status, 401, "on every PC");
     const [mine] = (await ask("/v1/mine", { panels: [{ id: data.id, key: data.key }] })).data.panels;
@@ -264,6 +265,7 @@ test("the night ends what nobody uses", async (t) => {
   assert.deepEqual(rows("accounts").map((one) => one.bytes > 0), [true], "only the empty one goes");
   t.mock.timers.tick(400 * DAY_MS);
   await env.GALLERY.ring();
+  assert.equal(env.VAULT.all.size, 1, "the night looks where they were saved");
   const [vault] = env.VAULT.all.values();
   assert.deepEqual([rows("accounts").length, vault.base.prepare("SELECT COUNT(*) AS n FROM sqlite_master").get().n, env.GALLERY.object.store.setting("saved")], [0, 0, "0"], "then what nobody came back to");
 });

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { askAccount, KEPT, type AccountStatus } from "./account";
+  import { askAccount, KEPT, PRIVACY, type AccountStatus } from "./account";
 
   /** The account beside WHAT I SHARED, in the GALLERY. */
   let { account, empty, onconnect, ondelete, oncloudsave, onsaid }: {
@@ -51,6 +51,7 @@
     </div>
     <div class="row">
       <button class="button" disabled={working} onclick={() => act("disconnect", "Disconnected on this PC. Your account, your saves and your shares stay as they are.")}>DISCONNECT</button>
+      <a class="button" href={PRIVACY} target="_blank" rel="noreferrer">PRIVACY</a>
       <span class="grow"></span>
       <button class="button danger" disabled={working} onclick={ondelete}>DELETE MY ACCOUNT…</button>
     </div>
@@ -93,6 +94,12 @@
 
   .button {
     min-height: 34px;
+  }
+
+  a.button {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
   }
 
   .go {

@@ -23,6 +23,9 @@ export const PROBLEMS: Record<AccountProblem, { title: string; text: string; aga
   ended: { title: "You are not connected any more.", text: "Connect again to see what you shared from your other PCs, and your saves. Nothing is lost.", again: "CONNECT AGAIN" }
 };
 
+/** Our page on what is kept: at hand wherever the account is. */
+export const PRIVACY = "https://sammgelfond.github.io/citizen-telemetry/privacy.html";
+
 /** What is kept of the player with their account: `yes`, or never. */
 export const KEPT: readonly { text: string; yes: boolean }[] = [
   { text: "A scrambled form of your Discord number", yes: true },

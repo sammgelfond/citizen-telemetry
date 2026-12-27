@@ -2,12 +2,15 @@
  * One account's saves: the last three of its settings, as the app packed them (account.rs). They are never read here. The LOGBOOK is apart:
  * the player can take it out of all of them at once.
  */
-import { answer, random } from "./tools.mjs";
+import { answer, random, tell } from "./tools.mjs";
 
 export const KEPT = 3;
 /** In base64. A row of SQLite takes 2 MB at most, both together. */
 export const MAX_SETTINGS = 600_000;
 export const MAX_LOGBOOK = 1_300_000;
+
+/** Asks an account's object, kept in the European Union. Never change it: the saves made before would not be found again. */
+export const askSaves = (env, account, message) => tell(env.VAULT.jurisdiction("eu"), account, message);
 
 export class Saves {
   constructor(state) {

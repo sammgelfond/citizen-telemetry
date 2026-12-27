@@ -12,11 +12,13 @@ import { pathToFileURL } from "node:url";
 /** An object for each name, made when it is asked for. */
 export function fakeObjects(Class, env) {
   const all = new Map();
-  return {
+  const within = (where) => ({
     all,
-    idFromName: (name) => name,
-    get: (name) => (all.has(name) ? all : all.set(name, fakeGallery(Class, env))).get(name).get()
-  };
+    idFromName: (name) => `${where}${name}`,
+    get: (id) => (all.has(id) ? all : all.set(id, fakeGallery(Class, env))).get(id).get(),
+    jurisdiction: (place) => within(`${place} `)
+  });
+  return within("");
 }
 
 /** The gallery's object, in memory: SQLite is the real one. */

@@ -13,7 +13,7 @@ import { headers, latePage, nothingPage, ownerPage } from "./page.mjs";
 import { sender } from "./sender.mjs";
 import { Store } from "./store.mjs";
 import { tell } from "./tools.mjs";
-import { MAX_LOGBOOK, MAX_SETTINGS, Saves } from "./vault.mjs";
+import { askSaves, MAX_LOGBOOK, MAX_SETTINGS, Saves } from "./vault.mjs";
 
 // Cloudflare refuses a main file that exports anything but its handler and its classes.
 
@@ -115,7 +115,7 @@ async function saves(data, asked, env, ask, from) {
   const found = await ask("account", { session, saving: work.what === "save" }, from);
   if (found.status !== 200) return found;
   const { account } = found.data;
-  const said = await tell(env.VAULT, account, work);
+  const said = await askSaves(env, account, work);
   if (said.status !== 200) return said;
   // The saves first: an account that is still there can be deleted again.
   if (work.what === "wipe") return ask("remove", { session, shares });

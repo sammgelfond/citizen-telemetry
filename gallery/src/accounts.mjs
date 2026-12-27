@@ -9,7 +9,8 @@
  * has the secret that goes with it (`finish`): an address sent to somebody else gives nothing to who sent it.
  */
 import { offered, signInUrl } from "./discord.mjs";
-import { answer, hash, random, tell } from "./tools.mjs";
+import { answer, hash, random } from "./tools.mjs";
+import { askSaves } from "./vault.mjs";
 
 export const LOGIN_MS = 10 * 60_000;
 const DAY_MS = 24 * 3600_000;
@@ -50,7 +51,7 @@ export class Accounts {
   /** The night's too: those forgotten for years. */
   async forget() {
     for (const { id } of this.sql("SELECT id FROM accounts WHERE at < ? ORDER BY at LIMIT ?", Date.now() - OLD_DAYS * DAY_MS, MOST_ERASED)) {
-      if ((await tell(this.store.env.VAULT, id, { what: "wipe" })).status !== 200) continue;
+      if ((await askSaves(this.store.env, id, { what: "wipe" })).status !== 200) continue;
       this.erase(id);
     }
   }

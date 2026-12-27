@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { askAccount, staysText } from "./account";
+  import { askAccount, PRIVACY, staysText } from "./account";
   import type { GalleryList } from "./gallery";
 
   /** Over the GALLERY or SETTINGS: what connecting means, or how the account is deleted. */
@@ -72,6 +72,7 @@
           <li>Not your name nor your picture; our access to Discord is given back at once</li>
         </ul>
       </div>
+      <p class="small">You must be 13 or older, or the age your country asks for if it is higher. Discord's own rules apply too.</p>
       <p class="small">You can delete your account whenever you want. More on the PRIVACY page.</p>
     {:else}
       <h3 id="account-dialog-title">Delete your account?</h3>
@@ -86,7 +87,7 @@
     {/if}
     {#if failed}<p class="failed" role="alert">{failed}</p>{/if}
     <footer>
-      {#if what === "connect"}<a class="button" href="https://sammgelfond.github.io/citizen-telemetry/privacy.html" target="_blank" rel="noreferrer">PRIVACY</a>{/if}
+      {#if what === "connect"}<a class="button" href={PRIVACY} target="_blank" rel="noreferrer">PRIVACY</a>{/if}
       <span class="grow"></span>
       <button class="button" bind:this={first} disabled={working} onclick={onclose}>CANCEL</button>
       {#if what === "connect"}<button class="button accent-button" disabled={working} onclick={connect}>{working ? "OPENING…" : "OPEN DISCORD"}</button>
