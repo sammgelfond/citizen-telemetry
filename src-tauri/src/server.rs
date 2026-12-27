@@ -55,6 +55,7 @@ use crate::{
     quantum::QuantumUse,
     rewards, runs, schema,
     scmdb::{self, Scmdb},
+    scmdb_sync::{self, ScmdbSync},
     settings::{self, Style, View},
     ship_images::{self, ShipImages},
     sounds,
@@ -149,6 +150,7 @@ pub struct App {
     pub phone: PhoneAccess,
     pub party: Party,
     pub scmdb: Scmdb,
+    pub scmdb_sync: ScmdbSync,
     pub uex: Uex,
     pub account: Arc<Account>,
     pub gallery: Gallery,
@@ -300,7 +302,9 @@ impl App {
         let (logbook, images, phone) = (self.logbook.status(), self.ship_images.status(), self.phone.state());
         let here = self.with_player(|_, values, _, _| (self.party.here(values), self.quantum.state(values)));
         let (deck, card) = (self.stream_deck.state(), self.stream_card.state());
-        let news = (self.party.state(), here, self.scmdb.state(), self.uex.state(), deck, card, (self.account.state(), self.updates.state()));
+        let mut scmdb = self.scmdb.state();
+        scmdb["sync"] = self.scmdb_sync.state();
+        let news = (self.party.state(), here, scmdb, self.uex.state(), deck, card, (self.account.state(), self.updates.state()));
         self.live().message(&self.tables, (windows, hud_windows), logbook, images, phone, news)
     }
 
@@ -469,15 +473,17 @@ impl App {
         });
     }
 
-    /// The names of the blueprints the player wants.
+    /// What the player wants to craft, and the materials they have.
     pub fn craft_list(&self) -> crate::crafting::CraftList {
         self.live().preferences.craft_list.clone()
     }
 
+    /// Those the player has on scmdb.net.
     pub fn imported_blueprints(&self) -> Vec<String> {
         self.live().preferences.imported.clone()
     }
 
+    /// The names of the blueprints the player wants.
     pub fn wanted_blueprints(&self) -> Vec<String> {
         self.live().preferences.wanted.clone()
     }
@@ -1048,6 +1054,7 @@ pub fn router(app: Shared) -> Router {
         .merge(party::routes())
         .merge(worlds::routes())
         .merge(scmdb::routes())
+        .merge(scmdb_sync::routes())
         .merge(uex::routes())
         .merge(account::routes())
         .merge(gallery::routes())
@@ -1106,6 +1113,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         phone: PhoneAccess::load(&folder, changed.clone()),
         party: Party::load(&folder, changed.clone()),
         scmdb: Scmdb::load(&folder, changed.clone()),
+        scmdb_sync: ScmdbSync::load(&folder, changed.clone()),
         uex: Uex::load(&folder, changed.clone()),
         gallery: Gallery::load(&folder, account.clone()),
         account,
@@ -1141,6 +1149,7 @@ pub async fn start(address: String, folder: PathBuf) -> io::Result<(String, Shar
     tokio::spawn(async move { axum::serve(listener, routes).await });
     phone::start(&app).await;
     tokio::spawn(scmdb::run(app.clone()));
+    tokio::spawn(scmdb_sync::run(app.clone()));
     tokio::spawn(stream_deck::run(app.clone()));
     tokio::spawn(stream_card::run(app.clone()));
     Ok((url, app))

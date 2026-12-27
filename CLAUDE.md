@@ -85,6 +85,7 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `rewards.rs` | | the missions that give blueprints, and those the player wants |
 | `crafting.rs` | | TO CRAFT (LOGBOOK, BLUEPRINTS): recipes and mining places from the game's files, the list to craft, the blueprints imported from SCMDB |
 | `scmdb.rs` | | missions and blueprints for scmdb.net, on a port of its own, for that site only |
+| `scmdb_sync.rs` | | KEEP IN STEP: the blueprints ticked on scmdb.net, told by the site to a port of its own, with a secret in the link; off by default |
 | `uex.rs` | | the TRADE tab: UEX's public price lists, off by default, never the player's place or ship |
 | `runs.rs` | | MY RUNS (TRADE): goods bought and sold, from Game.log, with their place and whether the money moved |
 | `quantum.rs` | | what the flown ship's quantum drive burns for each Gm, measured on its jumps |

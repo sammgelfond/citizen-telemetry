@@ -41,6 +41,7 @@ mod rewards;
 mod runs;
 mod schema;
 mod scmdb;
+mod scmdb_sync;
 mod server;
 mod settings;
 mod ship_images;

@@ -46,7 +46,7 @@ use crate::{
 const PORT: u16 = 23456;
 /// The version of the watcher whose protocol this is: the site refuses those too old for it.
 const PROTOCOL: &str = "0.1.10";
-const ORIGINS: [&str; 2] = ["https://scmdb.net", "https://www.scmdb.net"];
+pub const ORIGINS: [&str; 2] = ["https://scmdb.net", "https://www.scmdb.net"];
 const SETTING: &str = "scmdb.json";
 /// Told again to a page that connects.
 const MAX_HISTORY: usize = 500;

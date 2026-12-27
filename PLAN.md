@@ -116,7 +116,10 @@ The Python app stays the one players get until the Rust one does everything it d
 - [ ] 28. TO CRAFT (2026-12-27, from an approved mockup): LOGBOOK → BLUEPRINTS → TO CRAFT, recipes and mining places from the game's
       files, a quality bar for each material, IMPORT FROM SCMDB by file (`crafting.rs`). Tried in the real app with a made-up game and
       the user's own SCMDB file: 1,706 recipes opened one by one. To see: by the player, in their app. For its release: README,
-      CHANGELOG, WHAT'S NEW, the site, pictures. Next, if the user wants it: SCMDB kept in step by itself (its sync sinks).
+      CHANGELOG, WHAT'S NEW, the site, pictures.
+- [x] 29. KEEP IN STEP (2026-12-27, from an approved mockup): the blueprints ticked on scmdb.net reach the app by themselves (`scmdb_sync.rs`).
+      Tried in the real app with made-up messages, then by the player with their real account (2026-12-27): it works. A browser may ask
+      before it reaches this PC. For its release: as for 28, and the privacy words of the README.
 
 ## The interface of 2.1.0
 

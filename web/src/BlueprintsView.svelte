@@ -10,6 +10,7 @@
   import { blueprintIndex, blueprintView, isIn, missionsText, ownedOn, parseGameBlueprints, systemsOf, type GameBlueprints, type WantedBlueprint } from "./blueprints";
   import CraftView from "./CraftView.svelte";
   import type { LogbookSession } from "./logbook";
+  import type { ScmdbSync } from "./scmdb";
 
   /**
    * LOGBOOK → BLUEPRINTS: those the player wants, with the missions that give them, those received (from the logbook),
@@ -23,7 +24,8 @@
     system,
     canEdit,
     clientId,
-    revision
+    revision,
+    sync
   }: {
     sessions: readonly LogbookSession[];
     /** The names of those the player wants. */
@@ -38,6 +40,8 @@
     clientId: string;
     /** The list to craft, or the imported ones, changed in another window. */
     revision: number;
+    /** KEEP IN STEP with scmdb.net; null on the phone. */
+    sync: ScmdbSync | null;
   } = $props();
 
   const READING_RETRY_MS = 2500;
@@ -167,7 +171,7 @@
 <section class="blueprints" aria-label="Blueprints">
 {#if page === "craft"}
   {#if loadError}<p class="note error" role="alert">{loadError}</p>{/if}
-  <CraftView {game} {index} {branch} received={owned.map((blueprint) => blueprint.name)} {where} {canEdit} {clientId} {revision} {pages} {places} onimported={() => load(branch)} />
+  <CraftView {game} {index} {branch} received={owned.map((blueprint) => blueprint.name)} {where} {canEdit} {clientId} {revision} {sync} {pages} {places} onimported={() => load(branch)} />
 {:else}
   <div class="blueprint-tools">
     {@render pages()}

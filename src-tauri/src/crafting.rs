@@ -413,7 +413,7 @@ const LIST: &str = "craft-list.json";
 const IMPORTED: &str = "imported-blueprints.json";
 const MOST_CRAFTED: usize = 50;
 const MOST_MATERIALS: usize = 200;
-const MOST_IMPORTED: usize = 5000;
+pub const MOST_IMPORTED: usize = 5000;
 /// SCMDB tells what the player has on LIVE.
 const IMPORT_BRANCH: &str = "LIVE";
 
@@ -430,7 +430,8 @@ impl CraftList {
     }
 }
 
-fn names(list: &Value, most: usize) -> Vec<String> {
+/// Each once, whatever its capitals.
+pub fn names(list: &Value, most: usize) -> Vec<String> {
     let mut seen = HashSet::new();
     let known = list.as_array().into_iter().flatten().filter_map(known_name).filter(|name| seen.insert(blueprint_key(name)));
     known.take(most).map(str::to_owned).collect()
@@ -514,19 +515,27 @@ async fn import(State(app): State<Shared>, headers: HeaderMap, Body(body): Body)
     if clear != added.is_empty() {
         return error(StatusCode::BAD_REQUEST, "'names' must be a list of blueprints, or 'clear' true.");
     }
-    let saved = app.update(|live| {
-        let all = if clear { Vec::new() } else { names(&json!([live.preferences.imported.as_slice(), &added].concat()), MOST_IMPORTED) };
-        let data = json!({"blueprints": all});
-        settings::write(&app.folder.join(IMPORTED), &data).map_err(|problem| read_error(format!("Could not save the blueprints: {problem}")))?;
-        live.preferences.imported = all;
-        Ok(data)
-    });
-    if saved.is_ok() {
-        // The missions under way say which blueprints the player has.
-        app.tables.changed_for_missions();
-        app.bump("crafting", &headers);
+    let changed = change_imported(&app, &headers, |known| if clear { Vec::new() } else { names(&json!([known, &added].concat()), MOST_IMPORTED) });
+    match changed {
+        Ok(all) => Json(json!({"blueprints": all})).into_response(),
+        Err(problem) => read_error(format!("Could not save the blueprints: {problem}")),
     }
-    saved.map_or_else(|problem| problem, |data| Json(data).into_response())
+}
+
+/// Keeps another list of the blueprints of scmdb.net, and tells the windows.
+pub fn change_imported(app: &Shared, headers: &HeaderMap, change: impl FnOnce(&[String]) -> Vec<String>) -> std::io::Result<Vec<String>> {
+    let all = app.update(|live| {
+        let all = change(&live.preferences.imported);
+        if all != live.preferences.imported {
+            settings::write(&app.folder.join(IMPORTED), &json!({"blueprints": all}))?;
+            live.preferences.imported.clone_from(&all);
+        }
+        std::io::Result::Ok(all)
+    })?;
+    // The missions under way say which blueprints the player has.
+    app.tables.changed_for_missions();
+    app.bump("crafting", headers);
+    Ok(all)
 }
 
 #[cfg(test)]

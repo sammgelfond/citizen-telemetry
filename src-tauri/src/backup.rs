@@ -504,8 +504,8 @@ mod tests {
     use crate::packs::tests::PNG;
 
     /// Secrets, what belongs to this PC, what the app finds again by itself, and files that are not settings.
-    const LEFT_OUT: [&str; 18] = [
-        "telemetry-passphrase.json", "phone-access.json", "stream-deck.json", "social.json", "account.json", // secrets
+    const LEFT_OUT: [&str; 19] = [
+        "telemetry-passphrase.json", "phone-access.json", "stream-deck.json", "social.json", "account.json", "scmdb-sync.json", // secrets
         "game-folder.json", "windows.json", // this PC
         "telemetry-schema.json", "uex-prices.json", "index.json", "source.json", // found again
         "default-cockpit.json", "summary.json", "damaged.json", "backup.json", "settings.json", "package.json", "default_huds.json",
@@ -569,7 +569,7 @@ mod tests {
         ];
         files.iter().for_each(|(name, data)| put(&here, name, data));
         put(&here, &format!("images/{picture}"), PNG);
-        for secret in ["telemetry-passphrase.json", "phone-access.json", "stream-deck.json", "social.json", "account.json", "windows.json", "logs/app.json", "saves/backups/a.json"] {
+        for secret in ["telemetry-passphrase.json", "phone-access.json", "stream-deck.json", "social.json", "account.json", "scmdb-sync.json", "windows.json", "logs/app.json", "saves/backups/a.json"] {
             put(&here, secret, r#""made-up secret""#);
         }
         put(&here, "app-theme.json", "{damaged");

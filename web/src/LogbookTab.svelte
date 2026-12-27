@@ -260,7 +260,7 @@
   {#if loadError}<p class="logbook-error" role="alert">{loadError}</p>{/if}
 
   {#if page === "blueprints"}
-    <BlueprintsView sessions={all} {wanted} {wantedSound} {onwantedsound} {system} {canEdit} {clientId} revision={craftRevision} />
+    <BlueprintsView sessions={all} {wanted} {wantedSound} {onwantedsound} {system} {canEdit} {clientId} revision={craftRevision} sync={scmdb?.sync ?? null} />
   {:else}
   {#if all.length > 0}
     <div class="logbook-filters" role="group" aria-label="Sessions shown">
