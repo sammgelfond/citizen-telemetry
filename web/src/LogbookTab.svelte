@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
-  import BlueprintsView from "./BlueprintsView.svelte";
   import LogbookStats from "./LogbookStats.svelte";
   import { copyText } from "./clipboard";
+  import { LogbookReader } from "./logbookReader.svelte";
   import {
     amountText,
     blueprintsOf,
@@ -21,57 +21,37 @@
     missionCounts,
     monthGroups,
     noteChanges,
-    parseLogbook,
     placeName,
     playingNow,
     sessionText,
-    type Logbook,
     type LogbookFilter,
     type LogbookSession,
     type LogbookStatus,
     type TextStyle
   } from "./logbook";
-  import type { ScmdbState } from "./scmdb";
-  import ScmdbPanel from "./ScmdbPanel.svelte";
   import { shipDisplayName } from "./visuals";
 
   /** LOGBOOK: every game session read from the game's logs, newest first; notes on the PC only. */
   let {
     status,
     canEdit,
-    scmdb,
-    wanted,
-    wantedSound,
-    onwantedsound,
     page = $bindable("sessions"),
-    system,
-    craftRevision,
-    clientId
+    onblueprints,
+    told
   }: {
     /** The state's `logbook`: its revision says when to fetch it again. */
     status: LogbookStatus | null;
     /** The PC writes notes; the phone only reads. */
     canEdit: boolean;
-    /** The connection to scmdb.net; null on the phone. */
-    scmdb: ScmdbState | null;
-    /** The names of the blueprints the player wants. */
-    wanted: readonly string[];
-    /** A chime when an accepted mission can give one of them. */
-    wantedSound: boolean;
-    onwantedsound: (enabled: boolean) => void;
-    page?: "sessions" | "stats" | "blueprints";
-    /** The star system the player is in, when the game says it. */
-    system: string | null;
-    /** The list to craft, or the imported blueprints, changed: read them again. */
-    craftRevision: number;
-    clientId: string;
+    page?: "sessions" | "stats";
+    /** Opens BLUEPRINTS; null in a window without that tab. */
+    onblueprints: (() => void) | null;
+    /** scmdb.net follows the missions. */
+    told: boolean;
   } = $props();
 
-  // Fetched again when the revision changes, at most this often (the live session changes a lot).
-  const REFETCH_MS = 5000;
-
-  let logbook = $state.raw<Logbook | null>(null);
-  let loadError = $state("");
+  const reader = new LogbookReader(() => status);
+  const logbook = $derived(reader.logbook);
   let shown = $state(LOGBOOK_PAGE);
   let openId = $state<string | null>(null);
   let draft = $state("");
@@ -79,48 +59,11 @@
   let noteMessage = $state("");
   let noteTone = $state<"muted" | "good" | "error">("muted");
 
-  // A state, so the effect below runs again after each fetch and catches a change made meanwhile.
-  let fetchedRevision = $state(-1);
-  let lastFetch = 0;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let loading = false;
-
-  async function load() {
-    if (loading) return;
-    loading = true;
-    lastFetch = Date.now();
-    const revision = status?.revision ?? 0;
-    try {
-      const response = await fetch("/api/logbook");
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : `Request failed (${response.status}).`);
-      logbook = parseLogbook(data);
-      fetchedRevision = revision;
-      loadError = "";
-    } catch (problem) {
-      loadError = problem instanceof Error ? problem.message : String(problem);
-    } finally {
-      loading = false;
-    }
-  }
-
-  $effect(() => {
-    const revision = status?.revision ?? 0;
-    if (revision === fetchedRevision) return;
-    if (timer) return;
-    const wait = Math.max(0, lastFetch + REFETCH_MS - Date.now());
-    timer = setTimeout(() => {
-      timer = null;
-      void load();
-    }, fetchedRevision < 0 ? 0 : wait);
-  });
-
   // PLAYING NOW turns off on its own once the game stops writing its log.
   let now = $state(Date.now());
   const clock = setInterval(() => (now = Date.now()), 30_000);
 
   onDestroy(() => {
-    if (timer) clearTimeout(timer);
     clearInterval(clock);
   });
 
@@ -215,7 +158,7 @@
       }
       noteMessage = draft.trim() ? "NOTE SAVED" : "NOTE REMOVED";
       noteTone = "good";
-      await load();
+      await reader.load();
     } catch (problem) {
       noteMessage = problem instanceof Error ? problem.message : String(problem);
       noteTone = "error";
@@ -239,29 +182,24 @@
       <h2>LOGBOOK</h2>
     </div>
     <div class="heading-end">
-      {#if page !== "blueprints" && totals.first && totals.last}
+      {#if totals.first && totals.last}
         <span>{shortDate.format(new Date(totals.first))} → {shortDate.format(new Date(totals.last))}</span>
       {/if}
       <div class="branch-switch page-switch" role="tablist" aria-label="Logbook page">
         <button role="tab" aria-selected={page === "sessions"} class:active={page === "sessions"} onclick={() => (page = "sessions")}>SESSIONS</button>
         <button role="tab" aria-selected={page === "stats"} class:active={page === "stats"} onclick={() => (page = "stats")}>STATS</button>
-        <button role="tab" aria-selected={page === "blueprints"} class:active={page === "blueprints"} onclick={() => (page = "blueprints")}>BLUEPRINTS</button>
       </div>
     </div>
   </header>
 
-  {#if scmdb}<ScmdbPanel state={scmdb} />{/if}
   {#if status?.importing}
     <p class="logbook-progress" role="status">
       READING PAST SESSIONS… {status.importing.done} / {status.importing.total}
       <span class="bar" aria-hidden="true"><i style:width={`${Math.round((status.importing.done / Math.max(1, status.importing.total)) * 100)}%`}></i></span>
     </p>
   {/if}
-  {#if loadError}<p class="logbook-error" role="alert">{loadError}</p>{/if}
+  {#if reader.error}<p class="logbook-error" role="alert">{reader.error}</p>{/if}
 
-  {#if page === "blueprints"}
-    <BlueprintsView sessions={all} {wanted} {wantedSound} {onwantedsound} {system} {canEdit} {clientId} revision={craftRevision} sync={scmdb?.sync ?? null} />
-  {:else}
   {#if all.length > 0}
     <div class="logbook-filters" role="group" aria-label="Sessions shown">
       {#if branches.length > 1}
@@ -306,11 +244,11 @@
       <div><b>{totals.ms >= 36_000_000 ? `${Math.round(totals.ms / 3_600_000)} h` : durationText(totals.ms)}</b><span>PLAYED</span></div>
       <div><b>{totals.missions.completed}</b><span>MISSIONS DONE</span></div>
       <div><b>{totals.missions.failed} · {totals.missions.abandoned}</b><span>FAILED · ABANDONED</span></div>
-      <button
-        class="blueprints-tile"
-        title="Received in these sessions, each counted once. Click for those received and those still to get"
-        onclick={() => (page = "blueprints")}
-      ><b>{blueprints.length}</b><span>BLUEPRINTS ›</span></button>
+      {#if onblueprints}
+        <button class="blueprints-tile" title="Received in these sessions, each counted once. Click for those received and those still to get" onclick={onblueprints}><b>{blueprints.length}</b><span>BLUEPRINTS ›</span></button>
+      {:else}
+        <div title="Received in these sessions, each counted once"><b>{blueprints.length}</b><span>BLUEPRINTS</span></div>
+      {/if}
       <div><b>{totals.quantum}</b><span>QUANTUM JUMPS</span></div>
       <div><b>{totals.lost}</b><span>SHIPS LOST</span></div>
       <div class="wide" title="Purchases and sales asked at the terminals: one the game refused still counts"><b>{amountText(totals.spent)} · {amountText(totals.sold)}</b><span>aUEC SPENT · SOLD</span></div>
@@ -455,10 +393,9 @@
     {#if shown < sessions.length}
       <button class="button more" onclick={() => (shown += LOGBOOK_PAGE)}>SHOW {Math.min(LOGBOOK_PAGE, sessions.length - shown)} OLDER SESSIONS</button>
     {/if}
-    <p class="logbook-footnote">Ships, missions, jumps and shop requests as the game logs them; blueprints with the game in English only. aUEC won or spent: from the game's telemetry, for the sessions played with this app open. {scmdb?.enabled ? "Only SCMDB is told of your missions and blueprints." : "Nothing leaves this PC."}</p>
-  {:else if !loadError}
+    <p class="logbook-footnote">Ships, missions, jumps and shop requests as the game logs them; blueprints with the game in English only. aUEC won or spent: from the game's telemetry, for the sessions played with this app open. {told ? "Only SCMDB is told of your missions and blueprints." : "Nothing leaves this PC."}</p>
+  {:else if !reader.error}
     <p class="logbook-progress">LOADING…</p>
-  {/if}
   {/if}
 </div>
 

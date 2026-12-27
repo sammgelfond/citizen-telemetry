@@ -58,13 +58,14 @@ const fn tab(id: &'static str, title: &'static str, size: (i32, i32)) -> Kind {
 }
 
 /// The main window, then the tabs in their order on screen.
-static KINDS: [Kind; 8] = [
+static KINDS: [Kind; 9] = [
     Kind { id: MAIN, title: "Star Citizen | Flight Telemetry", size: (1440, 920), min_size: (960, 640) },
     tab("dashboard", "Star Citizen | Dashboard", (1280, 860)),
     tab("alerts", "Star Citizen | Alerts & Sounds", (1100, 860)),
     tab("cockpit", "Star Citizen | Cockpit", (900, 640)),
     tab("huds", "Star Citizen | HUDs", (1000, 760)),
     tab("logbook", "Star Citizen | Logbook", (1000, 820)),
+    tab("blueprints", "Star Citizen | Blueprints", (1240, 860)),
     tab("trade", "Star Citizen | Trade", (1240, 860)),
     tab("social", "Star Citizen | Social", (1100, 820)),
 ];

@@ -12,7 +12,7 @@ export type MissionReward = {
   chance: number;
   blueprints: RewardBlueprint[];
 };
-/** `received`: the player has it already; `wanted`: ticked in LOGBOOK → BLUEPRINTS, and still to get. */
+/** `received`: the player has it already; `wanted`: ticked in BLUEPRINTS, and still to get. */
 export type RewardBlueprint = { name: string; received: boolean; wanted: boolean };
 /** `wanted`: the player was waiting for it. `mission`: the one it seems to come from. */
 export type ReceivedBlueprint = { name: string; at: string; mission: string | null; wanted: boolean };

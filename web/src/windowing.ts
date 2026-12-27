@@ -1,6 +1,6 @@
 /** Detached windows: which tab a window shows, and which saves came from another window. */
 
-export const TABS = ["dashboard", "alerts", "cockpit", "huds", "logbook", "trade", "social"] as const;
+export const TABS = ["dashboard", "alerts", "cockpit", "huds", "logbook", "blueprints", "trade", "social"] as const;
 export type Tab = (typeof TABS)[number];
 export type RevisionKey = "grid" | "sounds" | "controls" | "huds" | "crafting";
 export type Revisions = Record<RevisionKey, { n: number; by: string | null }>;
@@ -18,6 +18,7 @@ export const TAB_NAMES: Record<MainTab, string> = {
   huds: "HUDS",
   gallery: "GALLERY",
   logbook: "LOGBOOK",
+  blueprints: "BLUEPRINTS",
   trade: "TRADE",
   social: "SOCIAL"
 };

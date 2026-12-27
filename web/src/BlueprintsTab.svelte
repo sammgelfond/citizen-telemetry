@@ -1,33 +1,38 @@
-<script module lang="ts">
-  /** The page shown last, kept while the app is open. */
-  let lastPage: "get" | "craft" = "get";
-</script>
-
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import BlueprintSources from "./BlueprintSources.svelte";
   import { blueprintIndex, blueprintView, isIn, missionsText, ownedOn, parseGameBlueprints, systemsOf, type GameBlueprints, type WantedBlueprint } from "./blueprints";
   import CraftView from "./CraftView.svelte";
-  import type { LogbookSession } from "./logbook";
-  import type { ScmdbSync } from "./scmdb";
+  import type { LogbookStatus } from "./logbook";
+  import { LogbookReader } from "./logbookReader.svelte";
+  import { linkButton, linkStart, type LinkStep, type ScmdbState } from "./scmdb";
+  import ScmdbLink from "./ScmdbLink.svelte";
 
   /**
-   * LOGBOOK → BLUEPRINTS: those the player wants, with the missions that give them, those received (from the logbook),
-   * and those the missions can still give (from the game's files). TO CRAFT: what those one has take.
+   * BLUEPRINTS: those the player wants, with the missions that give them, those received (from the logbook),
+   * and those the missions can still give (from the game's files). TO CRAFT: what those one has take. LINK WITH SCMDB, on the PC.
    */
   let {
-    sessions,
+    status,
+    page = $bindable("get"),
+    scmdb,
+    linkStep = $bindable(null),
     wanted,
     wantedSound,
     onwantedsound,
     system,
     canEdit,
     clientId,
-    revision,
-    sync
+    revision
   }: {
-    sessions: readonly LogbookSession[];
+    /** The state's `logbook`: its revision says when to read the sessions again. */
+    status: LogbookStatus | null;
+    page?: "get" | "craft";
+    /** The link with scmdb.net; null on the phone. */
+    scmdb: ScmdbState | null;
+    /** Where the guide was left, while the app is open. */
+    linkStep?: LinkStep;
     /** The names of those the player wants. */
     wanted: readonly string[];
     /** A chime when an accepted mission can give one of them. */
@@ -40,13 +45,14 @@
     clientId: string;
     /** The list to craft, or the imported ones, changed in another window. */
     revision: number;
-    /** KEEP IN STEP with scmdb.net; null on the phone. */
-    sync: ScmdbSync | null;
   } = $props();
 
   const READING_RETRY_MS = 2500;
 
-  let page = $state(lastPage);
+  const reader = new LogbookReader(() => status);
+  const sessions = $derived(reader.logbook?.sessions ?? []);
+  let linking = $state(false);
+  const link = $derived(scmdb && linkButton(scmdb, linkStep));
   let game = $state.raw<GameBlueprints | null>(null);
   let branch = $state<string | null>(null);
   let loadError = $state("");
@@ -89,6 +95,12 @@
   /** The groups and the blueprints opened: the others are not drawn, there are hundreds. */
   const open = new SvelteSet<string>();
   let saveError = $state("");
+
+  function openLink() {
+    if (!scmdb) return;
+    linkStep = linkStart(scmdb, linkStep);
+    linking = true;
+  }
 
   const flip = (id: string) => (open.has(id) ? open.delete(id) : open.add(id));
 
@@ -149,8 +161,8 @@
     </div>
   {/if}
   <div class="branch-switch main" role="radiogroup" aria-label="Blueprints page">
-    <button role="radio" aria-checked={page === "get"} class:active={page === "get"} onclick={() => (page = lastPage = "get")}>★ TO GET</button>
-    <button role="radio" aria-checked={page === "craft"} class:active={page === "craft"} onclick={() => (page = lastPage = "craft")}>TO CRAFT</button>
+    <button role="radio" aria-checked={page === "get"} class:active={page === "get"} onclick={() => (page = "get")}>★ TO GET</button>
+    <button role="radio" aria-checked={page === "craft"} class:active={page === "craft"} onclick={() => (page = "craft")}>TO CRAFT</button>
   </div>
 {/snippet}
 
@@ -168,10 +180,19 @@
   {/if}
 {/snippet}
 
-<section class="blueprints" aria-label="Blueprints">
+<div id="blueprints-panel" class="blueprints" role="tabpanel" aria-labelledby="blueprints-tab" tabindex="0">
+  <header class="heading">
+    <div>
+      <p>YOURS, THOSE STILL TO GET, AND WHAT THEY TAKE</p>
+      <h2>BLUEPRINTS</h2>
+    </div>
+    {#if link}<button class="button link" class:accent-button={link.tone === "off" || link.tone === "wait"} title={link.title} onclick={openLink}>{link.text}{#if link.tone !== "off"}<i class={`link-mark ${link.tone}`}></i>{/if}</button>{/if}
+  </header>
+  {#if status?.importing}<p class="note" role="status">READING PAST SESSIONS… {status.importing.done} / {status.importing.total}</p>{/if}
+  {#if reader.error}<p class="note error" role="alert">{reader.error}</p>{/if}
 {#if page === "craft"}
   {#if loadError}<p class="note error" role="alert">{loadError}</p>{/if}
-  <CraftView {game} {index} {branch} received={owned.map((blueprint) => blueprint.name)} {where} {canEdit} {clientId} {revision} {sync} {pages} {places} onimported={() => load(branch)} />
+  <CraftView {game} {index} {branch} received={owned.map((blueprint) => blueprint.name)} {where} {canEdit} {clientId} {revision} {pages} {places} onlink={scmdb && link?.tone === "off" ? openLink : null} />
 {:else}
   <div class="blueprint-tools">
     {@render pages()}
@@ -229,7 +250,7 @@
       {#if view.imported.length}
         {@const shown = searching || open.has("imported")}
         <div class="group">
-          <button class="group-title" aria-expanded={shown} disabled={searching} title="Those you imported in TO CRAFT" onclick={() => flip("imported")}><span>FROM SCMDB</span><small>{view.imported.length}</small></button>
+          <button class="group-title" aria-expanded={shown} disabled={searching} title="Those you have on scmdb.net" onclick={() => flip("imported")}><span>FROM SCMDB</span><small>{view.imported.length}</small></button>
           {#if shown}
             <ul class="owned">
               {#each view.imported as blueprint (blueprint.name)}<li><span class="name">{blueprint.name}</span>{#if blueprint.kind}<small>{blueprint.kind}</small>{/if}</li>{/each}
@@ -259,12 +280,56 @@
     game in English.
   </p>
 {/if}
-</section>
+</div>
+
+{#if linking && scmdb}
+  <ScmdbLink {scmdb} bind:step={linkStep} {sessions} imported={game?.branch === "LIVE" ? game.imported : null} {clientId} onclose={() => (linking = false)} onsee={() => { linking = false; page = "craft"; }} onchanged={() => load(branch)} />
+{/if}
 
 <style>
   .blueprints {
     display: grid;
+    align-content: start;
     gap: 12px;
+    padding: 14px;
+  }
+
+  .heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 3px 1px 12px;
+    border-bottom: 1px solid var(--edge-soft);
+  }
+
+  .heading > div {
+    display: grid;
+    gap: 5px;
+  }
+
+  .heading p,
+  .heading h2 {
+    margin: 0;
+  }
+
+  .heading p {
+    color: var(--accent);
+    font: 600 0.62rem var(--font-mono);
+    letter-spacing: 0.1em;
+  }
+
+  .heading h2 {
+    color: var(--text);
+    font: var(--display-weight) 1rem var(--font-display);
+    letter-spacing: 0.12em;
+  }
+
+  .link {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
   }
 
   .blueprint-tools {

@@ -1,5 +1,5 @@
 /**
- * TO CRAFT (LOGBOOK → BLUEPRINTS): recipes, the places where rocks are mined and what the quality changes, read from the
+ * TO CRAFT (BLUEPRINTS): recipes, the places where rocks are mined and what the quality changes, read from the
  * game's files (GET /api/crafting), and the blueprints of a file exported by scmdb.net. Data and text only.
  */
 

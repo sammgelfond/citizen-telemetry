@@ -103,7 +103,7 @@ export const RECAPS: readonly Recap[] = [
   {
     version: "2.3.0",
     items: [
-      { name: "BLUEPRINTS YOU WANT", text: "LOGBOOK → BLUEPRINTS: click a ☆ and see which missions give that blueprint, for whom, where, and the reputation they ask for." },
+      { name: "BLUEPRINTS YOU WANT", text: "The BLUEPRINTS tab: click a ☆ and see which missions give that blueprint, for whom, where, and the reputation they ask for." },
       { name: "TOLD ON THE RIGHT MISSION", text: "A strip and a chime when a mission you accept can give a blueprint you want, and a strip when you receive it. ♪ SOUND, in WANTED, turns the chime off." },
       { name: "MISSIONS: WHAT THEY CAN GIVE", text: "The MISSIONS card lists the blueprints of the mission: ★ those you want, ✓ those you have. In the cockpit, the HUDs and on the phone too." },
       { name: "STREAM DECK", text: "Your cockpit buttons and any game value on an Elgato Stream Deck. SETTINGS → STREAM DECK → INSTALL THE PLUGIN. Off until you turn it on." },
@@ -117,7 +117,7 @@ export const RECAPS: readonly Recap[] = [
       { name: "PLAY WITH FRIENDS: SOCIAL", text: "Create a party, give its code: see each other's ship, shields, health, mission and the latest news. Up to 16 players, in teams if you like." },
       { name: "A MAP OF WHERE EVERYONE IS", text: "The game's own planets and stations. MY POSITION places you exactly: type /showlocation in the game's chat, then press it." },
       { name: "YOU CHOOSE WHAT YOU SHARE", text: "SOCIAL → WHAT I SHARE. Nothing is sent outside a party, and alone in one only your name goes." },
-      { name: "SCMDB.NET LIVE", text: "LOGBOOK → CONNECT TO SCMDB: the site follows your missions and blueprints from this app. Off until you turn it on." },
+      { name: "SCMDB.NET LIVE", text: "BLUEPRINTS → LINK WITH SCMDB: the site follows your missions and blueprints from this app. Off until you turn it on." },
       { name: "FEEDBACK", text: "The new button at the top sends a bug or an idea, without a GitHub account. You read exactly what is sent first." },
       { name: "ON FOOT STATUS: A NEW BODY", text: "Each part takes a colour where you are hurt, yellow to red." },
       { name: "START WITH WINDOWS", text: "SETTINGS → GAME, off by default: the app opens when you sign in to Windows." }
@@ -127,7 +127,7 @@ export const RECAPS: readonly Recap[] = [
     version: "2.1.1",
     items: [
       { name: "DOUBLE TAPS IN THE COCKPIT", text: "A bind that is a double tap in Star Citizen works from one press: the app sends both taps. FROM GAME sets it (×2), or PRESS → DOUBLE TAP." },
-      { name: "BLUEPRINTS STILL TO GET", text: "LOGBOOK → BLUEPRINTS: the ones you received, and beside them those missions can give that you still have to get, by kind." },
+      { name: "BLUEPRINTS STILL TO GET", text: "The BLUEPRINTS tab: the ones you received, and beside them those missions can give that you still have to get, by kind." },
       { name: "GROUND VEHICLES", text: "In an Ursa the game sends no vehicle data: the app finds it from your seat, with its name, picture and cockpit profile." },
       { name: "MEDICAL BED", text: "ON FOOT STATUS: a surgery in a medical bed clears the injuries it treats." }
     ]

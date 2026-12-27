@@ -43,7 +43,12 @@ const TAB_STOPS: Record<MainTab, { text: string; start: string; opens: boolean }
   },
   logbook: {
     text: "Every game session, read from the game's logs on this PC, past ones too: ships, missions, blueprints, money.",
-    start: "Click a session for its details. STATS adds them up, and BLUEPRINTS tells which missions give the one you want.",
+    start: "Click a session for its details, to add a note or to copy it for Discord. STATS adds them all up.",
+    opens: true
+  },
+  blueprints: {
+    text: "The blueprints you have and those still to get: which missions give them, what they take to craft, and where to mine it.",
+    start: "TO GET: click a ☆ on the one you want. TO CRAFT: pick yours. On scmdb.net already? LINK WITH SCMDB brings your list.",
     opens: true
   },
   trade: {

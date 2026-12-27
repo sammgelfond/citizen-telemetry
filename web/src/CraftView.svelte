@@ -3,12 +3,10 @@
   import { SvelteSet } from "svelte/reactivity";
   import { blueprintKey, type BlueprintIndex, type GameBlueprints } from "./blueprints";
   import { amountText, bagOf, hasChoice, HOW_TEXTS, ownedRecipes, parseCraftList, parseCrafting, recipeGroups, tripFor, type Crafting, type CraftRecipe } from "./crafting";
-  import type { ScmdbSync } from "./scmdb";
   import RecipeCard from "./RecipeCard.svelte";
-  import ScmdbImport from "./ScmdbImport.svelte";
 
   /**
-   * LOGBOOK → BLUEPRINTS → TO CRAFT: the blueprints the player wants to craft, everything they take with where to mine it,
+   * BLUEPRINTS → TO CRAFT: the blueprints the player wants to craft, everything they take with where to mine it,
    * and what each recipe gives for the quality of its materials.
    */
   let {
@@ -20,10 +18,9 @@
     canEdit,
     clientId,
     revision,
-    sync,
     pages,
     places,
-    onimported
+    onlink
   }: {
     game: GameBlueprints | null;
     index: BlueprintIndex;
@@ -37,11 +34,11 @@
     clientId: string;
     /** Changed in another window. */
     revision: number;
-    sync: ScmdbSync | null;
     /** The switches of the page above, drawn in the same line. */
     pages: Snippet;
     places: Snippet;
-    onimported: () => Promise<void>;
+    /** LINK WITH SCMDB; null once linked, and on the phone. */
+    onlink: (() => void) | null;
   } = $props();
 
   const READING_RETRY_MS = 2500;
@@ -51,7 +48,6 @@
   let data = $state.raw<Crafting | null>(null);
   let loadError = $state("");
   let saveError = $state("");
-  let importing = $state(false);
   let words = $state("");
   let mineOnly = $state(true);
   let selected = $state<string | null>(null);
@@ -90,9 +86,6 @@
 
   const recipes = $derived(data?.recipes ?? new Map<string, CraftRecipe>());
   const owned = $derived(ownedRecipes({ recipes }, [...received, ...(game?.imported ?? [])]));
-  /** For the import: those the logbook knows and no recipe names count too. */
-  const have = $derived(new Set([...owned, ...[...received, ...(game?.imported ?? [])].map(blueprintKey)]));
-  const gameNames = $derived([...new Set([...recipes.values()].map((recipe) => recipe.name).concat((game?.blueprints ?? []).map((blueprint) => blueprint.name)))]);
 
   // --- the list, and the trip ---
   const listed = $derived((data?.list.craft ?? []).map((name) => ({ name, recipe: recipes.get(blueprintKey(name)) ?? null })));
@@ -152,7 +145,6 @@
   </p>
   <div class="end">
     {@render places()}
-    {#if canEdit && recipes.size && branch === "LIVE"}<button class="button" onclick={() => (importing = true)}>IMPORT FROM SCMDB{#if sync?.enabled}<i class={`mark ${sync.status}`} title={sync.status === "synced" ? "In step with SCMDB" : "Not in step with SCMDB yet"}></i>{/if}</button>{/if}
   </div>
 </div>
 {#if loadError || saveError}<p class="note error" role="alert">{loadError || saveError}</p>{/if}
@@ -238,7 +230,7 @@
           <p class="note">None matches.</p>
         {/each}
       </div>
-      {#if mineOnly && !words && branch === "LIVE" && canEdit && !game?.imported.length}<p class="note">Known from your game's logs. More of them on scmdb.net? IMPORT FROM SCMDB adds them.</p>{/if}
+      {#if mineOnly && !words && branch === "LIVE" && onlink && !game?.imported.length}<p class="note">Known from your game's logs. More of them on scmdb.net? <button class="bring" onclick={onlink}>BRING THEM HERE</button></p>{/if}
     </section>
     <div bind:this={card} class="card">
       {#if current}
@@ -254,10 +246,6 @@
   </p>
 {/if}
 
-{#if importing}
-  <ScmdbImport names={gameNames} {have} imported={game?.imported ?? []} {sync} {clientId} onclose={() => (importing = false)} onchanged={onimported} />
-{/if}
-
 <style>
   .tools,
   .end {
@@ -271,17 +259,14 @@
     margin-left: auto;
   }
 
-  .mark {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    margin-left: 8px;
-    border-radius: 50%;
-    background: var(--warning);
-  }
-
-  .mark.synced {
-    background: var(--signal);
+  .bring {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent-bright);
+    cursor: pointer;
+    font: inherit;
+    text-decoration: underline;
   }
 
   .score {

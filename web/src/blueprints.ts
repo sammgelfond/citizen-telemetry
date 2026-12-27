@@ -1,4 +1,4 @@
-/** BLUEPRINTS (in LOGBOOK): those received, from the logbook, beside those the game has (GET /api/blueprints). Data only. */
+/** BLUEPRINTS: those received, from the logbook, beside those the game has (GET /api/blueprints). Data only. */
 
 import type { LogbookBlueprint, LogbookSession } from "./logbook";
 
@@ -37,7 +37,7 @@ export type GameBlueprints = {
   reading: boolean;
   blueprints: GameBlueprint[];
   sources: BlueprintSource[];
-  /** Those the player has on scmdb.net (IMPORT FROM SCMDB): none but on LIVE. */
+  /** Those the player has on scmdb.net (LINK WITH SCMDB): none but on LIVE. */
   imported: string[];
 };
 

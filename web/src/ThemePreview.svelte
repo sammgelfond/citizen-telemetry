@@ -34,7 +34,7 @@
   const now = Date.now();
   const session = { started: new Date(now - 6_120_000).toISOString(), ended: new Date(now).toISOString(), quantum: 6, missions: 3, gain: 48_500 };
   const FILLING = new Set(["flight", "fuel", "power", "vitals", "environment", "systems"]);
-  const TABS = ["DASHBOARD", "ALERTS & SOUNDS", "COCKPIT", "HUDS", "GALLERY", "LOGBOOK", "TRADE", "SOCIAL"];
+  const TABS = ["DASHBOARD", "ALERTS & SOUNDS", "COCKPIT", "HUDS", "GALLERY", "LOGBOOK", "BLUEPRINTS", "TRADE", "SOCIAL"];
 
   onMount(() => {
     const listen = (event: MessageEvent) => {

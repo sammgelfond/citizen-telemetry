@@ -598,19 +598,24 @@ button {
   font-size: 0.62rem;
 }
 
-/* SCMDB on: waiting for the site, connected, or its port taken. */
-.scmdb-mark {
+/* The link with scmdb.net: the site is not open, a step is left, it works, or something is in its way. */
+.link-mark {
+  flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--muted);
 }
 
-.scmdb-mark.connected {
+.link-mark.wait {
+  background: var(--warning);
+}
+
+.link-mark.good {
   background: var(--signal);
 }
 
-.scmdb-mark.port {
+.link-mark.bad {
   background: var(--error);
 }
 
@@ -3073,6 +3078,18 @@ input:focus-visible {
 
   .section-tabs {
     flex-wrap: wrap;
+  }
+}
+
+/* The five tabs in one line on the narrowest phones. */
+@media (max-width: 390px) {
+  .phone-tabs {
+    gap: 0;
+  }
+
+  .phone-tabs button {
+    padding: 0 3px;
+    letter-spacing: 0.02em;
   }
 }
 

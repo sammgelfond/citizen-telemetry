@@ -138,12 +138,13 @@
   import ShipShieldsPanel from "./ShipShieldsPanel.svelte";
   import { parseWanted } from "./blueprints";
   import { systemNamed } from "./partyMap";
+  import BlueprintsTab from "./BlueprintsTab.svelte";
   import LogbookTab from "./LogbookTab.svelte";
   import SocialTab from "./SocialTab.svelte";
   import GalleryView from "./GalleryView.svelte";
   import HudsTab from "./HudsTab.svelte";
   import { parseLogbookStatus, type LogbookStatus } from "./logbook";
-  import { parseScmdb, SCMDB_LABELS, type ScmdbState } from "./scmdb";
+  import { linkButton, parseScmdb, type LinkStep, type ScmdbState } from "./scmdb";
   import TradePanel from "./TradePanel.svelte";
   import TradeTab, { showFuel, showRuns } from "./TradeTab.svelte";
   import { NO_BOOK, makeBook, parseTraded, pricesOf, soldNews, sumOf, type Book, type Load, type Traded } from "./runs";
@@ -542,8 +543,10 @@
    * received, until closed; then all those looked at. */
   let wantedStrips: WantedNews[] = [];
   const wantedChecked = new Set<string>();
-  /** SEE: the LOGBOOK opens on its BLUEPRINTS. */
-  let logbookPage: "sessions" | "stats" | "blueprints" = "sessions";
+  let logbookPage: "sessions" | "stats" = "sessions";
+  let blueprintsPage: "get" | "craft" = "get";
+  /** Where the guide of LINK WITH SCMDB was left. */
+  let linkStep: LinkStep = null;
   let tipsSaving = 0;
   /** The summary when the game quits (SETTINGS → GAME), and whether it shows now. */
   let sessionEndEnabled = true;
@@ -748,7 +751,7 @@
     if (clientMode === "phone") {
       // A phone shows the dashboard and the cockpit buttons; everything else stays on the PC.
       wantedStyle = "original";
-      activeTab = location.hash === "#dashboard" ? "dashboard" : location.hash === "#logbook" ? "logbook" : location.hash === "#trade" ? "trade" : "cockpit";
+      activeTab = location.hash === "#dashboard" ? "dashboard" : location.hash === "#logbook" ? "logbook" : location.hash === "#blueprints" ? "blueprints" : location.hash === "#trade" ? "trade" : "cockpit";
       void loadGrid();
       connectSocket();
       return;
@@ -757,6 +760,7 @@
       if (location.hash === "#alerts") activeTab = "alerts";
       if (location.hash === "#cockpit") activeTab = "cockpit";
       if (location.hash === "#logbook") activeTab = "logbook";
+      if (location.hash === "#blueprints") activeTab = "blueprints";
       if (location.hash === "#huds") activeTab = "huds";
       if (location.hash === "#gallery") activeTab = "gallery";
       if (location.hash === "#social") activeTab = "social";
@@ -2279,10 +2283,14 @@
     wantedSoundSaving -= 1;
   }
 
+  function seeBlueprints(): void {
+    blueprintsPage = "get";
+    activeTab = "blueprints";
+  }
+
   function seeWanted(id: string): void {
     wantedStrips = wantedStrips.filter((strip) => strip.id !== id);
-    logbookPage = "blueprints";
-    activeTab = "logbook";
+    seeBlueprints();
   }
 
   /** CLOSE: these recaps are not shown again unasked. */
@@ -2665,7 +2673,7 @@
   {#if tab === "alerts" && !soundsOn}<span class="tab-count" title="SOUNDS OFF: no alert plays">OFF</span>{:else if tab === "alerts" && enabledSoundCount > 0}<span class="tab-count" title="Alerts turned on">{enabledSoundCount}</span>{/if}
   {#if tab === "huds" && hudWindows.open.length}<span class="tab-count" title="HUDs over the game">{hudWindows.open.length}</span>{/if}
   {#if tab === "logbook" && logbookStatus?.importing}<span class="tab-count" title="Reading past sessions">…</span>{/if}
-  {#if tab === "logbook" && scmdb?.enabled}<span class={`scmdb-mark ${scmdb.status}`} title={`SCMDB: ${SCMDB_LABELS[scmdb.status].toLowerCase()}`}></span>{/if}
+  {#if tab === "blueprints" && scmdb && (scmdb.enabled || scmdb.sync?.enabled)}{@const link = linkButton(scmdb, linkStep)}<i class={`link-mark ${link.tone}`} title={`SCMDB: ${link.title}`}></i>{/if}
   {#if tab === "social" && socialStatus?.members}<span class="tab-count" title="In your party">{socialStatus.members}</span>{/if}
   {#if tab !== "gallery" && detachedTabs.includes(tab)}<b class="detached-mark" title="Open in its own window">⧉</b>{/if}
 {/snippet}
@@ -2891,6 +2899,14 @@
       onclick={() => (activeTab = "logbook")}
     >LOGBOOK</button>
     <button
+      id="blueprints-tab"
+      class:active={activeTab === "blueprints"}
+      role="tab"
+      aria-selected={activeTab === "blueprints"}
+      aria-controls="blueprints-panel"
+      onclick={() => (activeTab = "blueprints")}
+    >BLUEPRINTS</button>
+    <button
       id="trade-tab"
       class:active={activeTab === "trade"}
       role="tab"
@@ -2956,7 +2972,7 @@
         <strong>{strip.title}</strong>
         {#if strip.detail}<small>{strip.detail}</small>{/if}
       </div>
-      <button class="button" title="Your wanted blueprints, in the LOGBOOK" onclick={() => seeWanted(strip.id)}>SEE</button>
+      <button class="button" title="Your wanted blueprints, in BLUEPRINTS" onclick={() => seeWanted(strip.id)}>SEE</button>
       <button class="button icon-only" aria-label="Close" title="Close" onclick={() => (wantedStrips = wantedStrips.filter((one) => one.id !== strip.id))}>✕</button>
     </section>
   {/each}
@@ -3265,7 +3281,9 @@
     </div>
     </div>
   {:else if activeTab === "logbook"}
-    <LogbookTab status={logbookStatus} canEdit={!isPhone} scmdb={isPhone ? null : scmdb} wanted={wantedBlueprints} {wantedSound} onwantedsound={(enabled) => void setWantedSound(enabled)} bind:page={logbookPage} system={hereSystem} craftRevision={externalRevisions.crafting} {clientId} />
+    <LogbookTab status={logbookStatus} canEdit={!isPhone} bind:page={logbookPage} onblueprints={detachedView ? null : seeBlueprints} told={scmdb?.enabled === true} />
+  {:else if activeTab === "blueprints"}
+    <BlueprintsTab status={logbookStatus} canEdit={!isPhone} scmdb={isPhone ? null : scmdb} wanted={wantedBlueprints} {wantedSound} onwantedsound={(enabled) => void setWantedSound(enabled)} bind:page={blueprintsPage} bind:linkStep system={hereSystem} revision={externalRevisions.crafting} {clientId} />
   {:else if activeTab === "trade"}
     <TradeTab status={trade} lists={tradeLists} {here} ship={tradeShip} balance={tradeBalance} range={fuelEstimate.range} shipName={tradeShipName} {traded} book={runBook} since={sessionSince} shipImages={shipImagesEnabled} {shipImagesCleared} remote={isPhone} onenable={setTrade} ongone={setGone} />
   {:else if activeTab === "social" && !isPhone}
