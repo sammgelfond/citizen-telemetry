@@ -13,8 +13,8 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.9.0<br/><br/>TITLES<br/>THEME MAKER<br/>Themes in the GALLERY"]
-    NEXT["🎯 <b>NEXT</b><br/>2.10.0<br/><br/>Fixes from your reports"]
+    NOW["🧪 <b>NOW</b><br/>2.10.0<br/><br/>BLUEPRINTS tab<br/>TO CRAFT<br/>LINK WITH SCMDB"]
+    NEXT["🎯 <b>NEXT</b><br/>2.11.0<br/><br/>Fixes from your reports"]
     LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>HUDs in OBS, RGB lights"]
 
     NOW --> NEXT --> LATER
@@ -34,10 +34,12 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.9.0
+## 🧪 Now: 2.10.0
 
-Titles over the game, themes of your own, and a tour of the app ([what changed](CHANGELOG.md)). Your reports count most on these parts:
+What your blueprints take and where to mine it, and the same blueprints on scmdb.net ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
+- [ ] **TO CRAFT**: the materials and their amounts against a real fabricator, and the places: is the material really mined there?
+- [ ] **LINK WITH SCMDB**: the three steps in your browser, then a blueprint won in game and one ticked on the site.
 - [ ] **TITLES**: the name at the right moment when you reach a place or get into a ship, never twice, and the sounds.
 - [ ] **THEME MAKER**: a theme of yours on the PC, the HUDs and the phone, and **THEMES** in the GALLERY.
 - [ ] **THE TOUR**: is something unclear, or missing?
@@ -60,7 +62,6 @@ Titles over the game, themes of your own, and a tour of the app ([what changed](
 - [ ] **WANTED BLUEPRINTS**: the missions, places and ranks shown for a blueprint, the strip and the chime when you accept one of those missions, and what the MISSIONS card says it can give.
 - [ ] **STREAM DECK**: installing the plugin, cockpit buttons and values on a real deck, in play.
 - ⏸️ **SOCIAL is paused**, in every version, while we [ask CIG](https://github.com/cig-oss/starcitizen-sdk/issues/12) whether players may share their telemetry in a party. Nothing to test there for now.
-- [ ] **SCMDB**: CONNECT TO SCMDB with the site open, and EXPORT PAST MISSIONS.
 - [ ] **FEEDBACK** and **START WITH WINDOWS**.
 - [ ] **The new top bar and dashboard**: the ready-made layouts, FIT TO WINDOW on your screen, and the frames that turn orange or red.
 - [ ] **Cockpit tiles** on the PC and the phone, MAKE TILES on your own panels, and USE MY KEYS.
@@ -75,9 +76,9 @@ Titles over the game, themes of your own, and a tour of the app ([what changed](
 - [ ] **LOGBOOK** with your own past sessions: restarts joined, the blueprints you received and those still to get, aUEC won or spent, and the summary when you quit the game.
 - [ ] **Cockpit buttons on a double-tap bind**, and **ground vehicles** such as the Ursa.
 
-## 🎯 Next: 2.10.0
+## 🎯 Next: 2.11.0
 
-- [ ] Fix what the 2.9 testing turns up.
+- [ ] Fix what the 2.10 testing turns up.
 
 ## 💡 Later
 

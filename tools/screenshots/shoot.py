@@ -7,8 +7,10 @@ player's settings. WORK_DIR (outside the repository) gets a made-up game, made-u
 WORK_DIR/shots: look at each before copying it to screenshots/. NAME: one or more of PICTURES, below (default: all).
 
 The app opens on a hidden desktop: nothing shows, and a game being played keeps the focus. It sends no key
-(CT_GAME_FOLDER). The telemetry comes from here, with the Python app's made-up values (tools/perf) and its Python,
-which has grpc and aiohttp. The ship's picture is FleetYards', as the app downloads it.
+(CT_GAME_FOLDER). "blueprints" needs the game's recipes: CT_TABLES names a game-tables-LIVE.json the app kept, which is
+only read; take that picture alone, the others expect made-up names. The telemetry comes from here, with the Python app's
+made-up values (tools/perf) and its Python, which has grpc and aiohttp. The ship's picture is FleetYards', as the app
+downloads it.
 """
 
 import asyncio
@@ -210,6 +212,14 @@ def deck() -> dict:
     ]}]}
 
 
+# Made up: what the player wants to craft, and what they own.
+BLUEPRINTS = {
+    "craft-list.json": {"craft": ["Yeager", "11-Series Broadsword Cannon", "Polar"], "have": ["Iron"]},
+    "imported-blueprints.json": {"blueprints": ["Yeager", "Polar", "11-Series Broadsword Cannon", "10-Series Greatsword Cannon", "AD4B Ballistic Gatling",
+                                                "Attrition-3 Repeater", "CF-337 Panther Repeater", "Antium Core Jet", "Antium Helmet Jet"]},
+}
+
+
 def prepare(work: Path) -> None:
     if (work / "local").exists() or (work / "game").exists():
         raise SystemExit(f"{work} was used already: give a new folder")
@@ -227,6 +237,15 @@ def prepare(work: Path) -> None:
     branch.mkdir(parents=True)
     (branch / "Game.log").write_text(game_log(), encoding="utf-8")
     (work / "shots").mkdir(exist_ok=True)
+    if tables := os.environ.get("CT_TABLES"):
+        kept = json.loads(Path(tables).read_text(encoding="utf-8"))
+        archive = branch / "Data.p4k"
+        archive.write_bytes(b"made up")
+        kept["source"].update(size=archive.stat().st_size, modified=archive.stat().st_mtime_ns)
+        (settings / "game-data").mkdir()
+        (settings / "game-data/game-tables-LIVE.json").write_text(json.dumps(kept), encoding="utf-8")
+        for name, data in BLUEPRINTS.items():
+            (settings / name).write_text(json.dumps(data), encoding="utf-8")
 
 
 # --- the app, on a hidden desktop --------------------------------------------------------------------------------------
@@ -322,12 +341,12 @@ PICTURES = {
     "cockpit-sequence": ("cockpit", 1000, ["EDIT PANELS", "Move TAKEOFF"], None),
     "sound-alerts": ("alerts", 900, [], None),
     "sound-alert-rule": ("alerts", 900, ["Edit Gear down"], ".editor"),
-    # Before "huds", whose HUDs would be under the title.
+    # Before "huds", whose HUDs would be under the title. "huds" is better alone: TITLES stays on and open here.
     "titles": ("huds", 740, [TITLES, "▶ PLACE"], None),
     "huds": ("huds", 1290, ["Add the COMBAT HUD", "Add the LANDING HUD", "Add the MISSION HUD", TICK], None),
     "logbook": ("logbook", 1100, ["Marauder · Gladiator"], None),
     "logbook-stats": ("logbook", 900, ["STATS"], None),
-    "blueprints": ("blueprints", 900, ["TO CRAFT"], None),
+    "blueprints": ("blueprints", 1100, ["TO CRAFT", "SHIP WEAPON"], None),
     # With `node gallery/local.mjs` and CT_GALLERY_API: only what is ours, never what players shared.
     "gallery": ("cockpit", 900, ["GALLERY"], None),
     "gallery-huds": ("huds", 900, ["GALLERY · MADE BY PLAYERS"], None),

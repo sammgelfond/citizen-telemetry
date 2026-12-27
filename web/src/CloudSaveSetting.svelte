@@ -171,6 +171,7 @@
       <li class="yes">Your cockpit panels and your templates</li>
       <li class="yes">Your HUDs</li>
       <li class="yes">Your dashboards</li>
+      <li class="yes">The blueprints you want, those you craft, and those from scmdb.net</li>
       <li class="yes">Your alerts with their sound files, your themes and your other choices</li>
     </ul>
     <ul>

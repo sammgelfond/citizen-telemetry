@@ -3,6 +3,19 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## 2.10.0 (2026-12-27)
+
+- **BLUEPRINTS has its own tab**, between LOGBOOK and TRADE, on the phone too. **TO GET** is what LOGBOOK → BLUEPRINTS was.
+- **TO CRAFT: what your blueprints take, and where to mine it.** Pick the ones you want to make: the app adds up their materials, you
+  tick what you have, and it finds the fewest places where the rest is mined. Every recipe of the game is there, and a bar for each
+  material shows what its quality changes. Read from the game's own files.
+- **LINK WITH SCMDB: the same blueprints in the app and on [scmdb.net](https://scmdb.net).** One button and a guide of three steps, in
+  **BLUEPRINTS**. What you do in game is ticked on the site, as before, and now what you tick on the site comes to the app. Off until
+  you turn it on; one way only, or a file, if you prefer.
+- **CONNECT TO SCMDB** and **EXPORT PAST MISSIONS** left the top of the LOGBOOK: they are in **LINK WITH SCMDB**. If you were
+  connected, you still are.
+- BACKUP and CLOUD SAVE also keep the blueprints you want to craft and those that came from scmdb.net.
+
 ## 2.9.0 (2026-12-27)
 
 - **TITLES: the name of the place you reach, or of the ship you get into**, a few seconds over the game, like the opening of a film

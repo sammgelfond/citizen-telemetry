@@ -10,6 +10,16 @@ export type Recap = {
 /** The newest first. Each X.Y.0 gets one before its release, and so does a fix version with something to show. */
 export const RECAPS: readonly Recap[] = [
   {
+    version: "2.10.0",
+    items: [
+      { name: "BLUEPRINTS HAS ITS TAB", text: "Between LOGBOOK and TRADE: those you have, those still to get with the missions that give them, and those you want to craft." },
+      { name: "TO CRAFT", text: "BLUEPRINTS → TO CRAFT: pick what you want to make. All its materials are added up, with the fewest places to mine them." },
+      { name: "WHAT QUALITY CHANGES", text: "Each recipe has a bar for each material: move it and see what you win, or lose, with a better one." },
+      { name: "LINK WITH SCMDB", text: "In BLUEPRINTS: three steps, and your blueprints are the same in the app and on scmdb.net, both ways. Off until you turn it on." },
+      { name: "WHERE IS CONNECT TO SCMDB?", text: "It left the top of the LOGBOOK for LINK WITH SCMDB, with the file of your past missions. If you were connected, you still are." }
+    ]
+  },
+  {
     version: "2.9.0",
     items: [
       { name: "TITLES", text: "The name of the place you reach, or of the ship you get into, a few seconds over the game, with a sound if you like. Turn it on in HUDS." },
