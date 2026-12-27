@@ -11,7 +11,7 @@ test("a backup says what it holds, and nothing of what it has none of", () => {
 test("every count of the server has its words", () => {
   const counts = source("backup").split("fn counts(")[1].split("\nfn ")[0];
   const names = [...counts.matchAll(/^ {8}"(\w+)": /gm)].map(([, name]) => name);
-  assert.equal(names.length, 10);
+  assert.equal(names.length, 11);
   for (const name of names) assert.match(backupHolds({ [name]: 2 }), /^2 /, name);
 });
 

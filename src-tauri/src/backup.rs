@@ -21,7 +21,7 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 use crate::{
     app_log::{self, say},
     controls::valid_image,
-    logbook, packs,
+    gallery, logbook, packs,
     server::{Failure, Shared},
     settings, sounds,
     updates::parse_version,
@@ -31,6 +31,8 @@ const FORMAT: &str = "citizen-telemetry-backup";
 const VERSION: u64 = 1;
 const ABOUT: &str = "backup.json";
 const LOGBOOK: &str = "logbook.json";
+/// With the keys of the panels the player shared: on another PC they are still theirs to change.
+const GALLERY: &str = "gallery.json";
 
 /// What a backup holds, by name: a new settings file is left out until it is added here (a test asks for the choice).
 /// Never a secret, nor what belongs to this PC alone: see `LEFT_OUT`.
@@ -54,6 +56,7 @@ const SETTINGS: &[&str] = &[
     "dashboard-style.json",
     "dashboard-views.json",
     "cockpit-auto.json",
+    GALLERY,
     "gallery-marks.json",
     "app-theme.json",
     "text-size.json",
@@ -265,6 +268,7 @@ fn counts(content: &Content) -> Value {
         "huds": list(&file("huds.json")["huds"]),
         "alerts": list(&file("sound-alerts.json")["alerts"]),
         "sessions": list(&file(LOGBOOK)["sessions"]),
+        "shared": list(&file(GALLERY)["sent"]),
         "wanted": list(&file("wanted-blueprints.json")["wanted"]),
         "pictures": files("images/", ""),
         "lines": files("voices/", ".ogg"),
@@ -301,12 +305,13 @@ fn install(folder: &Path, content: &Content, known: &[&str]) -> io::Result<()> {
     Ok(())
 }
 
-/// The sessions and notes since the backup stay: the LOGBOOK is the one thing nobody wants back as it was.
-fn keep_logbook(content: &mut Content, current: &Content) {
-    let name = format!("settings/{LOGBOOK}");
+/// The sessions and notes since the backup stay: nobody wants the LOGBOOK back as it was. Nor to lose the keys of the
+/// panels shared since.
+fn keep(file: &str, merged: fn(&Value, &Value) -> Value, content: &mut Content, current: &Content) {
+    let name = format!("settings/{file}");
     let Some(here) = current.get(&name).and_then(|data| serde_json::from_slice::<Value>(data).ok()) else { return };
     let merged = match content.get(&name).and_then(|data| serde_json::from_slice::<Value>(data).ok()) {
-        Some(there) => logbook::merged(&here, &there).to_string().into_bytes(),
+        Some(there) => merged(&here, &there).to_string().into_bytes(),
         None => current[&name].clone(),
     };
     content.insert(name, merged);
@@ -316,7 +321,8 @@ fn put_back(folder: &Path, chosen: &Path) -> Result<Value, String> {
     let (about, mut content) = unpack(&settings::read_bytes(chosen).map_err(|problem| problem.to_string())?)?;
     let current = gather(folder)?;
     let copy = write(folder, BEFORE, &current)?;
-    keep_logbook(&mut content, &current);
+    keep(LOGBOOK, logbook::merged, &mut content, &current);
+    keep(GALLERY, gallery::merged, &mut content, &current);
     let listed = about["settings"].as_array();
     let known: Vec<_> = SETTINGS.iter().copied().filter(|file| listed.is_some_and(|listed| listed.iter().any(|name| name == file))).collect();
     if let Err(problem) = install(folder, &content, &known) {
@@ -435,8 +441,8 @@ mod tests {
     use crate::packs::tests::PNG;
 
     /// Secrets, what belongs to this PC, what the app finds again by itself, and files that are not settings.
-    const LEFT_OUT: [&str; 18] = [
-        "telemetry-passphrase.json", "phone-access.json", "stream-deck.json", "social.json", "gallery.json", // secrets
+    const LEFT_OUT: [&str; 17] = [
+        "telemetry-passphrase.json", "phone-access.json", "stream-deck.json", "social.json", // secrets
         "game-folder.json", "windows.json", // this PC
         "telemetry-schema.json", "uex-prices.json", "index.json", "source.json", // found again
         "default-cockpit.json", "summary.json", "damaged.json", "backup.json", "settings.json", "package.json", "default_huds.json",
@@ -570,6 +576,43 @@ mod tests {
         let ids: Vec<_> = after["sessions"].as_array().unwrap().iter().map(|entry| entry["id"].as_str().unwrap()).collect();
         assert_eq!(ids, ["LIVE/1", "LIVE/2", "LIVE/3"]);
         assert_eq!(after["notes"], json!({"LIVE/1": "old", "LIVE/2": "only there", "LIVE/3": "new"}));
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_shared_panel_stays_the_players_on_any_pc() {
+        let folder = settings::test_folder();
+        let sent = |id: &str, letter: &str| json!({"id": id, "key": letter.repeat(48), "title": id});
+        put(&folder, "gallery.json", json!({"sent": [sent("old-1", "a"), sent("both-1", "b")], "added": {"ours-mining": "panel-1"}, "versions": {"ours-mining": 1}}).to_string());
+        let data = pack(&gather(&folder).unwrap(), Local::now()).unwrap();
+        assert_eq!(counts(&unpack(&data).unwrap().1)["shared"], 2);
+        let restored = |here: Option<Value>| {
+            _ = fs::remove_file(folder.join("gallery.json"));
+            if let Some(here) = here {
+                put(&folder, "gallery.json", here.to_string());
+            }
+            wait(&folder, &data);
+            assert_eq!(apply(&folder)["how"], "done");
+            serde_json::from_str::<Value>(&text(&folder, "gallery.json")).unwrap()
+        };
+        let there = restored(None);
+        assert_eq!((&there["sent"], &there["added"]), (&json!([sent("old-1", "a"), sent("both-1", "b")]), &json!({"ours-mining": "panel-1"})), "another PC");
+        let there = restored(Some(json!({"sent": [sent("both-1", "b"), sent("new-1", "c")], "added": {"abc": "panel-9"}})));
+        assert_eq!((&there["sent"], &there["added"]), (&json!([sent("old-1", "a"), sent("both-1", "b"), sent("new-1", "c")]), &json!({"ours-mining": "panel-1"})));
+
+        // A backup from before anything was shared.
+        fs::remove_file(folder.join("gallery.json")).unwrap();
+        let empty = pack(&gather(&folder).unwrap(), Local::now()).unwrap();
+        put(&folder, "gallery.json", json!({"sent": [sent("new-1", "c")]}).to_string());
+        wait(&folder, &empty);
+        assert_eq!(apply(&folder)["how"], "done");
+        assert!(text(&folder, "gallery.json").contains("new-1"));
+        // One made by someone else: only what looks like a key.
+        let odd = zip_of(&[(ABOUT, &about(app_log::version())), ("settings/gallery.json", br#"{"sent": [{"id": "../x", "key": "aa", "title": "X"}, 5], "added": 3}"#)]);
+        wait(&folder, &odd);
+        apply(&folder);
+        let after: Value = serde_json::from_str(&text(&folder, "gallery.json")).unwrap();
+        assert_eq!((&after["sent"], &after["added"]), (&json!([sent("new-1", "c")]), &json!({})));
         fs::remove_dir_all(folder).unwrap();
     }
 

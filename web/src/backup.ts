@@ -10,6 +10,7 @@ const THINGS = [
   ["lines", "voice line", "voice lines"],
   ["pictures", "picture", "pictures"],
   ["sessions", "LOGBOOK session", "LOGBOOK sessions"],
+  ["shared", "shared panel that stays yours", "shared panels that stay yours"],
   ["wanted", "wanted blueprint", "wanted blueprints"],
   ["exports", "exported file", "exported files"]
 ] as const;

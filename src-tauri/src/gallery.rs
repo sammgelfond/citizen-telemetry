@@ -1,8 +1,8 @@
 //! COCKPIT → GALLERY: panels made by players, from our Cloudflare Worker (`gallery/`), whose robot checks each one.
 //!
 //! A panel that comes from there is checked here as well, as strictly as one the player saves: it is data, never run. What
-//! is sent is the panel, what the player wrote about it, and nothing else. The key that takes a panel back stays in
-//! `gallery.json`: never in an answer, a log or a backup.
+//! is sent is the panel, what the player wrote about it, and nothing else. The key that changes a panel or takes it back
+//! stays in `gallery.json` and in the player's own backups: never in an answer or a log.
 
 use std::{
     collections::HashMap,
@@ -54,7 +54,6 @@ const MAX_KEPT: usize = 300;
 
 pub struct Gallery {
     path: PathBuf,
-    /// Apart from `gallery.json`, which holds secrets: a backup takes this one.
     marks: PathBuf,
     /// None with a made-up game, where nothing leaves the app (see CLAUDE.md).
     api: Option<String>,
@@ -76,6 +75,10 @@ fn valid_id(id: &str) -> bool {
 
 fn id_of(body: &Value) -> Result<&str, Failure> {
     body["id"].as_str().filter(|id| valid_id(id)).ok_or_else(|| "This panel is unknown.".into())
+}
+
+fn version_of(body: &Value) -> Result<u64, Failure> {
+    body["version"].as_u64().ok_or_else(|| "'version' must be a number.".into())
 }
 
 fn words(value: &Value, max: usize) -> Option<&str> {
@@ -127,6 +130,26 @@ fn address() -> Option<String> {
 
 // --- requests: they wait for the network, never on the server's own threads ------------------------------------------
 
+/// `gallery.json` with only what is right in it: see `Gallery::file`.
+fn clean(saved: &Value) -> Value {
+    let key = |key: &Value| key.as_str().is_some_and(|key| (16..=64).contains(&key.len()) && key.bytes().all(|letter| matches!(letter, b'0'..=b'9' | b'a'..=b'f')));
+    let sent = saved["sent"].as_array().into_iter().flatten();
+    let sent: Vec<_> = sent.filter(|one| one["id"].as_str().is_some_and(valid_id) && key(&one["key"]) && one["title"].is_string()).collect();
+    let numbers = saved["versions"].as_object().into_iter().flatten().filter(|(_, version)| version.is_u64());
+    let versions: Map<_, _> = numbers.map(|(id, version)| (id.clone(), version.clone())).collect();
+    json!({"sent": sent, "added": saved["added"].as_object().cloned().unwrap_or_default(), "versions": versions})
+}
+
+/// A backup's file and the one here: every panel sent stays the player's. What was added is the backup's, as the cockpit is.
+pub fn merged(here: &Value, there: &Value) -> Value {
+    let (here, mut file) = (clean(here), clean(there));
+    if let (Some(sent), Some(all)) = (here["sent"].as_array(), file["sent"].as_array_mut()) {
+        all.retain(|one| !sent.iter().any(|other| other["id"] == one["id"]));
+        all.extend(sent.iter().cloned());
+    }
+    file
+}
+
 impl Gallery {
     pub fn load(folder: &Path) -> Self {
         Self::with(folder, address())
@@ -140,13 +163,10 @@ impl Gallery {
         self.known.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// `{"sent": [{id, key, title, panel: the one in the cockpit it was made from}], "added": {id: the panel's in the cockpit}}`
+    /// `{"sent": [{id, key, title, panel: the one in the cockpit it was made from}], "added": {id: the panel's in the cockpit},
+    /// "versions": {id: the last one the player took, or chose not to}}`
     fn file(&self) -> Value {
-        let saved = settings::read(&self.path).ok().flatten().unwrap_or_default();
-        let list = |name: &str| saved[name].as_array().cloned().unwrap_or_default();
-        let text = |value: &Value| value.is_string();
-        let sent: Vec<_> = list("sent").into_iter().filter(|one| ["id", "key", "title"].iter().all(|name| text(&one[name]))).collect();
-        json!({"sent": sent, "added": saved["added"].as_object().cloned().unwrap_or_default()})
+        clean(&settings::read(&self.path).ok().flatten().unwrap_or_default())
     }
 
     /// Read, changed and written back while nothing else does.
@@ -244,7 +264,9 @@ impl Gallery {
             }
         };
         list["marks"] = self.marks().into();
-        list["added"] = self.file()["added"].take();
+        let mut file = self.file();
+        list["added"] = file["added"].take();
+        list["versions"] = file["versions"].take();
         Ok(list)
     }
 
@@ -315,12 +337,24 @@ impl Gallery {
         Ok(json!({"answer": said, "checks": answer["checks"], "id": id}))
     }
 
-    /// `panel`: its identifier in the cockpit, so that the gallery says it is there.
-    fn added(&self, id: &str, panel: &str) -> Result<(), Failure> {
-        self.change(|file| file["added"][id] = panel.into())?;
-        // Only the gallery's count: the panel is in the cockpit whatever it answers.
-        let _ = self.send("added", &json!({"id": id}));
+    /// `panel`: its identifier in the cockpit, so that the gallery says it is there; `version`: the one it was.
+    fn added(&self, id: &str, panel: &str, version: u64) -> Result<(), Failure> {
+        let mut first = false;
+        self.change(|file| {
+            first = file["added"][id].is_null();
+            file["added"][id] = panel.into();
+            file["versions"][id] = version.into();
+        })?;
+        // Only the gallery's count: the panel is in the cockpit whatever it answers. A new version is not one add more.
+        if first {
+            let _ = self.send("added", &json!({"id": id}));
+        }
         Ok(())
+    }
+
+    /// The player keeps theirs: this version is not offered again, the next one is.
+    fn keep(&self, id: &str, version: u64) -> Result<(), Failure> {
+        self.change(|file| file["versions"][id] = version.into())
     }
 
     /// A panel this player reports is hidden for them at once.
@@ -360,6 +394,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/gallery/panels", get(panels))
         .route("/api/gallery/share", post(share))
         .route("/api/gallery/added", post(added))
+        .route("/api/gallery/keep", post(keep))
         .route("/api/gallery/report", post(report))
         .route("/api/gallery/mark", post(mark))
         .route("/api/gallery/take-back", post(take_back))
@@ -390,7 +425,14 @@ async fn share(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value
 async fn added(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value>, Failure> {
     let id = id_of(&body)?.to_owned();
     let panel = body["panel"].as_str().filter(|panel| crate::controls::valid_id(panel)).ok_or("'panel' must be a panel's identifier.")?.to_owned();
-    aside(app, move |gallery| gallery.added(&id, &panel)).await?;
+    let version = version_of(&body)?;
+    aside(app, move |gallery| gallery.added(&id, &panel, version)).await?;
+    Ok(Json(json!({})))
+}
+
+async fn keep(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value>, Failure> {
+    let (id, version) = (id_of(&body)?.to_owned(), version_of(&body)?);
+    aside(app, move |gallery| gallery.keep(&id, version)).await?;
     Ok(Json(json!({})))
 }
 
@@ -520,7 +562,7 @@ mod tests {
         assert!(!list.to_string().contains(KEY));
 
         gallery.report("abc-1", "words").unwrap();
-        gallery.added("ours-cargo-run", "panel-1").unwrap();
+        gallery.added("ours-cargo-run", "panel-1", 0).unwrap();
         let list = gallery.list().unwrap();
         assert_eq!((&list["added"], &list["marks"]), (&json!({"ours-cargo-run": "panel-1"}), &json!({"abc-1": "hidden"})), "a reported panel is hidden");
         assert_eq!(list["panels"].as_array().unwrap().len(), 2, "still there, to be shown again");
@@ -616,6 +658,22 @@ mod tests {
     }
 
     #[test]
+    fn the_version_the_player_has_is_kept_and_counted_once() {
+        let folder = settings::test_folder();
+        let (api, asked) = worker(usual);
+        let gallery = Gallery::with(&folder, api);
+        gallery.added("abc-1", "panel-1", 2).unwrap();
+        gallery.added("abc-1", "panel-2", 3).unwrap();
+        gallery.keep("abc-1", 4).unwrap();
+        assert_eq!(asked.lock().unwrap().len(), 1, "a new version is not one add more");
+        let list = gallery.list().unwrap();
+        assert_eq!((&list["added"], &list["versions"]), (&json!({"abc-1": "panel-2"}), &json!({"abc-1": 4})));
+        // A file from before the versions, or a damaged one.
+        settings::write(&folder.join("gallery.json"), &json!({"added": {"abc-1": "panel-1"}, "versions": {"abc-1": "x", "abc-2": -1}})).unwrap();
+        assert_eq!(gallery.list().unwrap()["versions"], json!({}));
+    }
+
+    #[test]
     fn a_panel_its_maker_changed_is_read_again() {
         let version = Arc::new(Mutex::new(0));
         let now = version.clone();
@@ -661,7 +719,7 @@ mod tests {
             assert_eq!(gallery.share(&mine()).unwrap_err().0, told);
             assert!(gallery.report("abc-1", "words").is_err() && gallery.list().is_err());
             // The panel is in the cockpit all the same.
-            gallery.added("abc-1", "panel-1").unwrap();
+            gallery.added("abc-1", "panel-1", 0).unwrap();
         }
         assert_eq!(address(), None);
         assert!(Gallery::with(&folder, None).list().is_err());

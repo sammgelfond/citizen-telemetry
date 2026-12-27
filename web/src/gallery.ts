@@ -1,6 +1,6 @@
 /** The panel gallery (COCKPIT → GALLERY): panels made by players, from our server through the app (gallery.rs). Data only. */
 import {
-  frozenPlaces, gameActionLabel, gridOf, keyText, pressText, type BoundKey, type CockpitButton, type CockpitPanel
+  frozenPlaces, gameActionLabel, gridOf, keyText, pageLayout, pressText, type BoundKey, type CockpitButton, type CockpitPanel
 } from "./cockpit.ts";
 
 export type Kind = "FLYING" | "COMBAT" | "HAULING" | "MINING & SALVAGE" | "PHONE";
@@ -33,6 +33,8 @@ export type GalleryList = {
   mine: Sent[];
   /** The gallery's panels added here, with their identifier in the cockpit. */
   added: Record<string, string>;
+  /** The last version the player took of each, or chose not to. */
+  versions: Record<string, number>;
   /** What this player said of a panel, for themselves only. */
   marks: Record<string, Mark>;
 };
@@ -73,15 +75,19 @@ export type Maker = Pick<SharedPanel, "by" | "ours">;
 /** Two players may use the same name: it is only what they typed. Ours is ours alone. */
 const sameMaker = (one: Maker, other: Maker) => one.ours === other.ours && one.by.toLowerCase() === other.by.toLowerCase();
 
-/** `only`: the favourites, or what the player hid; without it, everything they did not hide. */
-export function shownPanels(panels: readonly SharedPanel[], { kind, find, sort, marks = {}, only = null, maker = null }: {
-  kind: Kind | "ALL"; find: string; sort: Sort; marks?: Record<string, Mark>; only?: Mark | null; maker?: Maker | null;
+/** Panels of the cockpit (`inCockpit`) their maker changed since; not those the player hid. */
+export const newerPanels = (list: Pick<GalleryList, "panels" | "versions" | "marks">, inCockpit: ReadonlySet<string>): Set<string> =>
+  new Set(list.panels.filter((one) => inCockpit.has(one.id) && one.version > (list.versions[one.id] ?? 0) && list.marks[one.id] !== "hidden").map((one) => one.id));
+
+/** `only`: the favourites, what the player hid, or those with a `newer` version; without it, everything they did not hide. */
+export function shownPanels(panels: readonly SharedPanel[], { kind, find, sort, marks = {}, only = null, newer = new Set(), maker = null }: {
+  kind: Kind | "ALL"; find: string; sort: Sort; marks?: Record<string, Mark>; only?: Mark | "newer" | null; newer?: ReadonlySet<string>; maker?: Maker | null;
 }): SharedPanel[] {
   const words = find.toLowerCase().split(/\s+/).filter(Boolean);
   const found = panels.filter((one) => {
     const text = `${one.title} ${one.by} ${one.about}`.toLowerCase();
     const mark = marks[one.id];
-    return (only ? mark === only : mark !== "hidden") && (!maker || sameMaker(one, maker)) && (kind === "ALL" || one.kind === kind) && words.every((word) => text.includes(word));
+    return (only === "newer" ? newer.has(one.id) : only ? mark === only : mark !== "hidden") && (!maker || sameMaker(one, maker)) && (kind === "ALL" || one.kind === kind) && words.every((word) => text.includes(word));
   });
   return found.sort((a, b) => (sort === "NEWEST" ? b.at - a.at : b.added - a.added || b.at - a.at));
 }
@@ -137,6 +143,23 @@ export function pressesOf(panel: CockpitPanel): Press[] {
 export function riskText(press: Press): string {
   const name = RISKS.find((one) => one.id === press.risk)?.name ?? "";
   return `Its button “${press.name}” presses ${press.does}: ${name} in the game.${press.covered ? " It is under a cover." : ""}`;
+}
+
+/** What `next` presses that `mine` does not, and the other way round, by the names of the buttons. */
+export function changesOf(mine: CockpitPanel, next: CockpitPanel): { name: string; was: string | null; now: string | null }[] {
+  const read = (panel: CockpitPanel) => {
+    const found = new Map<string, string[]>();
+    for (const one of pressesOf(panel)) found.set(one.name, [...(found.get(one.name) ?? []), one.does]);
+    return new Map([...found].map(([name, all]) => [name, all.sort().join(", ")]));
+  };
+  const [before, after] = [read(mine), read(next)];
+  return [...new Set([...after.keys(), ...before.keys()])].map((name) => ({ name, was: before.get(name) ?? null, now: after.get(name) ?? null })).filter((one) => one.was !== one.now);
+}
+
+/** `next` in the place of `mine`: the player's own SHOW WHEN stays, unless `next` has its own. */
+export function inPlaceOf(mine: CockpitPanel, next: CockpitPanel): CockpitPanel {
+  const rules = next.pageShow?.some(Boolean) ? next.pageShow : (mine.pageShow ?? []).slice(0, pageLayout(next.buttons, gridOf(next)).length);
+  return { ...next, id: mine.id, pageShow: rules.slice(0, rules.findLastIndex(Boolean) + 1) };
 }
 
 // --- a panel to share ----------------------------------------------------------------------------

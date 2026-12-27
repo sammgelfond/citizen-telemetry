@@ -148,6 +148,7 @@ export class Gallery {
       console.error(`Not done: ${problem instanceof Error ? problem.message : problem}`);
       return { status: 502, data: { error: "server" } };
     }));
+    await this.store.wakeAtNight();
     return Response.json(said);
   }
 

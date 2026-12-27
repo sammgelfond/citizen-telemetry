@@ -24,6 +24,9 @@ function panel(change = () => {}) {
 }
 const lying = () => panel((data) => Object.assign(data.buttons[0], { label: "LIGHTS", key: { code: "KeyY", alt: true, rightAlt: true } }));
 
+/** Nothing to tell Discord: only the night's cleaning, at midnight. */
+const quiet = ({ state }) => state.alarm === null || state.alarm % 86_400_000 === 0;
+
 const HOME = "https://gallery.example";
 
 /** Never the real Discord: every request the server makes lands here. */
@@ -83,7 +86,7 @@ test("a clean panel is in the gallery at once, and nobody is bothered", async (t
   assert.equal(data.answer, "online");
   assert.ok((await titles()).includes(sent.panel.title));
   assert.equal((await ask(`/v1/drawings?ids=${data.id}`)).data.panels[data.id].title, sent.panel.title);
-  assert.equal(gallery.state.alarm, null);
+  assert.ok(quiet(gallery));
   assert.equal(calls.length, 1, "only the first message, with the stop switches");
   // Nothing that says who sent it, nor the key that takes it back.
   const kept = JSON.stringify(["panels", "counts", "settings"].map((table) => gallery.base.prepare(`SELECT * FROM ${table}`).all()));
@@ -158,19 +161,19 @@ test("Discord down: the owner is told later, once", async (t) => {
   const { ask, calls, gallery, errors } = setUp(t, { answer: () => (down ? new Response("{}", { status: 500 }) : null) });
   assert.equal((await ask("/v1/panels", lying())).data.answer, "waiting");
   await gallery.ring();
-  assert.ok(gallery.state.alarm > Date.now() + 60_000);
+  assert.ok(gallery.state.alarm > Date.now() && !(await gallery.state.storage.getAlarm() < Date.now() + 5000), "not at once");
   assert.equal(errors.callCount(), 2, "the stop switches, and the panel");
   down = false;
   await gallery.ring();
   await gallery.ring();
   assert.equal(calls.filter((one) => one.body.content.includes("waits for your answer")).length, 2, "one that failed, one told");
-  assert.equal(gallery.state.alarm, null);
+  assert.ok(quiet(gallery));
 });
 
 test("without its secret the gallery works, and what is in doubt waits", async (t) => {
   const { ask, gallery, calls } = setUp(t, { secrets: false });
   await ask("/v1/panels");
-  assert.equal(gallery.state.alarm, null);
+  assert.ok(quiet(gallery));
   assert.equal((await ask("/v1/panels", lying())).data.answer, "waiting");
   await gallery.ring();
   assert.equal(calls.length, 0);
@@ -186,7 +189,7 @@ test("reports: told at the first, hidden at the third, back with the owner's ans
   assert.ok((await titles()).includes(sent.panel.title), "one person counts once");
   await gallery.ring();
   await report("198.51.100.1");
-  assert.equal(gallery.state.alarm, null, "the same person again: no other message");
+  assert.ok(quiet(gallery), "the same person again: no other message");
   const path = link("is reported");
   assert.ok((await ask(path)).data.includes("KEEP"));
   await report("198.51.100.2", "honest");
@@ -463,6 +466,30 @@ test("how many times a panel was added: once a day for each person", async (t) =
   const { ask, gallery } = setUp(t);
   for (const ip of ["198.51.100.1", "198.51.100.1", "198.51.100.2"]) assert.equal((await ask("/v1/added", { id: "ours-mining" }, { ip })).status, 200);
   assert.equal((await gallery.object.answer("list")).data.panels.find((one) => one.id === "ours-mining").added, 2);
+});
+
+test("who came is forgotten every night, even when nobody comes back", async (t) => {
+  const { ask, gallery } = setUp(t);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-05T21:30:00Z") });
+  const all = (table) => gallery.base.prepare(`SELECT * FROM ${table}`).all();
+  await ask("/v1/panels");
+  await gallery.ring();
+  assert.equal(gallery.state.alarm, null, "nobody to forget yet");
+  await ask("/v1/panels", panel());
+  await ask("/v1/added", { id: "ours-mining" });
+  assert.equal(gallery.state.alarm, Date.parse("2027-01-06T00:00:00Z"));
+  // Discord first, then the night again.
+  await ask("/v1/panels", lying());
+  assert.equal(gallery.state.alarm, Date.now() + 1000);
+  await gallery.ring();
+  assert.equal(gallery.state.alarm, Date.parse("2027-01-06T00:00:00Z"));
+  assert.ok(all("counts").length > 0 && all("settings").some((one) => one.name === "salt 2027-01-05"));
+  t.mock.timers.setTime(Date.parse("2027-01-06T00:00:00Z"));
+  await gallery.ring();
+  assert.equal(all("counts").length, 0);
+  assert.ok(!all("settings").some((one) => one.name.startsWith("salt 2")));
+  assert.equal(gallery.state.alarm, null, "and it sleeps");
+  assert.equal(all("added").length, 1, "how many times a panel was added stays");
 });
 
 test("nobody fills the server", async (t) => {

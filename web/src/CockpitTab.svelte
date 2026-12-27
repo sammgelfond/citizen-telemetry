@@ -7,6 +7,7 @@
   import GameBindPicker from "./GameBindPicker.svelte";
   import KeyCheck from "./KeyCheck.svelte";
   import GalleryView from "./GalleryView.svelte";
+  import { inPlaceOf } from "./gallery";
   import GameActionPicker from "./GameActionPicker.svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
   import LookEditor from "./LookEditor.svelte";
@@ -778,6 +779,32 @@
     return done ? { id: panel.id } : { error: message };
   }
 
+  /** A new version in the place of the player's panel, which goes to a file first: nothing of theirs is lost. */
+  async function replaceFromGallery(id: string, shared: CockpitPanel): Promise<{ old: CockpitPanel; file: string } | { error: string }> {
+    const old = $state.snapshot((editing ? controls : saved).panels.find((panel) => panel.id === id)) as CockpitPanel | undefined;
+    if (!old) return { error: "Your panel is not in this cockpit any more." };
+    let file = "";
+    if (old.buttons.length > 0) {
+      const response = await fetch("/api/panels/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ panel: old }) });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || typeof body.file !== "string") return { error: `Yours could not be saved in a file first, so nothing changed. ${body.error ?? ""}`.trim() };
+      file = body.file;
+    }
+    const next = inPlaceOf(old, withFreshIds(shared, [...controls.panels.map((item) => item.id), ...allButtonIds(controls)]));
+    return (await putPanel(next)) ? { old, file } : { error: message };
+  }
+
+  /** In the place of the panel with the same identifier. */
+  async function putPanel(panel: CockpitPanel): Promise<boolean> {
+    const put = (panels: CockpitPanel[]) => panels.map((one) => (one.id === panel.id ? panel : one));
+    if (editing) {
+      if (selected?.panelId === panel.id) selected = null;
+      controls.panels = put(controls.panels);
+      return true;
+    }
+    return saveProfile(info.profile, { ...copy(saved), panels: put(copy(saved).panels) });
+  }
+
   async function removeFromGallery(id: string): Promise<boolean> {
     if (editing) {
       controls.panels = controls.panels.filter((panel) => panel.id !== id);
@@ -1379,6 +1406,8 @@
     here={cardData.here ?? NO_CARD_DATA.here}
     {format}
     onadd={addFromGallery}
+    onreplace={replaceFromGallery}
+    onput={putPanel}
     onremove={removeFromGallery}
     onsee={seeFromGallery}
     onclose={() => (gallery = false)}

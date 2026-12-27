@@ -2,7 +2,7 @@
  * The gallery itself (one Durable Object, SQLite): the panels, what waits for the owner, and today's counts.
  *
  * Nothing says who sent a panel: only a hash of the secret their app keeps, to take it back. An address is kept only as a
- * hash salted with a random number: for the day's counts, deleted the next day, and for a panel's reports, deleted with the
+ * hash salted with a random number: for the day's counts, deleted at midnight (UTC), and for a panel's reports, deleted with the
  * owner's answer. Of a panel that was not accepted, a hash of what it is stays, so that the very same never comes back.
  */
 import { AGAIN, LANGUAGES, REASONS, WHYS, address, question } from "./messages.mjs";
@@ -63,16 +63,32 @@ export class Store {
     return { open: this.setting("gallery") !== "off", sends: this.setting("sends") !== "off" };
   }
 
-  /** How many times today, this one included; the days before are deleted. */
-  count(what) {
+  /** Yesterday's counts and their salt: nothing is left of who came. */
+  clean() {
     this.sql("DELETE FROM counts WHERE day <> ?", day());
+    this.sql("DELETE FROM settings WHERE name LIKE 'salt %' AND name <> ?", `salt ${day()}`);
+  }
+
+  /** The alarm rings at `at`, or before: there is only one, for Discord and for the night's cleaning. */
+  async wake(at) {
+    const set = await this.state.storage.getAlarm();
+    if (set === null || set > at) await this.state.storage.setAlarm(at);
+  }
+
+  /** Midnight, when there is something to clean. */
+  async wakeAtNight() {
+    if (this.sql("SELECT 1 AS x FROM counts LIMIT 1").length) await this.wake(Date.parse(`${day()}T00:00:00Z`) + DAY_MS);
+  }
+
+  /** How many times today, this one included. */
+  count(what) {
+    this.clean();
     this.sql("INSERT INTO counts VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET times = times + 1", day(), what);
     return this.sql("SELECT times FROM counts WHERE day = ? AND what = ?", day(), what)[0].times;
   }
 
   async person(address, forever = false) {
     const name = forever ? "salt" : `salt ${day()}`;
-    if (!forever) this.sql("DELETE FROM settings WHERE name LIKE 'salt %' AND name <> ?", name);
     const salt = this.setting(name) ?? this.setting(name, random(16));
     return (await hash(`${salt} ${address}`)).slice(0, 24);
   }
@@ -237,15 +253,19 @@ export class Store {
   /** Told from the alarm: Discord being down never keeps a player waiting, and it is tried again. */
   async ask(id, reported, why) {
     this.sql("INSERT OR REPLACE INTO asked VALUES (?, ?, ?, 0)", id, reported ? 1 : 0, JSON.stringify(why));
-    await this.state.storage.setAlarm(Date.now() + 1000);
+    await this.wake(Date.now() + 1000);
   }
 
   /** The first time, the address of the stop switches goes to Discord too. */
   async greet() {
-    if (this.env.DISCORD_WEBHOOK && !this.setting("owner") && (await this.state.storage.getAlarm()) === null) await this.state.storage.setAlarm(Date.now() + 1000);
+    if (!this.env.DISCORD_WEBHOOK || this.setting("owner")) return;
+    // One that rings soon is a new try already.
+    const set = await this.state.storage.getAlarm();
+    if (set === null || set > Date.now() + RETRY_MS) await this.state.storage.setAlarm(Date.now() + 1000);
   }
 
   async alarm() {
+    this.clean();
     let left = false;
     const tries = this.sql("SELECT * FROM asked WHERE told = 0").map((row) => () => this.tell(row));
     if (!this.setting("owner")) tries.unshift(() => this.move());
@@ -258,7 +278,8 @@ export class Store {
         console.error(`The owner was not told: ${problem instanceof Error ? problem.message : problem}`);
       }
     }
-    if (left) await this.state.storage.setAlarm(Date.now() + RETRY_MS);
+    if (left) await this.wake(Date.now() + RETRY_MS);
+    await this.wakeAtNight();
   }
 
   async discord(message) {

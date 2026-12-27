@@ -5,7 +5,7 @@ import test from "node:test";
 import { cleanPanel } from "../../gallery/src/panel.mjs";
 import { ours } from "../../gallery/src/ours.mjs";
 import { look, risksOf } from "../../gallery/src/robot.mjs";
-import { ANSWERS, CHECKS, checkText, forGallery, KINDS, MARKS, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, newsText, parseAnswer, pressesOf, REASONS, REPORTS, RISK_TAGS, riskText, shownPanels, whenText } from "../src/gallery.ts";
+import { ANSWERS, changesOf, CHECKS, checkText, forGallery, inPlaceOf, KINDS, MARKS, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, newerPanels, newsText, parseAnswer, pressesOf, REASONS, REPORTS, RISK_TAGS, riskText, shownPanels, whenText } from "../src/gallery.ts";
 import { PANEL_VALUES } from "../src/hudSample.ts";
 import { PRESETS } from "../src/presets.ts";
 import { panelFromPreset } from "../src/cockpit.ts";
@@ -43,6 +43,39 @@ test("what a player hid is out of the way, and their favourites are together", (
   assert.deepEqual(ids("ALL", "", "hidden"), ["cargo"]);
   assert.deepEqual(ids("ALL", "cargo", null), [], "not even when it is looked for");
   assert.deepEqual(ids("MINING & SALVAGE", "", "favourite"), []);
+});
+
+test("a new version is told of what is in the cockpit, once", () => {
+  const panels = [line("a", { version: 2 }), line("b", { version: 1 }), line("c", { version: 0 }), line("d", { version: 3 }), line("e", { version: 1 })];
+  const newer = newerPanels({ panels, versions: { a: 1, b: 1 }, marks: { e: "hidden" } }, new Set(["a", "b", "c", "e"]));
+  assert.deepEqual([...newer], ["a"], "not b: they have it; not d: not in the cockpit; not e: hidden");
+  assert.deepEqual(shownPanels(panels, { kind: "ALL", find: "", sort: "NEWEST", only: "newer", newer }).map((one) => one.id), ["a"]);
+});
+
+test("what a new version presses that theirs does not", () => {
+  const mine = ours.find((one) => one.id === "ours-cargo-run").panel;
+  const next = structuredClone(mine);
+  assert.deepEqual(changesOf(mine, next), []);
+  const [first, second] = next.buttons.filter((one) => one.key && one.press !== "sequence");
+  const was = pressesOf(mine).find((one) => one.name === first.label).does;
+  first.key = { code: "F7", label: "F7", ctrl: false, shift: false, alt: false };
+  const gone = second.label;
+  second.label = "OTHER";
+  const changes = changesOf(mine, next);
+  const said = (name) => changes.find((one) => one.name === name);
+  assert.equal(changes.length, 3);
+  assert.equal(said(first.label).was, was);
+  assert.ok(said(first.label).now.includes("F7"));
+  assert.ok(said("OTHER").was === null && said(gone).now === null);
+});
+
+test("a new version takes the place of theirs, with their own SHOW WHEN", () => {
+  const next = { ...ours.find((one) => one.id === "ours-complete").panel, id: "other" };
+  const mine = { ...next, id: "panel-7", pageShow: ["nav", "foot", "ship"] };
+  assert.deepEqual([inPlaceOf(mine, next).id, inPlaceOf(mine, next).pageShow], ["panel-7", ["nav", "foot"]], "it has two pages");
+  assert.deepEqual(inPlaceOf({ ...mine, pageShow: ["nav", null, "ship"] }, next).pageShow, ["nav"]);
+  assert.deepEqual(inPlaceOf(mine, { ...next, pageShow: ["scm"] }).pageShow, ["scm"], "its own first");
+  assert.deepEqual(inPlaceOf({ ...mine, pageShow: undefined }, next).pageShow, []);
 });
 
 test("every panel of one maker", () => {

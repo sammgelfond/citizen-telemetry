@@ -3,14 +3,14 @@
   import { CARD_DATA, type CardData } from "./cards";
   import { gridOf, pageLayout, type CockpitPanel } from "./cockpit";
   import {
-    ANSWERS, CHECKS, checkText, countText, forGallery, KINDS, makerText, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, parseAnswer, pressesOf, REASONS, REPORTS,
+    ANSWERS, changesOf, CHECKS, checkText, countText, forGallery, KINDS, makerText, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, newerPanels, parseAnswer, pressesOf, REASONS, REPORTS,
     RISK_TAGS, RISK_TITLES, riskText, SENT_STATUS, shownPanels, newsText, UPDATED, type Answer, type GalleryList, type Kind, type Maker, type Mark, type Sent, type SharedPanel, type Sort
   } from "./gallery";
   import GalleryPicture from "./GalleryPicture.svelte";
   import { sampleCardData } from "./hudSample";
 
   /** COCKPIT → GALLERY (PC only): panels made by players, to add to one's own, and one's own to share. */
-  let { panels, editing, busy, here, format, onadd, onremove, onsee, onclose }: {
+  let { panels, editing, busy, here, format, onadd, onreplace, onput, onremove, onsee, onclose }: {
     /** The cockpit's own. */
     panels: CockpitPanel[];
     /** Opened from the editor: what is added there is kept by DONE. */
@@ -20,6 +20,9 @@
     format: (value: unknown) => string;
     /** The new panel's identifier in the cockpit, or why it was not added. */
     onadd: (panel: CockpitPanel) => Promise<{ id: string } | { error: string }>;
+    /** The new version in the place of theirs, which was saved in `file` first; `old` goes back with `onput`. */
+    onreplace: (id: string, panel: CockpitPanel) => Promise<{ old: CockpitPanel; file: string } | { error: string }>;
+    onput: (panel: CockpitPanel) => Promise<boolean>;
     onremove: (id: string) => Promise<boolean>;
     onsee: (id: string) => void;
     onclose: () => void;
@@ -40,16 +43,17 @@
   let find = $state("");
   let working = $state(false);
 
-  /** Only the favourites, or only what the player hid. */
-  let only = $state<Mark | null>(null);
+  /** Only the favourites, only what the player hid, or only what has a new version. */
+  let only = $state<Mark | "newer" | null>(null);
 
   /** Only this maker's panels. */
   let maker = $state.raw<Maker | null>(null);
 
   const marks = $derived(list?.marks ?? {});
-  const shown = $derived(list ? shownPanels(list.panels, { kind, find, sort, marks, only, maker }) : []);
   const marked = (mark: Mark) => list?.panels.filter((panel) => marks[panel.id] === mark).length ?? 0;
   const inCockpit = $derived(new Set(Object.entries(list?.added ?? {}).filter(([, id]) => panels.some((panel) => panel.id === id)).map(([id]) => id)));
+  const newer = $derived(list ? newerPanels(list, inCockpit) : new Set<string>());
+  const shown = $derived(list ? shownPanels(list.panels, { kind, find, sort, marks, only, newer, maker }) : []);
 
   const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
   async function ask(path: string, body?: unknown): Promise<Record<string, unknown>> {
@@ -90,7 +94,7 @@
         list = { ...list, marks: mark ? { ...others, [panel.id]: mark } : others };
       }
       justHidden = mark === "hidden" ? { panel, before } : null;
-      if (only && marked(only) === 0) only = null;
+      if (only === "newer" ? newer.size === 0 : only && marked(only) === 0) only = null;
     } catch (error) {
       failed = said(error);
     } finally {
@@ -155,13 +159,25 @@
 
   let one = $state.raw<SharedPanel | null>(null);
   let page = $state(0);
-  let toast = $state<{ kind: "added"; id: string } | { kind: "reported" } | null>(null);
+  let toast = $state.raw<
+    | { kind: "added"; id: string; before: Had | null }
+    | { kind: "replaced"; old: CockpitPanel; file: string; before: Had }
+    | { kind: "kept" } | { kind: "reported" } | null
+  >(null);
+  /** The player's own before a new version came: its identifier in the cockpit, and which version it was. */
+  type Had = { panel: string; version: number };
+  /** The player's beside the gallery's; `side`: the one in the picture. */
+  let comparing = $state(false);
+  let side = $state<"new" | "mine">("new");
   let failed = $state("");
   let reporting = $state(false);
   let why = $state(REPORTS[0].id);
 
   const drawing = $derived(one ? drawings[one.id] : undefined);
-  const pages = $derived(drawing ? pageLayout(drawing.buttons, gridOf(drawing)).length : 0);
+  const mine = $derived(one && list ? (panels.find((panel) => panel.id === list!.added[one!.id]) ?? null) : null);
+  const changes = $derived(comparing && mine && drawing ? changesOf(mine, drawing) : []);
+  const pictured = $derived(comparing && side === "mine" ? mine : drawing);
+  const pages = $derived(pictured ? pageLayout(pictured.buttons, gridOf(pictured)).length : 0);
   const presses = $derived(drawing ? pressesOf(drawing) : []);
   const dangers = $derived(presses.filter((press) => press.risk));
   const added = $derived(one !== null && inCockpit.has(one.id));
@@ -185,7 +201,52 @@
     one = panel;
     page = 0;
     want(panel.id);
+    comparing = newer.has(panel.id);
+    side = "new";
     go("panel");
+  }
+
+  /** Which one is in the cockpit now, here and in the app's file. */
+  async function has(id: string, had: Had) {
+    if (list) list = { ...list, added: { ...list.added, [id]: had.panel }, versions: { ...list.versions, [id]: had.version } };
+    // The panel is there whatever the app says.
+    await ask("/added", { id, ...had }).catch(() => {});
+  }
+  const had = (id: string): Had | null => (inCockpit.has(id) && list ? { panel: list.added[id], version: list.versions[id] ?? 0 } : null);
+
+  async function replace() {
+    if (!one || !drawing || !mine || working) return;
+    working = true;
+    failed = "";
+    try {
+      const before = had(one.id)!;
+      const done = await onreplace(mine.id, drawing);
+      if ("error" in done) throw new Error(done.error);
+      await has(one.id, { panel: before.panel, version: one.version });
+      toast = { kind: "replaced", ...done, before };
+      comparing = false;
+    } catch (error) {
+      failed = said(error);
+    } finally {
+      working = false;
+    }
+  }
+
+  async function keepMine() {
+    if (!one || working) return;
+    working = true;
+    failed = "";
+    const { id, version } = one;
+    try {
+      await ask("/keep", { id, version });
+      if (list) list = { ...list, versions: { ...list.versions, [id]: version } };
+      toast = { kind: "kept" };
+      comparing = false;
+    } catch (error) {
+      failed = said(error);
+    } finally {
+      working = false;
+    }
   }
 
   async function add() {
@@ -195,10 +256,10 @@
     try {
       const done = await onadd(drawing);
       if ("error" in done) throw new Error(done.error);
-      toast = { kind: "added", id: done.id };
-      if (list) list = { ...list, added: { ...list.added, [one.id]: done.id } };
-      // The gallery's own count: the panel is there whatever it says.
-      await ask("/added", { id: one.id, panel: done.id }).catch(() => {});
+      const before = had(one.id);
+      toast = { kind: "added", id: done.id, before };
+      comparing = false;
+      await has(one.id, { panel: done.id, version: one.version });
     } catch (error) {
       failed = said(error);
     } finally {
@@ -206,9 +267,16 @@
     }
   }
 
-  async function undo(id: string) {
+  async function undo() {
+    if (!one || !toast || working) return;
     working = true;
-    if (await onremove(id)) toast = null;
+    const done = toast.kind === "added" ? await onremove(toast.id) : toast.kind === "replaced" && (await onput(toast.old));
+    if (done && "before" in toast && toast.before) await has(one.id, toast.before);
+    if (done) {
+      toast = null;
+      comparing = newer.has(one.id);
+      side = "new";
+    }
     working = false;
   }
 
@@ -337,6 +405,9 @@
         <div class="pick" role="group" aria-label="Kind">
           {#each ["ALL", ...KINDS] as const as name (name)}<button class:on={kind === name} aria-pressed={kind === name} onclick={() => (kind = name)}>{name}</button>{/each}
         </div>
+        {#if newer.size > 0}
+          <button class="button" class:accent-button={only !== "newer"} aria-pressed={only === "newer"} title="Panels of your cockpit their maker changed" onclick={() => (only = only === "newer" ? null : "newer")}>NEW VERSION · {newer.size}</button>
+        {/if}
         {#if marked("favourite") || marked("hidden")}
           <div class="pick" role="group" aria-label="My choices">
             {#each [["favourite", "★ FAVOURITES"], ["hidden", "HIDDEN"]] as const as [mark, name] (mark)}
@@ -373,7 +444,7 @@
                 <span class="line"><b>{panel.title}</b></span>
                 <span class="about">{panel.about}</span>
                 <span class="tags">
-                  {#if inCockpit.has(panel.id)}<span class="tag good">✓ IN YOUR COCKPIT</span>{/if}
+                  {#if newer.has(panel.id)}<span class="tag new">NEW VERSION</span>{:else if inCockpit.has(panel.id)}<span class="tag good">✓ IN YOUR COCKPIT</span>{/if}
                   <span class="tag gold">{panel.kind}</span>
                   {#if drawn}{@const count = pageLayout(drawn.buttons, gridOf(drawn)).length}<span class="tag">{countText(drawn.buttons.length, "WIDGET")} · {countText(count, "PAGE")}</span>{/if}
                   {#each panel.risks as risk (risk)}<span class="tag red">{RISK_TAGS[risk]}</span>{/each}
@@ -394,16 +465,30 @@
       <div class="toast" role="status">
         <span>{one.title} is in your cockpit. {editing ? "Press DONE in the editor to keep it." : "Your other panels did not change."}</span><span class="grow"></span>
         <button class="button accent-button" onclick={() => onsee(id)}>SEE IT</button>
-        <button class="button" disabled={working || busy} onclick={() => undo(id)}>UNDO</button>
+        <button class="button" disabled={working || busy} onclick={undo}>UNDO</button>
       </div>
+    {:else if toast?.kind === "replaced"}
+      <div class="toast" role="status">
+        <span>{one.title} is the new version now. {toast.file ? `Yours is saved in ${toast.file}: + PANEL → IMPORT FROM FILE brings it back.` : ""} {editing ? "Press DONE in the editor to keep the new one." : ""}</span><span class="grow"></span>
+        <button class="button" disabled={working || busy} onclick={undo}>UNDO</button>
+      </div>
+    {:else if toast?.kind === "kept"}
+      <div class="toast" role="status"><span>Yours stays as it is. The gallery tells you when there is another version.</span></div>
     {:else if toast}
       <div class="toast" role="status"><span>Thank you. This panel is hidden for you, and we will look at it. HIDDEN, above the list, shows it again.</span></div>
     {/if}
     {#if failed}<p class="problem" role="alert">{failed}</p>{/if}
     <div class="detail">
       <div class="box">
-        {@render pagePicker(pages)}
-        {#if drawing}<div class="big"><GalleryPicture panel={drawing} {page} {format} /></div>
+        <div class="row">
+          {#if comparing && mine}
+            <div class="pick" role="group" aria-label="Compare">
+              {#each [["new", "THE GALLERY'S"], ["mine", "YOURS"]] as const as [name, text] (name)}<button class:on={side === name} aria-pressed={side === name} onclick={() => { side = name; page = 0; }}>{text}</button>{/each}
+            </div>
+          {/if}
+          {@render pagePicker(pages)}
+        </div>
+        {#if pictured}<div class="big"><GalleryPicture panel={pictured} {page} {format} /></div>
         {:else}<div class="blank">{missing.has(one.id) ? "This panel cannot be read." : "Reading the panel…"}</div>{/if}
         <p class="note">Drawn by your own app, with made-up values: no picture is downloaded.</p>
       </div>
@@ -416,7 +501,23 @@
               <div class="warn"><b>⚠ {RISK_TITLES[risk]}</b>{#each dangers.filter((press) => press.risk === risk) as press, index (index)}<span>{riskText(press)}</span>{/each}</div>
             {/if}
           {/each}
-          <button class="button accent-button go" disabled={added || !drawing || working || busy} onclick={add}>{added ? "✓ IN YOUR COCKPIT" : "ADD TO MY COCKPIT"}</button>
+          {#if comparing && mine}
+            <div class="changes">
+              <b>{newer.has(one.id) ? "Its maker made a new version" : "The gallery's and yours"}</b>
+              {#if drawing}
+                {#if changes.length}<ul class="keys">{#each changes as change (change.name)}
+                  <li><span>{change.name}</span><kbd>{change.was === null ? `NEW: ${change.now}` : change.now === null ? "NOT IN IT" : `${change.was} → ${change.now}`}</kbd></li>
+                {/each}</ul>{:else}<span class="note">Its buttons press the same keys as yours. The rest is in the pictures.</span>{/if}
+              {/if}
+            </div>
+            <button class="button accent-button go" disabled={!drawing || working || busy} onclick={replace}>REPLACE MINE</button>
+            <button class="button" disabled={!drawing || working || busy} onclick={add}>ADD IT NEXT TO MINE</button>
+            {#if newer.has(one.id)}<button class="button" disabled={working} onclick={keepMine}>KEEP MINE</button>{/if}
+            <p class="note">REPLACE MINE saves yours in a file first, with the changes you made to it.</p>
+          {:else}
+            <button class="button accent-button go" disabled={added || !drawing || working || busy} onclick={add}>{added ? "✓ IN YOUR COCKPIT" : "ADD TO MY COCKPIT"}</button>
+            {#if added && !toast}<button class="button" disabled={!drawing} onclick={() => { comparing = true; side = "new"; }}>COMPARE WITH MINE</button>{/if}
+          {/if}
           <div class="row">
             {@render markButtons(one)}<span class="grow"></span>
             <button class="button" disabled={toast?.kind === "reported"} onclick={() => (reporting = true)}>REPORT…</button>
@@ -748,6 +849,25 @@
 
   .tag.gold {
     color: var(--accent);
+  }
+
+  .tag.new {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--accent-bright);
+  }
+
+  .changes {
+    display: grid;
+    gap: 6px;
+    padding: 10px 12px;
+    border: 1px solid var(--accent);
+    border-left-width: 4px;
+    border-radius: calc(5px * var(--round));
+  }
+
+  .changes .keys {
+    max-height: 200px;
   }
 
   .tag.good {

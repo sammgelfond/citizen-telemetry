@@ -10,7 +10,8 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   without an account: its buttons and what you write about it, never your name, your settings or your pictures. A robot checks each one, and
   **REPORT** tells us about a bad one. **★** keeps the ones you like together, and **HIDE** takes away those you do not.
   A maker's name shows all their panels. **UPDATE** changes one you sent and keeps how many times it was added, and when one is not accepted,
-  you see why.
+  you see why. When the maker of a panel you added changes it, **NEW VERSION** shows theirs and yours: replace yours (saved in a file first), add
+  it next to yours, or keep yours.
 - **LANDING CALLS: your height read aloud as you come down to land**, from 100 m to 5 m, with "Check gear", "Too fast" and
   "Pull up" when they are needed, then "Touchdown". Pick the voice, the style, the volume and the heights in **ALERTS & SOUNDS**.
   Off until you turn it on, and quiet when you only fly past, mine or salvage.
@@ -18,7 +19,8 @@ limits, are on the [releases page](https://github.com/sammgelfond/citizen-teleme
   damaged, and tells you.
 - **BACKUP: everything you set up, in one file.** Cockpit, dashboards, HUDs, alerts, voice lines, pictures, LOGBOOK and choices, in
   **⚙ SETTINGS → HELP**. Restore it after a mistake or on a new PC: you see what is in it first, and the settings it replaces are
-  kept. The passphrase, your phones, the Stream Deck's key and your party are never in it.
+  kept. The passphrase, your phones, the Stream Deck's key and your party are never in it. The panels you shared in the gallery stay
+  yours on a new PC, so do not give the file to anyone.
 - **TRADE plans the way back too: ROUTES → ROUND TRIP.** For each place, what to buy here and sell there, what to bring back, and
   the total for both. It says when a way is better flown empty. The best one is on the TRADE card too, on the PC and the phone.
 - **HUDs take less memory:** with four of them, the app uses about 275 MB instead of 405. And if the app's pages ever crash,
