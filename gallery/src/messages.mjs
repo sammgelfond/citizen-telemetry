@@ -14,6 +14,10 @@ export const REASONS = {
   personal: { en: "It shows someone's name or address", fr: "Il montre le nom ou l'adresse de quelqu'un" },
   other: { en: "It does not fit the gallery", fr: "Il n'a pas sa place dans la galerie" }
 };
+/** In the owner's history, before the robot's own words (English, as the player reads them). */
+export const REFUSED = {
+  panel: "il n'est pas correct", keys: "une touche ne va pas", full: "il est vide ou presque", words: "un mot est insultant", honest: "il ne dit pas ce qu'il fait", new: "il existe déjà"
+};
 /** In the question to the owner, when a panel they refused comes back changed. */
 export const AGAIN = { en: "You did not accept it before: this is its new version", fr: "Tu ne l'avais pas accepté : voici sa nouvelle version" };
 export const LANGUAGES = ["en", "fr"];

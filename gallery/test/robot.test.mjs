@@ -10,7 +10,6 @@ import { make, makeInsert } from "../make-ours.mjs";
 import { insert as everyones } from "../src/insert.mjs";
 import { ours } from "../src/ours.mjs";
 import { CARDS, CONTROLS, DECORS, DISPLAYS, HUD, MAX_BUTTONS, MAX_PAGES, SHOW, THEMES, TYPES, cleanHud, cleanPanel, cleanWidget, keyName } from "../src/panel.mjs";
-import { draw } from "../src/picture.mjs";
 import { MANY, insult, look, print, risksOf } from "../src/robot.mjs";
 
 const RULES = readFileSync(new URL("../../src-tauri/src/controls.rs", import.meta.url), "utf8");
@@ -152,13 +151,6 @@ test("someone who sends many waits", () => {
   assert.equal(look(sent(), [], 3).answer, "waiting");
 });
 
-test("the drawing holds the player's words as words", () => {
-  const { panel } = look(sent((panel) => (panel.buttons[0].label = `<script>"&'`)));
-  const svg = draw(panel);
-  assert.ok(!svg.includes("<script") && svg.includes("&#60;script"));
-  assert.ok(draw(ours[0].panel).includes("#7a1f1f"), "what ejects is red");
-});
-
 // --- HUDs and widgets ---------------------------------------------------------------------------------------------------
 
 const ready = (id) => fromTemplate(TEMPLATES.find((one) => one.id === id).widget, []);
@@ -253,11 +245,4 @@ test("each sort is only like its own, and its doubts have its name", () => {
   assert.notEqual(print(one).join(), print({ ...one, size: undefined }).join());
   assert.match(look(widget("card-fuel"), [], MANY).doubts[0].en, /3 widgets today/);
   assert.match(look(hud(), [], MANY).doubts[0].fr, /3 HUDs aujourd'hui/);
-});
-
-test("a HUD and a widget are drawn in their own shape", () => {
-  const sides = (data) => /viewBox="0 0 (\d+) (\d+)"/.exec(draw(look(data).panel)).slice(1).map(Number);
-  const [width, height] = sides(hud((panel) => Object.assign(panel.hud, { width: 1000, height: 250 })));
-  assert.equal(width / height, 4);
-  assert.ok(sides(widget("eject"))[0] < 880);
 });

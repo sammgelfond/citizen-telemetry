@@ -3,11 +3,12 @@
  *
  * Nothing says who sent a panel: only a hash of the secret their app keeps, to take it back. An address is kept only as a
  * hash salted with a random number: for the day's counts, deleted at midnight (UTC), and for a panel's reports, deleted with the
- * owner's answer. Of a panel that was not accepted, a hash of what it is stays, so that the very same never comes back.
+ * owner's answer (at midnight, since they can undo it). Of a panel that was not accepted, a hash of what it is stays, so that the
+ * very same never comes back. The owner's history keeps the titles of what was sent, for 30 days.
  */
-import { AGAIN, LANGUAGES, REASONS, WHYS, address, question } from "./messages.mjs";
-import { whatOf } from "./panel.mjs";
-import { risksOf, look, print } from "./robot.mjs";
+import { AGAIN, LANGUAGES, REASONS, REFUSED, WHYS, address, question } from "./messages.mjs";
+import { keyText, presses, whatOf } from "./panel.mjs";
+import { look, print, risk, risksOf } from "./robot.mjs";
 
 /** A day: panels for one address (and as many HUDs, and widgets), all of them for everyone, and everything else for one address. */
 export const DAILY_EACH = 6;
@@ -16,8 +17,12 @@ export const DAILY_OTHER = 300;
 /** Reports from this many different people hide a panel until the owner answers. */
 export const HIDING = 3;
 const MOST = 2000;
-/** On the owner's page, for each of its two lists. */
-const SHOWN = 500;
+/** On the owner's page: how many of the players', and of its history's lines. */
+const SHOWN = 1000;
+const LINES = 400;
+const HISTORY_DAYS = 30;
+/** What the owner's answer clears, and UNDO brings back. */
+const TIED = ["reasons", "asked", "reports", "befores"];
 const RETRY_MS = 10 * 60_000;
 const DAY_MS = 24 * 3600_000;
 
@@ -48,6 +53,9 @@ export class Store {
     // "hud" or "widget": a panel has no line here.
     this.sql("CREATE TABLE IF NOT EXISTS whats (id TEXT PRIMARY KEY, what TEXT)");
     this.sql("CREATE TABLE IF NOT EXISTS reasons (id TEXT PRIMARY KEY, why TEXT)");
+    // What the owner refused, once its maker changed it: they see both.
+    this.sql("CREATE TABLE IF NOT EXISTS befores (id TEXT PRIMARY KEY, panel TEXT)");
+    this.sql("CREATE TABLE IF NOT EXISTS log (at INTEGER, who TEXT, did TEXT, id TEXT, title TEXT, why TEXT)");
     this.sql("CREATE TABLE IF NOT EXISTS banned (print TEXT PRIMARY KEY)");
     this.sql("CREATE TABLE IF NOT EXISTS counts (day TEXT, what TEXT, times INTEGER, PRIMARY KEY (day, what))");
     this.sql("CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT)");
@@ -67,10 +75,11 @@ export class Store {
     return { open: this.setting("gallery") !== "off", sends: this.setting("sends") !== "off" };
   }
 
-  /** Yesterday's counts and their salt: nothing is left of who came. */
+  /** Yesterday's counts, their salt and the last answer: nothing is left of who came. And the history's old lines. */
   clean() {
     this.sql("DELETE FROM counts WHERE day <> ?", day());
-    this.sql("DELETE FROM settings WHERE name LIKE 'salt %' AND name <> ?", `salt ${day()}`);
+    for (const name of ["salt", "undo"]) this.sql("DELETE FROM settings WHERE name LIKE ? AND name <> ?", `${name} %`, `${name} ${day()}`);
+    this.sql("DELETE FROM log WHERE at < ?", Date.now() - HISTORY_DAYS * DAY_MS);
   }
 
   /** The alarm rings at `at`, or before: there is only one, for Discord and for the night's cleaning. */
@@ -81,7 +90,7 @@ export class Store {
 
   /** Midnight, when there is something to clean. */
   async wakeAtNight() {
-    if (this.sql("SELECT 1 AS x FROM counts LIMIT 1").length) await this.wake(Date.parse(`${day()}T00:00:00Z`) + DAY_MS);
+    if (this.sql("SELECT 1 AS x FROM counts UNION ALL SELECT 1 FROM log UNION ALL SELECT 1 FROM settings WHERE name LIKE 'undo %' LIMIT 1").length) await this.wake(Date.parse(`${day()}T00:00:00Z`) + DAY_MS);
   }
 
   /** How many times today, this one included. */
@@ -137,6 +146,13 @@ export class Store {
     return answer(200, { panels: found });
   }
 
+  /** What a new one is compared with: everything every player has or can have already, but `id` itself. */
+  others = (id = "") => [
+    ...this.insert.map((one) => ({ ...one, insert: true })),
+    ...this.ours.filter((one) => one.id !== id).map((one) => ({ title: one.panel.title, print: print(one.panel) })),
+    ...this.sql("SELECT title, print FROM panels WHERE status IN ('online', 'waiting') AND id <> ?", id).map((one) => ({ title: one.title, print: JSON.parse(one.print) }))
+  ];
+
   /** What the robot says, for a new panel or a new version of `row`; `stop`: the answer when it goes no further. */
   async look(data, address, row = null) {
     const { open, sends } = this.flags;
@@ -145,17 +161,17 @@ export class Store {
     // Each sort has its own count: a few widgets do not keep a panel out.
     const sent = this.count(`send${what === "panel" ? "" : ` ${what}`} ${await this.person(address)}`);
     if (sent > DAILY_EACH || this.count("send") > DAILY_ALL) return { stop: answer(429, { error: "limit" }) };
-    const others = [
-      ...this.insert.map((one) => ({ ...one, insert: true })),
-      ...this.ours.map((one) => ({ title: one.panel.title, print: print(one.panel) })),
-      ...this.sql("SELECT title, print FROM panels WHERE status IN ('online', 'waiting') AND id <> ?", row?.id ?? "").map((one) => ({ title: one.title, print: JSON.parse(one.print) }))
-    ];
+    const others = this.others(row?.id);
     // A change to what is in the gallery is not one panel more.
     const seen = look({ ...data, what }, others, row?.status === "online" ? 0 : sent - 1);
     // The words around a refused panel may change without the panel: the owner sees it again.
     if (seen.answer !== "refused" && JSON.stringify(seen.print) !== row?.print && (await this.banned(seen.print))) {
       seen.answer = "refused";
       seen.checks = seen.checks.map((one) => (one.id === "new" ? { id: "new", state: "bad", note: "The very same was taken out of the gallery" } : one));
+    }
+    if (seen.answer === "refused") {
+      const { id, note } = seen.checks.find((one) => one.state === "bad");
+      this.note("robot", "refused", { title: data.panel?.title }, [{ en: note, fr: `${REFUSED[id]} : ${note}` }]);
     }
     if (seen.answer === "refused") return { stop: answer(200, { answer: "refused", checks: seen.checks }) };
     return { seen, others };
@@ -182,7 +198,10 @@ export class Store {
     this.sql("UPDATE panels SET status = ?, title = ?, by = ?, kind = ?, about = ?, panel = ?, print = ?, risks = ? WHERE id = ?", status, seen.panel.title, seen.by, seen.kind,
       seen.about, JSON.stringify(seen.panel), JSON.stringify(seen.print), JSON.stringify(risksOf(seen.panel)), id);
     this.sql("INSERT INTO versions VALUES (?, 1) ON CONFLICT DO UPDATE SET number = number + 1", id);
-    if (status === "waiting") await this.ask(id, false, [...(refused ? [AGAIN] : []), ...seen.doubts, ...(asked?.reported ? reasonsOf(asked.why) : [])]);
+    if (refused) this.sql("INSERT OR IGNORE INTO befores VALUES (?, ?)", id, row.panel);
+    const why = [...(refused ? [AGAIN] : []), ...seen.doubts, ...(asked?.reported ? reasonsOf(asked.why) : [])];
+    this.note("robot", status === "waiting" ? "waiting" : "update", { id, title: seen.panel.title }, status === "waiting" ? why : []);
+    if (status === "waiting") await this.ask(id, false, why);
     else if (asked && !asked.reported) this.sql("DELETE FROM asked WHERE id = ?", id);
     return answer(200, { answer: status, checks: seen.checks, id });
   }
@@ -196,8 +215,9 @@ export class Store {
     if (others.length >= MOST) return answer(503, { error: "full" });
     const [id, key] = [random(8), random(24)];
     this.sql("INSERT INTO panels VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, seen.answer, seen.panel.title, seen.by, seen.kind, seen.about,
-      JSON.stringify(seen.panel), JSON.stringify(seen.print), JSON.stringify(risksOf(seen.panel)), Date.now(), await hash(key), random(16));
+      JSON.stringify(seen.panel), JSON.stringify(seen.print), JSON.stringify(risksOf(seen.panel)), Date.now(), await hash(key), null);
     if (seen.what !== "panel") this.sql("INSERT INTO whats VALUES (?, ?)", id, seen.what);
+    this.note("robot", seen.answer, { id, title: seen.panel.title }, seen.doubts);
     if (seen.answer === "waiting") await this.ask(id, false, seen.doubts);
     return answer(201, { answer: seen.answer, checks: seen.checks, id, key });
   }
@@ -238,6 +258,7 @@ export class Store {
     if (this.sql("SELECT 1 AS x FROM reports WHERE id = ? AND who = ?", id, who).length) return answer(200);
     this.sql("INSERT INTO reports VALUES (?, ?, ?)", id, who, why);
     const reports = this.sql("SELECT why FROM reports WHERE id = ?", id);
+    this.note("players", "reported", { id, title: this.known(id).panel.title }, [WHYS[why]]);
     if (reports.length >= HIDING) this.sql("UPDATE panels SET status = 'hidden' WHERE id = ? AND status = 'online'", id);
     const reasons = Object.entries(WHYS).map(([name, text]) => [text, reports.filter((one) => one.why === name).length]).filter(([, times]) => times)
       .map(([text, times]) => ({ en: `${text.en}, ${times} ${times === 1 ? "time" : "times"}`, fr: `${text.fr}, ${times} fois` }));
@@ -256,7 +277,8 @@ export class Store {
   /** Nothing is left of it. */
   drop(id) {
     this.forget(id);
-    for (const table of ["added", "versions", "reasons", "whats", "panels"]) this.sql(`DELETE FROM ${table} WHERE id = ?`, id);
+    if (this.undoing()?.id === id) this.sql("DELETE FROM settings WHERE name LIKE 'undo %'");
+    for (const table of ["added", "versions", "reasons", "whats", "befores", "log", "panels"]) this.sql(`DELETE FROM ${table} WHERE id = ?`, id);
   }
 
   // --- the owner ----------------------------------------------------------------------------------------------------
@@ -267,7 +289,7 @@ export class Store {
     await this.wake(Date.now() + 1000);
   }
 
-  /** The first time, the address of the stop switches goes to Discord too. */
+  /** The first time, the address of the owner's page goes to Discord too. */
   async greet() {
     if (!this.env.DISCORD_WEBHOOK || this.setting("owner")) return;
     // One that rings soon is a new try already.
@@ -306,55 +328,111 @@ export class Store {
   async tell({ id, reported, why }) {
     const one = this.known(id);
     if (!one) return this.forget(id);
-    await this.discord(question({ what: whatOf(one.panel), title: one.panel.title, why: reasonsOf(why), reported: reported === 1, url: this.url(`${id}-${one.secret}`) }, this.lang));
+    if (!this.setting("owner")) throw new Error("the owner has no page yet");
+    await this.discord(question({ what: whatOf(one.panel), title: one.panel.title, why: reasonsOf(why), reported: reported === 1, url: `${this.url(this.setting("owner"))}#${id}` }, this.lang));
     this.sql("UPDATE asked SET told = 1 WHERE id = ?", id);
   }
 
-  /** A new address for the stop switches: the old one works until Discord has the new one. */
+  /** A new address for the owner's page: the old one works until Discord has the new one. */
   async move() {
     const next = random(16);
     await this.discord(address(this.url(next), this.lang));
     this.setting("owner", next);
   }
 
-  /** A panel, ours or a player's, whatever its status, with the secret of its page. Null once it is deleted. */
+  /** One of them, ours or a player's, whatever its status. Null once it is deleted. */
   known(id) {
     const ours = this.ours.find((one) => one.id === id);
     const row = this.sql("SELECT * FROM panels WHERE id = ?", id)[0];
     if (row?.status === "deleted") return null;
-    if (ours) return { ...ours, status: row?.status ?? "online", secret: this.setting(`secret ${id}`) ?? this.setting(`secret ${id}`, random(16)) };
-    return row ? { ...row, panel: JSON.parse(row.panel) } : null;
+    if (ours) return { ...ours, status: row?.status ?? "online", ours: true };
+    return row ? { ...row, panel: JSON.parse(row.panel), ours: false } : null;
   }
 
-  question({ id, secret }) {
-    const one = this.known(id);
-    if (one?.secret !== secret) return answer(404);
-    const asked = this.sql("SELECT reported, why FROM asked WHERE id = ?", id)[0];
-    const { panel, by, about, kind, status } = one;
-    return answer(200, { title: panel.title, panel, by, about, kind, status, reason: status === "refused" ? this.reason(id) || null : null, ours: one.owner === undefined, why: asked ? reasonsOf(asked.why) : null, reported: asked?.reported === 1, lang: this.lang });
+  /** A line of the page's HISTORY, for 30 days. `who`: "robot", "players" or "you". Never who sent or reported it. */
+  note(who, did, { id = null, title = "" } = {}, why = []) {
+    this.sql("INSERT INTO log VALUES (?, ?, ?, ?, ?, ?)", Date.now(), who, did, id, typeof title === "string" ? title.slice(0, 40) : "", JSON.stringify(why));
   }
 
-  /** The owner's answer, which they can change later on the same page. */
-  decide({ id, secret, what }) {
-    if (this.known(id)?.secret !== secret) return answer(404);
-    const [, said, why] = /^(yes|no)(?::([a-z]+))?$/.exec(what) ?? [];
-    if (said) return this.settle(id, said === "yes", why);
-    if (what === "delete") return this.erase(id);
-    return this.speak(what) ? answer(200) : answer(400);
+  isOwner = (secret) => Boolean(secret) && secret === this.setting("owner");
+
+  /** Everything the owner's page shows but the pictures (`one`). */
+  desk({ secret }) {
+    if (!this.isOwner(secret)) return answer(404);
+    const all = (query) => Object.fromEntries(this.sql(query).map((one) => [one.id, one]));
+    const asked = all("SELECT * FROM asked");
+    const [times, reasons, befores, whats, versions] = [all("SELECT * FROM added"), all("SELECT * FROM reasons"), all("SELECT id FROM befores"), this.whats(), this.versions()];
+    const since = all("SELECT id, MAX(at) AS at FROM log WHERE id IN (SELECT id FROM asked) GROUP BY id");
+    const reports = all("SELECT id, COUNT(*) AS times FROM reports GROUP BY id");
+    const line = ({ id, title, by, kind, about, status, at, risks, ours = false, what = whats[id] ?? "panel" }) => ({
+      id, title, by, kind, about, status, ours, what, risks, at: (asked[id] && since[id]?.at) || at, added: times[id]?.times ?? 0, version: versions[id] ?? 0,
+      reason: status === "refused" ? reasons[id]?.why || null : null, before: id in befores,
+      why: asked[id] ? reasonsOf(asked[id].why) : null, reported: asked[id]?.reported === 1, reports: reports[id]?.times ?? 0
+    });
+    return answer(200, {
+      ...this.flags, lang: this.lang, undo: this.undoing()?.id ?? null,
+      items: [
+        ...this.sql(`SELECT id, status, title, by, kind, about, risks, at FROM panels WHERE title IS NOT NULL
+          ORDER BY id IN (SELECT id FROM asked) DESC, at DESC LIMIT ?`, SHOWN).map((one) => line({ ...one, risks: JSON.parse(one.risks) })),
+        ...this.ours.map((one) => this.known(one.id)).filter(Boolean).map((one) => line({ ...one, title: one.panel.title, what: whatOf(one.panel), risks: risksOf(one.panel) }))
+      ],
+      log: this.sql("SELECT at, who, did, id, title, why FROM log ORDER BY at DESC, rowid DESC LIMIT ?", LINES).map((one) => ({ ...one, why: JSON.parse(one.why) }))
+    });
   }
 
-  speak(what) {
+  /** One of them whole: its picture, what it presses, what the robot checked, and what the owner had refused before. */
+  one({ secret, id }) {
+    const one = this.isOwner(secret) ? this.known(id) : null;
+    if (!one) return answer(404);
+    const { panel, by, about, kind } = one;
+    const before = this.sql("SELECT panel FROM befores WHERE id = ?", id)[0];
+    return answer(200, {
+      panel, before: before ? JSON.parse(before.panel) : null,
+      keys: presses(panel).map((press) => {
+        const danger = risk(press);
+        return { name: press.name, key: press.key ? keyText(press.key) : null, action: press.action ?? null, risk: danger ? { en: danger.en, fr: danger.fr } : null };
+      }),
+      checks: look({ what: whatOf(panel), panel, by: by ?? "", about: about ?? "", kind }, this.others(id)).checks.map(({ id: check, state }) => ({ id: check, state }))
+    });
+  }
+
+  /** The owner's buttons. */
+  async turn({ secret, what, id, why }) {
+    if (!this.isOwner(secret)) return answer(404);
+    if (what === "move") {
+      try {
+        await this.move();
+        return answer(200, { moved: true });
+      } catch (problem) {
+        console.error(`The address was not changed: ${problem instanceof Error ? problem.message : problem}`);
+        return answer(502, { error: "discord" });
+      }
+    }
+    const [, name, state] = /^(sends|gallery)-(on|off)$/.exec(what) ?? [];
     const lang = LANGUAGES.find((one) => what === `lang:${one}`);
+    let failed = null;
     if (lang) this.setting("lang", lang);
-    return lang !== undefined;
+    else if (name) {
+      if ((this.setting(name) ?? "on") !== state) this.note("you", what);
+      this.setting(name, state);
+    } else if (what === "yes" || what === "no") failed = await this.settle(id, what === "yes", why);
+    else if (what === "delete") failed = await this.erase(id);
+    else if (what === "undo") failed = await this.undo(id);
+    else return answer(400, { error: "request" });
+    return failed ?? this.desk({ secret });
   }
 
-  /** In the gallery, or out of it: a panel taken out is kept, to be put back. `why`: one of REASONS, for its maker. */
+  /** In the gallery, or out of it: what is taken out is kept, to be put back. `why`: one of REASONS, for its maker. Null, or what is wrong. */
   async settle(id, yes, why = "") {
     const one = this.known(id);
-    if (!one) return answer(404);
-    if (why && (yes || !Object.hasOwn(REASONS, why))) return answer(400);
-    if (this.ours.some((other) => other.id === id)) {
+    if (!one) return answer(404, { error: "not-found" });
+    if (typeof why !== "string" || (why && (yes || one.ours || !Object.hasOwn(REASONS, why)))) return answer(400, { error: "request" });
+    const table = (name) => this.sql(`SELECT * FROM ${name} WHERE id = ?`, id);
+    this.setting(`undo ${day()}`, JSON.stringify({
+      id, version: this.versions()[id] ?? 0, status: one.status, at: one.at, banned: one.print ? await this.banned(JSON.parse(one.print)) : false,
+      tables: Object.fromEntries(TIED.map((name) => [name, table(name)]))
+    }));
+    if (one.ours) {
       if (yes) this.sql("DELETE FROM panels WHERE id = ?", id);
       else this.sql("INSERT OR REPLACE INTO panels (id, status) VALUES (?, 'gone')", id);
     } else {
@@ -363,56 +441,44 @@ export class Store {
       if (!yes) this.sql("INSERT INTO reasons VALUES (?, ?)", id, why);
       await this.ban(one, !yes);
     }
+    const did = yes ? (one.status === "waiting" ? "yes" : one.status === "online" || one.status === "hidden" ? "keep" : "back") : one.status === "waiting" ? "no" : "gone";
+    this.note("you", did, { id, title: one.panel.title }, why ? [REASONS[why]] : []);
+    this.sql("DELETE FROM befores WHERE id = ?", id);
     this.forget(id);
-    return answer(200);
+    return null;
   }
 
-  /** For good: of a player's panel, only what keeps the very same from coming back. Ours come with the server: a line says so. */
+  undoing = () => JSON.parse(this.setting(`undo ${day()}`) ?? "null");
+
+  /** The last answer taken back, the same day, unless its maker changed it since. */
+  async undo(id) {
+    const was = this.undoing();
+    const one = this.known(id);
+    if (!one || was?.id !== id || was.version !== (this.versions()[id] ?? 0)) return answer(404, { error: "not-found" });
+    if (one.ours) {
+      this.sql("DELETE FROM panels WHERE id = ?", id);
+      if (was.status !== "online") this.sql("INSERT INTO panels (id, status) VALUES (?, ?)", id, was.status);
+    } else {
+      this.sql("UPDATE panels SET status = ?, at = ? WHERE id = ?", was.status, was.at, id);
+      await this.ban(one, was.banned);
+    }
+    for (const [name, rows] of Object.entries(was.tables)) {
+      this.sql(`DELETE FROM ${name} WHERE id = ?`, id);
+      for (const row of rows) this.sql(`INSERT INTO ${name} (${Object.keys(row).join()}) VALUES (${Object.keys(row).map(() => "?").join()})`, ...Object.values(row));
+    }
+    this.sql("DELETE FROM log WHERE rowid = (SELECT MAX(rowid) FROM log WHERE id = ? AND who = 'you')", id);
+    this.sql("DELETE FROM settings WHERE name LIKE 'undo %'");
+    return null;
+  }
+
+  /** For good: of a player's, only what keeps the very same from coming back, and a line of the history. Ours come with the server: a line says so. */
   async erase(id) {
     const one = this.known(id);
-    if (!one) return answer(404);
+    if (!one) return answer(404, { error: "not-found" });
     await this.ban(one, true);
     this.drop(id);
-    if (this.ours.some((other) => other.id === id)) this.sql("INSERT INTO panels (id, status) VALUES (?, 'deleted')", id);
-    return answer(200, { deleted: this.lang, was: one.status });
-  }
-
-  stop({ secret }) {
-    if (!secret || secret !== this.setting("owner")) return answer(404);
-    const asked = this.sql("SELECT id, reported FROM asked").flatMap(({ id, reported }) => {
-      const one = this.known(id);
-      return one ? [{ id, secret: one.secret, title: one.panel.title, what: whatOf(one.panel), version: this.versions()[id] ?? 0, reported: reported === 1 }] : [];
-    });
-    const times = Object.fromEntries(this.sql("SELECT id, times FROM added").map((one) => [one.id, one.times]));
-    const versions = this.versions();
-    const whats = this.whats();
-    const line = ({ id, secret, title, by, panel, ours = false }) => ({ id, secret, title, by, ours, what: panel ? whatOf(panel) : (whats[id] ?? "panel"), added: times[id] ?? 0, version: versions[id] ?? 0, reason: this.reason(id) || null });
-    const ours = this.ours.map((one) => this.known(one.id)).filter(Boolean).map((one) => ({ ...one, ours: true }));
-    const list = (...states) => [
-      ...this.sql(`SELECT id, secret, title, by FROM panels WHERE status IN (${states.map(() => "?").join()}) AND title IS NOT NULL ORDER BY at DESC LIMIT ?`, ...states, SHOWN).map(line),
-      ...ours.filter((one) => states.includes(one.status)).map((one) => line({ ...one, title: one.panel.title }))
-    ];
-    return answer(200, { ...this.flags, asked, online: list("online"), off: list("refused", "gone"), lang: this.lang });
-  }
-
-  async turn({ secret, what }) {
-    if (!secret || secret !== this.setting("owner")) return answer(404);
-    if (what === "move") {
-      try {
-        await this.move();
-        return answer(200, { moved: this.lang });
-      } catch (problem) {
-        console.error(`The address was not changed: ${problem instanceof Error ? problem.message : problem}`);
-        return answer(502);
-      }
-    }
-    if (this.speak(what)) return answer(200);
-    const [, change, id, why] = /^(add|remove|delete):([a-z0-9-]{3,40})(?::([a-z]+))?$/.exec(what) ?? [];
-    if (change === "delete") return this.erase(id);
-    if (id) return this.settle(id, change === "add", why);
-    const [, name, state] = /^(sends|gallery)-(on|off)$/.exec(what) ?? [];
-    if (!name) return answer(400);
-    this.setting(name, state);
-    return answer(200);
+    if (one.ours) this.sql("INSERT INTO panels (id, status) VALUES (?, 'deleted')", id);
+    this.note("you", "delete", { title: one.panel.title });
+    return null;
   }
 }

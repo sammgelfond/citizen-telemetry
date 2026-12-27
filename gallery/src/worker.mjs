@@ -7,7 +7,7 @@
 import { insert } from "./insert.mjs";
 import { ours } from "./ours.mjs";
 import { WHATS } from "./panel.mjs";
-import { deletedPage, headers, movedPage, nothingPage, panelPage, stopPage } from "./page.mjs";
+import { headers, nothingPage, ownerPage } from "./page.mjs";
 import { Store } from "./store.mjs";
 import { sender } from "./sender.mjs";
 
@@ -33,35 +33,39 @@ async function readBody(request) {
   return new Blob(chunks).text();
 }
 
-/** The owner's pages: a GET only shows, a button's POST does. */
+/** The owner's page: a GET only shows, a button's POST does. */
 async function owner(request, pathname, ask) {
-  const show = (html, status = 200) => new Response(html, { status, headers: headers(new URL(request.url).origin) });
-  const [, stop, id, own, alone] = /^\/owner\/(?:([0-9a-f]{32})|([a-z0-9-]{3,40})-([0-9a-f]{32})(\/panel)?)$/.exec(pathname) ?? [];
-  if (!stop && !id) return show(nothingPage(), 404);
-  // A panel alone, for the pictures of the list, whose address says which version of it.
-  if (alone) {
-    const { status, data } = request.method === "GET" ? await ask("question", { id, secret: own }) : { status: 405 };
-    return status === 200 ? Response.json(data.panel, { headers: { "Cache-Control": "private, max-age=86400" } }) : reply(status, { error: "not-found" });
+  const { origin } = new URL(request.url);
+  const show = (html, status = 200) => new Response(html, { status, headers: headers(origin) });
+  const [, secret, part, id] = /^\/owner\/([0-9a-f]{32})(?:\/(all|one\/([a-z0-9-]{3,40})))?$/.exec(pathname) ?? [];
+  if (!secret) return show(nothingPage(), 404);
+  if (part) {
+    if (request.method !== "GET") return reply(405, { error: "method" });
+    const { status, data } = await (id ? ask("one", { secret, id }) : ask("desk", { secret }));
+    // The page asks for one of them with its version in the address.
+    return id && status === 200 ? Response.json(data, { headers: { "Cache-Control": "private, max-age=86400" } }) : reply(status, status === 200 ? data : { error: "not-found" });
   }
-  const page = async (moved) => {
-    const { status, data } = await (stop ? ask("stop", { secret: stop }) : ask("question", { id, secret: own }));
-    if (status !== 200) return show(nothingPage(), 404);
-    return show(stop ? stopPage(data, moved) : panelPage(data));
-  };
-  if (request.method === "GET") return page();
-  if (request.method !== "POST") return show(nothingPage(), 405);
+  if (request.method === "GET") {
+    const { status, data } = await ask("desk", { secret });
+    return status === 200 ? show(ownerPage(data)) : show(nothingPage(), 404);
+  }
+  if (request.method !== "POST") return reply(405, { error: "method" });
   // Only the page's own buttons.
-  if (request.headers.get("Origin") !== new URL(request.url).origin) return show(nothingPage(), 403);
-  const what = new URLSearchParams((await readBody(request)) ?? "").get("do") ?? "";
-  const { status, data } = await (stop ? ask("turn", { secret: stop, what }) : ask("decide", { id, secret: own, what }));
+  if (request.headers.get("Origin") !== origin) return reply(403, { error: "origin" });
+  const body = (await readBody(request)) ?? "";
+  const plain = !request.headers.get("Content-Type")?.startsWith("application/json");
+  let button = null;
+  try {
+    button = plain ? { do: new URLSearchParams(body).get("do") } : JSON.parse(body);
+  } catch {
+    // Not JSON.
+  }
+  if (typeof button?.do !== "string" || (button.id !== undefined && !ID.test(button.id))) return reply(400, { error: "request" });
+  const { status, data } = await ask("turn", { secret, what: button.do, id: button.id ?? "", why: button.why });
   listed = { at: 0, text: "" };
-  if (data.moved) return show(movedPage(data.moved));
-  if (status === 502) return page("failed");
-  if (status !== 200) return show(nothingPage(), status);
-  if (data.deleted && !stop) return show(deletedPage(data.deleted));
   // Shown again by a GET: reloading the page never answers twice.
-  const list = /^(add|remove|delete):/.test(what) ? (what.startsWith("add:") || (data.deleted && data.was !== "online") ? "#out" : "#panels") : "";
-  return new Response(null, { status: 303, headers: { Location: `${pathname}${list}`, "Cache-Control": "no-store" } });
+  if (plain && status === 200) return new Response(null, { status: 303, headers: { Location: pathname, "Cache-Control": "no-store" } });
+  return reply(status, status === 404 && !data.error ? { error: "address" } : data);
 }
 
 const owned = (one) => ID.test(one?.id) && SECRET.test(one?.key);
@@ -162,9 +166,8 @@ export class Gallery {
       return store.list();
     }
     if (what === "drawings") return store.drawings(data);
-    if (what === "question") return store.question(data);
-    if (what === "decide") return store.decide(data);
-    if (what === "stop") return store.stop(data);
+    if (what === "desk") return store.desk(data);
+    if (what === "one") return store.one(data);
     if (what === "turn") return store.turn(data);
     if (what === "mine") return store.mine(data);
     if (what === "update") return store.update(data, from);

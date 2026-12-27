@@ -49,17 +49,20 @@ function setUp(t, { secrets = true, answer = null } = {}) {
     return { status: said.status, headers: said.headers, data: type?.includes("json") ? await said.json() : await said.text() };
   };
   const titles = async () => (await ask("/v1/panels")).data.panels.map((one) => one.title);
-  /** The page in the last message on Discord that says `word`. */
+  /** The address in the last message on Discord that says `word`. */
   const link = (word) => new RegExp(`<${HOME}(/owner/[^>]+)>`).exec(calls.findLast((one) => one.body.content.includes(word)).body.content)[1];
-  /** A button of one of the owner's pages. */
-  const click = (path, what, origin = HOME) => ask(path, `do=${what}`, { headers: { "Content-Type": "application/x-www-form-urlencoded", ...(origin ? { Origin: origin } : {}) } });
-  /** Discord has the address of the stop switches. */
+  /** A button of the owner's page. */
+  const click = (path, what, id, why, origin = HOME) => ask(path, { do: what, id, why }, { headers: origin ? { Origin: origin } : {} });
+  /** What the owner's page shows, and one of its items. */
+  const desk = async (path) => (await ask(`${path}/all`)).data;
+  const item = async (path, id) => (await desk(path)).items.find((one) => one.id === id);
+  /** Discord has the address of the owner's page. */
   const greeted = async () => {
     await ask("/v1/panels");
     await gallery.ring();
     return link("own page");
   };
-  return { env, gallery, ask, titles, link, click, greeted, calls, errors };
+  return { env, gallery, ask, titles, link, click, desk, item, greeted, calls, errors };
 }
 
 test("the main file exports only what Cloudflare accepts", () => {
@@ -94,8 +97,9 @@ test("a clean panel is in the gallery at once, and nobody is bothered", async (t
   assert.equal((await ask("/v1/panels", sent)).data.answer, "refused", "the same again");
 });
 
-test("a doubt: the owner is told on Discord, and answers on the panel's page", async (t) => {
-  const { ask, titles, link, click, calls, gallery } = setUp(t);
+test("a doubt: the owner is told on Discord, and answers on their page", async (t) => {
+  const { ask, titles, link, click, item, greeted, calls, gallery } = setUp(t);
+  const stop = await greeted();
   const sent = lying();
   sent.about = "Fly <b>it</b> & win";
   const { data } = await ask("/v1/panels", sent);
@@ -107,53 +111,50 @@ test("a doubt: the owner is told on Discord, and answers on the panel's page", a
   assert.equal(told.url, "https://discord.example/hook");
   assert.match(told.body.content, /ejects the pilot/);
   assert.deepEqual(told.body.allowed_mentions, { parse: [] });
+  assert.equal(link("waits for your answer"), `${stop}#${data.id}`, "the page opens on it");
 
-  const status = async () => (await ask("/v1/mine", { panels: [{ id: data.id, key: data.key }] })).data.panels[0].status;
-  const path = link("waits for your answer");
-  assert.ok(path.startsWith(`/owner/${data.id}-`));
-  const page = await ask(path);
+  const page = await ask(stop);
   assert.equal(page.status, 200);
-  for (const part of ["ACCEPT", "REFUSE", "ejects the pilot", "R ALT + Y", "<svg", "Marlow", "&#60;b&#62;it"]) assert.ok(page.data.includes(part), part);
-  assert.ok(!page.data.includes("<b>it") && !/https?:\/\/(?!www\.w3\.org)/.test(page.data), "nothing from elsewhere");
-  assert.deepEqual(page.data.match(/<script[^>]*>/g), ['<script type="module" src="/look/panel.js">', '<script type="application/json" id="panel">'], "no script but ours");
-  const held = JSON.parse(/id="panel">([^<]*)<\/script>/.exec(page.data)[1]);
-  assert.equal(held.buttons[0].label, "LIGHTS", "the whole panel, for its real look");
-  assert.match(page.headers.get("Content-Security-Policy"), /script-src 'self';/);
-  assert.match(page.headers.get("Content-Security-Policy"), /default-src 'none'/);
-  assert.equal(await status(), "waiting", "opening it, as Discord may, changes nothing");
+  assert.ok(!/https?:\/\//.test(page.data) && !page.data.includes(sent.panel.title), "nothing from elsewhere, nothing of a player's");
+  assert.deepEqual(page.data.match(/<script[^>]*>/g), ['<script type="module" src="/look/panel.js">'], "no script but ours");
+  assert.match(page.headers.get("Content-Security-Policy"), /default-src 'none'; script-src 'self';/);
 
-  const said = await click(path, "yes");
-  assert.deepEqual([said.status, said.headers.get("Location")], [303, path]);
-  assert.equal(await status(), "online");
+  const waits = await item(stop, data.id);
+  assert.deepEqual([waits.status, waits.what, waits.by, waits.about, waits.reported, waits.risks], ["waiting", "panel", "Marlow", sent.about, false, ["eject"]]);
+  assert.match(waits.why[0].en, /ejects the pilot/);
+  const one = (await ask(`${stop}/one/${data.id}?v=0`)).data;
+  assert.equal(one.panel.buttons[0].label, "LIGHTS", "the whole panel, for its real look");
+  assert.deepEqual([one.keys[0].name, one.keys[0].key, one.keys[0].risk.en, one.before], ["LIGHTS", "R ALT + Y", "ejects the pilot", null]);
+  assert.deepEqual(one.checks.map((check) => check.state), ["ok", "ok", "ok", "ok", "doubt", "ok"]);
+  assert.equal((await mine(ask, data)).status, "waiting", "looking changes nothing");
+
+  const said = await click(stop, "yes", data.id);
+  assert.deepEqual([said.status, said.data.items.find((other) => other.id === data.id).status], [200, "online"], "the page has the new state at once");
+  assert.equal((await mine(ask, data)).status, "online");
   assert.ok((await titles()).includes(sent.panel.title));
   assert.equal(gallery.base.prepare("SELECT * FROM asked").all().length, 0);
   // They can change their mind.
-  assert.ok((await ask(path)).data.includes("REMOVE"));
-  await click(path, "no");
-  assert.equal(await status(), "refused");
-  assert.ok((await ask(path)).data.includes("PUT BACK") && !(await titles()).includes(sent.panel.title));
+  await click(stop, "no", data.id);
+  assert.equal((await mine(ask, data)).status, "refused");
+  assert.ok(!(await titles()).includes(sent.panel.title));
 });
 
 test("only the owner's own page answers for them", async (t) => {
-  const { ask, link, click, gallery, greeted } = setUp(t);
+  const { ask, click, gallery, greeted } = setUp(t);
   const stop = await greeted();
   const { data } = await ask("/v1/panels", lying());
   await gallery.ring();
-  const path = link("waits for your answer");
-  const status = async () => (await ask("/v1/mine", { panels: [{ id: data.id, key: data.key }] })).data.panels[0].status;
-  const wrong = `/owner/${data.id}-${"0".repeat(32)}`;
-  assert.equal((await ask(wrong)).status, 404);
-  assert.equal((await click(wrong, "yes")).status, 404);
-  for (const origin of [null, "null", "https://evil.example"]) assert.equal((await click(path, "yes", origin)).status, 403, String(origin));
-  assert.equal((await click(path, "maybe")).status, 400);
-  assert.equal((await click(stop, "yes")).status, 400);
-  assert.equal(await status(), "waiting");
-  for (const other of ["/owner/", `/owner/${"0".repeat(32)}`, "/owner/undefined", "/owner/null", `/owner/ours-mining-${"0".repeat(32)}`]) assert.equal((await ask(other)).status, 404, other);
-  assert.equal((await click(`/owner/${"0".repeat(32)}`, "gallery-off")).status, 404);
-  // The list the players get says nothing of these addresses.
-  const secrets = [stop, path].map((one) => one.slice(-32));
-  const seen = JSON.stringify([(await ask("/v1/panels")).data, data]);
-  assert.ok(secrets.every((one) => !seen.includes(one)));
+  const wrong = `/owner/${"0".repeat(32)}`;
+  for (const path of [wrong, `${wrong}/all`, `${wrong}/one/${data.id}`, "/owner/", "/owner/undefined", "/owner/null", `${stop}/one/nobody`, `${stop}/else`]) assert.equal((await ask(path)).status, 404, path);
+  for (const what of ["yes", "delete", "undo", "gallery-off", "move"]) assert.equal((await click(wrong, what, data.id)).status, 404, what);
+  for (const origin of [null, "null", "https://evil.example"]) assert.equal((await click(stop, "yes", data.id, "", origin)).status, 403, String(origin));
+  for (const [what, id] of [["maybe", data.id], ["yes", "../x"], [5, data.id], ["lang:xx"]]) assert.equal((await click(stop, what, id)).status, 400, String(what));
+  assert.equal((await ask(stop, "{", { headers: { Origin: HOME } })).status, 400);
+  assert.equal((await ask(`${stop}/all`, {}, { headers: { Origin: HOME } })).status, 405);
+  assert.equal((await click(stop, "yes")).status, 404, "nobody");
+  assert.equal((await mine(ask, data)).status, "waiting");
+  // What the players get says nothing of this address.
+  assert.ok(!JSON.stringify([(await ask("/v1/panels")).data, data]).includes(stop.slice(-32)));
 });
 
 test("Discord down: the owner is told later, once", async (t) => {
@@ -166,7 +167,7 @@ test("Discord down: the owner is told later, once", async (t) => {
   down = false;
   await gallery.ring();
   await gallery.ring();
-  assert.equal(calls.filter((one) => one.body.content.includes("waits for your answer")).length, 2, "one that failed, one told");
+  assert.equal(calls.filter((one) => one.body.content.includes("waits for your answer")).length, 1, "only once the page has its address");
   assert.ok(quiet(gallery));
 });
 
@@ -181,7 +182,8 @@ test("without its secret the gallery works, and what is in doubt waits", async (
 });
 
 test("reports: told at the first, hidden at the third, back with the owner's answer", async (t) => {
-  const { ask, titles, link, click, calls, gallery } = setUp(t);
+  const { ask, titles, link, click, item, greeted, calls, gallery } = setUp(t);
+  const stop = await greeted();
   const sent = panel();
   const { data } = await ask("/v1/panels", sent);
   const report = (ip, why = "words") => ask("/v1/report", { id: data.id, why }, { ip });
@@ -190,50 +192,46 @@ test("reports: told at the first, hidden at the third, back with the owner's ans
   await gallery.ring();
   await report("198.51.100.1");
   assert.ok(quiet(gallery), "the same person again: no other message");
-  const path = link("is reported");
-  assert.ok((await ask(path)).data.includes("KEEP"));
+  assert.equal(link("is reported"), `${stop}#${data.id}`);
   await report("198.51.100.2", "honest");
-  assert.match((await ask(path)).data, /does not do what it says, 1 time</, "the page has them all");
+  const seen = await item(stop, data.id);
+  assert.deepEqual([seen.status, seen.reported, seen.reports], ["online", true, 2]);
+  assert.ok(seen.why.some((one) => /does not do what it says, 1 time$/.test(one.en)), "the page has them all");
   await report("198.51.100.3");
   assert.equal(HIDING, 3);
   await gallery.ring();
-  const list = (await gallery.object.answer("list")).data.panels.map((one) => one.title);
-  assert.ok(!list.includes(sent.panel.title));
+  assert.ok(!(await gallery.object.answer("list")).data.panels.some((one) => one.title === sent.panel.title));
+  assert.equal((await item(stop, data.id)).status, "hidden");
   const told = calls.filter((one) => one.body.content.includes("is reported"));
   assert.equal(told.length, 2);
   assert.match(told[1].body.content, /insulting or shocking, 2 times/);
-  assert.equal(link("is reported"), path, "one page for one panel");
-  await click(path, "yes");
+  await click(stop, "yes", data.id);
   assert.ok((await titles()).includes(sent.panel.title));
-  assert.equal(gallery.base.prepare("SELECT * FROM reports").all().length, 0, "nothing is kept of who reported");
+  assert.equal(gallery.base.prepare("SELECT * FROM reports").all().length, 0);
   assert.equal((await report("198.51.100.1", "toString")).status, 404);
   assert.equal((await ask("/v1/report", { id: "nobody", why: "words" })).status, 404);
 });
 
 test("one of our own panels can be reported, taken away and put back too", async (t) => {
-  const { ask, titles, link, click, gallery } = setUp(t);
-  await ask("/v1/report", { id: "ours-dogfight", why: "honest" });
-  await gallery.ring();
-  const path = link("is reported");
+  const { ask, titles, click, item, greeted } = setUp(t);
+  const stop = await greeted();
   for (const ip of ["198.51.100.1", "198.51.100.2", "198.51.100.3"]) await ask("/v1/report", { id: "ours-dogfight", why: "honest" }, { ip });
-  assert.ok((await titles()).includes("DOGFIGHT") && !(await ask(path)).data.includes("It is hidden"), "ours are never hidden by reports");
-  await click(path, "no");
+  assert.ok((await titles()).includes("DOGFIGHT") && (await item(stop, "ours-dogfight")).why.length === 1, "ours are never hidden by reports");
+  assert.equal((await click(stop, "no", "ours-dogfight", "honest")).status, 400, "ours have no maker to tell");
+  await click(stop, "no", "ours-dogfight");
   assert.equal((await ask("/v1/report", { id: "ours-dogfight", why: "honest" })).status, 404);
   assert.ok(!(await titles()).includes("DOGFIGHT"));
-  assert.ok((await ask(path)).data.includes("Taken out of the gallery"));
-  await click(path, "yes");
+  assert.equal((await item(stop, "ours-dogfight")).status, "gone");
+  await click(stop, "undo", "ours-dogfight");
+  assert.equal((await item(stop, "ours-dogfight")).reports, 3, "as it was");
+  await click(stop, "no", "ours-dogfight");
+  await click(stop, "yes", "ours-dogfight");
   assert.ok((await titles()).includes("DOGFIGHT"));
 });
 
 test("the stop switches: the sends, then everything", async (t) => {
-  const { ask, link, click, greeted, gallery } = setUp(t);
+  const { ask, click, desk, greeted } = setUp(t);
   const stop = await greeted();
-  assert.ok((await ask(stop)).data.includes("None."));
-  const doubt = lying();
-  await ask("/v1/panels", doubt);
-  await gallery.ring();
-  const page = (await ask(stop)).data;
-  assert.ok(page.includes(link("waits for your answer")) && page.includes(doubt.panel.title), "what waits is there too");
   await click(stop, "sends-off");
   assert.equal((await ask("/v1/panels", panel())).status, 503);
   let { data } = await ask("/v1/panels");
@@ -242,78 +240,124 @@ test("the stop switches: the sends, then everything", async (t) => {
   ({ data } = await ask("/v1/panels"));
   assert.ok(!data.open && data.panels.length === 0);
   assert.deepEqual((await ask("/v1/drawings?ids=ours-dogfight")).data.panels, {});
-  assert.ok((await ask(stop)).data.includes("Stopped</span>"));
-  await click(stop, "gallery-on");
+  const page = await desk(stop);
+  assert.deepEqual([page.open, page.sends, page.items.length], [false, false, ours.length], "the owner still sees everything");
+  assert.deepEqual(page.log.map((one) => one.did), ["gallery-off", "sends-off"]);
+  // The page's plain buttons, when its script does not start.
+  assert.ok((await ask(stop)).data.includes('value="gallery-on"'));
+  const said = await ask(stop, "do=gallery-on", { headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: HOME } });
+  assert.deepEqual([said.status, said.headers.get("Location")], [303, stop]);
   await click(stop, "sends-on");
   assert.equal((await ask("/v1/panels", panel())).status, 201);
 });
 
-test("the owner's list: any panel taken out and put back when they want", async (t) => {
-  const { ask, titles, click, greeted } = setUp(t);
+test("the owner's lists: any panel taken out and put back when they want", async (t) => {
+  const { ask, titles, click, desk, item, greeted } = setUp(t);
   const stop = await greeted();
-  const sent = panel((data) => (data.title = "<b>MINE"));
-  const { data } = await ask("/v1/panels", sent);
+  const { data } = await ask("/v1/panels", panel((one) => (one.title = "<b>MINE")));
   assert.equal(data.answer, "online", JSON.stringify(data));
   await ask("/v1/added", { id: data.id });
-  let page = (await ask(stop)).data;
-  assert.ok(page.includes(`In the gallery (${ours.length + 1})`) && page.includes("Removed or refused (0)") && page.includes("Marlow · added 1 time"));
-  assert.ok(page.includes("&#60;b&#62;MINE") && !page.includes("<b>MINE"));
-  const said = await click(stop, `remove:${data.id}`);
-  assert.deepEqual([said.status, said.headers.get("Location")], [303, `${stop}#panels`]);
-  await click(stop, "remove:ours-dogfight");
+  const count = async (status) => (await desk(stop)).items.filter((one) => one.status === status).length;
+  assert.equal(await count("online"), ours.length + 1);
+  const seen = await item(stop, data.id);
+  assert.deepEqual([seen.title, seen.by, seen.added, seen.ours, seen.why], ["<b>MINE", "Marlow", 1, false, null]);
+  await click(stop, "no", data.id);
+  await click(stop, "no", "ours-dogfight");
   assert.ok(!(await titles()).some((title) => ["<b>MINE", "DOGFIGHT"].includes(title)));
-  page = (await ask(stop)).data;
-  assert.ok(page.includes(`In the gallery (${ours.length - 1})`) && page.includes("Removed or refused (2)"));
-  assert.ok(page.includes(`value="add:${data.id}"`) && page.includes('value="add:ours-dogfight"'));
+  assert.deepEqual([await count("online"), await count("refused"), await count("gone")], [ours.length - 1, 1, 1]);
   // Its picture, there too when players do not see it any more.
-  const picture = new RegExp(`data-panel="(/owner/${data.id}-[^"]+)"`).exec(page)[1];
-  assert.equal((await ask(picture)).data.title, "<b>MINE");
-  assert.equal((await ask(picture.replace(/[0-9a-f]{32}/, "0".repeat(32)))).status, 404);
-  assert.equal((await click(picture, "yes")).status, 405);
-  await click(stop, `add:${data.id}`);
-  assert.equal((await click(stop, "add:ours-dogfight")).headers.get("Location"), `${stop}#out`);
+  assert.equal((await ask(`${stop}/one/${data.id}`)).data.panel.title, "<b>MINE");
+  await click(stop, "yes", data.id);
+  await click(stop, "yes", "ours-dogfight");
   assert.equal((await titles()).length, ours.length + 1);
-  assert.equal((await click(stop, "remove:nobody")).status, 404);
-  assert.equal((await click(`/owner/${"0".repeat(32)}`, "remove:ours-dogfight")).status, 404);
+  assert.equal((await click(stop, "no", "nobody")).status, 404);
   await ask("/v1/take-back", { id: data.id, key: data.key });
-  assert.ok(!(await ask(stop)).data.includes("MINE"), "a player's own TAKE BACK leaves nothing");
+  assert.ok(!JSON.stringify(await desk(stop)).includes("MINE"), "a player's own TAKE BACK leaves nothing, in the history either");
 });
 
 test("a panel deleted for good: a player's leaves nothing, one of ours never comes back", async (t) => {
-  const { ask, titles, click, greeted, gallery } = setUp(t);
+  const { ask, titles, click, desk, greeted, gallery } = setUp(t);
   const stop = await greeted();
   const sent = panel();
   const { data } = await ask("/v1/panels", sent);
   await ask("/v1/added", { id: data.id });
   await ask("/v1/report", { id: data.id, why: "words" });
-  let page = (await ask(stop)).data;
-  assert.ok(page.includes(`value="delete:${data.id}"`) && page.includes("DELETE FOR GOOD"));
-  assert.equal((await click(`/owner/${"0".repeat(32)}`, `delete:${data.id}`)).status, 404);
-  assert.equal((await click(stop, `delete:${data.id}`)).headers.get("Location"), `${stop}#panels`);
+  await click(stop, "yes", data.id);
+  await ask("/v1/report", { id: data.id, why: "words" }, { ip: "198.51.100.7" });
+  assert.equal((await click(stop, "delete", data.id)).status, 200);
   assert.ok(!(await titles()).includes(sent.panel.title));
-  for (const table of ["panels", "added", "reports", "asked", "versions", "reasons"]) assert.equal(gallery.base.prepare(`SELECT * FROM ${table}`).all().length, 0, table);
-  assert.equal((await ask("/v1/mine", { panels: [{ id: data.id, key: data.key }] })).data.panels[0].status, "gone", "its maker is told");
-  assert.equal((await click(stop, `delete:${data.id}`)).status, 404);
+  for (const table of ["panels", "added", "reports", "asked", "versions", "reasons", "befores"]) assert.equal(gallery.base.prepare(`SELECT * FROM ${table}`).all().length, 0, table);
+  assert.ok(!gallery.base.prepare("SELECT name FROM settings").all().some((one) => one.name.startsWith("undo")));
+  assert.deepEqual((await desk(stop)).log.map((one) => [one.did, one.id, one.title]), [["delete", null, sent.panel.title]], "one line of the history says so");
+  assert.equal((await mine(ask, data)).status, "gone", "its maker is told");
+  for (const what of ["delete", "undo", "yes"]) assert.equal((await click(stop, what, data.id)).status, 404, what);
 
-  await click(stop, "remove:ours-dogfight");
-  assert.equal((await click(stop, "delete:ours-dogfight")).headers.get("Location"), `${stop}#out`);
+  await click(stop, "no", "ours-dogfight");
+  await click(stop, "delete", "ours-dogfight");
   assert.ok(!(await titles()).includes("DOGFIGHT"));
-  page = (await ask(stop)).data;
-  assert.ok(!page.includes("DOGFIGHT") && page.includes("Removed or refused (0)"));
-  assert.equal((await click(stop, "add:ours-dogfight")).status, 404);
+  assert.ok(!(await desk(stop)).items.some((one) => one.id === "ours-dogfight"));
+  for (const what of ["yes", "undo"]) assert.equal((await click(stop, what, "ours-dogfight")).status, 404, what);
   assert.equal((await ask("/v1/added", { id: "ours-dogfight" })).status, 404);
 });
 
-test("a panel that waits can be deleted from its own page", async (t) => {
-  const { ask, link, click, gallery } = setUp(t);
-  await ask("/v1/panels", lying());
+test("the last answer can be undone, the same day", async (t) => {
+  const { ask, titles, click, desk, item, greeted, gallery } = setUp(t);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-05T10:00:00Z") });
+  const stop = await greeted();
+  const sent = lying();
+  const { data } = await ask("/v1/panels", sent);
   await gallery.ring();
-  const path = link("waits for your answer");
-  assert.ok((await ask(path)).data.includes("DELETE FOR GOOD"));
-  const said = await click(path, "delete");
-  assert.ok(said.status === 200 && said.data.includes("<h1>Deleted"));
-  assert.equal((await ask(path)).status, 404);
-  assert.equal(gallery.base.prepare("SELECT * FROM panels").all().length, 0);
+  const before = await desk(stop);
+  t.mock.timers.setTime(Date.parse("2027-01-05T11:00:00Z"));
+  for (const [what, why] of [["yes"], ["no", "honest"], ["no"]]) {
+    const said = (await click(stop, what, data.id, why)).data;
+    assert.equal(said.undo, data.id);
+    assert.deepEqual((await click(stop, "undo", data.id)).data, before, `${what} ${why}`);
+    assert.equal(gallery.base.prepare("SELECT * FROM banned").all().length, 0);
+  }
+  assert.ok(quiet(gallery), "Discord is not told again");
+  assert.equal((await click(stop, "undo", data.id)).status, 404, "once");
+  // What was refused, put back, and refused again as it was.
+  await click(stop, "no", data.id, "broken");
+  await click(stop, "yes", data.id);
+  assert.ok((await titles()).includes(sent.panel.title));
+  await click(stop, "undo", data.id);
+  const back = await item(stop, data.id);
+  assert.deepEqual([back.status, back.reason], ["refused", "broken"]);
+  assert.equal((await ask("/v1/panels", sent, { ip: "198.51.100.8" })).data.answer, "refused");
+  // Not once its maker changed it, nor the day after.
+  await click(stop, "yes", data.id);
+  await ask("/v1/update", { ...panel(), id: data.id, key: data.key });
+  assert.equal((await click(stop, "undo", data.id)).status, 404, "another version");
+  await click(stop, "no", data.id);
+  t.mock.timers.setTime(Date.parse("2027-01-06T00:00:00Z"));
+  await gallery.ring();
+  assert.equal((await click(stop, "undo", data.id)).status, 404, "the day after");
+});
+
+test("the history: who did what, for 30 days, never who sent it", async (t) => {
+  const { ask, click, desk, greeted, gallery } = setUp(t);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-01-05T10:00:00Z") });
+  const stop = await greeted();
+  const { data } = await ask("/v1/panels", panel());
+  await ask("/v1/panels", { ...panel((one) => (one.title = "FREE")), about: "see https://x.example" });
+  await ask("/v1/panels", { panel: { title: { a: 1 } } });
+  await ask("/v1/report", { id: data.id, why: "broken" });
+  await click(stop, "no", data.id, "broken");
+  await click(stop, "yes", data.id);
+  const { log } = await desk(stop);
+  assert.deepEqual(log.map((one) => [one.who, one.did]), [["you", "back"], ["you", "gone"], ["players", "reported"], ["robot", "refused"], ["robot", "refused"], ["robot", "online"]]);
+  assert.deepEqual([log[4].title, log[4].id, log[4].why[0].en], ["FREE", null, "There is a link in it"]);
+  assert.match(log[4].why[0].fr, /^il n'est pas correct : /);
+  assert.equal(log[3].title, "", "a title that is not text");
+  assert.equal(log[1].why[0].en, "It is empty, broken or hard to read");
+  assert.ok(!JSON.stringify(log).includes("203.0.113"));
+  t.mock.timers.setTime(Date.parse("2027-02-04T09:00:00Z"));
+  await gallery.ring();
+  assert.equal((await desk(stop)).log.length, 6);
+  t.mock.timers.setTime(Date.parse("2027-02-05T00:00:00Z"));
+  await gallery.ring();
+  assert.equal((await desk(stop)).log.length, 0);
 });
 
 /** What the app that sent a panel is told of it. */
@@ -324,7 +368,7 @@ test("the very same panel never comes back once it is deleted or refused", async
   const stop = await greeted();
   const again = async (sent, ip) => (await ask("/v1/panels", sent, { ip })).data;
   const first = panel();
-  await click(stop, `delete:${(await again(first, "198.51.100.1")).id}`);
+  await click(stop, "delete", (await again(first, "198.51.100.1")).id);
   const said = await again({ ...first, about: "Other words" }, "198.51.100.2");
   assert.deepEqual([said.answer, said.id], ["refused", undefined]);
   assert.match(said.checks.find((one) => one.id === "new").note, /taken out/);
@@ -332,43 +376,35 @@ test("the very same panel never comes back once it is deleted or refused", async
 
   const second = panel();
   const { id, key } = await again(second, "198.51.100.3");
-  await click(stop, `remove:${id}`);
+  await click(stop, "no", id);
   assert.equal((await again(second, "198.51.100.3")).answer, "refused");
-  await click(stop, `add:${id}`);
+  await click(stop, "yes", id);
   assert.equal(gallery.base.prepare("SELECT * FROM banned").all().length, 1, "put back: not refused any more");
   await ask("/v1/take-back", { id, key });
   assert.equal((await again(second, "198.51.100.3")).answer, "online", "their own TAKE BACK forbids nothing");
 
   const third = panel();
   const refused = await again(third, "198.51.100.4");
-  await click(stop, `remove:${refused.id}`);
+  await click(stop, "no", refused.id);
   await ask("/v1/take-back", refused);
   assert.equal((await again(third, "198.51.100.4")).answer, "refused", "nor by taking a refused one back");
 });
 
 test("its maker is told why a panel is not accepted", async (t) => {
-  const { ask, link, click, greeted, gallery } = setUp(t);
+  const { ask, click, item, greeted } = setUp(t);
   const stop = await greeted();
   const { data } = await ask("/v1/panels", lying());
-  await gallery.ring();
-  const path = link("waits for your answer");
-  assert.ok((await ask(path)).data.includes('value="no:honest"'));
-  assert.equal((await click(path, "no:toString")).status, 400);
-  assert.equal((await click(path, "yes:honest")).status, 400);
+  for (const [what, why] of [["no", "toString"], ["yes", "honest"], ["no", 5]]) assert.equal((await click(stop, what, data.id, why)).status, 400, String(why));
   assert.equal((await mine(ask, data)).status, "waiting");
-  await click(path, "no:honest");
+  await click(stop, "no", data.id, "honest");
   assert.deepEqual(await mine(ask, data), { id: data.id, status: "refused", kind: "HAULING", about: "Up and down.", by: "Marlow", reason: "honest" });
-  assert.ok((await ask(path)).data.includes("What you told its maker") && (await ask(stop)).data.includes("It does not do what it says"));
-  await click(path, "no:broken");
+  assert.equal((await item(stop, data.id)).reason, "honest");
+  await click(stop, "no", data.id, "broken");
   assert.equal((await mine(ask, data)).reason, "broken", "another reason");
-  await click(stop, `add:${data.id}`);
+  await click(stop, "yes", data.id);
   assert.deepEqual([(await mine(ask, data)).status, (await mine(ask, data)).reason], ["online", null]);
-  await click(stop, `remove:${data.id}`);
+  await click(stop, "no", data.id);
   assert.equal((await mine(ask, data)).reason, null, "without a reason");
-  await click(stop, `remove:${data.id}:other`);
-  assert.equal((await mine(ask, data)).reason, "other");
-  const page = (await ask(stop)).data;
-  assert.ok(page.includes('value="remove:ours-mining"') && !page.includes("remove:ours-mining:"), "ours have no maker");
 });
 
 test("a new version keeps the panel's place and how many times it was added", async (t) => {
@@ -395,30 +431,38 @@ test("a new version keeps the panel's place and how many times it was added", as
 });
 
 test("a new version in doubt, or of a refused panel, waits for the owner", async (t) => {
-  const { ask, titles, link, click, gallery, calls } = setUp(t);
+  const { ask, titles, click, item, greeted, gallery, calls } = setUp(t);
+  const stop = await greeted();
   const { data } = await ask("/v1/panels", panel());
   const update = async (sent) => (await ask("/v1/update", { ...sent, id: data.id, key: data.key })).data.answer;
+  const one = async () => (await ask(`${stop}/one/${data.id}`)).data;
   const doubt = lying();
   assert.equal(await update(doubt), "waiting");
   assert.ok(!(await titles()).includes(doubt.panel.title));
   assert.equal(await update(panel()), "online", "put right before the owner looked");
   assert.equal(gallery.base.prepare("SELECT * FROM asked").all().length, 0);
-  await update(lying());
+  const bad = lying();
+  await update(bad);
   await gallery.ring();
-  const path = link("waits for your answer");
-  await click(path, "no:honest");
+  assert.equal((await one()).before, null, "nothing was refused yet");
+  await click(stop, "no", data.id, "honest");
   const fixed = panel();
   assert.equal(await update(fixed), "waiting", "clean, but the owner had refused it");
   assert.equal(await update(fixed), "waiting", "however many times");
   await gallery.ring();
   assert.match(calls.at(-1).body.content, /did not accept it before/);
-  assert.equal(link("waits for your answer"), path, "the same page");
-  await click(path, "yes");
+  const seen = await one();
+  assert.deepEqual([(await item(stop, data.id)).before, seen.before.title, seen.panel.title], [true, bad.panel.title, fixed.panel.title], "both are there, to compare");
+  await click(stop, "yes", data.id);
   assert.ok((await titles()).includes(fixed.panel.title));
+  assert.equal((await one()).before, null);
+  await click(stop, "undo", data.id);
+  assert.equal((await one()).before.title, bad.panel.title);
 });
 
 test("a new version does not wipe what players reported", async (t) => {
-  const { ask, titles, click, link, gallery } = setUp(t);
+  const { ask, titles, click, item, greeted, gallery } = setUp(t);
+  const stop = await greeted();
   const { data } = await ask("/v1/panels", panel());
   const report = (n) => ask("/v1/report", { id: data.id, why: "words" }, { ip: `198.51.100.${n}` });
   const update = async (sent) => (await ask("/v1/update", { ...sent, id: data.id, key: data.key })).data.answer;
@@ -430,23 +474,21 @@ test("a new version does not wipe what players reported", async (t) => {
   const next = panel();
   assert.equal(await update(next), "waiting", "hidden: never back without the owner");
   await gallery.ring();
-  const path = link("waits for your answer");
-  assert.match((await ask(path)).data, /insulting or shocking, 3 times/);
-  await click(path, "yes");
+  assert.match((await item(stop, data.id)).why.at(-2).en, /insulting or shocking, 3 times/);
+  await click(stop, "yes", data.id);
   assert.ok((await titles()).includes(next.panel.title));
 });
 
-test("a new address for the stop switches, when someone else has it", async (t) => {
+test("a new address for the owner's page, when someone else has it", async (t) => {
   let down = false;
   const { ask, link, click, greeted } = setUp(t, { answer: () => (down ? new Response("{}", { status: 500 }) : null) });
   const stop = await greeted();
   down = true;
-  assert.ok((await click(stop, "move")).data.includes("Discord does not answer"));
-  assert.equal((await ask(stop)).status, 200, "never lost");
+  assert.deepEqual([(await click(stop, "move")).status, (await ask(stop)).status], [502, 200], "never lost");
   down = false;
   const moved = await click(stop, "move");
   const next = link("own page");
-  assert.ok(moved.data.includes("Address changed") && !moved.data.includes(next));
+  assert.deepEqual(moved.data, { moved: true }, "the page does not say the new one");
   assert.notEqual(next, stop);
   assert.deepEqual([(await ask(stop)).status, (await ask(next)).status], [404, 200]);
 });
@@ -488,7 +530,7 @@ test("who came is forgotten every night, even when nobody comes back", async (t)
   await gallery.ring();
   assert.equal(all("counts").length, 0);
   assert.ok(!all("settings").some((one) => one.name.startsWith("salt 2")));
-  assert.equal(gallery.state.alarm, null, "and it sleeps");
+  assert.equal(gallery.state.alarm, Date.parse("2027-01-07T00:00:00Z"), "the history stays, and is cleaned each night");
   assert.equal(all("added").length, 1, "how many times a panel was added stays");
 });
 
@@ -519,19 +561,13 @@ test("what is not a request of the app is refused", async (t) => {
 test("the owner's language: English first, French when they choose it, on Discord too", async (t) => {
   const { ask, link, click, greeted, gallery, calls } = setUp(t);
   const stop = await greeted();
-  assert.ok((await ask(stop)).data.includes("Manage the gallery"));
-  assert.equal((await click(stop, "lang:fr")).status, 303);
-  assert.ok((await ask(stop)).data.includes("Gérer la galerie"));
+  assert.ok((await ask(stop)).data.includes('lang="en"'));
+  assert.equal((await click(stop, "lang:fr")).data.lang, "fr");
+  assert.ok((await ask(stop)).data.includes('lang="fr"'));
   await ask("/v1/panels", lying());
   await gallery.ring();
-  const path = link("attend ta réponse");
+  assert.ok(link("attend ta réponse").startsWith(stop));
   assert.match(calls.at(-1).body.content, /éjecte le pilote/);
-  let page = (await ask(path)).data;
-  assert.ok(page.includes("ACCEPTER") && page.includes('lang="fr"'));
-  assert.equal((await click(path, "lang:en")).status, 303);
-  page = (await ask(path)).data;
-  assert.ok(page.includes("ACCEPT<") && page.includes("ejects the pilot"), "what was said before is in both");
-  assert.equal((await click(path, "lang:xx")).status, 400);
 });
 
 /** A widget and a HUD like no other. */
@@ -582,22 +618,24 @@ test("many widgets do not keep a panel out", async (t) => {
 });
 
 test("the owner answers for a HUD or a widget as for a panel", async (t) => {
-  const { ask, titles, link, click, calls, gallery, greeted } = setUp(t);
+  const { ask, titles, click, item, calls, gallery, greeted } = setUp(t);
   const stop = await greeted();
   const sent = widget();
   Object.assign(sent.panel.buttons[0], { label: "LIGHTS", key: { code: "KeyY", alt: true, rightAlt: true } });
-  assert.equal((await ask("/v1/panels", sent)).data.answer, "waiting");
+  const { data: first } = await ask("/v1/panels", sent);
+  assert.equal(first.answer, "waiting");
   await gallery.ring();
   assert.match(calls.at(-1).body.content, /A widget waits for your answer/);
-  const path = link("waits for your answer");
-  const page = (await ask(path)).data;
-  assert.ok(page.includes(">Widget</p>") && page.includes("ejects the pilot") && page.includes("<svg"));
-  assert.ok((await ask(stop)).data.includes("Widget"));
-  await click(path, "yes");
+  const seen = await item(stop, first.id);
+  assert.deepEqual([seen.what, seen.kind, seen.risks], ["widget", "SWITCHES", ["eject"]]);
+  await click(stop, "yes", first.id);
   assert.ok((await titles()).includes(sent.panel.title));
   const { data } = await ask("/v1/panels", hud());
   await ask("/v1/report", { id: data.id, why: "broken" });
   await gallery.ring();
   assert.match(calls.at(-1).body.content, /A HUD is reported/);
-  assert.ok((await ask(link("is reported"))).data.includes("It presses nothing."));
+  assert.equal((await item(stop, data.id)).what, "hud");
+  const one = (await ask(`${stop}/one/${data.id}`)).data;
+  assert.deepEqual([one.keys, one.panel.hud.width], [[], 400]);
+  assert.ok(one.checks.every((check) => check.state === "ok"));
 });

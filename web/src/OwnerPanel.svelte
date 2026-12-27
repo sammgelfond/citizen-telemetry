@@ -7,7 +7,7 @@
   import SharedPicture from "./SharedPicture.svelte";
   import { formatValue } from "./valueText";
 
-  /** A shared panel, HUD or widget as the players see it, for the owner's pages of the gallery's server (`gallery/src/page.mjs`): every page of it, or its `first`. */
+  /** A shared panel, HUD or widget as the players see it, for the owner's page of the gallery's server (`OwnerPage.svelte`): every page of it, or its `first`. */
   let { panel, first = false }: { panel: Shape; first?: boolean } = $props();
 
   const sample = sampleCardData(NO_CARD_DATA.here);
