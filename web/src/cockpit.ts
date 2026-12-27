@@ -409,7 +409,7 @@ export function thresholdFor(display: DisplaySettings, shown: number | null): Di
 export const safeColor = (color: string | null | undefined): string | null => (color && COLOR.test(color) ? color : null);
 
 /** Whether a display's values from 0 to 1 are shown as 0–100 % (see displayReading). */
-const shownAsPercent = (display: DisplaySettings) => display.unit.trim() === "%" && display.max === 1;
+export const shownAsPercent = (display: DisplaySettings) => display.unit.trim() === "%" && display.max === 1;
 
 /** Where a raw value sits on a display's scale, 0–100 (not clamped), or null with no scale. */
 function scalePercent(display: DisplaySettings, raw: number): number | null {

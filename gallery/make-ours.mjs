@@ -1,5 +1,5 @@
 /**
- * The panels that come with the gallery, made with the app's own templates, and what every player has already in INSERT and
+ * The panels, HUDs and widgets that come with the gallery, made with the app's own templates, and what every player has already in INSERT and
  * in ADD A HUD, so that nobody shares it: `node gallery/make-ours.mjs` writes `src/ours.mjs` and `src/insert.mjs`. A test checks
  * that both are up to date.
  */
@@ -10,7 +10,7 @@ import { HUD_PRESETS, hudFromPreset } from "../web/src/huds.ts";
 import { PRESETS } from "../web/src/presets.ts";
 import { TEMPLATES } from "../web/src/templates.ts";
 import { cleanHud, cleanPanel, cleanWidget } from "./src/panel.mjs";
-import { print } from "./src/robot.mjs";
+import { print, widgetKind } from "./src/robot.mjs";
 
 const at = (template, x, y, w, h, accent) => ({ template, x, y, w, h, ...(accent ? { accent } : {}) });
 const [ATTACK, DEFENCE] = ["#ff5a4a", "#5dd39e"];
@@ -60,27 +60,111 @@ const OURS = [
 ];
 const SINCE = Date.UTC(2026, 11, 26);
 
+const [IN_A_SHIP, ON_FOOT, ALWAYS] = ["ship", "foot", "always"].map((when) => ({ when, field: null, equals: null }));
+const IN_A_JUMP = { when: "value", field: "vehicle.state.quantum_travel.state", equals: "QUANTUM_TRAVEL_STATE_TRAVELING" };
+const on = (template, x, y, w, h, label) => ({ template, x, y, w, h, ...(label ? { label } : {}) });
+/** On the fine grid, 48×27. None is one of ADD A HUD with another name. */
+const OUR_HUDS = [
+  {
+    id: "top-line", kind: "FLYING", about: "The whole flight in one thin line, for the very top of the screen.",
+    hud: { name: "TOP LINE", width: 980, height: 62, background: "glass", show: IN_A_SHIP, widgets: [
+      on("speed", 0, 0, 8, 27), on("altitude", 8, 0, 9, 27), on("vertical-speed", 17, 0, 8, 27), on("g-number", 25, 0, 6, 27), on("heading", 31, 0, 6, 27),
+      on("hydrogen-blocks", 37, 0, 11, 13), on("quantum-blocks", 37, 14, 11, 13)] }
+  },
+  {
+    id: "second-screen", kind: "FLYING", about: "A big one for another screen: the map of the system, the jump and both tanks.",
+    hud: { name: "SECOND SCREEN", width: 620, height: 460, background: "solid", show: ALWAYS, widgets: [
+      on("card-map", 0, 0, 48, 17), on("hud-quantum", 0, 17, 30, 10), on("hydrogen-blocks", 30, 17, 18, 5), on("quantum-blocks", 30, 22, 18, 5)] }
+  },
+  {
+    id: "shield-eye", kind: "COMBAT", about: "Only the four shields and the hull, big, without a frame. Put it next to your crosshair.",
+    hud: { name: "SHIELD EYE", width: 220, height: 220, background: "none", show: IN_A_SHIP, widgets: [on("hud-shields", 0, 0, 48, 27)] }
+  },
+  {
+    id: "g-watch", kind: "COMBAT", about: "For tight turns: the G-force on a dial, your heart rate and your speed, before you black out.",
+    hud: { name: "G WATCH", width: 340, height: 150, background: "glass", show: IN_A_SHIP, widgets: [
+      on("g-gauge", 0, 0, 24, 27), on("heart-rate", 24, 0, 24, 14, "HEART"), on("speed", 24, 14, 24, 13)] }
+  },
+  {
+    id: "low-and-slow", kind: "MINING & SALVAGE", about: "Close to the ground: the height in big digits, the descent, the speed and the fuel left.",
+    hud: { name: "LOW AND SLOW", theme: "industrial", width: 460, height: 170, background: "glass", show: IN_A_SHIP, widgets: [
+      on("radar-altitude", 0, 0, 24, 18, "ABOVE GROUND"), on("descent", 24, 0, 24, 9), on("speed", 24, 9, 24, 9), on("hydrogen-bar", 0, 18, 48, 9)] }
+  },
+  {
+    id: "delivery", kind: "HAULING", about: "During a jump: where you are going, and the mission waiting there with its time left.",
+    hud: { name: "DELIVERY", width: 380, height: 260, background: "glass", show: IN_A_JUMP, widgets: [on("hud-quantum", 0, 0, 48, 11), on("hud-mission", 0, 11, 48, 16)] }
+  },
+  {
+    id: "bunker-run", kind: "ON FOOT", about: "Your health and your objective side by side: no need for the mobiGlas in a bunker.",
+    hud: { name: "BUNKER RUN", width: 600, height: 150, background: "glass", show: ON_FOOT, widgets: [on("hud-vitals", 0, 0, 22, 27), on("hud-mission", 22, 0, 26, 27)] }
+  },
+  {
+    id: "cold-world", kind: "ON FOOT", about: "For planets that kill: temperature outside and in your body, radiation, pressure, gravity and air.",
+    hud: { name: "COLD WORLD", theme: "holo", width: 420, height: 130, background: "glass", show: ON_FOOT, widgets: [
+      on("outside-temp", 0, 0, 16, 14), on("body-temp", 16, 0, 16, 14, "BODY"), on("radiation", 32, 0, 16, 14),
+      on("pressure", 0, 14, 16, 13), on("gravity", 16, 14, 16, 13), on("breathable", 32, 14, 16, 13)] }
+  }
+];
+
+const [RED, AMBER, GREEN, GREY] = ["#ff5a4a", "#ffb347", "#5dd39e", "#96958c"];
+const look = (accent, textSize = "normal") => ({ accent, backlight: null, textSize, shape: "rounded" });
+const band = (from, color, label, blink = false) => ({ from, color, label, blink });
+const screen = (label, field, display, style) => ({ label, type: "display", key: null, state: { field, activeValue: null }, display: { style: "number", min: null, max: null, unit: "", ...display }, ...(style ? { style } : {}) });
+const FLIGHT = "vehicle.state.flight.instruments.";
+/** A template of INSERT, changed: the same one again would be refused. */
+const from = (id, change) => ({ ...TEMPLATES.find((one) => one.id === id).widget, ...change });
+/** `size`: in cells of the 8×5 grid. */
+const OUR_WIDGETS = [
+  { id: "speed-dial", title: "SPEED DIAL", size: { w: 3, h: 2 }, about: "The speed on a dial: green around a station, amber in a fight, red at full speed in NAV.",
+    widget: screen("SPEED", `${FLIGHT}speed`, { style: "gauge", min: 0, max: 1200, unit: "m/s", thresholds: [band(0, GREEN, "SLOW"), band(150, AMBER, "FAST"), band(600, RED, "VERY FAST")] }) },
+  { id: "jump-fuel", title: "JUMP FUEL DIAL", size: { w: 2, h: 2 }, about: "The quantum fuel on a dial: look at it before a long jump.",
+    widget: screen("JUMP FUEL", `${FLIGHT}quantum_fuel`, { style: "gauge", min: 0, max: 1, unit: "%", thresholds: [band(0, RED, "REFUEL", true), band(25, AMBER, "SHORT"), band(50, GREEN, "GO")] }) },
+  { id: "fuel-alarm", title: "FUEL THAT SHOUTS", size: { w: 4, h: 1 }, about: "Hydrogen in blocks. It blinks red under 30 %, early enough to turn back.",
+    widget: screen("HYDROGEN", `${FLIGHT}hydrogen_fuel`, { style: "bar", segments: 14, min: 0, max: 1, unit: "%", thresholds: [band(0, RED, "TURN BACK", true), band(30, AMBER, "LOW"), band(60, GREEN, "OK")] }) },
+  // The game says 0 when the ground is too far: grey, not an alarm.
+  { id: "ground", title: "GROUND CLOSE", size: { w: 3, h: 2 }, about: "The height above the ground in huge digits, red under 20 m. Grey: the ground is too far.",
+    widget: screen("ABOVE GROUND", `${FLIGHT}radar_altitude`, { unit: "m", thresholds: [band(0, GREY, "TOO FAR"), band(0.1, RED, "CLOSE"), band(20, AMBER, "NEAR"), band(100, GREEN, "OK")] }, look(null, "huge")) },
+  { id: "heartbeat", title: "HEARTBEAT", size: { w: 2, h: 2 }, about: "Your heart rate on a dial, for long runs on foot and hard turns.",
+    widget: screen("HEART", "actor.vitals.heart_rate", { style: "gauge", min: 0, max: 220, unit: "bpm", thresholds: [band(0, AMBER, "LOW"), band(40, GREEN, "OK"), band(130, AMBER, "HIGH"), band(160, RED, "TOO HIGH")] }) },
+  { id: "red-targets", title: "TARGETS IN RED", size: { w: 4, h: 3 }, about: "Every target key on one pad, with the keys written in red.", widget: from("target-pad", { label: "TARGETS", style: look(RED) }) },
+  { id: "landing-call", title: "BIG LANDING CALL", size: { w: 2, h: 2 }, about: "Asks for a landing pad. One big button, easy to hit without looking.", widget: from("atc", { label: "ASK TO LAND", style: look(GREEN, "large") }) },
+  { id: "eject-cover", title: "EJECT, IN RED", size: { w: 2, h: 2 }, about: "Lift the cover, then press. Red and big enough for a phone.", widget: from("eject", { style: look(RED, "large") }) },
+  { id: "ship-lights", title: "SHIP LIGHTS, WIDE", size: { w: 3, h: 1 }, about: "The ship's lights on a wide switch: it turns green while they are on.", widget: from("lights", { label: "SHIP LIGHTS", style: look(GREEN, "large") }) },
+  { id: "salvage-knob", title: "SALVAGE KNOB", size: { w: 2, h: 2 }, about: "Left head, right head or both, by turning one knob.", widget: from("head-focus", { label: "SALVAGE HEADS", style: look(AMBER) }) },
+  { id: "decoys-at-hand", title: "DECOYS AT HAND", size: { w: 4, h: 3 }, about: "Your weapons, and the decoys and noise you have left: press DECOYS or NOISE to launch one.", widget: from("card-weapons", { label: "WEAPONS & DECOYS", style: look(RED) }) },
+  { id: "do-not-touch", title: "DO NOT TOUCH", size: { w: 4, h: 1 }, about: "A hazard stripe to put above the buttons you regret.", widget: from("decor-stripe-caution", { label: "DO NOT TOUCH" }) }
+];
+const HUDS_SINCE = Date.UTC(2026, 11, 27);
+
+const plain = (value) => JSON.parse(JSON.stringify(value));
+/** An unknown template is an error here, never a part left out. */
+const build = (id) => {
+  const found = TEMPLATES.find((one) => one.id === id);
+  if (!found) throw new Error(`no template ${id}`);
+  return fromTemplate(found.widget, []);
+};
+const asHud = (preset) => {
+  const { name, theme, buttons, width, height, background, opacity, show } = hudFromPreset(preset, build, new Set());
+  return cleanHud(plain({ title: name, grid: "48x27", theme: preset.theme ?? theme, buttons, hud: { width, height, background, opacity, show } }));
+};
+const asWidget = ({ title, size, widget }) => cleanWidget(plain({ title, size, buttons: [{ ...fromTemplate(widget, []), id: "one" }] }));
+
 export function make() {
   const made = OURS.map(({ preset, kind, about }) => {
     for (const { template } of preset.pages.flat()) if (!TEMPLATES.some((one) => one.id === template)) throw new Error(`${preset.id}: no template ${template}`);
     return { id: `ours-${preset.id}`, by: "Citizen Telemetry", kind, about, at: SINCE, panel: cleanPanel(JSON.parse(JSON.stringify(panelFromPreset(preset, TEMPLATES, [])))) };
   });
+  for (const { id, kind, about, hud } of OUR_HUDS) made.push({ id: `ours-hud-${id}`, by: "Citizen Telemetry", kind, about, at: HUDS_SINCE, panel: asHud(hud) });
+  for (const { id, about, ...one } of OUR_WIDGETS) {
+    const panel = asWidget(one);
+    made.push({ id: `ours-widget-${id}`, by: "Citizen Telemetry", kind: widgetKind(panel.buttons[0]), about, at: HUDS_SINCE, panel });
+  }
   return `// Written by gallery/make-ours.mjs: do not change it by hand.\nexport const ours = ${JSON.stringify(made)};\n`;
 }
 
 export function makeInsert() {
-  const plain = (value) => JSON.parse(JSON.stringify(value));
-  const widget = ({ name, size, widget }) => cleanWidget(plain({ title: name, size, buttons: [{ ...fromTemplate(widget, []), id: "one" }] }));
-  const build = (id) => {
-    const found = TEMPLATES.find((one) => one.id === id);
-    return found ? fromTemplate(found.widget, []) : null;
-  };
-  const hud = (preset) => {
-    const { name, theme, buttons, width, height, background, opacity, show } = hudFromPreset(preset, build, new Set());
-    return cleanHud(plain({ title: name, grid: "48x27", theme, buttons, hud: { width, height, background, opacity, show } }));
-  };
   // Neither a PICTURE without its picture nor a screen whose value is still to choose is ever shared.
-  const made = [...TEMPLATES.filter(({ widget }) => widget.decor !== "image" && (widget.type !== "display" || widget.state?.field)).map(widget), ...HUD_PRESETS.map(hud)];
+  const made = [...TEMPLATES.filter(({ widget }) => widget.decor !== "image" && (widget.type !== "display" || widget.state?.field)).map(({ name, ...one }) => asWidget({ ...one, title: name })), ...HUD_PRESETS.map(asHud)];
   return `// Written by gallery/make-ours.mjs: do not change it by hand.\nexport const insert = ${JSON.stringify(made.map((one) => ({ title: one.title, print: print(one) })))};\n`;
 }
 

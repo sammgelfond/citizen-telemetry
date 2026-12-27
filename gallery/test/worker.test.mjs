@@ -590,7 +590,7 @@ test("HUDs and widgets: in the same gallery, each with what it is", async (t) =>
   const list = (await ask("/v1/panels")).data.panels;
   const what = (said) => list.find((one) => one.id === said.data.id);
   assert.deepEqual([a, b, c].map((one) => [what(one).what, what(one).kind]), [["hud", "FLYING"], ["widget", "SWITCHES"], ["panel", "HAULING"]]);
-  assert.ok(list.filter((one) => one.ours).every((one) => one.what === "panel"));
+  for (const what of ["panel", "hud", "widget"]) assert.ok(list.some((one) => one.ours && one.what === what), `some of ours: ${what}`);
   const drawings = (await ask(`/v1/drawings?ids=${a.data.id},${b.data.id}`)).data.panels;
   assert.deepEqual([drawings[a.data.id].hud.width, drawings[b.data.id].size.w], [400, 2]);
   assert.equal((await ask("/v1/panels", { ...hud(), what: "macro" })).status, 400);

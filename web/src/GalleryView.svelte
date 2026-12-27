@@ -371,12 +371,17 @@
   }
   const had = (id: string): Had | null => (haveIds.has(id) && list ? { panel: list.added[id], version: list.versions[id] ?? 0 } : null);
 
+  /** Saving takes a moment: the player may be back in the list, or on another one, when it ends. */
+  const stillOn = (item: SharedPanel) => view === "panel" && one?.id === item.id;
+
   const replace = () => run(async () => {
     if (!one || !drawing || !mine) return;
-    const before = had(one.id)!;
+    const item = one;
+    const before = had(item.id)!;
     const done = await replaceOwn(mine, drawing);
     if ("error" in done) throw new Error(done.error);
-    await has(one.id, { panel: before.panel, version: one.version });
+    await has(item.id, { panel: before.panel, version: item.version });
+    if (!stillOn(item)) return;
     toast = { kind: "replaced", ...done, before };
     comparing = false;
   });
@@ -392,21 +397,26 @@
 
   const add = () => run(async () => {
     if (!one || !drawing) return;
+    const item = one;
+    const before = had(item.id);
     const done = await addOwn(drawing);
     if ("error" in done) throw new Error(done.error);
-    const before = had(one.id);
-    toast = { kind: "added", id: done.id, before };
-    comparing = false;
-    await has(one.id, { panel: done.id, version: one.version });
+    if (stillOn(item)) {
+      toast = { kind: "added", id: done.id, before };
+      comparing = false;
+    }
+    await has(item.id, { panel: done.id, version: item.version });
   });
 
   const undo = () => run(async () => {
     if (!one || !toast) return;
-    const done = toast.kind === "added" ? await removeOwn(one.what, toast.id) : toast.kind === "replaced" && (await putOwn(toast.old));
+    const [item, last] = [one, toast];
+    const done = last.kind === "added" ? await removeOwn(item.what, last.id) : last.kind === "replaced" && (await putOwn(last.old));
     if (!done) return;
-    if ("before" in toast && toast.before) await has(one.id, toast.before);
+    if ("before" in last && last.before) await has(item.id, last.before);
+    if (!stillOn(item)) return;
     toast = null;
-    comparing = newer.has(one.id);
+    comparing = newer.has(item.id);
     side = "new";
   });
 

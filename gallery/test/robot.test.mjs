@@ -9,7 +9,7 @@ import { fromTemplate } from "../../web/src/cockpit.ts";
 import { make, makeInsert } from "../make-ours.mjs";
 import { insert as everyones } from "../src/insert.mjs";
 import { ours } from "../src/ours.mjs";
-import { CARDS, CONTROLS, DECORS, DISPLAYS, HUD, MAX_BUTTONS, MAX_PAGES, SHOW, THEMES, TYPES, cleanHud, cleanPanel, cleanWidget, keyName } from "../src/panel.mjs";
+import { CARDS, CONTROLS, DECORS, DISPLAYS, HUD, MAX_BUTTONS, MAX_PAGES, SHOW, THEMES, TYPES, WHATS, cleanHud, cleanPanel, cleanWidget, keyName, whatOf } from "../src/panel.mjs";
 import { MANY, insult, look, print, risksOf } from "../src/robot.mjs";
 
 const RULES = readFileSync(new URL("../../src-tauri/src/controls.rs", import.meta.url), "utf8");
@@ -59,15 +59,18 @@ test("a panel the app accepts is accepted here, unless it holds a picture or som
   assert.ok(taken > 20 && refused > 3, `${taken} ${refused}`);
 });
 
-test("our own panels are up to date, and the robot has nothing against them", () => {
+test("what is ours is up to date, and the robot has nothing against them", () => {
   // Git may write it with the line ends of Windows.
   assert.equal(readFileSync(new URL("../src/ours.mjs", import.meta.url), "utf8").replaceAll("\r\n", "\n"), make());
   assert.equal(readFileSync(new URL("../src/insert.mjs", import.meta.url), "utf8").replaceAll("\r\n", "\n"), makeInsert());
   for (const one of ours) {
-    const seen = look(one, ours.filter((other) => other !== one).map((other) => ({ title: other.panel.title, print: print(other.panel) })));
+    const others = [...everyones, ...ours.filter((other) => other !== one).map((other) => ({ title: other.panel.title, print: print(other.panel) }))];
+    const seen = look({ ...one, what: whatOf(one.panel) }, others);
     assert.equal(seen.answer, "online", `${one.id} ${JSON.stringify(seen.checks)}`);
   }
-  assert.deepEqual(ours.filter((one) => risksOf(one.panel).length).map((one) => one.id), ["ours-complete", "ours-dogfight"]);
+  assert.deepEqual(ours.filter((one) => risksOf(one.panel).length).map((one) => one.id), ["ours-complete", "ours-dogfight", "ours-widget-eject-cover"]);
+  assert.deepEqual(WHATS.map((what) => ours.filter((one) => whatOf(one.panel) === what).length), [8, 8, 12]);
+  assert.equal(new Set(ours.map((one) => one.id)).size, ours.length);
 });
 
 test("a clean panel is in at once, and one that starts from another too, but not the very same", () => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { barSegments, displayKind, displayReading, fullDisplay, safeColor, thresholdRanges, type CockpitButton } from "../cockpit";
+  import { barSegments, displayKind, displayReading, fullDisplay, safeColor, shownAsPercent, thresholdRanges, type CockpitButton } from "../cockpit";
   import { stripStatus } from "../hudParts";
 
   /**
@@ -54,7 +54,7 @@
     return { x1, y1, x2, y2, major };
   });
   const endLabel = (value: number | null, fallback: string) =>
-    value === null ? fallback : new Intl.NumberFormat("en-US", { maximumFractionDigits: 1, notation: "compact" }).format(value);
+    value === null ? fallback : shownAsPercent(display) ? `${Math.round(value * 100)}%` : new Intl.NumberFormat("en-US", { maximumFractionDigits: 1, notation: "compact" }).format(value);
 </script>
 
 {#if strip}
