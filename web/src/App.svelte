@@ -676,6 +676,7 @@
   const rewardWatch = createRewardWatch();
 
   $: availableCards = cardsFor(dashboardView).filter((card) => !grid.some((item) => item.id === card));
+  $: placedCards = cardsFor(dashboardView).filter((card) => !availableCards.includes(card));
   // AUTO follows the player only when what they do changes, so a manual switch holds until then.
   $: followLocomotion(viewForLocomotion(values["actor.state.locomotion"]), dashboardAutoSwitch, editLayout);
   // DOM order follows the committed grid so cards are not re-inserted mid-drag.
@@ -3201,13 +3202,22 @@
         >+ ADD CARD</button>
         {#if showAddMenu}
           <div class="add-menu">
-            {#if availableCards.length === 0}
-              <span>ALL CARDS ARE ALREADY SHOWN</span>
-            {:else}
+            <div>
+              <strong>TO ADD</strong>
               {#each availableCards as card (card)}
                 <button onclick={() => addCard(card)}>{CARD_CATALOG[card].title}{#if CARD_CATALOG[card].number}<small>ONE NUMBER</small>{/if}</button>
+              {:else}
+                <span>NONE LEFT</span>
               {/each}
-            {/if}
+            </div>
+            <div>
+              <strong>ALREADY SHOWN</strong>
+              {#each placedCards as card (card)}
+                <span><i aria-hidden="true">✓</i> {CARD_CATALOG[card].title}</span>
+              {:else}
+                <span>NONE</span>
+              {/each}
+            </div>
           </div>
         {/if}
       </div>

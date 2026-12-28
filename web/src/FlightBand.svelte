@@ -8,6 +8,10 @@
   const I = "vehicle.state.flight.instruments.";
   const read = (name: string) => num(values[`${I}${name}`]);
   const mode = $derived(values["vehicle.state.master_mode.mode"]);
+  // The two switches that change how the ship answers the stick; not sent: nothing shown.
+  const SETTING = "vehicle.state.flight.settings.";
+  const coupled = $derived(values[`${SETTING}ifcs_coupled.enabled`]);
+  const cruise = $derived(values[`${SETTING}ifcs_cruise_mode.enabled`]);
   const speed = $derived(read("speed"));
   const scale = $derived(speedScale(mode, speed, specs));
   const speedFill = $derived(speed === null ? 0 : Math.min(100, (Math.abs(speed) / scale) * 100));
@@ -42,7 +46,11 @@
       <text x="119" y="87">{whole.format(scale)}</text>
     </svg>
     <div>
-      <span class="mode">{modeLabel(mode)}</span>
+      <div class="modes">
+        <span class="mode">{modeLabel(mode)}</span>
+        {#if typeof coupled === "boolean"}<span class="mode {coupled ? "good" : "warn"}" title="Flight mode">{coupled ? "COUPLED" : "DECOUPLED"}</span>{/if}
+        {#if typeof cruise === "boolean"}<span class="mode {cruise ? "lit" : "off"}" title={`Cruise control: ${cruise ? "on" : "off"}`}>CRUISE</span>{/if}
+      </div>
       <strong>{show(speed)}<small>m/s</small></strong>
     </div>
   </div>
@@ -89,7 +97,7 @@
     display: grid;
     min-height: 100%;
     flex: 1 0 auto;
-    grid-template-columns: 1.6fr 0.95fr 0.95fr 1.1fr 0.95fr 1.75fr 1.05fr;
+    grid-template-columns: 1.85fr 0.95fr 0.95fr 1.1fr 0.95fr 1.7fr 1.05fr;
   }
 
   .cell {
@@ -154,13 +162,40 @@
     font-size: 0.36em;
   }
 
+  .modes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
   .mode {
-    justify-self: start;
     padding: 2px 8px;
     border: 1px solid var(--accent);
     border-radius: calc(3px * var(--round));
     color: var(--accent-bright);
     font: 700 0.62rem var(--font-mono);
+    letter-spacing: 0.02em;
+  }
+
+  .mode.good {
+    border-color: var(--signal);
+    color: var(--signal);
+  }
+
+  .mode.warn {
+    border-color: var(--warning);
+    color: var(--warning);
+  }
+
+  .mode.lit {
+    border-color: var(--signal);
+    background: var(--signal);
+    color: var(--panel);
+  }
+
+  .mode.off {
+    border-color: var(--edge);
+    color: var(--muted);
   }
 
   svg {
@@ -308,6 +343,11 @@
     .speed strong {
       font-size: 2rem;
     }
+
+    .mode {
+      padding: 1px 5px;
+      font-size: 0.58rem;
+    }
   }
 
   @container (max-width: 1080px) {
@@ -331,7 +371,12 @@
 
   @container (max-width: 900px) {
     .flight-band {
-      grid-template-columns: 1.7fr 1fr 1.1fr 1.4fr 1fr;
+      grid-template-columns: 2.1fr 1fr 1.1fr 1.4fr 1fr;
+    }
+
+    /* Room for the flight mode beside SCM: a third line would push the speed out. */
+    .speed {
+      grid-template-columns: 64px minmax(0, 1fr);
     }
 
     .g {

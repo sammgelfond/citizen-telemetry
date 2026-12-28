@@ -40,7 +40,9 @@ const PORT: u16 = 2950;
 const CODE_LIFETIME: Duration = Duration::from_secs(300);
 const MAX_CODE_ATTEMPTS: u32 = 5;
 const MAX_PHONES: usize = 10;
-const COOKIE: &str = "ct_phone";
+/// A work build has a name of its own: it answers at the same address as the players' app, and a browser keeps one
+/// cookie for each name there. With the same one, pairing with either would unpair the other.
+const COOKIE: &str = if settings::FOR_PLAYERS { "ct_phone" } else { "ct_phone_work" };
 const COOKIE_MAX_AGE: u32 = 365 * 24 * 3600;
 const SETTINGS_VERSION: i64 = 1;
 const MAX_BODY: usize = 64 * 1024;
@@ -566,7 +568,9 @@ mod tests {
     }
 
     fn with_cookie(token: &str) -> HeaderMap {
-        HeaderMap::from_iter([(header::COOKIE, format!("other=1; {COOKIE}={token}").parse().unwrap())])
+        // Beside the one the other build left on the phone.
+        let other = if settings::FOR_PLAYERS { "ct_phone_work" } else { "ct_phone" };
+        HeaderMap::from_iter([(header::COOKIE, format!("{other}=1; {COOKIE}={token}").parse().unwrap())])
     }
 
     #[test]

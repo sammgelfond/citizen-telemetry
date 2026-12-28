@@ -93,7 +93,8 @@ test("what BRIDGE says in a card's title", () => {
   assert.deepEqual(say("now", ship), { text: "FLYING", tone: "good" });
   assert.equal(momentLabel("away", { "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_EVA" }), "EVA");
   const setting = "vehicle.state.flight.settings.";
-  assert.deepEqual(say("flight_band", { [`${setting}ifcs_coupled.enabled`]: false, [`${setting}ifcs_g_safe.enabled`]: true }), { text: "DECOUPLED · G-SAFE", tone: "warn" });
+  assert.deepEqual(say("flight_band", { [`${setting}ifcs_coupled.enabled`]: false, [`${setting}ifcs_g_safe.enabled`]: true }), { text: "G-SAFE", tone: "muted" });
+  assert.deepEqual(say("flight_band", { [`${setting}ifcs_g_safe.enabled`]: false }), { text: "G-SAFE OFF", tone: "warn" });
   assert.equal(say("ship_shields", { "vehicle.state.shields.level": 0.9 }).text, "SHIELDS UP");
   assert.equal(say("ship_shields", { "vehicle.state.shields.level": 0, "vehicle.state.master_mode.mode": "VEHICLE_MASTER_MODE_NAVIGATION" }).text, "SHIELDS OFF IN NAV");
   const power = { "vehicle.state.power.engines": true, "vehicle.state.power.coolers": false };

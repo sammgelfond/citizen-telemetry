@@ -22,13 +22,9 @@ export function cardStatus(card: string, values: Values, { missions, injuries, f
   const say = (text: string | null | undefined, tone: Tone = "muted"): CardStatus | null => (text ? { text, tone } : null);
   switch (card) {
     case "flight_band": {
-      const coupled = values[`${SETTING}ifcs_coupled.enabled`];
+      // Coupled or not, and the cruise control, are beside the speed (FlightBand).
       const safe = values[`${SETTING}ifcs_g_safe.enabled`];
-      const parts = [
-        typeof coupled === "boolean" && (coupled ? "COUPLED" : "DECOUPLED"),
-        typeof safe === "boolean" && (safe ? "G-SAFE" : "G-SAFE OFF")
-      ].filter(Boolean);
-      return say(parts.join(" · "), coupled === false || safe === false ? "warn" : "muted");
+      return typeof safe === "boolean" ? say(safe ? "G-SAFE" : "G-SAFE OFF", safe ? "muted" : "warn") : null;
     }
     case "now": {
       const moment = nowMoment(values);
