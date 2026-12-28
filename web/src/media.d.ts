@@ -3,3 +3,9 @@ declare module "*.mp4" {
   const url: string;
   export default url;
 }
+
+/** Always inlined, whatever its size. */
+declare module "*.mp4?inline" {
+  const url: string;
+  export default url;
+}

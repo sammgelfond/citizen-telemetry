@@ -101,7 +101,8 @@
   import { parseRunningMacro, type RunningMacro } from "./cockpit";
   import { FuelTracker, hydrogenLeft, parseHydrogenUse, parseQuantumUse, quantumRange, type FuelEstimate } from "./fuel";
   import { holdFullscreen, openFullView, useNativeWindow } from "./fullView";
-  import { keepScreenOn } from "./keepAwake";
+  import { keepScreenOn, needsSoundVideo } from "./keepAwake";
+  import KeepScreenOn from "./KeepScreenOn.svelte";
   import { PHONE_TABS, phoneTabByKey, type PhoneTab } from "./phoneTabs";
   import { parseUpdate, updateBanner, type UpdateState } from "./updates";
   import { newTelemetryNotice, parseTelemetrySchema, type TelemetrySchemaState } from "./telemetrySchema";
@@ -3009,6 +3010,7 @@
         <span>{statusText}</span>
       </div>
       {#if isPhone}
+        {#if needsSoundVideo(navigator.vendor)}<KeepScreenOn linked={socketConnected} />{/if}
         <div class="own-text-size" bind:this={ownTextMenu}>
           <button class="aa" class:own={ownTextSize} aria-expanded={ownTextOpen} aria-label="Text size on this device" onclick={() => (ownTextOpen = !ownTextOpen)}><small>A</small>A</button>
           {#if ownTextOpen}

@@ -172,7 +172,7 @@ Par défaut, l’application se connecte à `127.0.0.1:2942`. Vous pouvez saisir
 2. Cliquez sur **PAIR A PHONE** et scannez le QR code avec l’appareil photo du téléphone, ou ouvrez l’adresse affichée dans Chrome sur le téléphone et tapez le code à 6 chiffres.
 3. Le téléphone reste appairé. Vous pouvez le retirer à tout moment depuis le même panneau.
 
-Une tablette ou un autre PC fonctionne de la même façon. Son navigateur doit dater de 2023 ou après (Chrome ou Edge 111, Firefox 113, Safari 16.2) : un plus ancien ne dessine ni le vaisseau ni les jauges.
+Une tablette ou un autre PC fonctionne de la même façon. Son navigateur doit dater de 2023 ou après (Chrome ou Edge 111, Firefox 113, Safari 16.2) : un plus ancien ne dessine ni le vaisseau ni les jauges. L’écran reste allumé tant que la page est reliée au PC ; sur iPhone, iPad ou dans Safari, touchez d’abord **KEEP SCREEN ON**.
 
 La première fois, Windows demande si Citizen Telemetry peut utiliser le réseau : autorisez-le sur les **réseaux privés** uniquement. Le téléphone et le PC doivent être sur le même Wi-Fi, et le profil de ce réseau doit être **Privé** dans les paramètres de Windows. Si le PC a plusieurs adresses (par exemple avec un VPN), choisissez celle de votre Wi-Fi (en général `192.168…`).
 
