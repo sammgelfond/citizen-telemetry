@@ -4,7 +4,7 @@
 
 **Live dashboard and cockpit panels for Star Citizen, on your PC and your phone.**
 
-[English](README.md) · [Français](README.fr.md) · [Website](https://sammgelfond.github.io/citizen-telemetry/) · [Roadmap](ROADMAP.md) · [![Telemetry: LIVE 5.0 active](https://img.shields.io/badge/Telemetry%20%C2%B7%20LIVE%205.0-ACTIVE-2ea043)](ROADMAP.md#telemetry-status) · [Voices tool](https://github.com/sammgelfond/citizen-telemetry-voices) · [X](https://x.com/CitizenTelemApp) · [TikTok](https://www.tiktok.com/@citizentelemetry) · [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
+[English](README.md) · [Français](README.fr.md) · [Website](https://sammgelfond.github.io/citizen-telemetry/) · [Roadmap](ROADMAP.md) · [![Telemetry: LIVE 5.0 active](https://img.shields.io/badge/Telemetry%20%C2%B7%20LIVE%205.0-ACTIVE-2ea043)](ROADMAP.md#telemetry-status) · [![Downloads](https://img.shields.io/github/downloads/sammgelfond/citizen-telemetry/total?label=Downloads&color=2ea043)](https://github.com/sammgelfond/citizen-telemetry/releases) · [Voices tool](https://github.com/sammgelfond/citizen-telemetry-voices) · [X](https://x.com/CitizenTelemApp) · [TikTok](https://www.tiktok.com/@citizentelemetry) · [![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/sammgelfond)
 
 [![Watch the video: Citizen Telemetry in 48 seconds](screenshots/video.png)](https://youtu.be/uQ0nOKeJuWk)
 

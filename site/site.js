@@ -22,6 +22,22 @@ async function showLatest() {
 
 showLatest().catch(() => {});
 
+/** Say how many times the app was downloaded, every version together, updates included. */
+async function showDownloads() {
+  const PAGE = 100;
+  let total = 0;
+  for (let page = 1; ; page += 1) {
+    const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/releases?per_page=${PAGE}&page=${page}`);
+    if (!response.ok) return;
+    const releases = await response.json();
+    for (const release of releases) for (const asset of release.assets) total += asset.download_count;
+    if (releases.length < PAGE) break;
+  }
+  if (total > 0) document.getElementById("downloads").textContent = `. ${total.toLocaleString("en")} downloads so far.`;
+}
+
+showDownloads().catch(() => {});
+
 /** One voice at a time; a second press starts it again. */
 const player = new Audio();
 let playing = null;
