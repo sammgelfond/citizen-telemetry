@@ -220,6 +220,8 @@ work, no new default over a layout the player saved.
       user's OK). For its release: README (STYLE is now DASHBOARDS ▾; privacy: the 3D models), CHANGELOG, WHAT'S NEW, the site, pictures.
       Then, asked by the user the same day: no colours of their own on the screens, which follow the app's theme, and three new themes, HOLOGRAM, RADAR
       and AMBER (twelve in all: README says "eight other dark themes" until the release).
+- [ ] The looks of the new dashboards (FAST JET, STARFIGHTER) for the COCKPIT panels, their buttons and the HUDS (asked by the user, 2026-12-28): mockups first,
+      colours from the app's theme, saved panels and HUDs unchanged. Not started.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.
