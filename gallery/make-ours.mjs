@@ -5,12 +5,13 @@
  */
 import { writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { OUR_DASHBOARDS } from "../web/src/gallery.ts";
 import { fromTemplate, panelFromPreset } from "../web/src/cockpit.ts";
 import { HUD_PRESETS, hudFromPreset } from "../web/src/huds.ts";
 import { PRESETS } from "../web/src/presets.ts";
 import { TEMPLATES } from "../web/src/templates.ts";
 import { derive, themeBases } from "../web/src/themeMaker.ts";
-import { cleanHud, cleanPanel, cleanTheme, cleanWidget } from "./src/panel.mjs";
+import { cleanDashboard, cleanHud, cleanPanel, cleanTheme, cleanWidget } from "./src/panel.mjs";
 import { print, themeKind, widgetKind } from "./src/robot.mjs";
 
 const at = (template, x, y, w, h, accent) => ({ template, x, y, w, h, ...(accent ? { accent } : {}) });
@@ -173,6 +174,8 @@ export function make() {
     const panel = asWidget(one);
     made.push({ id: `ours-widget-${id}`, by: "Citizen Telemetry", kind: widgetKind(panel.buttons[0]), about, at: HUDS_SINCE, panel });
   }
+  // The app has them too: they are in its gallery without the server.
+  for (const { panel: { id, by, kind, about, at }, shape } of OUR_DASHBOARDS) made.push({ id, by, kind, about, at, panel: cleanDashboard(plain(shape)) });
   for (const { id, title, about, look } of OUR_THEMES) made.push({ id: `ours-theme-${id}`, by: "Citizen Telemetry", kind: themeKind(look), about, at: HUDS_SINCE, panel: cleanTheme({ title, look }) });
   return `// Written by gallery/make-ours.mjs: do not change it by hand.\nexport const ours = ${JSON.stringify(made)};\n`;
 }

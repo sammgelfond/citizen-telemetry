@@ -1,5 +1,6 @@
 /** Cockpit tab: buttons that press the player's Star Citizen keybinds and show the matching state. */
-import type { CardName } from "./cards";
+import type { CardName, InstrumentName } from "./cards";
+import type { Piece } from "./dashboards";
 import type { PanelPreset } from "./presets";
 
 /** A key and its modifiers. right*: the right-hand modifier (only set when true, with the modifier). */
@@ -116,7 +117,9 @@ export type CockpitButton = {
   /** Keys of the face's other zones; empty for most widgets. */
   actions: ZoneAction[];
   /** The dashboard card a "card" widget draws; null for every other type. */
-  card: CardName | null;
+  card: CardName | InstrumentName | null;
+  /** The choices of a dashboard's instrument (dashboards.ts). */
+  piece?: Piece | null;
   /** What a "decor" widget draws; null for every other type. */
   decor: DecorKind | null;
   /** The control a "button" is drawn as; null for a plain button and for every other type. */
@@ -1394,7 +1397,7 @@ export function touchSize(grid: Grid): Size {
  * Smallest size of a card on the phone pages, in 8×5 cells: below it, its zones get too small to
  * tap. Other widgets can be 1×1.
  */
-const CARD_MIN_CELLS: Readonly<Record<CardName, Size>> = {
+const CARD_MIN_CELLS: Readonly<Record<CardName, Size> & Partial<Record<InstrumentName, Size>>> = {
   "ship-systems": { w: 4, h: 2 },
   "gear-vtol": { w: 2, h: 2 },
   // The DASHBOARD's own cards are scaled to fit (CardFace): 2×2 still shows the whole card. A
@@ -1433,7 +1436,7 @@ const CONTROL_MIN_CELLS: Readonly<Partial<Record<ControlKind, Size>>> = {
 const ONE_CELL: Size = { w: 1, h: 1 };
 
 /** Smallest size a widget may take on a panel's grid (doubled on a 16×10 grid). */
-type Sized = { type: WidgetType; card?: CardName | null; control?: ControlKind | null };
+type Sized = { type: WidgetType; card?: CardName | InstrumentName | null; control?: ControlKind | null };
 
 export function minSize(button: Sized, grid: Grid = GRIDS[DEFAULT_GRID]): Size {
   const cells =

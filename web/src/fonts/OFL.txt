@@ -1,7 +1,9 @@
-The fonts in this folder are used by the app themes (see ../appThemes.ts). They are the Latin
+The fonts in this folder are used by the app themes (see ../appThemes.ts); Electrolize, by the screens of
+the dashboards (see ../mfd). They are the Latin
 subsets, as packaged by Fontsource (https://fontsource.org), version 5.3.0. Each one is licensed
 under the SIL Open Font License, Version 1.1, copied once below.
 
+Electrolize: Copyright (c) 2011, Cyreal (www.cyreal.org), with Reserved Font Name "Electrolize"
 Exo 2: Copyright 2013 The Exo 2 Project Authors (https://github.com/googlefonts/Exo-2.0)
 IBM Plex Mono: Copyright 2017 IBM Corp. All rights reserved.
 JetBrains Mono: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)

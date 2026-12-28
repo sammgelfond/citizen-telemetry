@@ -8,9 +8,11 @@ import type { CockpitButton, DisplaySettings, DisplayThreshold, Grid, TemplateWi
 import { isHudCard } from "./cards.ts";
 import { canBeTile } from "./tiles.ts";
 
-export type GalleryTab = "buttons" | "switches" | "screens" | "dashboard" | "decor" | "hud" | "mine";
+export type GalleryTab = "buttons" | "switches" | "screens" | "dashboard" | "decor" | "hud" | "pieces" | "mine";
 
 export const GALLERY_TABS: readonly { id: GalleryTab; label: string; empty: string }[] = [
+  // Only in the editor of a dashboard, which hands them over (dashboards/pieces.ts).
+  { id: "pieces", label: "INSTRUMENTS", empty: "No instrument yet." },
   { id: "hud", label: "HUD", empty: "No HUD part yet." },
   { id: "buttons", label: "BUTTONS", empty: "No button yet." },
   { id: "switches", label: "SWITCHES", empty: "No switch yet." },

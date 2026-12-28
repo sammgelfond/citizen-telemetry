@@ -102,7 +102,7 @@ pub fn worn(folder: &Path, id: &str) -> Option<String> {
     load(folder).iter().find(|theme| theme["id"] == id).map(text)
 }
 
-async fn list(State(app): State<Shared>) -> Json<Value> {
+pub async fn list(State(app): State<Shared>) -> Json<Value> {
     Json(json!({"themes": load(&app.folder)}))
 }
 

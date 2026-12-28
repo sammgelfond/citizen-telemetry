@@ -9,3 +9,8 @@ declare module "*.mp4?inline" {
   const url: string;
   export default url;
 }
+
+/** Vite: the files of a pattern, each with its address in the build. */
+interface ImportMeta {
+  glob<T>(pattern: string, options: { eager: true; query: string; import: string }): Record<string, T>;
+}

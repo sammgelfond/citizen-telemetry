@@ -540,6 +540,11 @@ fn validate_tile(tile: &Value) -> Checked {
 }
 
 pub fn validate_button(button: &Value) -> Checked {
+    validate_widget(button, &[])
+}
+
+/// The same, with cards of its own beside those of the cockpit.
+fn validate_widget(button: &Value, more_cards: &[&str]) -> Checked {
     if !button.is_object() {
         return Err("Panel contains an invalid button.".into());
     }
@@ -562,7 +567,8 @@ pub fn validate_button(button: &Value) -> Checked {
     }
     let mut card = Value::Null;
     if kind == "card" {
-        card = word(&button["card"], &CARDS, "Dashboard card is not supported.")?.into();
+        let problem = "Dashboard card is not supported.";
+        card = word(&button["card"], more_cards, problem).or_else(|_| word(&button["card"], &CARDS, problem))?.into();
         if presses {
             return Err("A dashboard card has no key of its own: its zones have keys.".into());
         }
@@ -631,6 +637,11 @@ fn page_show(panel: &Value) -> Checked<Vec<Value>> {
 
 /// A clean copy of a whole cockpit.
 pub fn validate_controls(data: &Value) -> Checked {
+    validate_with(data, &[])
+}
+
+/// The same, for panels that may hold more than the cockpit's cards: a dashboard's instruments (`dashboards.rs`).
+pub fn validate_with(data: &Value, more_cards: &[&str]) -> Checked {
     let panels = data["panels"].as_array().ok_or("Cockpit configuration is invalid.")?;
     if panels.len() > MAX_PANELS {
         return Err(format!("At most {MAX_PANELS} panels are allowed."));
@@ -653,7 +664,7 @@ pub fn validate_controls(data: &Value) -> Checked {
         let rules = page_show(panel)?;
         let mut buttons = Vec::new();
         for button in raw {
-            let button = validate_button(button)?;
+            let button = validate_widget(button, more_cards)?;
             if !button_ids.insert(button["id"].as_str().unwrap_or_default().to_owned()) {
                 return Err("Two buttons share the same identifier.".into());
             }

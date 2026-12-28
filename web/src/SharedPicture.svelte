@@ -5,13 +5,17 @@
   import { whatOf, type Shape } from "./gallery";
   import GalleryPicture from "./GalleryPicture.svelte";
   import HudFace from "./HudFace.svelte";
+  import { dashboardOfShape } from "./gallery";
+  import Preview from "./dashboards/Preview.svelte";
   import ThemePicture from "./ThemePicture.svelte";
   import { PANEL_VALUES, SAMPLE_VALUES } from "./hudSample";
+  import { getContext } from "svelte";
+  import { CARD_DATA, NO_CARD_DATA, type CardData } from "./cards";
   import { hudArea } from "./huds";
 
   /**
    * Something of the GALLERY as the app shows it, with made-up values, scaled to its room: a page of a panel; a HUD over a
-   * made-up sky, `real` for its size on a 1920 × 1080 screen; a widget in a panel of the `theme`; a theme of the app in small. Nothing in it can be
+   * made-up sky, `real` for its size on a 1920 × 1080 screen; a widget in a panel of the `theme`; a dashboard; a theme of the app in small. Nothing in it can be
    * pressed; with `onpick`, a click on a widget of a panel or a HUD picks it (null: picked no more).
    */
   let { shape, page = 0, format, picked = null, onpick = null, real = false, theme = null }: {
@@ -31,6 +35,8 @@
   const TOP = 32;
   const HUD_VALUES = { ...PANEL_VALUES, ...SAMPLE_VALUES };
 
+  /** Where the player is, for a map. */
+  const given = getContext<{ data: CardData } | undefined>(CARD_DATA);
   const what = $derived(whatOf(shape));
   const hud = $derived(shape.hud ? { id: shape.id, name: shape.title, shown: true, x: null, y: null, theme: shape.theme ?? "clear", ...shape.hud, buttons: shape.buttons } : null);
   const frame = $derived(real ? SCREEN : PAGE);
@@ -46,6 +52,9 @@
 
 {#if shape.look}
   <ThemePicture look={shape.look} />
+{:else if shape.dash}
+  {@const dashboard = dashboardOfShape(shape)}
+  {#key dashboard}<Preview {dashboard} values={{}} data={{ ...(given?.data ?? NO_CARD_DATA), live: false }} />{/key}
 {:else if what === "panel"}
   <GalleryPicture panel={shape} {page} {format} {picked} {onpick} />
 {:else}

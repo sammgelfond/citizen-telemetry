@@ -25,7 +25,7 @@ use crate::{
 };
 
 /// Keep in step with APP_THEMES in web/src/appThemes.ts (a test checks it).
-const THEMES: [&str; 9] = ["brass", "salvage", "frontline", "strike", "explorer", "hauler", "prestige", "crimson", "christmas"];
+pub const THEMES: [&str; 12] = ["brass", "salvage", "frontline", "strike", "explorer", "hauler", "prestige", "crimson", "christmas", "hologram", "radar", "amber"];
 
 /// Keep in step with TEXT_SIZES in web/src/textSize.ts (a test checks it).
 const TEXT_SIZES: [&str; 3] = ["normal", "large", "larger"];

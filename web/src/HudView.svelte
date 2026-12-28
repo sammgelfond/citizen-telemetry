@@ -54,7 +54,8 @@
       itemNames: parseItemNames(message.itemNames),
       shipSpecs,
       here: parseHere(message.here),
-      members: parseSocialStatus(message.social)?.members ?? null
+      members: parseSocialStatus(message.social)?.members ?? null,
+      session: null
     };
     if (JSON.stringify(data) !== JSON.stringify(cardData)) cardData = data;
   }

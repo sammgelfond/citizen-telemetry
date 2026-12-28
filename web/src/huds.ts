@@ -455,16 +455,16 @@ export function clampOpacity(value: number): number {
   return Number.isFinite(value) ? Math.min(100, Math.max(MIN_OPACITY, Math.round(value))) : 100;
 }
 
-/** Why the HUD editor cannot save this HUD yet (the server would refuse it), or "" when it can. */
-export function hudProblem(hud: Pick<Hud, "name" | "buttons"> & { show?: HudShow }): string {
-  if (!hud.name.trim()) return "Give the HUD a name.";
+/** Why the HUD editor cannot save this HUD yet (the server would refuse it), or "" when it can. `kind`: what it is called; a dashboard is edited the same way. */
+export function hudProblem(hud: Pick<Hud, "name" | "buttons"> & { show?: HudShow }, kind: "HUD" | "dashboard" = "HUD"): string {
+  if (!hud.name.trim()) return `Give the ${kind} a name.`;
   if (hud.show?.when === "value" && !hud.show.field) return "Pick the value that shows the HUD, or show it ALWAYS.";
   for (const button of hud.buttons) {
-    if (!showsOnly(button)) return "A HUD only shows values: displays, cards and decorations.";
-    if (!button.pos || button.pos.page !== 0) return `${button.label || "A widget"} has no place on the HUD.`;
+    if (!showsOnly(button)) return `A ${kind} only shows values: displays, cards and decorations.`;
+    if (!button.pos || button.pos.page !== 0) return `${button.label || "A widget"} has no place on the ${kind}.`;
     const { x, y, w, h } = button.pos;
     if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > HUD_GRID.columns || y + h > HUD_GRID.rows) {
-      return `${button.label || "A widget"} is outside the HUD.`;
+      return `${button.label || "A widget"} is outside the ${kind}.`;
     }
   }
   return "";

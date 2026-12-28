@@ -192,14 +192,14 @@ impl Live {
         tables: &Arc<GameTables>,
         (windows, hud_windows): (Value, Value),
         logbook: Value,
-        (ship_images, images_cleared): (bool, i64),
+        (ship_images, images_cleared, shape_wanted): (bool, i64, Value),
         phone_access: Value,
         (social, (here, quantum_use, hydrogen_use), scmdb, trade, stream_deck, stream_card, (account, update)): (Value, (Value, Value, Value), Value, Value, Value, Value, (Value, Value)),
     ) -> String {
         // The first reading takes a while: only once there is something to name.
         let named = game_tables::classes_on_screen(&self.values).next().is_some();
         let tables = self.branch.as_ref().filter(|_| named).and_then(|branch| tables.get(branch));
-        let revisions: serde_json::Map<_, _> = ["grid", "sounds", "controls", "huds", "crafting"]
+        let revisions: serde_json::Map<_, _> = ["grid", "sounds", "controls", "huds", "dashboards", "crafting"]
             .into_iter()
             .map(|key| {
                 let (n, by) = self.revisions.get(key).cloned().unwrap_or_default();
@@ -248,6 +248,7 @@ impl Live {
             "hydrogenUse": hydrogen_use,
             "shipImages": ship_images,
             "shipImagesCleared": images_cleared,
+            "shapeWanted": shape_wanted,
             "damagedSettings": self.damaged,
             "restored": self.restored,
             "windowsAvailable": windows["available"],
@@ -302,7 +303,9 @@ impl App {
             "tabs": windows.map(Windows::open_tabs).unwrap_or_default(),
             "fullscreen": windows.map(Windows::fullscreen).unwrap_or_default(),
         });
-        let (logbook, images, phone) = (self.logbook.status(), self.ship_images.status(), self.phone.state());
+        let (images, cleared) = self.ship_images.status();
+        let images = (images, cleared, self.ship_images.wished());
+        let (logbook, phone) = (self.logbook.status(), self.phone.state());
         let here = self.with_player(|_, values, _, _| (self.party.here(values), self.quantum.state(values), self.hydrogen.state(values)));
         let (deck, card) = (self.stream_deck.state(), self.stream_card.state());
         let mut scmdb = self.scmdb.state();
@@ -1041,6 +1044,7 @@ pub fn router(app: Shared) -> Router {
         .merge(keybinds::routes())
         .merge(packs::routes())
         .merge(huds::routes())
+        .merge(crate::dashboards::routes())
         .merge(crate::themes::routes())
         .merge(crate::titles::routes())
         .merge(windows::routes())

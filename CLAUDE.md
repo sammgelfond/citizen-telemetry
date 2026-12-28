@@ -73,15 +73,16 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `huds.rs`, `hud_windows.rs`, `hud_key.rs`, `windows.rs` | `hud_layouts.py`, `hud_windows.py`, `hud_hotkey.py`, `detached_windows.py` | HUDs and windows |
 | `titles.rs` | | TITLES (HUDS tab): the name of the place reached or of the ship entered, over the game |
 | `themes.rs` | | the app themes the player makes (SETTINGS → APPEARANCE) |
-| `sounds.rs`, `ship_images.rs`, `http_get.rs` | `sound_profiles.py`, `my_voices.py`, `ship_images.py` | alerts, voices, pictures, downloads |
+| `sounds.rs`, `ship_images.rs`, `http_get.rs` | `sound_profiles.py`, `my_voices.py`, `ship_images.py` | alerts, voices, pictures and 3D models of ships, downloads |
 | `phone.rs` | `remote_access.py` | another port, its own short list of routes |
 | `diagnostics.rs`, `app_log.rs` | `diagnostics.py` | bug report, `logs/app.log` |
 | `updates.rs`, `moving_in.rs` | `app_updates.py` | updates; the first start after the Python app |
 | `feedback.rs` | | the FEEDBACK window: what is sent, to the Worker in `feedback/` |
-| `gallery.rs` | | the GALLERY (COCKPIT, HUDS, INSERT → MINE, SETTINGS → APPEARANCE): panels, HUDs, widgets and themes players share, through the Worker in `gallery/`, whose robot checks each one |
+| `gallery.rs` | | the GALLERY (its tab, COCKPIT, HUDS, DASHBOARDS, INSERT → MINE, SETTINGS → APPEARANCE): panels, HUDs, dashboards, widgets and themes players share, through the Worker in `gallery/`, whose robot checks each one |
 | `account.rs` | | the optional account with Discord: one's shares on any PC, and CLOUD SAVE (SETTINGS); through the Worker in `gallery/` |
 | `party.rs`, `party_news.rs` | | the SOCIAL tab: a party by code, through the Worker in `party/` |
 | `worlds.rs` | | the map's planets (SOCIAL, MAP card), read in the player's `Data.p4k`; painted by `web/src/worlds.ts` |
+| `dashboards.rs` | | the player's own DASHBOARDS (`web/src/dashboards/`, `web/src/mfd/`): their file, checks, export and import |
 | `rewards.rs` | | the missions that give blueprints, and those the player wants |
 | `crafting.rs` | | TO CRAFT (BLUEPRINTS): recipes and mining places from the game's files, the list to craft, the blueprints imported from SCMDB |
 | `scmdb.rs` | | LINK WITH SCMDB (BLUEPRINTS): missions and blueprints for scmdb.net, on a port of its own, for that site only |

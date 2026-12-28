@@ -214,6 +214,12 @@ work, no new default over a layout the player saved.
       Scrip…), and a blueprint received. Tried with a made-up game; the contracts of the user's 69 completed missions are all found in the
       game's files. To see in the real game: how soon the balance moves after a mission, a mission that gives Scrip, one shared by a
       friend. For its release: README, CHANGELOG, WHAT'S NEW, the site.
+- [ ] THE PLAYER'S OWN DASHBOARDS (2026-12-28, mockups approved by the user): nine of ours in the GALLERY, screens like a jet's or a ship's of the game, the
+      ship in 3D, the editor, the phone and the tablet, the GALLERY. Tried in a browser with made-up values and a made-up gallery only. To see: in the
+      app's own window, in the real game, on a real phone. Before its release: the gallery's server online again (`build:owner` first; the
+      user's OK). For its release: README (STYLE is now DASHBOARDS ▾; privacy: the 3D models), CHANGELOG, WHAT'S NEW, the site, pictures.
+      Then, asked by the user the same day: no colours of their own on the screens, which follow the app's theme, and three new themes, HOLOGRAM, RADAR
+      and AMBER (twelve in all: README says "eight other dark themes" until the release).
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

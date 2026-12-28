@@ -308,6 +308,95 @@ export const APP_THEMES: AppTheme[] = [
       .map((bulb, at) => `radial-gradient(circle at 50% 4px, ${bulb} 0 2.2px, ${bulb}55 2.8px, transparent 5px) ${at * 26}px 0 / 104px 8px repeat-x`)
       .join(", "),
     chamfer: false
+  },
+  {
+    id: "hologram",
+    label: "HOLOGRAM",
+    description: "Cyan light on black glass, the screens of a starship.",
+    scheme: "dark",
+    colors: {
+      background: "#02090d",
+      panel: "#061821",
+      "panel-raised": "#0a222e",
+      "panel-deep": "#041118",
+      edge: "#1f5264",
+      "edge-soft": "#123440",
+      accent: "#62d6ff",
+      "accent-bright": "#b6ecff",
+      signal: "#48e08a",
+      warning: "#ffe27a",
+      error: "#ff6a60",
+      text: "#eefaff",
+      muted: "#7fb4c6"
+    },
+    fontUi: `"Rajdhani", ${UI_FALLBACK}`,
+    fontMono: `"Share Tech Mono", ${MONO_FALLBACK}`,
+    fontDisplay: `"Electrolize", ${UI_FALLBACK}`,
+    displayWeight: 400,
+    round: 0,
+    pattern: "repeating-linear-gradient(0deg, #62d6ff08 0 1px, transparent 1px 4px), radial-gradient(ellipse at 50% -10%, #62d6ff1f, transparent 60%)",
+    // A lit piece in the line, as on the frame of the screens.
+    stripe: "linear-gradient(90deg, transparent, #62d6ff 12%, #62d6ff 60%, #eefaff 60% 74%, #62d6ff 74% 88%, transparent)",
+    chamfer: false
+  },
+  {
+    id: "radar",
+    label: "RADAR",
+    description: "Bright green on black, an old jet's screens at night.",
+    scheme: "dark",
+    colors: {
+      background: "#040a05",
+      panel: "#0a170c",
+      "panel-raised": "#102213",
+      "panel-deep": "#071009",
+      edge: "#2a5a26",
+      "edge-soft": "#1a3a19",
+      accent: "#7dff4a",
+      "accent-bright": "#baff9c",
+      signal: "#52e0b0",
+      warning: "#ffc247",
+      error: "#ff6257",
+      text: "#e2fbd9",
+      muted: "#83b478"
+    },
+    fontUi: `"Saira Condensed", ${UI_FALLBACK}`,
+    fontMono: `"Share Tech Mono", ${MONO_FALLBACK}`,
+    fontDisplay: `"Share Tech Mono", ${MONO_FALLBACK}`,
+    displayWeight: 400,
+    round: 0.5,
+    pattern: "repeating-linear-gradient(0deg, #7dff4a07 0 1px, transparent 1px 3px), radial-gradient(ellipse at 50% 40%, #7dff4a12, transparent 65%)",
+    // The marks of a scale: a long one, then four short.
+    stripe: "repeating-linear-gradient(90deg, #7dff4a 0 14px, transparent 14px 24px, #7dff4a88 24px 26px, transparent 26px 36px, #7dff4a88 36px 38px, transparent 38px 48px, #7dff4a88 48px 50px, transparent 50px 60px)",
+    chamfer: false
+  },
+  {
+    id: "amber",
+    label: "AMBER",
+    description: "Warm orange light on black glass, easy on the eyes at night.",
+    scheme: "dark",
+    colors: {
+      background: "#0b0602",
+      panel: "#1a0f05",
+      "panel-raised": "#26170a",
+      "panel-deep": "#120a03",
+      edge: "#6b4317",
+      "edge-soft": "#42290f",
+      accent: "#ffa53d",
+      "accent-bright": "#ffd9ac",
+      signal: "#8ade98",
+      warning: "#ffe27a",
+      error: "#ff6a5c",
+      text: "#fff4e4",
+      muted: "#c99a66"
+    },
+    fontUi: `"Rajdhani", ${UI_FALLBACK}`,
+    fontMono: `"JetBrains Mono", ${MONO_FALLBACK}`,
+    fontDisplay: `"Electrolize", ${UI_FALLBACK}`,
+    displayWeight: 400,
+    round: 0.5,
+    pattern: "repeating-linear-gradient(0deg, #ffa53d07 0 1px, transparent 1px 4px), radial-gradient(ellipse at 50% 110%, #ffa53d1c, transparent 60%)",
+    stripe: "linear-gradient(90deg, #ffa53d 0 22%, transparent 22% 23%, #ffa53d66 23% 62%, transparent 62% 63%, #ffa53d33 63%)",
+    chamfer: false
   }
 ];
 

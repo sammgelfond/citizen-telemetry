@@ -10,7 +10,7 @@
 
   type View = "queue" | "gallery" | "out" | "history" | "settings";
   const VIEWS: View[] = ["queue", "gallery", "out", "history", "settings"];
-  const WHATS = ["all", "panel", "hud", "widget", "theme"] as const;
+  const WHATS = ["all", "panel", "hud", "dashboard", "widget", "theme"] as const;
   const WHO = ["all", "you", "robot", "players"] as const;
   /** Cards drawn at once: more of them when asked. */
   const MANY = 60;

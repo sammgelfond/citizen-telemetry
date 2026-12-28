@@ -108,7 +108,7 @@ async function main() {
   const types = { js: "text/javascript", css: "text/css", woff2: "font/woff2", png: "image/png" };
   const port = await listen(chosen, async (request, body) => {
     // Cloudflare serves `public` by itself.
-    const [, file, type] = /^\/look\/([a-z0-9-]+\.(js|css|woff2|png))$/.exec(request.url) ?? [];
+    const [, file, type] = /^\/look\/((?:assets\/)?[\w-]+\.(js|css|woff2|png))$/.exec(request.url) ?? [];
     const found = file && (await readFile(new URL(`public/look/${file}`, import.meta.url)).catch(() => null));
     if (found) return new Response(found, { headers: { "Content-Type": types[type] } });
     return worker.fetch(new Request(`http://127.0.0.1:${chosen}${request.url}`, { method: request.method, headers: request.headers, body: body.length ? body : undefined }), env);

@@ -1,4 +1,4 @@
-import type { Shape } from "./gallery";
+import type { Shape, What } from "./gallery";
 
 /** The words of the owner's page of the gallery (`OwnerPage.svelte`), in the two languages they can choose. */
 const en = {
@@ -13,6 +13,7 @@ const en = {
   whats: {
     panel: "COCKPIT PANEL",
     hud: "HUD",
+    dashboard: "DASHBOARD",
     widget: "WIDGET",
     theme: "THEME"
   },
@@ -20,6 +21,7 @@ const en = {
   many: {
     panel: "PANELS",
     hud: "HUDS",
+    dashboard: "DASHBOARDS",
     widget: "WIDGETS",
     theme: "THEMES"
   },
@@ -179,6 +181,7 @@ const fr: OwnerTexts = {
   whats: {
     panel: "PANNEAU DE COCKPIT",
     hud: "HUD",
+    dashboard: "DASHBOARD",
     widget: "WIDGET",
     theme: "THÈME"
   },
@@ -186,6 +189,7 @@ const fr: OwnerTexts = {
   many: {
     panel: "PANNEAUX",
     hud: "HUDS",
+    dashboard: "DASHBOARDS",
     widget: "WIDGETS",
     theme: "THÈMES"
   },
@@ -339,7 +343,7 @@ export type Both = Record<OwnerLang, string>;
 
 /** One line of the lists, as the server gives it (`desk` in `gallery/src/store.mjs`). */
 export interface OwnerItem {
-  id: string; title: string; by: string | null; kind: string; about: string | null; what: "panel" | "hud" | "widget" | "theme"; status: "waiting" | "hidden" | "online" | "refused" | "gone";
+  id: string; title: string; by: string | null; kind: string; about: string | null; what: What; status: "waiting" | "hidden" | "online" | "refused" | "gone";
   ours: boolean; risks: string[]; at: number; added: number; version: number; reason: keyof OwnerTexts["reasons"] | null; before: boolean; why: Both[] | null; reported: boolean; reports: number;
 }
 export interface OwnerLine {

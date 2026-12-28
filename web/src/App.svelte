@@ -79,7 +79,7 @@
   import { lookText, type MadeTheme } from "./themeShapes";
   import ThemeMaker from "./ThemeMaker.svelte";
   import { themeTrial } from "./themeTrial";
-  import { DASHBOARD_STYLES, WIDE_QUERY, dashboardStyleOf, storedDashboardStyle, storeDashboardStyle, type DashboardStyleId } from "./dashboardStyle";
+  import { WIDE_QUERY, dashboardStyleOf, storedDashboardStyle, storeDashboardStyle, type DashboardStyleId } from "./dashboardStyle";
   import { cardStatus, type CardStatus } from "./cardStatus";
   import { nowProblem } from "./now";
   import FlightBand from "./FlightBand.svelte";
@@ -159,6 +159,11 @@
   import PowerPanel from "./PowerPanel.svelte";
   import ActivityPanel from "./ActivityPanel.svelte";
   import MapPanel from "./MapPanel.svelte";
+  import DashboardsBar from "./dashboards/DashboardsBar.svelte";
+  import DashboardsSheet from "./dashboards/DashboardsSheet.svelte";
+  import { dashboardTheme, desk, deskBare, deskDirty, deskHeld, deskOpen, deskPage } from "./dashboards/desk.svelte";
+  import FreeDashboard from "./dashboards/FreeDashboard.svelte";
+  import { worn } from "./mfd/worn.svelte";
   import MissionPanel from "./MissionPanel.svelte";
   import { NOWHERE, parseHere, type Here } from "./whereabouts";
   import { parseInjuries, type BodyPart, type Injury } from "./injuries";
@@ -437,7 +442,7 @@
   let appThemeId = storedAppTheme();
   /** Saving a choice: state messages sent before the save still carry the old theme. */
   let appThemeSaving = 0;
-  $: applyAppTheme(document.documentElement, $themeTrial?.text ?? appThemeId);
+  $: worn.wear(applyAppTheme(document.documentElement, $themeTrial?.text ?? $dashboardTheme ?? appThemeId).colors);
   let trialProblem = "";
   let trialKeeping = false;
   async function keepTrial(): Promise<void> {
@@ -577,7 +582,7 @@
   // HUD windows over the game: open ones and MOVE HUDS (the HUDS tab).
   let hudWindows: HudWindowsState = NO_HUD_WINDOWS;
   let knownRevisions: Partial<Record<RevisionKey, number>> = {};
-  let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0, huds: 0, crafting: 0 };
+  let externalRevisions: Record<RevisionKey, number> = { grid: 0, sounds: 0, controls: 0, huds: 0, crafting: 0, dashboards: 0 };
   let cockpitDirty = false;
   /** The HUD editor (HUDS tab) holds unsaved changes. */
   let hudDirty = false;
@@ -611,13 +616,15 @@
   let hudToSee: string | null = null;
   $: if (activeTab !== "huds") hudToSee = null;
   /** A window with one tab only shows what is in it. */
-  const canSeeShared = (what: What): boolean => !detachedView || (what !== "theme" && detachedView === (what === "hud" ? "huds" : "cockpit"));
+  const canSeeShared = (what: What): boolean =>
+    detachedView ? what !== "theme" && detachedView === ({ hud: "huds", dashboard: "dashboard" }[what as string] ?? "cockpit") : what !== "dashboard" || !(detachedTabs as MainTab[]).includes("dashboard");
   /** What the GALLERY's tab opens on, for a button that leads there; `times`: it may be open already, on something else. */
   let galleryAt: { first: What | null; share: string | null; back: string | null; from: MainTab; times: number } = { first: null, share: null, back: null, from: "dashboard", times: 0 };
   function openGallery(first: What | null, back: string | null = null, share: string | null = null): void {
     galleryAt = { first, share, back, from: activeTab === "gallery" ? galleryAt.from : activeTab, times: galleryAt.times + 1 };
     activeTab = "gallery";
   }
+  $: desk.gallery = galleryOffered && !detachedView && !isPhone ? (share) => openGallery("dashboard", "MY DASHBOARD", share) : null;
   function openTab(tab: MainTab): void {
     if (tab !== "gallery") activeTab = tab;
     else if (activeTab !== tab) openGallery(null);
@@ -628,6 +635,10 @@
   }
   function seeShared(what: What, id: string): void {
     if (what === "theme") return openSettings("appearance");
+    if (what === "dashboard") {
+      activeTab = "dashboard";
+      return void desk.see(id);
+    }
     cockpitTab?.see(what, id);
     activeTab = "cockpit";
   }
@@ -679,7 +690,10 @@
   $: availableCards = cardsFor(dashboardView).filter((card) => !grid.some((item) => item.id === card));
   $: placedCards = cardsFor(dashboardView).filter((card) => !availableCards.includes(card));
   // AUTO follows the player only when what they do changes, so a manual switch holds until then.
-  $: followLocomotion(viewForLocomotion(values["actor.state.locomotion"]), dashboardAutoSwitch, editLayout);
+  $: followLocomotion(viewForLocomotion(values["actor.state.locomotion"]), dashboardAutoSwitch, editLayout || $deskHeld);
+  // One of the player's own dashboards takes the place of the cards.
+  $: desk.view = dashboardView;
+  $: freeShown = activeTab === "dashboard" && !shownTabDetached && $deskOpen;
   // DOM order follows the committed grid so cards are not re-inserted mid-drag.
   $: gridOrder = [...grid].sort((left, right) => left.y - right.y || left.x - right.x).map((item) => item.id);
   $: orderedGrid = gridOrder
@@ -737,6 +751,11 @@
     void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs, here, socialStatus];
     hudsCardData = { ...cardDataNow(), ship: shipProfile.ship };
   }
+  let freeCardData: CardData = { ...cardDataNow(), ship: null };
+  $: if (activeTab === "dashboard" && !shownTabDetached) {
+    void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs, here, socialStatus, logbookStatus];
+    freeCardData = { ...cardDataNow(), ship: shipProfile.ship };
+  }
   let cockpitCardData = cardDataNow();
   $: if (cockpitShown) {
     void [statusTone, fuelEstimate, shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs, here, socialStatus];
@@ -760,11 +779,15 @@
   async function startApp(): Promise<void> {
     clientMode = await detectClientMode();
     if (clientMode === "pair") return;
+    desk.clientId = clientId;
+    desk.turnTo = setDashboardView;
+    desk.phone = clientMode === "phone";
     if (clientMode === "phone") {
       // A phone shows the dashboard and the cockpit buttons; everything else stays on the PC.
       if (!wide) wantedStyle = "original";
       activeTab = location.hash === "#dashboard" ? "dashboard" : location.hash === "#logbook" ? "logbook" : location.hash === "#blueprints" ? "blueprints" : location.hash === "#trade" ? "trade" : "cockpit";
       void loadGrid();
+      void loadDashboards();
       connectSocket();
       return;
     }
@@ -780,6 +803,7 @@
     }
     // A detached window only loads what its tab needs, so it never saves anything else.
     if (!detachedView || detachedView === "dashboard") void loadGrid();
+    void loadDashboards();
     if (usesSounds) {
       void loadSavedSounds();
       void refreshSoundProfiles();
@@ -791,7 +815,7 @@
   /** Portrait and wider than a phone: a tablet held upright. */
   const UPRIGHT_QUERY = "(orientation: portrait) and (min-width: 721px)";
   let upright = window.matchMedia(UPRIGHT_QUERY).matches;
-  /** The phone's page follows the PC's STYLE while its screen is wide. */
+  /** The phone's page follows the PC's ORIGINAL or BRIDGE while its screen is wide. */
   let wide = window.matchMedia(WIDE_QUERY).matches;
   let pcStyle: DashboardStyleId | null = null;
 
@@ -967,13 +991,14 @@
   $: activeTabDirty =
     (activeTab === "cockpit" && cockpitDirty) ||
     (activeTab === "huds" && hudDirty) ||
-    (activeTab === "dashboard" && editLayout);
+    (activeTab === "dashboard" && (editLayout || $deskDirty));
 
   function applyRevisions(raw: unknown): void {
     const result = changedElsewhere(knownRevisions, parseRevisions(raw), clientId);
     knownRevisions = result.known;
     for (const key of result.changed) {
       if (key === "grid" && !editLayout && (!detachedView || detachedView === "dashboard")) void loadGrid();
+      if (key === "dashboards" && desk.page !== "edit") void loadDashboards();
       if (key === "sounds" && usesSounds) void loadSavedSounds();
       if (key === "controls" || key === "huds" || key === "crafting") {
         externalRevisions = { ...externalRevisions, [key]: externalRevisions[key] + 1 };
@@ -1251,7 +1276,7 @@
     }
   }
   // Installing closes every window: finish the edits on screen first.
-  $: updateBlocked = cockpitDirty || hudDirty || editLayout;
+  $: updateBlocked = cockpitDirty || hudDirty || editLayout || $deskDirty;
 
   async function setShipImages(enabled: boolean): Promise<void> {
     shipImagesEnabled = enabled;
@@ -1427,6 +1452,7 @@
         }
         if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
         shipImagesCleared = typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0;
+        if (!isPhone && !detachedView) makeShape(message.shapeWanted);
         // Unchanged objects are kept, so what depends on them is not redrawn 20 times a second.
         const nextShipProfile = parseShipProfile(message.shipProfile);
         if (differs(shipProfile, nextShipProfile)) shipProfile = nextShipProfile;
@@ -1936,7 +1962,7 @@
 
   /** What the cockpit's dashboard cards need besides the values. */
   function cardDataNow() {
-    return { live: statusTone === "good", fuelEstimate, shipImages: shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs, here, members: socialStatus?.members ?? null };
+    return { live: statusTone === "good", fuelEstimate, shipImages: shipImagesEnabled, shipImagesCleared, missions, injuries, itemNames, shipSpecs, here, members: socialStatus?.members ?? null, session: logbookStatus?.session ?? null };
   }
 
   /** Assigning an equal object would still redraw what depends on it (legacy reactivity). */
@@ -2037,6 +2063,27 @@
     undo = { ship: [], foot: [] };
     ({ grid, fit } = layouts[dashboardView]);
     if (next.notice) notice = next.notice;
+  }
+
+  /** The player's own dashboards, in the window that has the DASHBOARD tab. */
+  async function loadDashboards(): Promise<void> {
+    if (!detachedView || detachedView === "dashboard") await desk.load();
+  }
+
+  /** A phone waits for its ship in 3D (ship_images.rs): this page makes it, and tries again later when it could not. */
+  let shapeAsked = "";
+  function makeShape(wanted: unknown): void {
+    const { ship, down } = (wanted ?? {}) as { ship?: unknown; down?: unknown };
+    const asked = typeof ship === "string" ? `${ship} ${down === true}` : "";
+    if (asked === shapeAsked) return;
+    shapeAsked = asked;
+    if (typeof ship !== "string") return;
+    void import("./ships3d/holo")
+      .then(({ shipShape }) => shipShape(ship, down === true))
+      .catch(() => null)
+      .then((made) => {
+        if (!made) window.setTimeout(() => (shapeAsked = ""), 5 * 60_000);
+      });
   }
 
   /** Shows a style: its layouts are read first, so the cards of one never show in the other. */
@@ -2198,7 +2245,7 @@
 
   /** Shows SHIP or ON FOOT. Never while editing: a drag or an unsaved change stays on its view. */
   function setDashboardView(view: DashboardView): void {
-    if (view === dashboardView || editLayout || gridInteraction !== null) return;
+    if (view === dashboardView || editLayout || gridInteraction !== null || desk.page === "edit") return;
     viewEnter = DASHBOARD_VIEWS.indexOf(view) > DASHBOARD_VIEWS.indexOf(dashboardView) ? "next" : "previous";
     layouts = { ...layouts, [dashboardView]: { grid, fit } };
     dashboardView = view;
@@ -2464,7 +2511,7 @@
     keepPhoneFull(full);
     activeTab = tab;
     if (tab === "cockpit" && cockpitFull !== full) cockpitTab?.setFull(full);
-    if (tab === "dashboard" && full && shownGrid.length > 0) openDashboardFull();
+    if (tab === "dashboard" && full && ($deskOpen || shownGrid.length > 0)) openDashboardFull();
   }
 
   /** ← and → on another PC's keyboard. A field, a list or a slider keeps its arrows. */
@@ -2674,6 +2721,15 @@
   }}
 />
 
+{#snippet sheetTop()}
+  <nav class="full-tabs in-sheet" aria-label="Sections">
+    {#each PHONE_TABS as tab (tab)}
+      <button class:active={activeTab === tab} aria-current={activeTab === tab ? "page" : undefined} onclick={() => { desk.menu = false; showPhoneTab(tab); }}>{TAB_NAMES[tab]}</button>
+    {/each}
+  </nav>
+  {@render viewSwitch()}
+{/snippet}
+
 {#snippet fullTabs()}
   <nav class="full-tabs" aria-label="Sections">
     {#each PHONE_TABS as tab (tab)}
@@ -2775,9 +2831,9 @@
       <button
         class:active={view === dashboardView}
         aria-pressed={view === dashboardView}
-        disabled={editLayout && view !== dashboardView}
-        title={editLayout ? "Finish editing first" : view === "foot" ? "Only what matters on foot · swipe on a touch screen" : "Every ship card · swipe on a touch screen"}
-        onclick={() => setDashboardView(view)}
+        disabled={(editLayout || $deskPage === "edit") && view !== dashboardView}
+        title={editLayout || $deskPage === "edit" ? "Finish editing first" : view === "foot" ? "Only what matters on foot · swipe on a touch screen" : "Every ship card · swipe on a touch screen"}
+        onclick={() => { desk.leave(); setDashboardView(view); }}
       >{VIEW_NAMES[view]}</button>
     {/each}
   </div>
@@ -2916,31 +2972,21 @@
           title="Show ON FOOT when you leave your seat and SHIP when you sit down"
           onclick={() => void setAutoSwitch(!dashboardAutoSwitch)}
         >AUTO</button>
-        <button class="button style-button" popovertarget="style-menu" aria-label="Dashboard style" title="Two dashboards to choose from; each keeps its own layout">STYLE<span class="wide-only">&nbsp;▾</span></button>
-        <div class="card-options style-menu" id="style-menu" popover onbeforetoggle={placeOptions}>
-          {#each DASHBOARD_STYLES as style (style.id)}
-            <button
-              class:active={style.id === wantedStyle}
-              aria-pressed={style.id === wantedStyle}
-              onclick={() => {
-                document.getElementById("style-menu")?.hidePopover();
-                void setDashboardStyle(style.id);
-              }}
-            ><strong>{style.label}</strong><small>{style.hint}</small></button>
-          {/each}
-        </div>
+        <DashboardsBar style={wantedStyle} onstyle={(id) => { if (id !== wantedStyle) void setDashboardStyle(id); }} {values} data={freeCardData} />
       {/if}
-      <button
-        class="button"
-        class:accent-button={!editLayout}
-        class:edit-done={editLayout}
-        data-tour="layout"
-        aria-pressed={editLayout}
-        title={editLayout ? "Finish editing" : "Edit layout: move, resize, add and remove cards"}
-        onclick={toggleEditLayout}
-      >{#if editLayout}✓ DONE{:else}✎<span class="wide-only">&nbsp;EDIT LAYOUT</span>{/if}</button>
-      {#if !editLayout && !windowFullscreen}
-        <button class="button full-button" onclick={openDashboardFull} disabled={shownGrid.length === 0} aria-label="Full screen" title="The dashboard alone on the whole screen; Esc leaves (F11: the whole app)">⛶<span class="wide-only">&nbsp;FULL SCREEN</span></button>
+      {#if !freeShown}
+        <button
+          class="button"
+          class:accent-button={!editLayout}
+          class:edit-done={editLayout}
+          data-tour="layout"
+          aria-pressed={editLayout}
+          title={editLayout ? "Finish editing" : "Edit layout: move, resize, add and remove cards"}
+          onclick={toggleEditLayout}
+        >{#if editLayout}✓ DONE{:else}✎<span class="wide-only">&nbsp;EDIT LAYOUT</span>{/if}</button>
+      {/if}
+      {#if !editLayout && !windowFullscreen && (!freeShown || $deskPage === "show")}
+        <button class="button full-button" onclick={openDashboardFull} disabled={!freeShown && shownGrid.length === 0} aria-label="Full screen" title="The dashboard alone on the whole screen; Esc leaves (F11: the whole app)">⛶<span class="wide-only">&nbsp;FULL SCREEN</span></button>
       {/if}
     {/if}
     <!-- The COCKPIT has its own FULL SCREEN, beside EDIT PANELS: only its page. F11 still does the whole app. -->
@@ -3159,13 +3205,19 @@
       id="dashboard-panel"
       class="dashboard-tab-panel"
       class:full-view={dashboardFull}
+      class:bare={freeShown && $deskBare}
       class:night={dashboardFull && dashboardNight}
       role="tabpanel"
       aria-labelledby="dashboard-tab"
       aria-label={dashboardFull ? "Dashboard, full screen" : undefined}
       tabindex="0"
     >
-  {#if dashboardFull}
+  {#if isPhone}
+    <DashboardsSheet {values} data={freeCardData} top={dashboardFull ? sheetTop : undefined} />
+  {/if}
+  {#if dashboardFull && freeShown && $deskBare}
+    <!-- Its first line has all this. -->
+  {:else if dashboardFull}
   <header class="full-view-bar">
     <button class="full-view-close" onclick={quitDashboardFull} aria-label="Leave full screen" title="Leave full screen (Esc)">✕</button>
     <strong>{VIEW_NAMES[dashboardView]}</strong>
@@ -3174,7 +3226,10 @@
         <button class="dot" class:active={view === dashboardView} aria-label={VIEW_NAMES[view]} aria-pressed={view === dashboardView} onclick={() => setDashboardView(view)}></button>
       {/each}
     </nav>
-    {#if isPhone}{@render fullTabs()}{/if}
+    {#if isPhone}
+      {@render fullTabs()}
+      <button class="full-view-night" aria-label="Dashboards" aria-haspopup="dialog" onclick={() => (desk.menu = true)}>▦</button>
+    {/if}
     <span class="full-view-ship">{shipDisplayName(value("vehicle.state.class_name", values)) ?? "NO SIGNAL"}</span>
     <span class="full-view-status" class:good={statusTone === "good"} class:warn={statusTone !== "good"}><span class="status-dot"></span>{statusText}</span>
     <button class="full-view-night" class:active={dashboardNight} aria-pressed={dashboardNight} onclick={() => (dashboardNight = !dashboardNight)} title="Dim the screen for playing in the dark">☾</button>
@@ -3184,7 +3239,8 @@
     <div class="layout-actions">
       {@render viewSwitch()}
       {#if dashboardAutoSwitch}<span class="view-auto" title="Follows you: ON FOOT out of a seat, SHIP in one">AUTO</span>{/if}
-      <button class="button accent-button" onclick={openDashboardFull} disabled={shownGrid.length === 0} title="The dashboard alone on the whole screen">⛶ FULL SCREEN</button>
+      <button class="button" aria-haspopup="dialog" onclick={() => (desk.menu = true)}>DASHBOARDS ▾</button>
+      <button class="button accent-button" onclick={openDashboardFull} disabled={!freeShown && shownGrid.length === 0} title="The dashboard alone on the whole screen" aria-label="Full screen">⛶{#if wide}&nbsp;FULL SCREEN{/if}</button>
     </div>
   </section>
   {:else if editLayout}
@@ -3240,6 +3296,17 @@
   </section>
   {/if}
 
+    {#if freeShown}
+    <div class="dashboard-scroll free-dashboard" class:edge={$deskPage === "show"}>
+      <FreeDashboard
+        {values}
+        data={freeCardData}
+        fields={telemetryFields}
+        enumLabels={ENUM_LABELS}
+        phone={isPhone ? { full: dashboardFull, night: dashboardNight, close: quitDashboardFull, dim: () => (dashboardNight = !dashboardNight) } : null}
+      />
+    </div>
+    {:else}
     <!-- Touch: a sideways swipe shows the other view; vertical moves still scroll. -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="dashboard-scroll" ontouchstart={startSwipe} ontouchend={endSwipe} ontouchcancel={() => (swipeStart = null)}>
@@ -3428,6 +3495,7 @@
     </div>
     {/key}
     </div>
+    {/if}
     </div>
   {:else if activeTab === "logbook"}
     <LogbookTab status={logbookStatus} bind:page={logbookPage} onblueprints={detachedView ? null : seeBlueprints} told={scmdb?.enabled === true} />
@@ -3454,6 +3522,12 @@
           back={galleryAt.back}
           cansee={canSeeShared}
           onsee={(what, id) => (what === "hud" ? seeSharedHud(id) : seeShared(what, id))}
+          ontry={canSeeShared("dashboard")
+            ? (dashboard, keep) => {
+                desk.try(dashboard, { back: () => (activeTab = "gallery"), keep });
+                activeTab = "dashboard";
+              }
+            : null}
           onclose={() => (activeTab = galleryAt.from)}
         />
       {/key}

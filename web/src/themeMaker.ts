@@ -149,7 +149,10 @@ const SHAPES: Record<string, [Shape["letters"], Shape["corners"], Shape["ground"
   hauler: ["nunito", "soft", "plain", "line", "filled"],
   prestige: ["jost", "round", "glow", "fade", "subtle"],
   crimson: ["rajdhani", "square", "lines", "line", "subtle"],
-  christmas: ["nunito", "round", "stars", "fade", "subtle"]
+  christmas: ["nunito", "round", "stars", "fade", "subtle"],
+  hologram: ["rajdhani", "square", "grid", "line", "subtle"],
+  radar: ["saira", "square", "lines", "dashes", "subtle"],
+  amber: ["rajdhani", "soft", "lines", "line", "subtle"]
 };
 export type Base = { id: string; label: string; look: Look };
 export const themeBases = (): Base[] =>

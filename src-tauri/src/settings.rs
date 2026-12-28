@@ -95,10 +95,11 @@ pub fn read_bytes(path: &Path) -> io::Result<Vec<u8>> {
 
 /// What the player made and could not make again in a minute, with its name in the app. No secret: a copy of a
 /// passphrase or of a paired phone would outlive it.
-const WORK: [(&str, &str); 15] = [
+const WORK: [(&str, &str); 16] = [
     ("controls.json", "COCKPIT"),
     ("templates.json", "TEMPLATES"),
     ("huds.json", "HUDS"),
+    ("dashboards.json", "DASHBOARDS"),
     ("sound-alerts.json", "ALERTS & SOUNDS"),
     ("logbook.json", "LOGBOOK"),
     ("wanted-blueprints.json", "WANTED BLUEPRINTS"),

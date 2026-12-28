@@ -74,7 +74,7 @@ export function tourStops(gallery: boolean): TourStop[] {
     id: "layout",
     title: "✎ EDIT LAYOUT",
     text: "The dashboard is yours: move the cards, resize them, remove some, add others.",
-    start: "Press ✎, drag a card, then DONE. STYLE gives a second dashboard, with its own layout.",
+    start: "Press ✎, drag a card, then DONE. DASHBOARDS has others: take one in its GALLERY, or make your own.",
     target: '[data-tour="layout"]',
     opens: "dashboard"
   };

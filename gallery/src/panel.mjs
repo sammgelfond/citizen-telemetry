@@ -1,16 +1,17 @@
 import { CHOICES, TOKENS } from "./theme.mjs";
 
 /**
- * What a shared panel, HUD or widget may be. The app checks them too (`src-tauri/src/controls.rs`, `huds.rs`), but anyone can write
+ * What a shared panel, HUD, dashboard or widget may be. The app checks them too (`src-tauri/src/controls.rs`, `huds.rs`), but anyone can write
  * to this server without the app: everything is checked again here, and whatever is not in this list is refused. All is data:
  * nothing in it is ever run.
  *
- * The three have the shape of a panel, so that everything else here works for them: a HUD is one page of the fine grid with its
- * window in `hud`; a widget is alone on its page, with its `size` in cells of the 8×5 grid. A theme of the whole app is a panel
- * without a button, with its colours and its choices in `look`.
+ * All have the shape of a panel, so that everything else here works for them: a HUD is one page of the fine grid with its
+ * window in `hud`; a dashboard is such a page too, with what it is for, its theme and what is behind it in `dash`; a widget is
+ * alone on its page, with its `size` in cells of the 8×5 grid. A theme of the whole app is a panel without a button, with its
+ * colours and its choices in `look`.
  */
-export const WHATS = ["panel", "hud", "widget", "theme"];
-export const whatOf = (panel) => (panel.look ? "theme" : panel.hud ? "hud" : panel.size ? "widget" : "panel");
+export const WHATS = ["panel", "hud", "dashboard", "widget", "theme"];
+export const whatOf = (panel) => (panel.look ? "theme" : panel.dash ? "dashboard" : panel.hud ? "hud" : panel.size ? "widget" : "panel");
 
 /** The same lists and limits as `controls.rs` (a test compares them). */
 export const TYPES = ["button", "toggle", "guarded", "display", "card", "decor"];
@@ -25,6 +26,24 @@ export const DISPLAYS = ["number", "bar", "gauge", "lamp", "strip"];
 export const GRIDS = { "8x5": [8, 5], "16x10": [16, 10], "48x27": [48, 27] };
 export const THEMES = ["standard", "industrial", "luxury", "military", "holo", "clear"];
 export const SHOW = ["foot", "ship", "turret", "nav", "scm"];
+/** The same lists and limits as `dashboards.rs` (a test compares them). */
+export const DASH = {
+  instruments: [
+    "dash-jet-screen", "dash-jet-lamps", "dash-jet-ufc", "dash-jet-advisory", "dash-jet-ifei",
+    "dash-sc-screen", "dash-sc-disc", "dash-sc-core", "dash-sc-gauge", "dash-sc-tape", "dash-sc-lamps", "dash-sc-keys",
+    "dash-place", "dash-heading", "dash-speed", "dash-ground", "dash-tactical", "dash-ring", "dash-sides", "dash-guns", "dash-g",
+    "dash-warnings", "dash-energy", "dash-route", "dash-mission", "dash-vitals", "dash-air", "dash-body", "dash-title", "dash-vsi",
+    "dash-money", "dash-clock", "dash-numbers", "dash-strip"
+  ],
+  pages: ["FLT", "WPN", "DEF", "FUEL", "SYS", "NAV", "LDG", "MSN", "PLT"],
+  numbers: ["SPEED", "GROUND", "G-FORCE", "BOOST", "HYDROGEN", "QUANTUM", "SHIELDS", "HULL", "HEART"],
+  views: ["ship", "foot"],
+  backs: ["planet", "photo", "map", "stars", "plain", "metal"],
+  shades: ["none", "left", "bottom"],
+  /** The app's own: a theme the player made stays with them. */
+  themes: ["brass", "salvage", "frontline", "strike", "explorer", "hauler", "prestige", "crimson", "christmas", "hologram", "radar", "amber"],
+  size: [300, 2400], x: [-20, 120], y: [-20, 190], light: [-1, 1]
+};
 const SIZES = ["small", "normal", "large", "huge"];
 const SHAPES = ["rounded", "square", "round"];
 const PATTERNS = ["none", "brushed", "dots", "scanlines", "carbon", "stripes", "grid"];
@@ -131,8 +150,9 @@ const WIDGET = {
   hidden: (value, what) => (value === true ? no(`${what}: a hidden button`) : false), locked: () => false
 };
 
-function widget(value, index, what) {
-  const made = fields(value, WIDGET, what);
+/** `more`: what a dashboard's have beside. */
+function widget(value, index, what, more) {
+  const made = fields(value, { ...WIDGET, ...more }, what);
   const presses = made.key || made.gameAction || made.press !== "tap";
   if (!made.label && made.type !== "decor") no(`${what} has no name`);
   if (["display", "card", "decor"].includes(made.type) && presses) no(`${what} cannot press a key`);
@@ -145,17 +165,19 @@ function widget(value, index, what) {
   if (time > MAX_SEQUENCE_MS) no(`${what}: its sequence is too long`);
   if (new Set(made.actions.map((one) => one.id)).size !== made.actions.length) no(what);
   if (made.tile === null) delete made.tile;
+  if (made.piece === null) delete made.piece;
+  if (made.piece && !DASH.instruments.includes(made.card)) no(what);
   return { ...made, id: `b${index + 1}` };
 }
 
 /** The panel with only what we know, or NotAPanel. `what` and `part`: how the player calls it, and each thing on it. */
-export function cleanPanel(data, what = "This panel", part = (number) => `Button ${number}`) {
+export function cleanPanel(data, what = "This panel", part = (number) => `Button ${number}`, more = {}) {
   const { buttons, ...panel } = fields(data, {
     id: () => "panel", title: words(40), grid: or(one(Object.keys(GRIDS)), "8x5"), theme: or(one(THEMES), "standard"),
     pageShow: list(or(one(SHOW)), MAX_PAGES), buttons: (value) => value
   }, what);
   if (!Array.isArray(buttons) || buttons.length > MAX_BUTTONS) no(`${what} has too many buttons`);
-  const made = buttons.map((one, index) => widget(one, index, part(index + 1)));
+  const made = buttons.map((one, index) => widget(one, index, part(index + 1), more));
   const [columns, rows] = GRIDS[panel.grid];
   const placed = [];
   for (const { pos, type } of made) {
@@ -187,6 +209,33 @@ export function cleanHud(data) {
   }, "This HUD, its window") };
 }
 
+const between = ([from, to]) => (value, what) => (real(value, what) >= from && value <= to ? value : no(what));
+/** The choices of an instrument, those it has. */
+const piece = (value, what) => {
+  if (value === null) return null;
+  const read = fields(value, {
+    page: or(one(DASH.pages)), side: or(one(["left", "right"])), glass: or(flag),
+    numbers: or((v, w) => [...new Set(list(one(DASH.numbers), DASH.numbers.length)(v, w))])
+  }, what);
+  const made = Object.fromEntries(Object.entries(read).filter(([, choice]) => choice !== null));
+  return Object.keys(made).length ? made : null;
+};
+const INSTRUMENT = { card: or(one([...CARDS, ...DASH.instruments])), piece };
+const back = (value, what) => fields(value, {
+  kind: one(DASH.backs), world: or(like(/^[A-Za-z0-9 -]{1,30}$/)), size: between(DASH.size), x: between(DASH.x), y: between(DASH.y),
+  light: (v, w) => (Array.isArray(v) && v.length === 3 ? v.map((part) => between(DASH.light)(part, w)) : no(w)), shade: one(DASH.shades)
+}, what);
+
+/** A dashboard only shows, like a HUD. Its screens never change by themselves until the player asks for it: that is not shared. */
+export function cleanDashboard(data) {
+  if (!data || typeof data !== "object") no("This dashboard");
+  const { dash, ...rest } = data;
+  const panel = cleanPanel(rest, "This dashboard", (number) => `Instrument ${number}`, INSTRUMENT);
+  if (panel.grid !== "48x27" || panel.buttons.some((one) => one.pos.page !== 0)) no("A dashboard has one page");
+  if (panel.buttons.some((one) => !["display", "card", "decor"].includes(one.type) || one.actions.length)) no("A dashboard cannot press a key");
+  return { ...panel, theme: "clear", pageShow: [], dash: fields(dash, { view: one(DASH.views), theme: or(one(DASH.themes)), back }, "This dashboard, its look") };
+}
+
 const cells = (most) => (value, what) => (real(value, what) > 0 && value <= most ? Math.round(value * 1000) / 1000 : no(what));
 export function cleanWidget(data) {
   if (!data || typeof data !== "object") no("This widget");
@@ -210,7 +259,7 @@ export function cleanTheme(data) {
   const panel = cleanPanel({ title: words(24)(title, "This theme, its name"), buttons: [] }, "This theme");
   return { ...panel, look: fields(look, LOOK, "This theme") };
 }
-export const cleaners = { panel: (data) => cleanPanel(data), hud: cleanHud, widget: cleanWidget, theme: cleanTheme };
+export const cleaners = { panel: (data) => cleanPanel(data), hud: cleanHud, dashboard: cleanDashboard, widget: cleanWidget, theme: cleanTheme };
 
 /** A key as the app writes it: "R ALT + Y". */
 export const keyText = (key) => [

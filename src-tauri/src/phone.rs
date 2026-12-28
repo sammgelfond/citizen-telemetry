@@ -390,10 +390,15 @@ fn router(app: Shared) -> Router {
     Router::new()
         .route("/ws", get(server::websocket))
         .route("/api/grid", get(server::get_grid))
+        .route("/api/dashboards", get(crate::dashboards::get_dashboards))
+        // A dashboard may wear a theme the player made: its colours.
+        .route("/api/themes", get(crate::themes::list))
         .route("/api/controls", get(cockpit::get_controls))
         .route("/api/controls/press", post(press::press))
         .route("/api/ship-image/{name}", get(ship_images::get_picture))
         .route("/api/ship-photo/{name}", get(ship_images::get_photo))
+        .route("/api/ship-poster/{class}", get(ship_images::get_poster))
+        .route("/api/ship-shape/{class}", get(ship_images::get_shape_for_phone))
         .route("/api/cockpit-images/{name}", get(packs::get_picture))
         .route("/api/logbook", get(logbook::get_logbook))
         .route("/api/logbook/note", post(logbook::set_note))
@@ -851,13 +856,17 @@ mod tests {
     /// Every route of the sources is tried: a new one is closed to phones unless it is listed here.
     #[tokio::test]
     async fn a_phone_reaches_nothing_else() {
-        const OPEN: [(&str, &str); 17] = [
+        const OPEN: [(&str, &str); 21] = [
             ("GET", "/ws"),
             ("GET", "/api/grid"),
+            ("GET", "/api/dashboards"),
+            ("GET", "/api/themes"),
             ("GET", "/api/controls"),
             ("POST", "/api/controls/press"),
             ("GET", "/api/ship-image/{name}"),
             ("GET", "/api/ship-photo/{name}"),
+            ("GET", "/api/ship-poster/{class}"),
+            ("GET", "/api/ship-shape/{class}"),
             ("GET", "/api/cockpit-images/{name}"),
             ("GET", "/api/logbook"),
             ("POST", "/api/logbook/note"),

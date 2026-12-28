@@ -3,7 +3,16 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 
 /** `npm run build:owner`: the real look of a panel, for the owner's page of the gallery's server, which serves `gallery/public`. */
 export default defineConfig({
-  plugins: [svelte()],
+  plugins: [
+    svelte(),
+    {
+      // Only the app makes ships in 3D: the owner's page has no use for the reader of their models.
+      name: "without-ship-models",
+      generateBundle(_, bundle) {
+        for (const file of Object.keys(bundle)) if (/shapeWorker|draco/.test(file)) delete bundle[file];
+      }
+    }
+  ],
   publicDir: "owner-public",
   build: {
     outDir: "../gallery/public/look",

@@ -109,6 +109,12 @@ export const TROUBLE_VALUES: Readonly<Record<string, unknown>> = {
   ...lit(["cool", "thr"], "MINOR_ON")
 };
 
+/** For the picture of a dashboard: the same ship, near a town. */
+export const DASHBOARD_VALUES: Readonly<Record<string, unknown>> = {
+  ...PANEL_VALUES,
+  ...Object.fromEntries(["Stanton", "Hurston", "Lorville"].map((name, at) => [`actor.state.location.hierarchy.${at}.display_name`, name]))
+};
+
 /** `here` is the player's own: the map remembers where they were, a made-up place would mislead it. */
 export function sampleCardData(here: CardData["here"]): CardData {
   return {

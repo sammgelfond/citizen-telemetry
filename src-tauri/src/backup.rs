@@ -43,6 +43,7 @@ const SETTINGS: &[&str] = &[
     "controls.json",
     "templates.json",
     "huds.json",
+    "dashboards.json",
     "hud-hotkey.json",
     "sound-alerts.json",
     LOGBOOK,
@@ -274,7 +275,7 @@ fn counts(content: &Content) -> Value {
     json!({
         "panels": panels,
         "templates": list(&file("templates.json")["templates"]),
-        "dashboards": boards.filter(|name| content.contains_key(&format!("settings/{name}"))).count(),
+        "dashboards": boards.filter(|name| content.contains_key(&format!("settings/{name}"))).count() + list(&file("dashboards.json")["dashboards"]),
         "huds": list(&file("huds.json")["huds"]),
         "alerts": list(&file("sound-alerts.json")["alerts"]),
         "sessions": list(&file(LOGBOOK)["sessions"]),

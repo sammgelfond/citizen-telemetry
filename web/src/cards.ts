@@ -7,6 +7,7 @@ import type { FuelEstimate } from "./fuel";
 import type { Injury } from "./injuries";
 import type { MissionsState } from "./missions";
 import type { ItemNames } from "./weapons";
+import type { SessionSummary } from "./logbook";
 import type { ShipSpecs } from "./shipSpecs";
 import type { Here } from "./whereabouts";
 
@@ -59,6 +60,49 @@ export const CARDS: readonly CardName[] = [
   "hud-mission"
 ];
 
+/**
+ * The instruments of the player's own dashboards (DASHBOARD → DASHBOARDS, dashboards/Instrument.svelte): cards too, for
+ * these pages only. Same list as INSTRUMENTS in dashboards.rs.
+ */
+export const INSTRUMENTS = [
+  "dash-jet-screen",
+  "dash-jet-lamps",
+  "dash-jet-ufc",
+  "dash-jet-advisory",
+  "dash-jet-ifei",
+  "dash-sc-screen",
+  "dash-sc-disc",
+  "dash-sc-core",
+  "dash-sc-gauge",
+  "dash-sc-tape",
+  "dash-sc-lamps",
+  "dash-sc-keys",
+  "dash-place",
+  "dash-heading",
+  "dash-speed",
+  "dash-ground",
+  "dash-tactical",
+  "dash-ring",
+  "dash-sides",
+  "dash-guns",
+  "dash-g",
+  "dash-warnings",
+  "dash-energy",
+  "dash-route",
+  "dash-mission",
+  "dash-vitals",
+  "dash-air",
+  "dash-body",
+  "dash-title",
+  "dash-vsi",
+  "dash-money",
+  "dash-clock",
+  "dash-numbers",
+  "dash-strip"
+] as const;
+export type InstrumentName = (typeof INSTRUMENTS)[number];
+export const isInstrument = (card: string | null | undefined): card is InstrumentName => (INSTRUMENTS as readonly unknown[]).includes(card);
+
 /** Made for the HUDs: they fill their widget, in their own look, and only show (cards/HudCard.svelte). */
 export const isHudCard = (card: string | null | undefined): boolean => card?.startsWith("hud-") ?? false;
 
@@ -87,7 +131,11 @@ export type CardData = {
   shipSpecs: ShipSpecs | null;
   /** Where the player is, and how many are in their party (null: none), for the MAP cards. */
   here: Here;
+  /** Its place is made up (a picture of a dashboard): nothing may remember it. */
+  sample?: boolean;
   members: number | null;
+  /** The session being played, from the LOGBOOK. */
+  session: SessionSummary | null;
 };
 export const NO_CARD_DATA: CardData = {
   live: false,
@@ -101,7 +149,8 @@ export const NO_CARD_DATA: CardData = {
   itemNames: {},
   shipSpecs: null,
   here: {},
-  members: null
+  members: null,
+  session: null
 };
 
 /**
@@ -170,7 +219,7 @@ export const FLIGHT_SETTINGS_ZONES = [
  * The parts of each card that can be zones, in the order the editor lists them. A card with none
  * only shows the game's values.
  */
-export const CARD_ZONE_LIST: Record<CardName, readonly { id: string; label: string }[]> = {
+export const CARD_ZONE_LIST: Record<CardName, readonly { id: string; label: string }[]> & Partial<Record<InstrumentName, undefined>> = {
   "ship-systems": SYSTEM_INDICATORS.map((indicator) => ({ id: zoneIdOf(indicator.code), label: indicator.label })),
   "gear-vtol": GEAR_VTOL_ZONES,
   flight: [],

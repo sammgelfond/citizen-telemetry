@@ -186,6 +186,11 @@ export function shipImageUrl(className: unknown, enabled: boolean, cleared = 0):
   return cleared > 0 ? `/api/ship-image/${name}?v=${cleared}` : `/api/ship-image/${name}`;
 }
 
+/** The same for its large photo, behind a dashboard. */
+export function shipPosterUrl(className: unknown, enabled: boolean, cleared = 0): string | null {
+  return shipImageUrl(className, enabled, cleared)?.replace("/ship-image/", "/ship-poster/") ?? null;
+}
+
 /** The same for the photo of a ship named by UEX ("Cutlass Black"), in TRADE. */
 export function shipPhotoUrl(name: string, enabled: boolean, cleared = 0): string | null {
   if (!enabled || !name) return null;

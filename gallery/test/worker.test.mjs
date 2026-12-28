@@ -48,7 +48,8 @@ function setUp(t, { secrets = true, answer = null } = {}) {
     const type = said.headers.get("Content-Type");
     return { status: said.status, headers: said.headers, data: type?.includes("json") ? await said.json() : await said.text() };
   };
-  const titles = async () => (await ask("/v1/panels")).data.panels.map((one) => one.title);
+  // Without our dashboards: DOGFIGHT is a panel of ours too.
+  const titles = async () => (await ask("/v1/panels")).data.panels.filter((one) => one.what !== "dashboard").map((one) => one.title);
   /** The address in the last message on Discord that says `word`. */
   const link = (word) => new RegExp(`<${HOME}(/owner/[^>]+)>`).exec(calls.findLast((one) => one.body.content.includes(word)).body.content)[1];
   /** A button of the owner's page. */
@@ -270,7 +271,7 @@ test("the owner's lists: any panel taken out and put back when they want", async
   assert.equal((await ask(`${stop}/one/${data.id}`)).data.panel.title, "<b>MINE");
   await click(stop, "yes", data.id);
   await click(stop, "yes", "ours-dogfight");
-  assert.equal((await titles()).length, ours.length + 1);
+  assert.equal((await ask("/v1/panels")).data.panels.length, ours.length + 1);
   assert.equal((await click(stop, "no", "nobody")).status, 404);
   await ask("/v1/take-back", { id: data.id, key: data.key });
   assert.ok(!JSON.stringify(await desk(stop)).includes("MINE"), "a player's own TAKE BACK leaves nothing, in the history either");
@@ -592,7 +593,7 @@ test("HUDs and widgets: in the same gallery, each with what it is", async (t) =>
   const list = (await ask("/v1/panels")).data.panels;
   const what = (said) => list.find((one) => one.id === said.data.id);
   assert.deepEqual([a, b, c].map((one) => [what(one).what, what(one).kind]), [["hud", "FLYING"], ["widget", "SWITCHES"], ["panel", "HAULING"]]);
-  for (const what of ["panel", "hud", "widget", "theme"]) assert.ok(list.some((one) => one.ours && one.what === what), `some of ours: ${what}`);
+  for (const what of ["panel", "hud", "dashboard", "widget", "theme"]) assert.ok(list.some((one) => one.ours && one.what === what), `some of ours: ${what}`);
   const drawings = (await ask(`/v1/drawings?ids=${a.data.id},${b.data.id}`)).data.panels;
   assert.deepEqual([drawings[a.data.id].hud.width, drawings[b.data.id].size.w], [400, 2]);
   assert.equal((await ask("/v1/panels", { ...hud(), what: "macro" })).status, 400);

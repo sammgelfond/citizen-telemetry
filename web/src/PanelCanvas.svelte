@@ -5,6 +5,8 @@
 
 <script lang="ts">
   import CockpitWidget from "./CockpitWidget.svelte";
+  import type { Back } from "./dashboards";
+  import Backdrop from "./dashboards/Backdrop.svelte";
   import {
     canPlace,
     cellsOn,
@@ -79,9 +81,10 @@
     ondelete?: (buttonId: string) => void;
     /**
      * A HUD (one page, 48×27, every widget placed): its window's shape and background, drawn over
-     * a dark backdrop like the game; no pages, no grid choice, no automatic layout.
+     * a dark backdrop like the game; no pages, no grid choice, no automatic layout. `back`: a dashboard, and what is
+     * behind its instruments.
      */
-    hud?: { width: number; height: number; background: string } | null;
+    hud?: { width: number; height: number; background: string; back?: Back } | null;
     /** The smallest a widget may be made by hand (default: the cockpit's, big enough to tap). */
     smallest?: ((button: CockpitButton) => { w: number; h: number }) | null;
     /**
@@ -112,10 +115,10 @@
   const grid = $derived(gridOf(panel));
   /**
    * A HUD is laid out at its window's own size in CSS pixels (cards and text fit as they will over
-   * the game), then zoomed to fill the room, at most 420 px tall.
+   * the game), then zoomed to fill the room, at most 420 px tall (a dashboard, the window's size, 640).
    */
   let roomWidth = $state(0);
-  const hudZoom = $derived(hud && roomWidth > 30 ? Math.min((roomWidth - 28) / hud.width, 420 / hud.height) : 1);
+  const hudZoom = $derived(hud && roomWidth > 30 ? Math.min((roomWidth - 28) / hud.width, (hud.back ? 640 : 420) / hud.height) : 1);
   /** 48×27: no gap between cells (it would eat the page), each widget keeps a thin margin instead. */
   const fine = $derived(grid.columns > 16);
   const pages = $derived(pageLayout(panel.buttons, grid));
@@ -380,6 +383,7 @@
       class={hud ? `screen hud-screen hud-background-${hud.background}` : "screen"}
       style={hud ? `width:${hud.width}px;height:${hud.height}px;zoom:${hudZoom}` : undefined}
     >
+    {#if hud?.back}<Backdrop back={hud.back} {values} />{/if}
     <div
       class={`canvas theme-${panel.theme ?? "standard"}`}
       class:fine
@@ -460,7 +464,7 @@
         </div>
       {/if}
       {#if shown.length === 0 && !dropping}
-        <p class="empty">{hud ? "Empty HUD. Click a widget in INSERT, or drag it here." : `Empty page. Pick a button, then MOVE TO PAGE ${page + 1}.`}</p>
+        <p class="empty">{hud ? `${hud.back ? "Empty dashboard" : "Empty HUD"}. Click a widget in INSERT, or drag it here.` : `Empty page. Pick a button, then MOVE TO PAGE ${page + 1}.`}</p>
       {/if}
     </div>
     </div>
@@ -555,6 +559,8 @@
 
   /* A HUD: its own shape, centred over a dark backdrop that stands for the game. */
   .hud-mode .phone {
+    min-width: 0;
+    overflow: hidden;
     border-radius: 8px;
     background:
       radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%),

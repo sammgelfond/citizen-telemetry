@@ -1,9 +1,11 @@
-//! Ship pictures from FleetYards.net, downloaded once and kept on this PC: the top view of a ship flown, and the
-//! photo of a ship looked at in TRADE.
+//! Ship pictures from FleetYards.net, downloaded once and kept on this PC: the top view of a ship flown, the photo of
+//! a ship looked at in TRADE or behind a dashboard, and its shape in 3D for a dashboard's hologram.
 //!
 //! The game says a class name such as `DRAK_Marauder_200000304238`; FleetYards lists each model with an
 //! `scIdentifier` such as `drak_marauder`. Only public, anonymous requests are sent: the list of models (about
 //! once a week) and the picture of a ship the first time it is shown.
+//!
+//! A shape is too heavy as it comes: the page makes it light, once (`web/src/ships3d`), and only that is kept.
 
 use std::{
     collections::HashMap,
@@ -15,7 +17,8 @@ use std::{
 
 use axum::{
     Json, Router,
-    extract::{Path as Segment, State},
+    body::Bytes,
+    extract::{DefaultBodyLimit, Path as Segment, Query, State},
     http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -41,6 +44,14 @@ const LIST_MAX_AGE_BROKEN: f64 = HOUR;
 const RETRY_AFTER: f64 = 600.0;
 const MAX_LIST_BYTES: u64 = 40 * 1024 * 1024;
 const MAX_PICTURE_BYTES: u64 = 3 * 1024 * 1024;
+/// FleetYards' heaviest is 13 MB.
+const MAX_MODEL_BYTES: u64 = 40 * 1024 * 1024;
+/// A light shape: a few numbers, then its points and its triangles (`web/src/ships3d/shape.ts` writes it).
+const SHAPE_HEAD: usize = 32;
+const SHAPE_VERSION: u32 = 1;
+const MAX_SHAPE_POINTS: usize = 500_000;
+const MAX_SHAPE_CORNERS: usize = 600_000;
+const MAX_SHAPE_BYTES: usize = SHAPE_HEAD + MAX_SHAPE_POINTS * 12 + MAX_SHAPE_CORNERS * 4;
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 type Fetch = Box<dyn Fn(&str, u64) -> Option<Vec<u8>> + Send + Sync>;
@@ -52,13 +63,41 @@ struct Known {
     /// When the cache was last cleared: pages add it to a picture's address, so the browser's own copy of an
     /// old picture is not used.
     cleared: i64,
-    /// The picture's address of each model, and when the list was read.
-    models: HashMap<String, String>,
-    /// The photo's address of each ship, by its name in small letters: "cutlass_black".
-    photos: HashMap<String, String>,
+    links: Links,
+    /// When the list was read.
     listed: f64,
     /// "" (the list) or a picture's file: when it last failed.
     failed: HashMap<String, f64>,
+}
+
+/// The addresses of FleetYards' files, by the ship's class in the game ("drak_cutlass_black").
+#[derive(Default)]
+struct Links {
+    /// Top views.
+    models: HashMap<String, String>,
+    /// Small photos, by the ship's name in small letters: "cutlass_black".
+    photos: HashMap<String, String>,
+    /// The same photos, large.
+    posters: HashMap<String, String>,
+    /// Models in 3D, flying and on their landing gear.
+    shapes: HashMap<String, String>,
+    landed: HashMap<String, String>,
+}
+
+impl Links {
+    /// The list, as it is kept; those of a file from elsewhere are left out.
+    fn read(list: &Value) -> Self {
+        let kept = |what: &str| -> HashMap<String, String> {
+            let kept = list[what].as_object().into_iter().flatten();
+            kept.filter_map(|(name, url)| known_model(name, url.as_str()?)).collect()
+        };
+        Self { models: kept("models"), photos: kept("photos"), posters: kept("posters"), shapes: kept("shapes"), landed: kept("landed") }
+    }
+
+    fn write(&self, listed: f64) -> Value {
+        let Self { models, photos, posters, shapes, landed } = self;
+        json!({"fetched": listed, "models": models, "photos": photos, "posters": posters, "shapes": shapes, "landed": landed})
+    }
 }
 
 pub struct ShipImages {
@@ -66,6 +105,8 @@ pub struct ShipImages {
     known: Mutex<Known>,
     /// Held during a download: one at a time.
     downloading: Mutex<()>,
+    /// The shape a phone asked for that no page has made yet (class, on its landing gear): the PC's page makes it.
+    wished: Mutex<Option<(String, bool)>>,
     fetch: Fetch,
     clock: Clock,
 }
@@ -102,29 +143,35 @@ struct Model {
 struct Media {
     top_view: Option<Picture>,
     store_image: Option<Picture>,
+    holo_lite: Option<Picture>,
+    landed_holo_lite: Option<Picture>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Picture {
     small_url: Option<String>,
+    large_url: Option<String>,
     url: Option<String>,
 }
 
-/// {model: its small top view} and {name: its small photo}, for every model that has one.
-fn models(list: &[u8]) -> (HashMap<String, String>, HashMap<String, String>) {
+/// What every model has of its own.
+fn models(list: &[u8]) -> Links {
     let items = serde_json::from_slice::<List>(list).map(|list| list.items).unwrap_or_default();
-    let (mut tops, mut photos) = (HashMap::new(), HashMap::new());
+    let mut links = Links::default();
     for item in items {
         let Item::Model(Model { name, sc_identifier, media: Some(media) }) = item else { continue };
-        let known = |name: Option<String>, picture: Option<Picture>| {
-            let picture = picture?;
-            known_model(&name?, &picture.small_url.or(picture.url)?)
-        };
-        tops.extend(known(sc_identifier.map(|name| name.to_lowercase()), media.top_view));
-        photos.extend(known(name.map(|name| words(&name).join("_")), media.store_image));
+        let class = sc_identifier.map(|name| name.to_lowercase());
+        let name = name.map(|name| words(&name).join("_"));
+        let known = |name: &Option<String>, url: Option<String>| known_model(name.as_deref()?, &url?);
+        let small = |picture: Option<Picture>| picture.and_then(|picture| picture.small_url.or(picture.url));
+        links.posters.extend(known(&class, media.store_image.as_ref().and_then(|photo| photo.large_url.clone())));
+        links.photos.extend(known(&name, small(media.store_image)));
+        links.models.extend(known(&class, small(media.top_view)));
+        links.shapes.extend(known(&class, media.holo_lite.and_then(|model| model.url)));
+        links.landed.extend(known(&class, media.landed_holo_lite.and_then(|model| model.url)));
     }
-    (tops, photos)
+    links
 }
 
 fn words(name: &str) -> Vec<String> {
@@ -162,31 +209,35 @@ fn match_name(name: &str, photos: &HashMap<String, String>) -> Option<String> {
 enum Wanted<'a> {
     /// The top view of a class the game names.
     Top(&'a str),
-    /// The photo of a ship, by its name.
+    /// The small photo of a ship, by its name.
     Photo(&'a str),
+    /// The large photo of a class the game names.
+    Poster(&'a str),
+    /// The shape of a class the game names, flying or on its landing gear.
+    Shape(&'a str, bool),
 }
 
 impl Wanted<'_> {
     fn makes_sense(&self) -> bool {
         match self {
-            Self::Top(class) => ship_key(class).is_some(),
+            Self::Top(class) | Self::Poster(class) | Self::Shape(class, _) => ship_key(class).is_some(),
             Self::Photo(name) => name.len() <= 80 && !words(name).is_empty(),
         }
     }
 
     /// (the name of its file, its address)
-    fn find(&self, known: &Known) -> Option<(String, String)> {
+    fn find(&self, Links { models, photos, posters, shapes, landed }: &Links) -> Option<(String, String)> {
+        // No model has a "-" in its name.
+        let of = |class: &str, links: &HashMap<String, String>, file: fn(&str) -> String| {
+            let model = match_model(&ship_key(class)?, links)?;
+            Some((file(&model), links[&model].clone()))
+        };
         match self {
-            Self::Top(class) => {
-                let model = match_model(&ship_key(class)?, &known.models)?;
-                let url = known.models[&model].clone();
-                Some((model, url))
-            }
-            Self::Photo(name) => {
-                let ship = match_name(name, &known.photos)?;
-                // No model has a "-" in its name.
-                Some((format!("photo-{ship}"), known.photos[&ship].clone()))
-            }
+            Self::Top(class) => of(class, models, str::to_owned),
+            Self::Photo(name) => match_name(name, photos).map(|ship| (format!("photo-{ship}"), photos[&ship].clone())),
+            Self::Poster(class) => of(class, posters, |model| format!("poster-{model}")),
+            Self::Shape(class, false) => of(class, shapes, str::to_owned),
+            Self::Shape(class, true) => of(class, landed, |model| format!("{model}-landed")),
         }
     }
 }
@@ -200,20 +251,15 @@ impl ShipImages {
     fn with(folder: PathBuf, fetch: Fetch, clock: Clock) -> Self {
         let read = |name: &str| settings::read(&folder.join(name)).ok().flatten().unwrap_or_default();
         let (choices, list) = (read("settings.json"), read("index.json"));
-        let kept = |what: &str| -> HashMap<String, String> {
-            let kept = list[what].as_object().into_iter().flatten();
-            kept.filter_map(|(name, url)| known_model(name, url.as_str()?)).collect()
-        };
         let known = Known {
             enabled: choices["enabled"] != false,
             cleared: choices["cleared"].as_i64().unwrap_or(0).max(0),
-            models: kept("models"),
-            photos: kept("photos"),
-            // A list kept by 2.5.1 or older has no photos: read again.
-            listed: list["fetched"].as_f64().filter(|_| list["photos"].is_object()).unwrap_or(0.0),
+            links: Links::read(&list),
+            // A list kept by 2.10.0 or older has no shapes: read again.
+            listed: list["fetched"].as_f64().filter(|_| list["shapes"].is_object()).unwrap_or(0.0),
             failed: HashMap::new(),
         };
-        Self { folder, known: Mutex::new(known), downloading: Mutex::new(()), fetch, clock }
+        Self { folder, known: Mutex::new(known), downloading: Mutex::new(()), wished: Mutex::new(None), fetch, clock }
     }
 
     fn known(&self) -> MutexGuard<'_, Known> {
@@ -224,6 +270,22 @@ impl ShipImages {
     pub fn status(&self) -> (bool, i64) {
         let known = self.known();
         (known.enabled, known.cleared)
+    }
+
+    /// For the state: the shape a phone waits for.
+    pub fn wished(&self) -> Value {
+        let wished = self.wished.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        wished.as_ref().map_or(Value::Null, |(class, down)| json!({"ship": class, "down": down}))
+    }
+
+    /// True when it is another one than before.
+    fn wish(&self, class: &str, down: bool) -> bool {
+        if !self.known().enabled || !Wanted::Shape(class, down).makes_sense() {
+            return false;
+        }
+        let new = Some((class.to_owned(), down));
+        let mut wished = self.wished.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        std::mem::replace(&mut *wished, new.clone()) != new
     }
 
     fn save_choices(&self, known: &Known) -> io::Result<()> {
@@ -240,10 +302,11 @@ impl ShipImages {
         self.save_choices(&known)
     }
 
-    /// What CLEAR CACHE removes: the list of models and the pictures.
+    /// What CLEAR CACHE removes: the list of models, the pictures and the shapes.
     fn kept_files(&self) -> Vec<(PathBuf, u64)> {
-        let pictures = fs::read_dir(self.folder.join("images")).into_iter().flatten().flatten().map(|entry| entry.path());
-        let pictures = pictures.filter(|path| path.extension().is_some_and(|kind| kind == "img" || kind == "tmp"));
+        let inside = |folder: &str| fs::read_dir(self.folder.join(folder)).into_iter().flatten().flatten().map(|entry| entry.path());
+        let pictures = inside("images").chain(inside("shapes"));
+        let pictures = pictures.filter(|path| path.extension().is_some_and(|kind| kind == "img" || kind == "shape" || kind == "tmp"));
         let files = pictures.chain([self.folder.join("index.json")]);
         files.filter_map(|path| Some((fs::metadata(&path).ok().filter(fs::Metadata::is_file)?.len(), path))).map(|(size, path)| (path, size)).collect()
     }
@@ -283,30 +346,30 @@ impl ShipImages {
 
     /// Read the list again; the old one stays when it cannot be.
     fn refresh_list(&self) {
-        let just_read = !self.known().models.is_empty() && self.list_age() < 60.0;
+        let just_read = !self.known().links.models.is_empty() && self.list_age() < 60.0;
         if just_read || self.recently_failed("") {
             return;
         }
         let list = (self.fetch)(MODELS_URL, MAX_LIST_BYTES);
-        let (models, photos) = list.as_deref().map(models).unwrap_or_default();
-        if models.is_empty() {
+        let links = list.as_deref().map(models).unwrap_or_default();
+        if links.models.is_empty() {
             return self.fail("");
         }
         let listed = (self.clock)();
         // Not kept: read again next time.
-        let _ = settings::write(&self.folder.join("index.json"), &json!({"fetched": listed, "models": models, "photos": photos}));
+        let _ = settings::write(&self.folder.join("index.json"), &links.write(listed));
         let mut known = self.known();
-        (known.models, known.photos, known.listed) = (models, photos, listed);
+        (known.links, known.listed) = (links, listed);
         known.failed.remove("");
     }
 
     /// Looks in the list, read again when it is old.
     fn look_for(&self, wanted: &Wanted) -> Option<(String, String)> {
         let age = self.list_age();
-        if self.known().models.is_empty() || age > LIST_MAX_AGE {
+        if self.known().links.models.is_empty() || age > LIST_MAX_AGE {
             self.refresh_list();
         }
-        let find = || wanted.find(&self.known());
+        let find = || wanted.find(&self.known().links);
         find().or_else(|| {
             if age > LIST_MAX_AGE_UNKNOWN {
                 self.refresh_list();
@@ -324,7 +387,7 @@ impl ShipImages {
         let picture = |data: Vec<u8>| packs::kind(&data).map(|(_, kind)| (data, kind));
         let path = |file: &str| self.folder.join("images").join(format!("{file}.img"));
         let kept = |file: &str| fs::read(path(file)).ok().and_then(picture);
-        let known_already = wanted.find(&self.known());
+        let known_already = wanted.find(&self.known().links);
         if let Some(found) = known_already.filter(|_| self.list_age() <= LIST_MAX_AGE).and_then(|(file, _)| kept(&file)) {
             return Some(found);
         }
@@ -336,26 +399,90 @@ impl ShipImages {
         if self.recently_failed(&file) {
             return None;
         }
-        let mut data = (self.fetch)(&first, MAX_PICTURE_BYTES);
-        if data.is_none() && self.list_age() > LIST_MAX_AGE_BROKEN {
-            // The link may be an old one: try the current list's, once.
-            self.refresh_list();
-            let now = wanted.find(&self.known()).filter(|(name, url)| *name == file && *url != first);
-            data = now.and_then(|(_, url)| (self.fetch)(&url, MAX_PICTURE_BYTES));
-        }
-        let Some((data, kind)) = data.and_then(picture) else {
+        let Some((data, kind)) = self.fetch_file(wanted, &file, &first, MAX_PICTURE_BYTES).and_then(picture) else {
             self.fail(&file);
             return None;
         };
         let _ = settings::write_bytes(&path(&file), &data); // shown all the same when it is not kept
         Some((data, kind))
     }
+
+    /// The file at that address; the link may be an old one: the current list's is then tried, once.
+    fn fetch_file(&self, wanted: &Wanted, file: &str, first: &str, max: u64) -> Option<Vec<u8>> {
+        let data = (self.fetch)(first, max);
+        if data.is_some() || self.list_age() <= LIST_MAX_AGE_BROKEN {
+            return data;
+        }
+        self.refresh_list();
+        let now = wanted.find(&self.known().links).filter(|(name, url)| name == file && url != first);
+        now.and_then(|(_, url)| (self.fetch)(&url, max))
+    }
+
+    fn shape_path(&self, file: &str) -> PathBuf {
+        self.folder.join("shapes").join(format!("{file}.shape"))
+    }
+
+    /// The light shape of a ship, once a page has made it. Never waits for the network.
+    fn shape(&self, class: &str, down: bool) -> Option<Vec<u8>> {
+        let wanted = Wanted::Shape(class, down);
+        let known = self.known();
+        let (file, _) = Some(&known).filter(|known| known.enabled && wanted.makes_sense()).and_then(|known| wanted.find(&known.links))?;
+        drop(known);
+        fs::read(self.shape_path(&file)).ok().filter(|shape| is_shape(shape))
+    }
+
+    /// The model as FleetYards has it, for a page to make its light shape. Waits for the network.
+    fn model(&self, class: &str, down: bool) -> Option<Vec<u8>> {
+        let wanted = Wanted::Shape(class, down);
+        if !self.known().enabled || !wanted.makes_sense() {
+            return None;
+        }
+        let _downloading = self.downloading.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (file, first) = self.look_for(&wanted)?;
+        let what = format!("{file}.shape");
+        if self.recently_failed(&what) {
+            return None;
+        }
+        let model = self.fetch_file(&wanted, &file, &first, MAX_MODEL_BYTES).filter(|data| data.starts_with(b"glTF"));
+        if model.is_none() {
+            self.fail(&what);
+        }
+        model
+    }
+
+    fn keep_shape(&self, class: &str, down: bool, shape: &[u8]) -> Result<(), Failure> {
+        let wanted = Wanted::Shape(class, down);
+        if !wanted.makes_sense() || !is_shape(shape) {
+            return Err("This ship's shape is not valid.".into());
+        }
+        let file = wanted.find(&self.known().links).map(|(file, _)| file);
+        let file = file.ok_or_else(|| Failure(StatusCode::NOT_FOUND, "No model for this ship.".into()))?;
+        settings::write_bytes(&self.shape_path(&file), shape).map_err(|problem| Failure::broken("Could not keep the ship's shape", problem))?;
+        let mut wished = self.wished.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        wished.take_if(|(wished, on_gear)| wished == class && *on_gear == down);
+        Ok(())
+    }
+}
+
+/// As `web/src/ships3d/shape.ts` writes it: every length it announces is there, no triangle leaves its points.
+fn is_shape(data: &[u8]) -> bool {
+    let word = |at: usize| data.get(at..at + 4).map_or(0, |bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
+    let (points, corners, wide) = (word(0) as usize, word(4) as usize, word(8) as usize);
+    let sizes_fit = (3..=MAX_SHAPE_POINTS).contains(&points) && (3..=MAX_SHAPE_CORNERS).contains(&corners) && corners.is_multiple_of(3);
+    if !sizes_fit || !matches!(wide, 2 | 4) || word(28) != SHAPE_VERSION || data.len() != SHAPE_HEAD + points * 12 + corners * wide {
+        return false;
+    }
+    let corner = |bytes: &[u8]| bytes.iter().rev().fold(0, |sum, byte| (sum << 8) | usize::from(*byte));
+    data[SHAPE_HEAD + points * 12..].chunks_exact(wide).all(|bytes| corner(bytes) < points)
 }
 
 pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/api/ship-image/{name}", get(get_picture))
         .route("/api/ship-photo/{name}", get(get_photo))
+        .route("/api/ship-poster/{class}", get(get_poster))
+        .route("/api/ship-shape/{class}", get(get_shape).post(keep_shape).layer(DefaultBodyLimit::max(MAX_SHAPE_BYTES)))
+        .route("/api/ship-model/{class}", get(get_model))
         .route("/api/ship-images", post(set_enabled))
         .route("/api/ship-images/cache", get(get_cache))
         .route("/api/ship-images/cache/clear", post(clear_cache))
@@ -367,6 +494,57 @@ pub async fn get_picture(State(app): State<Shared>, Segment(name): Segment<Strin
 
 pub async fn get_photo(State(app): State<Shared>, Segment(name): Segment<String>) -> Response {
     answer(tokio::task::spawn_blocking(move || app.ship_images.picture(&Wanted::Photo(&name))).await.ok().flatten())
+}
+
+/// The same photo, large, for a whole page.
+pub async fn get_poster(State(app): State<Shared>, Segment(class): Segment<String>) -> Response {
+    answer(tokio::task::spawn_blocking(move || app.ship_images.picture(&Wanted::Poster(&class))).await.ok().flatten())
+}
+
+#[derive(Deserialize)]
+pub struct Stance {
+    /// "down": on its landing gear.
+    gear: Option<String>,
+}
+
+impl Stance {
+    fn down(&self) -> bool {
+        self.gear.as_deref() == Some("down")
+    }
+}
+
+fn answer_bytes(data: Option<Vec<u8>>, keep: &'static str) -> Response {
+    match data {
+        Some(data) => ([(header::CONTENT_TYPE, "application/octet-stream"), (header::CACHE_CONTROL, keep)], data).into_response(),
+        None => error(StatusCode::NOT_FOUND, "No model for this ship."),
+    }
+}
+
+async fn get_shape(State(app): State<Shared>, Segment(class): Segment<String>, Query(stance): Query<Stance>) -> Response {
+    answer_bytes(tokio::task::spawn_blocking(move || app.ship_images.shape(&class, stance.down())).await.ok().flatten(), "private, max-age=86400")
+}
+
+/// A phone cannot make it: when nobody has yet, the PC's page is asked to.
+pub async fn get_shape_for_phone(State(app): State<Shared>, Segment(class): Segment<String>, Query(stance): Query<Stance>) -> Response {
+    let answer = get_shape(State(app.clone()), Segment(class.clone()), Query(Stance { gear: stance.gear.clone() })).await;
+    if answer.status() == StatusCode::NOT_FOUND && app.ship_images.wish(&class, stance.down()) {
+        app.update(|_| ());
+    }
+    answer
+}
+
+async fn get_model(State(app): State<Shared>, Segment(class): Segment<String>, Query(stance): Query<Stance>) -> Response {
+    answer_bytes(tokio::task::spawn_blocking(move || app.ship_images.model(&class, stance.down())).await.ok().flatten(), "no-store")
+}
+
+async fn keep_shape(
+    State(app): State<Shared>,
+    Segment(class): Segment<String>,
+    Query(stance): Query<Stance>,
+    shape: Bytes,
+) -> Result<Json<Value>, Failure> {
+    app.ship_images.keep_shape(&class, stance.down(), &shape)?;
+    Ok(Json(json!({"kept": true})))
 }
 
 fn answer(picture: Option<(Vec<u8>, &'static str)>) -> Response {
@@ -407,6 +585,9 @@ mod tests {
     const MARAUDER: &str = "https://api.fleetyards.net/files/marauder.webp";
 
     const HERCULES: &str = "https://api.fleetyards.net/files/hercules.webp";
+    const LARGE: &str = "https://api.fleetyards.net/files/hercules-large.webp";
+    const MODEL: &str = "https://api.fleetyards.net/files/hercules.glb";
+    const LANDED: &str = "https://api.fleetyards.net/files/hercules-landed.glb";
 
     /// A made-up FleetYards.
     struct Site {
@@ -426,7 +607,8 @@ mod tests {
             model("aegs_vanguard_sentinel", "https://fleetyards.net/files/sentinel.webp"),
             model("evil", "https://elsewhere.example/x.webp"),
             model("../evil", MARAUDER),
-            {"name": "C2 Hercules", "scIdentifier": "crus_starlifter_c2", "media": {"storeImage": {"smallUrl": HERCULES}}},
+            {"name": "C2 Hercules", "scIdentifier": "crus_starlifter_c2", "media": {
+                "storeImage": {"smallUrl": HERCULES, "largeUrl": LARGE}, "holoLite": {"url": MODEL}, "landedHoloLite": {"url": LANDED}}},
             {"name": "Elsewhere", "media": {"storeImage": {"url": "https://elsewhere.example/x.webp"}}},
             {"scIdentifier": "no_picture", "media": {}},
             {"scIdentifier": 3, "media": []},
@@ -447,6 +629,7 @@ mod tests {
             match url {
                 _ if site.offline || old_link => None,
                 MODELS_URL => Some(list(&site.marauder).to_string().into_bytes()),
+                MODEL => Some(b"glTF and the rest".to_vec()),
                 _ => Some(site.picture.to_vec()),
             }
         };
@@ -459,8 +642,8 @@ mod tests {
 
     #[test]
     fn class_names_lead_to_models() {
-        let (models, photos) = models(list(MARAUDER).to_string().as_bytes());
-        assert_eq!((models.len(), photos.len()), (4, 1));
+        let Links { models, photos, posters, shapes, landed } = models(list(MARAUDER).to_string().as_bytes());
+        assert_eq!([models.len(), photos.len(), posters.len(), shapes.len(), landed.len()], [4, 1, 1, 1, 1]);
         for (name, ship) in [("C2 Hercules", true), ("C2 Hercules Starlifter", true), ("c2-hercules", true), ("Hercules", false), ("A2 Hercules Starlifter", false)] {
             assert_eq!(match_name(name, &photos).as_deref(), ship.then_some("c2_hercules"), "{name}");
         }
@@ -507,6 +690,78 @@ mod tests {
         assert!(["", "../..", &"x".repeat(99)].iter().all(|name| images.picture(&Wanted::Photo(name)).is_none()));
         assert_eq!(calls(&site), [""; 0]);
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_large_photo_is_another_file() {
+        let (folder, site) = fake();
+        let images = images(&folder, &site);
+        assert!(images.picture(&Wanted::Poster("CRUS_Starlifter_C2_12")).is_some());
+        assert!(images.picture(&Wanted::Photo("C2 Hercules Starlifter")).is_some());
+        assert_eq!(calls(&site), [MODELS_URL, LARGE, HERCULES]);
+        assert_eq!(images.cache()["images"], 2);
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// Three points, one triangle.
+    fn small_shape(last: u16) -> Vec<u8> {
+        let mut shape = [3u32, 3, 2, 0, 0, 0, 0, SHAPE_VERSION].map(u32::to_le_bytes).concat();
+        shape.extend([0; 36]);
+        shape.extend([0, 1, last].map(u16::to_le_bytes).concat());
+        shape
+    }
+
+    #[test]
+    fn a_ships_shape_is_made_by_the_page_then_kept() {
+        let (folder, site) = fake();
+        let images = images(&folder, &site);
+        let class = "CRUS_Starlifter_C2_12";
+        assert_eq!(images.shape(class, false), None);
+        assert_eq!(calls(&site), [""; 0], "a phone never downloads");
+        assert!(images.model(class, false).unwrap().starts_with(b"glTF"));
+        assert_eq!(calls(&site), [MODELS_URL, MODEL]);
+        images.keep_shape(class, false, &small_shape(2)).unwrap();
+        assert_eq!(images.shape(class, false), Some(small_shape(2)));
+        assert_eq!(images.shape(class, true), None, "on its landing gear, it is another one");
+        assert!(images.cache()["bytes"].as_u64() > Some(74) && images.cache()["images"] == 0);
+        // Not a model: not asked again at once.
+        assert!(images.model(class, true).is_none() && images.model(class, true).is_none());
+        assert_eq!(calls(&site), [LANDED]);
+        assert!(images.model("MISC_Prospector_1", false).is_none() && images.model("../..", false).is_none());
+
+        images.clear().unwrap();
+        assert_eq!(images.shape(class, false), None);
+        assert!(!folder.join("shapes/crus_starlifter_c2.shape").exists());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_phone_waits_for_the_page_of_the_pc_to_make_a_shape() {
+        let (folder, site) = fake();
+        let images = images(&folder, &site);
+        let class = "CRUS_Starlifter_C2_12";
+        assert_eq!(images.wished(), Value::Null);
+        assert!(images.wish(class, false) && !images.wish(class, false), "asked once");
+        assert_eq!(images.wished(), json!({"ship": class, "down": false}));
+        assert!(!images.wish("../..", false) && images.wish(class, true) && images.wish(class, false));
+        images.model(class, false).unwrap();
+        images.keep_shape(class, false, &small_shape(2)).unwrap();
+        assert_eq!(images.wished(), Value::Null, "made");
+        images.set_enabled(false).unwrap();
+        assert!(!images.wish(class, false), "SHIP IMAGES is off");
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_shape_that_does_not_hold_together_is_refused() {
+        assert!(is_shape(&small_shape(2)));
+        assert!(!is_shape(&small_shape(3)), "a point that is not there");
+        assert!(!is_shape(&small_shape(2)[..70]) && !is_shape(b"") && !is_shape(&[0xff; 200]));
+        let (folder, site) = fake();
+        let images = images(&folder, &site);
+        assert!(images.keep_shape("CRUS_Starlifter_C2_12", false, b"no").is_err());
+        assert!(images.keep_shape("CRUS_Starlifter_C2_12", false, &small_shape(2)).is_err(), "no list yet: no such ship");
+        assert!(!folder.exists());
     }
 
     #[test]
@@ -563,7 +818,7 @@ mod tests {
     #[ignore = "uses the network"]
     fn the_real_site_answers() {
         let list = download(MODELS_URL, MAX_LIST_BYTES).expect("the list of models");
-        let (models, photos) = models(&list);
+        let Links { models, photos, .. } = models(&list);
         println!("{} bytes, {} models, {} photos", list.len(), models.len(), photos.len());
         assert!(models.len() > 100 && photos.len() > 100);
         for url in [&models["drak_cutlass_black"], &photos["cutlass_black"]] {

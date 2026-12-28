@@ -7,6 +7,11 @@
   import { onMount, untrack } from "svelte";
   import { EditHistory } from "./history";
   import { groupFields } from "./fieldGroups";
+  import { isInstrument } from "./cards";
+  import BehindBar from "./dashboards/BehindBar.svelte";
+  import { PIECES } from "./dashboards/pieces";
+  import PieceSettings from "./dashboards/PieceSettings.svelte";
+  import { skinOf, type DashboardHud } from "./dashboards";
   import SearchSelect, { type SearchGroup, type SearchOption } from "./SearchSelect.svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
   import LookEditor from "./LookEditor.svelte";
@@ -81,6 +86,9 @@
    * its widgets on the 48×27 grid in the HUD's own shape, INSERT limited to what only shows
    * (screens, dashboard cards, decorations, the player's own ones), and the settings of the
    * widget picked. Nothing is saved before DONE; CANCEL drops every change.
+   *
+   * A dashboard (DASHBOARD → DASHBOARDS, `hud.dash`) is edited here too: instead of its window, what is behind its
+   * instruments, its theme and its view; and INSERT starts with its instruments.
    */
   let {
     hud,
@@ -90,18 +98,23 @@
     saving,
     onsave,
     oncancel,
-    ondirty = () => {}
+    ondirty = () => {},
+    themes = [],
+    onwear = () => {}
   }: {
     /** The HUD as saved; the editor works on its own copy. */
-    hud: Hud;
+    hud: Hud | DashboardHud;
     values: Record<string, unknown>;
     fields: Field[];
     enumLabels: Record<string, string>;
     /** DONE is being saved. */
     saving: boolean;
-    onsave: (hud: Hud) => void;
+    onsave: (hud: Hud | DashboardHud) => void;
     oncancel: () => void;
     ondirty?: (dirty: boolean) => void;
+    /** A dashboard may wear a theme of the player's own; `onwear`: the one picked, to see it at once. */
+    themes?: readonly { id: string; name: string }[];
+    onwear?: (theme: string | null) => void;
   } = $props();
 
   const GRID = GRIDS["48x27"];
@@ -110,7 +123,13 @@
   const initial = untrack(() => JSON.stringify(hud));
   const resumed = left && left.initial === initial ? left.draft : null;
   left = null;
-  let draft = $state<Hud>(JSON.parse(resumed ?? initial));
+  let draft = $state<Hud & Partial<DashboardHud>>(JSON.parse(resumed ?? initial));
+  const isDashboard = untrack(() => draft.dash !== undefined);
+  /** What the page says it is. */
+  const kindName = isDashboard ? "dashboard" : "HUD";
+  $effect(() => {
+    if (draft.dash) onwear(draft.dash.theme);
+  });
   let selectedId = $state<string | null>(null);
   let message = $state("");
   let tone = $state<"muted" | "good" | "error">("muted");
@@ -122,12 +141,19 @@
   const incoming = $derived.by(() => {
     if (!dragged) return null;
     // Its cockpit-page size in pixels on this HUD, given in 8×5 cells as PanelCanvas expects.
-    const cells = hudCellsFor(dragged.size, draft);
+    const cells = cellsFor(dragged.size);
     return { name: dragged.name, size: { w: (cells.w * 8) / GRID.columns, h: (cells.h * 5) / GRID.rows }, button: fromTemplate(dragged.widget, []) };
   });
 
+  /** On a HUD, the size it has on a cockpit page, in pixels; on a dashboard, in eighths and fifths of the page. */
+  function cellsFor(size: { w: number; h: number }): { w: number; h: number } {
+    if (!isDashboard) return hudCellsFor(size, draft);
+    const part = (size: number, of: number, all: number) => Math.max(2, Math.min(all, Math.round((size * all) / of)));
+    return { w: part(size.w, 8, GRID.columns), h: part(size.h, 5, GRID.rows) };
+  }
+
   const dirty = $derived(JSON.stringify(draft) !== initial);
-  const problem = $derived(hudProblem(draft));
+  const problem = $derived(hudProblem(draft, isDashboard ? "dashboard" : "HUD"));
   const selected = $derived(draft.buttons.find((button) => button.id === selectedId) ?? null);
   const fieldGroups = $derived(groupFields(fields));
   // PanelCanvas edits a panel: the HUD is one, on the fine grid. Read and written through the draft.
@@ -199,7 +225,7 @@
   }
 
   /** The smallest a widget may be on a HUD: nothing is pressed, so no room for a finger is kept. */
-  const smallestOnHud = (button: CockpitButton) => (isDecor(button) ? { w: 1, h: 1 } : { ...HUD_MIN_CELLS });
+  const smallestOnHud = (button: CockpitButton) => (isDecor(button) ? { w: 1, h: 1 } : isDashboard ? { w: 2, h: 2 } : { ...HUD_MIN_CELLS });
 
   /**
    * Room for a new widget of `cells`: the biggest free place up to that size, so it shrinks to fit
@@ -213,8 +239,7 @@
 
   /** Where a new widget goes; a decoration sits on its own layer, so it always has room. */
   function placeFor(button: CockpitButton, size: { w: number; h: number }): WidgetPos | null {
-    // The size it has on a cockpit page, in pixels, on this HUD's window.
-    const cells = hudCellsFor(size, draft);
+    const cells = cellsFor(size);
     if (isDecor(button)) return { page: 0, x: 0, y: 0, ...cells };
     return freePlace(cells, button);
   }
@@ -245,7 +270,7 @@
     }
     draft.buttons.push({ ...button, pos: { ...pos, page: 0 } });
     selectedId = button.id;
-    const wanted = hudCellsFor(template.size, draft);
+    const wanted = cellsFor(template.size);
     const shrunk = pos.w < wanted.w || pos.h < wanted.h;
     say(
       `${template.name} added${shrunk ? ", made smaller to fit" : ""}. ${button.type === "display" && !button.state.field ? "Pick the value it shows on the right." : "Change it on the right."}`,
@@ -399,7 +424,7 @@
       say(problem, "error");
       return;
     }
-    const clean = $state.snapshot(draft) as Hud;
+    const clean = $state.snapshot(draft) as Hud | DashboardHud;
     onsave({ ...clean, name: clean.name.trim() });
   }
 
@@ -407,7 +432,7 @@
   let dropped = false;
 
   function cancel() {
-    if (dirty && !window.confirm("Drop the changes made to this HUD?")) return;
+    if (dirty && !window.confirm(`Drop the changes made to this ${kindName}?`)) return;
     dropped = true;
     oncancel();
   }
@@ -434,8 +459,11 @@
   <header class="window-bar">
     <label class="name">
       <span>NAME</span>
-      <input bind:value={draft.name} maxlength={MAX_NAME} aria-label="HUD name" />
+      <input bind:value={draft.name} maxlength={MAX_NAME} aria-label={`${isDashboard ? "Dashboard" : "HUD"} name`} />
     </label>
+    {#if draft.dash}
+      <BehindBar bind:setup={draft.dash} {themes} />
+    {:else}
     <label class="side">
       <span>WIDTH</span>
       <input type="number" min={MIN_HUD_SIZE.width} max={MAX_HUD_SIZE.width} step="10" value={draft.width}
@@ -473,11 +501,12 @@
         {/each}
       </div>
     </div>
+    {/if}
     <div class="actions">
       <button class="button" disabled={!canUndo} onclick={undo} title="Undo (Ctrl+Z)">↶ UNDO</button>
       <button class="button" disabled={!canRedo} onclick={redo} title="Redo (Ctrl+Y)">↷ REDO</button>
       <button class="button" disabled={saving} onclick={cancel}>CANCEL</button>
-      <button class="button accent-button" disabled={saving || Boolean(problem)} title={problem || "Save this HUD"} onclick={done}>
+      <button class="button accent-button" disabled={saving || Boolean(problem)} title={problem || `Save this ${kindName}`} onclick={done}>
         {saving ? "SAVING…" : "DONE"}
       </button>
     </div>
@@ -525,7 +554,8 @@
       {/if}
       <InsertGallery
         theme={draft.theme as ThemeName}
-        target={draft.name || "the HUD"}
+        target={draft.name || `the ${kindName}`}
+        pieces={isDashboard ? PIECES : []}
         {values}
         {format}
         mine={mineGallery}
@@ -550,13 +580,17 @@
         ondrop={(pos) => dragged && insert(dragged, pos)}
         ontrash={(state) => (trash = state)}
         ondelete={remove}
-        hud={{ width: draft.width, height: draft.height, background: draft.background }}
+        hud={{ width: draft.width, height: draft.height, background: draft.background, back: draft.dash?.back }}
         smallest={smallestOnHud}
         {placeDrop}
       />
       <small class="hint">
-        The window is {draft.width} × {draft.height} px over the game: it is laid out at that size, then enlarged here to place widgets easily.
-        Values are dimmed in the HUD while the game is not sending them.
+        {#if isDashboard}
+          Laid out for a wide window: it grows and shrinks with yours. Arrows move the widget picked, Shift + arrows resize it.
+        {:else}
+          The window is {draft.width} × {draft.height} px over the game: it is laid out at that size, then enlarged here to place widgets easily.
+          Values are dimmed in the HUD while the game is not sending them.
+        {/if}
       </small>
     </div>
 
@@ -578,8 +612,10 @@
             </div>
             <small class="hint">{DECOR_HINTS[selected.decor ?? "plate"]} It sits under the other widgets.</small>
           </div>
+        {:else if isInstrument(selected.card)}
+          <PieceSettings button={selected} onchange={(piece) => selected && (selected.piece = piece)} />
         {:else if selected.type === "card"}
-          <small class="hint">A dashboard card shows the same values as on the DASHBOARD tab. On a HUD nothing is pressed.</small>
+          <small class="hint">A dashboard card shows the same values as on the DASHBOARD tab. On a {kindName} nothing is pressed.</small>
         {/if}
 
         {#if selected.type === "display"}
@@ -677,6 +713,8 @@
           </div>
         {/if}
 
+        <!-- The screens wear the theme, and only instruments of numbers have a text size. -->
+        {#if !skinOf(selected.card)}
         <div class="editor-field">
           <span>STYLE</span>
           <div class="colour-row">
@@ -702,13 +740,17 @@
               <button class:active={selected.style.textSize === size} onclick={() => setStyle({ textSize: size })}>{size.toUpperCase()}</button>
             {/each}
           </div>
+          {#if !isInstrument(selected.card)}
           <div class="segmented" role="group" aria-label="Shape">
             {#each SHAPES as shape (shape)}
               <button class:active={selected.style.shape === shape} onclick={() => setStyle({ shape })}>{shape.toUpperCase()}</button>
             {/each}
           </div>
+          {/if}
         </div>
+        {/if}
 
+        {#if !isInstrument(selected.card)}
         <div class="editor-field">
           <span>LOOK</span>
           <div class={`look-preview theme-${draft.theme}`} aria-label="Preview" inert>
@@ -730,6 +772,7 @@
             <button class="button" disabled={!selected.look} onclick={() => setLook(null)}>RESET LOOK</button>
           </div>
         </div>
+        {/if}
 
         <div class="editor-actions">
           <button class="button" class:accent-button={selected.hidden} aria-pressed={selected.hidden} title="A hidden widget is drawn only while editing"
@@ -737,6 +780,8 @@
           <button class="button" class:accent-button={selected.locked} aria-pressed={selected.locked} title="A locked widget cannot be moved or resized"
             onclick={() => selected && (selected.locked = !selected.locked)}>{selected.locked ? "LOCKED · UNLOCK" : "LOCK"}</button>
         </div>
+        <!-- An instrument is only for dashboards: the COCKPIT and the HUDS could not take it. -->
+        {#if !isInstrument(selected.card)}
         <div class="editor-field">
           <span>TEMPLATE</span>
           <div class="template-row">
@@ -745,15 +790,19 @@
           </div>
           <small class="hint">Keeps a copy of this widget in INSERT → MINE, here and in the COCKPIT.</small>
         </div>
+        {/if}
         <div class="editor-actions">
           <button class="button" onclick={duplicateSelected}>DUPLICATE</button>
           <button class="button danger-button" onclick={() => selected && remove(selected.id)}>DELETE</button>
         </div>
       {:else}
         <h3>WIDGET SETTINGS</h3>
-        <p class="hint">Pick a widget on the HUD, or add one from INSERT: screens, dashboard cards and decorations. A HUD only shows values; it never presses a key.</p>
+        <p class="hint">
+          Pick {isDashboard ? "an instrument" : "a widget on the HUD"}, or add one from INSERT{isDashboard ? "" : ": screens, dashboard cards and decorations"}. A {kindName} only shows values; it never
+          presses a key.
+        </p>
       {/if}
-      {#if dirty}<p class="unsaved">Unsaved changes. Press DONE to save; the HUD over the game changes then.</p>{/if}
+      {#if dirty}<p class="unsaved">Unsaved changes. Press DONE to save{isDashboard ? "" : "; the HUD over the game changes then"}.</p>{/if}
     </aside>
   </div>
 </section>

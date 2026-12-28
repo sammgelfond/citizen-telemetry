@@ -14,10 +14,11 @@
   import VitalsPanel from "../VitalsPanel.svelte";
   import WeaponsPanel from "../WeaponsPanel.svelte";
   import HudCard from "../cards/HudCard.svelte";
+  import Instrument from "../dashboards/Instrument.svelte";
   import GearVtol from "../cards/GearVtol.svelte";
   import Shields from "../cards/Shields.svelte";
   import ShipSystems from "../cards/ShipSystems.svelte";
-  import { CARD_DATA, CARD_LAYOUT_WIDTH, isHudCard, NO_CARD_DATA, type CardData } from "../cards";
+  import { CARD_DATA, CARD_LAYOUT_WIDTH, isHudCard, isInstrument, NO_CARD_DATA, type CardData } from "../cards";
   import { specsFor } from "../shipSpecs";
   import { textScale } from "../textSize";
   import { keyText, gameActionLabel, canPress, type CockpitButton } from "../cockpit";
@@ -64,7 +65,7 @@
   // A DASHBOARD card is laid out at the widget's width, but never narrower than it reads well;
   // then, if it is too wide or too tall for the widget, the whole card is scaled down to fit
   // (never up). A small widget shows the whole card, smaller, instead of cutting it off.
-  const narrowest = $derived(button.card ? CARD_LAYOUT_WIDTH[button.card] ?? 0 : 0);
+  const narrowest = $derived(button.card && !isInstrument(button.card) ? (CARD_LAYOUT_WIDTH[button.card] ?? 0) : 0);
   let boxWidth = $state(0);
   let boxHeight = $state(0);
   let contentHeight = $state(0);
@@ -81,7 +82,9 @@
   const formatShown = $derived(format as (value: string | number | boolean | null | undefined) => string);
 </script>
 
-{#if button.card && isHudCard(button.card)}
+{#if isInstrument(button.card)}
+<div class="face hud-face"><Instrument {button} card={button.card} {values} {data} /></div>
+{:else if button.card && isHudCard(button.card)}
 <div class="face hud-face"><HudCard card={button.card} {label} {values} {data} /></div>
 {:else}
 <div class="face card-face" class:dashboard-card={button.card !== "ship-systems" && button.card !== "gear-vtol"}>

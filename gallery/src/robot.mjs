@@ -1,5 +1,5 @@
 /**
- * The robot: it looks at each panel, HUD, widget or theme sent, and answers "online", "waiting" (it is not sure: the owner decides) or "refused".
+ * The robot: it looks at each panel, HUD, dashboard, widget or theme sent, and answers "online", "waiting" (it is not sure: the owner decides) or "refused".
  * The player reads `checks` (English); the owner reads `doubts` (French, as they do).
  */
 import { isLight, problemsOf } from "./theme.mjs";
@@ -7,19 +7,21 @@ import { NotAPanel, WHATS, cleaners, keyText, presses, texts, whatOf, words } fr
 
 export const PANEL_KINDS = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "PHONE"];
 export const HUD_KINDS = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "ON FOOT"];
+/** ON FOOT is found here: a dashboard says what it is for. */
+export const DASHBOARD_KINDS = HUD_KINDS;
 /** Where INSERT has such a widget: found here, never asked. */
 export const WIDGET_KINDS = ["BUTTONS", "SWITCHES", "SCREENS", "DASHBOARD", "DECOR"];
 /** Found here too, from its background. */
 export const THEME_KINDS = ["DARK", "LIGHT"];
-export const KINDS = { panel: PANEL_KINDS, hud: HUD_KINDS, widget: WIDGET_KINDS, theme: THEME_KINDS };
+export const KINDS = { panel: PANEL_KINDS, hud: HUD_KINDS, dashboard: DASHBOARD_KINDS, widget: WIDGET_KINDS, theme: THEME_KINDS };
 export const themeKind = (look) => (isLight(look.colors.background) ? "LIGHT" : "DARK");
 /** The same as `widgetKind()` in `web/src/gallery.ts`. */
 export const widgetKind = ({ type, control }) => ({ display: "SCREENS", card: "DASHBOARD", decor: "DECOR" })[type] ?? (type === "button" && (!control || control === "keypad") ? "BUTTONS" : "SWITCHES");
-const NAMES = { panel: { en: "panel", fr: "panneaux" }, hud: { en: "HUD", fr: "HUDs" }, widget: { en: "widget", fr: "widgets" }, theme: { en: "theme", fr: "thèmes" } };
+const NAMES = { panel: { en: "panel", fr: "panneaux" }, hud: { en: "HUD", fr: "HUDs" }, dashboard: { en: "dashboard", fr: "dashboards" }, widget: { en: "widget", fr: "widgets" }, theme: { en: "theme", fr: "thèmes" } };
 export const MAX_ABOUT = 140;
 export const MAX_BY = 24;
 /** Fewer than this many parts that press or show something: nothing to share. */
-const FEWEST = { panel: 3, hud: 1, widget: 1 };
+const FEWEST = { panel: 3, hud: 1, dashboard: 1, widget: 1 };
 /** From this many sent the same day, of each sort, a person's next ones wait. */
 export const MANY = 3;
 
@@ -65,10 +67,12 @@ const LINK = /:\/\/|\bwww\.|[\w-]+\.(?:com|net|org|gg|io|fr|de|ru|uk|me|tv|app|d
 // --- copies --------------------------------------------------------------------------------------------------------------
 
 /** What makes two panels the same: what each part is, does and says, where it is and its colours. The title can change. */
-export const print = (panel) => (panel.look ? ["theme", JSON.stringify(panel.look)] : whatOf(panel) === "panel" ? printPanel(panel) : [
+export const print = (panel) => (panel.look ? ["theme", JSON.stringify(panel.look)] : panel.dash ? printDashboard(panel) : whatOf(panel) === "panel" ? printPanel(panel) : [
   // A HUD or a widget is small: any difference makes another one, but its title and its size.
   whatOf(panel), panel.theme, ...(panel.hud ? [panel.hud.background, panel.hud.opacity, JSON.stringify(panel.hud.show)] : []), ...panel.buttons.map(({ id, ...one }) => JSON.stringify(one)).sort()
 ]);
+/** Its theme is chosen in one press: alone, it does not make another dashboard. */
+const printDashboard = ({ dash, buttons }) => ["dashboard", dash.view, JSON.stringify(dash.back), ...buttons.map(({ id, piece, ...one }) => JSON.stringify([one, piece ?? {}])).sort()];
 const printPanel = (panel) => [panel.theme, ...panel.buttons.filter((one) => one.type !== "decor").map((one) => {
   const does = presses({ buttons: [one] }).map(({ key, action }) => action ?? keyText(key));
   const colors = [one.style.accent, one.style.backlight, one.style.shape, one.look && JSON.stringify(one.look)];
@@ -77,6 +81,13 @@ const printPanel = (panel) => [panel.theme, ...panel.buttons.filter((one) => one
 
 // --- the answer ------------------------------------------------------------------------------------------------------------
 
+/** Asked for, or found when what was sent says it. */
+const kindOf = (what, panel, kind) => {
+  if (what === "widget") return widgetKind(panel.buttons[0]);
+  if (what === "theme") return themeKind(panel.look);
+  if (what === "dashboard" && panel.dash.view === "foot") return "ON FOOT";
+  return KINDS[what].includes(kind) && !(what === "dashboard" && kind === "ON FOOT") ? kind : null;
+};
 /** As the THEME MAKER calls them. */
 const COLOUR_NAMES = { text: "Text", muted: "Quiet text", accent: "Main colour", signal: "ALL IS WELL", warning: "WORTH A LOOK", error: "DANGER" };
 const quote = (text) => `“${text}”`;
@@ -96,7 +107,7 @@ export function look(data, others = [], sentToday = 0) {
   try {
     panel = cleaners[what](data.panel);
     about = {
-      kind: what === "widget" ? widgetKind(panel.buttons[0]) : what === "theme" ? themeKind(panel.look) : KINDS[what].includes(data.kind) ? data.kind : null,
+      kind: kindOf(what, panel, data.kind),
       about: words(MAX_ABOUT, true)(data.about ?? "", "What it is for"),
       by: words(MAX_BY, true)(data.by ?? "", "The name to show")
     };
@@ -132,7 +143,7 @@ export function look(data, others = [], sentToday = 0) {
   const parts = panel.buttons.filter((one) => one.type !== "decor");
   const works = (what === "widget" ? panel.buttons : parts).filter((one) => ["card", "display", "decor"].includes(one.type) || presses({ buttons: [one] }).length);
   if (what !== "theme" && works.length < FEWEST[what]) {
-    add("full", "bad", { panel: `${works.length} of its buttons ${works.length === 1 ? "does" : "do"} something: ${FEWEST.panel} at least`, hud: "It shows nothing", widget: "It has no key and shows nothing" }[what]);
+    add("full", "bad", { panel: `${works.length} of its buttons ${works.length === 1 ? "does" : "do"} something: ${FEWEST.panel} at least`, hud: "It shows nothing", dashboard: "It shows nothing", widget: "It has no key and shows nothing" }[what]);
     return ends("refused");
   }
   if (works.length < parts.length / 2) {

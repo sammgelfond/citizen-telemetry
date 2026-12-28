@@ -86,7 +86,7 @@ export const RECAPS: readonly Recap[] = [
     items: [
       { name: "HUDS REDRAWN", text: "HUDS → ADD A HUD: seven HUDs with big digits. + ADD puts one over the game at once. Yours do not change." },
       { name: "HUDS STAY OVER THE GAME", text: "A HUD could end up behind Star Citizen: the app now puts it back on top. The game has to be in Borderless window mode." },
-      { name: "A SECOND DASHBOARD: BRIDGE", text: "STYLE, at the top: the flight in a band, and a NOW card that follows the fight, the jump or the landing. ORIGINAL and your layout stay as they are." },
+      { name: "A SECOND DASHBOARD: BRIDGE", text: "DASHBOARDS ▾, at the top: the flight in a band, and a NOW card that follows the fight, the jump or the landing. ORIGINAL and your layout stay as they are." },
       { name: "ALERTS IN ONE CLICK", text: "ALERTS & SOUNDS: twelve ready-made alerts to add, and SOUNDS ON to turn everything off at once. Your alerts are kept." },
       { name: "YOUR STATS", text: "LOGBOOK → STATS: hours a week, the ships you fly most, your missions and your best sessions." },
       { name: "STREAM CARD, FOR OBS", text: "HUDS, at the bottom → COPY OBS LINK: your ship, shields, speed and fuel on your stream, never your name. Off until you turn it on." }

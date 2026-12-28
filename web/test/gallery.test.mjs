@@ -6,12 +6,13 @@ import { insert } from "../../gallery/src/insert.mjs";
 import { cleaners, cleanPanel } from "../../gallery/src/panel.mjs";
 import { ours } from "../../gallery/src/ours.mjs";
 import { look, risksOf, widgetKind as robotsKind } from "../../gallery/src/robot.mjs";
-import { ANSWERS, changesOf, CHECKS, checkText, doesTag, forGallery, hasSomething, hudOfShape, inPlaceOf, KINDS, MARKS, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, newerPanels, newsText, parseAnswer, pressesOf, REASONS, REPORTS, RISK_TAGS, riskTag, riskText, shapeOfHud, shapeOfTemplate, shapeOfTheme, shownPanels, showsOf, templateOfShape, themeKind, themeOfShape, inSentence, whatOf, whenShows, whenText, widgetKind } from "../src/gallery.ts";
+import { ANSWERS, changesOf, CHECKS, checkText, dashboardOfShape, doesTag, forGallery, hasSomething, hudOfShape, inPlaceOf, KINDS, kindsFor, MARKS, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, newerPanels, newsText, OUR_DASHBOARDS, parseAnswer, pressesOf, REASONS, REPORTS, RISK_TAGS, riskTag, riskText, shapeOfDashboard, shapeOfHud, shapeOfTemplate, shapeOfTheme, shownPanels, showsOf, templateOfShape, themeKind, themeOfShape, inSentence, whatOf, whenShows, whenText, widgetKind } from "../src/gallery.ts";
 import { PANEL_VALUES } from "../src/hudSample.ts";
 import { HUD_PRESETS, hudFromPreset, hudIds, SHOW_ALWAYS } from "../src/huds.ts";
 import { PRESETS } from "../src/presets.ts";
 import { fromTemplate, gridOf, pageLayout, panelFromPreset } from "../src/cockpit.ts";
 import { MAX_TEMPLATE_NAME, parseUserTemplates, templateFrom, TEMPLATES } from "../src/templates.ts";
+import { READY } from "../src/dashboards/ready.ts";
 import { list, number } from "./server.mjs";
 
 const DAY = 86_400_000;
@@ -265,4 +266,34 @@ test("a theme goes to the gallery and comes back the same, without a widget nor 
     assert.deepEqual({ id: "theme-1", ...themeOfShape(seen.panel) }, theme);
     assert.deepEqual(parseAnswer(seen, "theme").checks.map((one) => one.state), CHECKS.theme.map(() => "ok"));
   }
+});
+
+test("a dashboard goes to the gallery and comes back the same, but for what is the player's", () => {
+  assert.deepEqual([...KINDS.dashboard], list("gallery", "HUD_KINDS"));
+  for (const ready of READY) {
+    const mine = { ...ready, name: `MY ${ready.name}`.slice(0, 30), auto: { on: true, not: ["fire"] }, buttons: ready.buttons.slice(1) };
+    const { panel: sent, left } = forGallery(shapeOfDashboard(mine));
+    assert.deepEqual([whatOf(sent), left, "auto" in sent.dash], ["dashboard", [], false]);
+    const [kind] = kindsFor("dashboard", sent);
+    const seen = look({ what: "dashboard", panel: sent, about: "", by: "", kind });
+    assert.deepEqual([seen.answer, seen.kind], ["online", ready.view === "foot" ? "ON FOOT" : "FLYING"], JSON.stringify(seen.checks));
+    const back = dashboardOfShape({ ...seen.panel, id: mine.id });
+    assert.deepEqual([back.name, back.view, back.theme, back.back, back.auto], [mine.name, mine.view, mine.theme, mine.back, { on: false, not: [] }]);
+    assert.deepEqual(back.buttons.map(({ card, pos, piece }) => [card, pos, piece]), mine.buttons.map(({ card, pos, piece }) => [card, pos, piece]));
+    assert.deepEqual(parseAnswer(seen, "dashboard").checks.map((one) => one.state), CHECKS.dashboard.map(() => "ok"));
+  }
+  assert.equal(shapeOfDashboard({ ...READY[0], theme: "theme-mine" }).dash.theme, null, "a theme of their own stays with them");
+  assert.ok(!kindsFor("dashboard", shapeOfDashboard(READY[0])).includes("ON FOOT"));
+});
+
+test("our dashboards are in the gallery without the server, the very ones it has", () => {
+  const theirs = ours.filter((one) => one.id.startsWith("ours-dashboard-"));
+  assert.deepEqual(OUR_DASHBOARDS.map(({ panel }) => panel.id), theirs.map((one) => one.id));
+  OUR_DASHBOARDS.forEach(({ panel, shape }, index) => {
+    const { id, by, kind, about, at, panel: sent } = theirs[index];
+    assert.deepEqual([panel.id, panel.by, panel.kind, panel.about, panel.at, panel.title], [id, by, kind, about, at, sent.title]);
+    const parts = ({ buttons }) => JSON.parse(JSON.stringify(buttons.map(({ card, pos, piece }) => [card, pos, piece])));
+    assert.deepEqual(parts(dashboardOfShape(shape)), parts(sent));
+    assert.deepEqual(shape.dash, sent.dash);
+  });
 });

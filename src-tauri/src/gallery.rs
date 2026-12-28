@@ -1,4 +1,4 @@
-//! The GALLERY: cockpit panels, HUDs, widgets and app themes made by players, from our Cloudflare Worker (`gallery/`), whose robot checks each one.
+//! The GALLERY: cockpit panels, HUDs, dashboards, widgets and app themes made by players, from our Cloudflare Worker (`gallery/`), whose robot checks each one.
 //!
 //! All travel in the shape of a panel, as in `gallery/src/panel.mjs`: a HUD has its window in `hud`, a widget is alone on
 //! its page with its `size`, a theme has no button but its colours and choices in `look`. What comes from there is checked here as well, as strictly as what the player saves: it is data,
@@ -25,7 +25,7 @@ use serde_json::{Map, Value, json};
 use crate::{
     account::{Account, ENDED},
     app_log::say,
-    cockpit, http_get, huds, packs,
+    cockpit, dashboards, http_get, huds, packs,
     server::{Body, Failure, Shared},
     settings, themes,
 };
@@ -37,6 +37,8 @@ const TEST_API: &str = "CT_GALLERY_API";
 /// The same lists and limits as the Worker's (`gallery/src`): a test compares them.
 const PANEL_KINDS: [&str; 5] = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "PHONE"];
 const HUD_KINDS: [&str; 5] = ["FLYING", "COMBAT", "HAULING", "MINING & SALVAGE", "ON FOOT"];
+/// ON FOOT is found by the Worker: a dashboard says what it is for.
+const DASHBOARD_KINDS: [&str; 5] = HUD_KINDS;
 /// The Worker finds a widget's own, and a theme's.
 const WIDGET_KINDS: [&str; 5] = ["BUTTONS", "SWITCHES", "SCREENS", "DASHBOARD", "DECOR"];
 const THEME_KINDS: [&str; 2] = ["DARK", "LIGHT"];
@@ -116,6 +118,8 @@ fn open(panel: &Value) -> bool {
 fn what_of(shape: &Value) -> &'static str {
     if shape["look"].is_object() {
         "theme"
+    } else if shape["dash"].is_object() {
+        "dashboard"
     } else if shape["hud"].is_object() {
         "hud"
     } else if shape["size"].is_object() {
@@ -130,14 +134,18 @@ fn kinds(what: &str) -> Option<&'static [&'static str]> {
     match what {
         "panel" => Some(&PANEL_KINDS),
         "hud" => Some(&HUD_KINDS),
+        "dashboard" => Some(&DASHBOARD_KINDS),
         "widget" => Some(&WIDGET_KINDS),
         "theme" => Some(&THEME_KINDS),
         _ => None,
     }
 }
 
-/// A clean copy of a panel, a HUD or a widget, by the same checks as the player's own.
+/// A clean copy of what is shared, by the same checks as the player's own.
 fn checked(shape: &Value) -> Result<Value, String> {
+    if what_of(shape) == "dashboard" {
+        return dashboards::shared(shape);
+    }
     let mut panel = cockpit::one_panel(shape)?;
     match what_of(shape) {
         "hud" => {
@@ -384,6 +392,12 @@ impl Gallery {
         Ok(list)
     }
 
+    /// What needs no answer from the gallery: the player's marks, and what they took from it.
+    fn kept(&self) -> Value {
+        let mut file = self.file();
+        json!({"marks": self.marks(), "added": file["added"].take(), "versions": file["versions"].take()})
+    }
+
     /// The panels themselves, checked, with identifiers of their own; one that is not right is left out.
     fn panels(&self, ids: &[&str]) -> Result<Value, Failure> {
         let missing: Vec<_> = {
@@ -564,6 +578,7 @@ pub fn routes() -> Router<Shared> {
     }
     Router::new()
         .route("/api/gallery", get(list))
+        .route("/api/gallery/kept", get(kept))
         .route("/api/gallery/panels", get(panels))
         .route("/api/gallery/share", post(share))
         .route("/api/gallery/added", post(added))
@@ -581,6 +596,10 @@ async fn aside<T: Send + 'static>(app: Shared, work: impl FnOnce(&Gallery) -> Re
 
 async fn list(State(app): State<Shared>) -> Result<Json<Value>, Failure> {
     aside(app, Gallery::list).await.map(Json)
+}
+
+async fn kept(State(app): State<Shared>) -> Result<Json<Value>, Failure> {
+    aside(app, |gallery| Ok(gallery.kept())).await.map(Json)
 }
 
 async fn panels(State(app): State<Shared>, Query(query): Query<HashMap<String, String>>) -> Result<Json<Value>, Failure> {
@@ -725,7 +744,8 @@ pub mod tests {
             assert!(ROBOT.contains(&format!("const {name} = [{}];", names(&list))), "{name}");
         }
         assert!(ROBOT.contains(&format!("const THEME_KINDS = [{}];", names(&THEME_KINDS))));
-        assert!(include_str!("../../gallery/src/panel.mjs").contains("const WHATS = [\"panel\", \"hud\", \"widget\", \"theme\"];"));
+        assert!(ROBOT.contains("const DASHBOARD_KINDS = HUD_KINDS;"));
+        assert!(include_str!("../../gallery/src/panel.mjs").contains("const WHATS = [\"panel\", \"hud\", \"dashboard\", \"widget\", \"theme\"];"));
         assert!(ROBOT.contains(&format!("const MAX_ABOUT = {MAX_ABOUT};")) && ROBOT.contains(&format!("const MAX_BY = {MAX_BY};")));
         assert!(RISKS.iter().all(|id| ROBOT.contains(&format!("id: \"{id}\""))));
         assert!(WHYS.iter().all(|why| include_str!("../../gallery/src/messages.mjs").contains(&format!("  {why}: {{"))));
@@ -861,7 +881,7 @@ pub mod tests {
     #[test]
     fn our_own_panels_are_taken_as_they_are() {
         for one in ours() {
-            let panel = cockpit::one_panel(&one["panel"]).unwrap();
+            let panel = checked(&one["panel"]).unwrap();
             assert!(open(&panel), "{}", one["id"]);
             assert_eq!(panel["buttons"].as_array().unwrap().len(), one["panel"]["buttons"].as_array().unwrap().len());
         }
@@ -929,6 +949,33 @@ pub mod tests {
         assert_eq!((&sent[0]["what"], &sent[1]["what"]), (&json!("hud"), &json!("widget")));
         assert_eq!(sent[0]["panel"]["buttons"][0]["actions"], json!([]), "a HUD has no key");
         assert_eq!(gallery.file()["sent"][0], json!({"id": "sent-1", "key": KEY, "title": "MY LIGHTS", "what": "widget", "panel": "tpl-7"}));
+    }
+
+    #[test]
+    fn a_dashboard_is_checked_as_the_players_own_and_sent_with_what_it_is() {
+        let screen = |piece: Value| json!({"id": "b1", "type": "card", "card": "dash-sc-screen", "label": "SCREEN", "piece": piece, "pos": {"page": 0, "x": 0, "y": 0, "w": 16, "h": 20}});
+        let dashboard = move |button: Value, theme: &str| {
+            json!({"id": "dash-7", "title": "MINE", "grid": "48x27", "theme": "clear", "buttons": [button], "dash": {"view": "ship", "theme": theme, "back": {"kind": "metal"}}})
+        };
+        let mine = move || dashboard(screen(json!({"page": "NAV", "tone": "red", "size": 9})), "strike");
+        let (api, _) = worker(move |_| {
+            let presses = dashboard(widget()["buttons"][0].clone(), "strike");
+            (200, json!({"panels": {"mine": mine(), "presses": presses, "none": dashboard(screen(json!({"page": "XXX"})), "strike")}}))
+        });
+        let found = gallery(&settings::test_folder(), api).panels(&["mine", "presses", "none"]).unwrap();
+        assert_eq!(found["panels"].as_object().unwrap().keys().collect::<Vec<_>>(), ["mine"]);
+        let one = &found["panels"]["mine"];
+        assert_eq!((&one["dash"]["theme"], &one["dash"]["back"]["kind"], &one["buttons"][0]["piece"]), (&json!("strike"), &json!("metal"), &json!({"page": "NAV"})));
+        assert!(one["id"].as_str().unwrap().starts_with("dashboard-"));
+
+        let (api, asked) = worker(sending);
+        let gallery = gallery(&settings::test_folder(), api);
+        let share = |panel: Value, kind: &str| gallery.share(&json!({"panel": panel, "kind": kind, "about": "", "by": ""}));
+        assert!(share(mine(), "PHONE").is_err());
+        share(dashboard(screen(Value::Null), "theme-mine"), "COMBAT").unwrap();
+        let sent: Value = serde_json::from_str(&asked.lock().unwrap()[0].1).unwrap();
+        assert_eq!((&sent["what"], &sent["panel"]["dash"]["theme"]), (&json!("dashboard"), &Value::Null), "a theme of the player's own is not sent");
+        assert!(sent["panel"]["buttons"][0].get("piece").is_none() && sent["panel"].get("auto").is_none());
     }
 
     #[test]
@@ -1031,7 +1078,11 @@ pub mod tests {
             gallery.added("abc-1", "panel-1", 0).unwrap();
         }
         assert_eq!(address(), None);
-        assert!(gallery(&folder, None).list().is_err());
+        let closed = gallery(&folder, None);
+        assert!(closed.list().is_err());
+        // Our dashboards come with the app: it still knows which the player has.
+        closed.mark("abc-2", Some("favourite")).unwrap();
+        assert_eq!(closed.kept(), json!({"marks": {"abc-2": "favourite"}, "added": {"abc-1": "panel-1"}, "versions": {"abc-1": 0}}));
     }
 
     #[test]

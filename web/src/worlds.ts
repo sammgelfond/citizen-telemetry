@@ -78,11 +78,14 @@ export const BALL = 0.84;
 /** Turned to show another side than the others: the face of Hurston is plain from the front. */
 const TURNED: Record<string, number> = { Hurston: 215 };
 const TILTED = (16 * Math.PI) / 180;
-/** `light`: where it comes from (across, down, towards us). `air`: its colour. `gas`: no ground, so no relief. `turn`: in degrees. */
-export type Ball = { light: readonly number[]; air?: string; gas?: boolean; turn?: number };
+/**
+ * `light`: where it comes from (across, down, towards us). `air`: its colour. `gas`: no ground, so no relief. `turn`: in
+ * degrees. `fine`: drawn large, its slopes are read between the points of the map too, or the ground looks like stairs.
+ */
+export type Ball = { light: readonly number[]; air?: string; gas?: boolean; turn?: number; fine?: boolean };
 
 /** That map of a planet, on a ball in the star's light: its ground in relief, its night side, the air around it. */
-export function ball({ width, pixels }: { width: number; pixels: Uint8Array }, size: number, { light, air, gas = false, turn = 40 }: Ball): Pixels {
+export function ball({ width, pixels }: { width: number; pixels: Uint8Array }, size: number, { light, air, gas = false, turn = 40, fine = false }: Ball): Pixels {
   const out = new Uint8ClampedArray(size * size * 4);
   const height = width / 2;
   // How light its ground is: the slopes are read in it.
@@ -102,6 +105,16 @@ export function ball({ width, pixels }: { width: number; pixels: Uint8Array }, s
   const [cos, sin] = [Math.cos(TILTED), Math.sin(TILTED)];
   const half = size / 2;
   const radius = half * BALL;
+  const smooth = (part: number) => part * part * (3 - 2 * part);
+  const between = (column: number, line: number): number => {
+    const [left, over] = [Math.floor(column), Math.floor(line)];
+    const [across, down] = [smooth(column - left), smooth(line - over)];
+    const upper = Math.max(0, Math.min(height - 1, over)) * width;
+    const lower = Math.max(0, Math.min(height - 1, over + 1)) * width;
+    const from = ((left % width) + width) % width;
+    const to = (from + 1) % width;
+    return (ground[upper + from] * (1 - across) + ground[upper + to] * across) * (1 - down) + (ground[lower + from] * (1 - across) + ground[lower + to] * across) * down;
+  };
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
       const x = (i + 0.5 - half) / radius;
@@ -133,8 +146,12 @@ export function ball({ width, pixels }: { width: number; pixels: Uint8Array }, s
       if (!gas) {
         const row = Math.round(line) * width;
         const middle = Math.round(column) + width;
-        const east = (ground[row + ((middle + 2) % width)] - ground[row + ((middle - 2) % width)]) * 1.5;
-        const south = (ground[Math.min(height - 1, top + 2) * width + (middle % width)] - ground[Math.max(0, top - 2) * width + (middle % width)]) * 1.5;
+        const east = fine
+          ? (between(column + 1.6, line) - between(column - 1.6, line)) * 1.8
+          : (ground[row + ((middle + 2) % width)] - ground[row + ((middle - 2) % width)]) * 1.5;
+        const south = fine
+          ? (between(column, line + 1.6) - between(column, line - 1.6)) * 1.8
+          : (ground[Math.min(height - 1, top + 2) * width + (middle % width)] - ground[Math.max(0, top - 2) * width + (middle % width)]) * 1.5;
         const flat = Math.sqrt(z * z + across * across) || 1;
         nx -= (east * z * cos) / flat - sin * south;
         ny -= (east * z * sin) / flat + cos * south;
@@ -146,7 +163,7 @@ export function ball({ width, pixels }: { width: number; pixels: Uint8Array }, s
       }
       const day = x * lx + y * ly + z * lz;
       const facing = Math.max(0, nx * lx + ny * ly + nz * lz);
-      const lit = facing * Math.min(1, Math.max(0, day * 5 + 0.5)) * lamp + 0.018;
+      const lit = facing * Math.min(1, Math.max(0, day * 5 + 0.5)) * lamp + (fine ? 0.004 : 0.018);
       const shine = day > 0 ? Math.max(0, 2 * facing * nz - lz) ** 28 * (gas ? 0.05 : 0.16) : 0;
       const dusk = air ? Math.exp(-((day - 0.06) ** 2) / 0.012) * 0.05 : 0;
       const rim = air ? (1 - z) ** 2.6 * Math.max(0, day + 0.22) * 1.25 : 0;
@@ -318,7 +335,8 @@ async function file(name: string): Promise<Uint8Array | null> {
 const STEEL = [205, 210, 216];
 const STONE = [196, 186, 170];
 
-async function draw(name: string, size: number, lit: Ball): Promise<string | null> {
+/** Its picture. Also called in a thread of its own (dashboards/planetWorker.ts), which has no page. */
+export async function draw(name: string, size: number, lit: Ball): Promise<Blob | null> {
   let pixels: Pixels;
   if (name === ROCK) {
     pixels = asteroid(size, lit.light);
@@ -335,18 +353,25 @@ async function draw(name: string, size: number, lit: Ball): Promise<string | nul
     await new Promise((done) => setTimeout(done));
     pixels = ball(map, size, { turn: TURNED[name], ...lit });
   }
+  const data = new ImageData(pixels, size, size);
+  if (typeof document === "undefined") {
+    const canvas = new OffscreenCanvas(size, size);
+    canvas.getContext("2d")?.putImageData(data, 0, 0);
+    return canvas.convertToBlob();
+  }
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
-  canvas.getContext("2d")?.putImageData(new ImageData(pixels, size, size), 0, 0);
-  const picture = await new Promise<Blob | null>((done) => canvas.toBlob(done));
-  return picture && URL.createObjectURL(picture);
+  canvas.getContext("2d")?.putImageData(data, 0, 0);
+  return new Promise<Blob | null>((done) => canvas.toBlob(done));
 }
 
 /** Its picture's address, drawn the first time only. Null without the game: the map then keeps its plain colour. */
 export function look(name: string, size: number, lit: Ball): Promise<string | null> {
   let found = drawn.get(name);
   if (!found) {
-    found = draw(name, size, lit).catch(() => null);
+    found = draw(name, size, lit)
+      .then((picture) => picture && URL.createObjectURL(picture))
+      .catch(() => null);
     drawn.set(name, found);
     void found.then((picture) => {
       if (!picture) drawn.delete(name);

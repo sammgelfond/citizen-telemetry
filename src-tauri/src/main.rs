@@ -10,6 +10,7 @@ mod clipboard;
 mod cockpit;
 mod controls;
 mod crafting;
+mod dashboards;
 mod dataforge;
 mod diagnostics;
 mod feedback;

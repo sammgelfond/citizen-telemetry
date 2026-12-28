@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import CockpitWidget from "./CockpitWidget.svelte";
   import { fromTemplate, pressText, type ThemeName } from "./cockpit";
   import { GALLERY_TABS, TEMPLATES, type GalleryTab, type WidgetTemplate } from "./templates";
@@ -23,8 +24,11 @@
     allow = (template) => template.tab !== "hud",
     keys = true,
     tab = $bindable(null),
-    ongallery = null
+    ongallery = null,
+    pieces = []
   }: {
+    /** The instruments of a dashboard, in a tab of their own, first. */
+    pieces?: readonly WidgetTemplate[];
     theme: ThemeName;
     /** Name of the panel that receives the widget, or null when there is none yet. */
     target: string | null;
@@ -58,7 +62,7 @@
   }
 
   // Previews are made once: templates never change (nor does `allow`).
-  const previews = TEMPLATES.filter((template) => allow(template)).map((template) => ({ template, button: fromTemplate(template.widget, []) }));
+  const previews = untrack(() => [...pieces, ...TEMPLATES.filter((template) => allow(template))].map((template) => ({ template, button: fromTemplate(template.widget, []) })));
   const tabs = GALLERY_TABS.filter((item) => item.id === "mine" || previews.some((preview) => preview.template.tab === item.id));
   const current = $derived(tabs.find((item) => item.id === tab) ?? tabs[0]);
   /**
@@ -88,7 +92,7 @@
   <h3>INSERT</h3>
   <div class="tabs" role="tablist" aria-label="Kind of widget">
     {#each tabs as item (item.id)}
-      <button role="tab" aria-label={`${item.label} widgets`} aria-selected={current.id === item.id} class:active={current.id === item.id} onclick={() => (tab = item.id)}>{item.label}</button>
+      <button role="tab" aria-label={`${item.label} widgets`} aria-selected={current.id === item.id} class:active={current.id === item.id} onclick={() => (tab = item.id)}>{pieces.length > 0 && item.id === "dashboard" ? "CARDS" : item.label}</button>
     {/each}
   </div>
   {#if current.id === "mine"}

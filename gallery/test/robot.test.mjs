@@ -9,7 +9,7 @@ import { fromTemplate } from "../../web/src/cockpit.ts";
 import { make, makeInsert } from "../make-ours.mjs";
 import { insert as everyones } from "../src/insert.mjs";
 import { ours } from "../src/ours.mjs";
-import { CARDS, CONTROLS, DECORS, DISPLAYS, HUD, MAX_BUTTONS, MAX_PAGES, SHOW, THEMES, TYPES, WHATS, cleanHud, cleanPanel, cleanWidget, keyName, whatOf } from "../src/panel.mjs";
+import { CARDS, CONTROLS, DASH, DECORS, DISPLAYS, HUD, MAX_BUTTONS, MAX_PAGES, SHOW, THEMES, TYPES, WHATS, cleanDashboard, cleanHud, cleanPanel, cleanWidget, keyName, whatOf } from "../src/panel.mjs";
 import { MANY, insult, look, print, risksOf, themeKind } from "../src/robot.mjs";
 import { CHOICES, TOKENS, problemsOf } from "../src/theme.mjs";
 import { COLOR_TOKENS, BANDS, BARS, CORNERS, GROUNDS, LETTERS, MAX_THEME_NAME, parseLook } from "../../web/src/themeShapes.ts";
@@ -72,7 +72,7 @@ test("what is ours is up to date, and the robot has nothing against them", () =>
     assert.equal(seen.answer, "online", `${one.id} ${JSON.stringify(seen.checks)}`);
   }
   assert.deepEqual(ours.filter((one) => risksOf(one.panel).length).map((one) => one.id), ["ours-complete", "ours-dogfight", "ours-widget-eject-cover"]);
-  assert.deepEqual(WHATS.map((what) => ours.filter((one) => whatOf(one.panel) === what).length), [8, 8, 12, 8]);
+  assert.deepEqual(WHATS.map((what) => ours.filter((one) => whatOf(one.panel) === what).length), [8, 8, 9, 12, 8]);
   assert.equal(new Set(ours.map((one) => one.id)).size, ours.length);
 });
 
@@ -251,6 +251,66 @@ test("each sort is only like its own, and its doubts have its name", () => {
   assert.notEqual(print(one).join(), print({ ...one, size: undefined }).join());
   assert.match(look(widget("card-fuel"), [], MANY).doubts[0].en, /3 widgets today/);
   assert.match(look(hud(), [], MANY).doubts[0].fr, /3 HUDs aujourd'hui/);
+});
+
+// --- dashboards ---------------------------------------------------------------------------------------------------------
+
+/** A dashboard of a player: a ready-made one with another instrument's place. */
+const dashboard = (change = () => {}, id = "starfighter") => {
+  const panel = copy(ours.find((one) => one.id === `ours-dashboard-${id}`).panel);
+  panel.title = "MY SCREENS";
+  panel.buttons = panel.buttons.slice(1);
+  const data = { what: "dashboard", panel, kind: "COMBAT", about: "", by: "Marlow" };
+  change(panel, data);
+  return data;
+};
+
+test("a dashboard has the lists of the app, and its limits", () => {
+  const rules = readFileSync(new URL("../../src-tauri/src/dashboards.rs", import.meta.url), "utf8");
+  const themes = readFileSync(new URL("../../src-tauri/src/preferences.rs", import.meta.url), "utf8");
+  const list = (name, text = rules) => [...new RegExp(`const ${name}: [^=]+= \\[([^\\]]+)\\]`).exec(text)[1].matchAll(/"([^"]+)"/g)].map((found) => found[1]);
+  const names = { INSTRUMENTS: "instruments", PAGES: "pages", NUMBERS: "numbers", VIEWS: "views", BACKS: "backs", SHADES: "shades" };
+  for (const [name, mine] of Object.entries(names)) assert.deepEqual(DASH[mine], list(name), name);
+  assert.deepEqual(DASH.themes, list("THEMES", themes));
+  for (const [name, [from, to]] of [["size", DASH.size], ["x", DASH.x], ["y", DASH.y]]) assert.match(rules, new RegExp(`"${name}": number\\(.*, ${from.toFixed(1)}, ${to.toFixed(1)}, `), name);
+});
+
+test("a dashboard is in at once; one for on foot is ON FOOT, whatever is said", () => {
+  const seen = look(dashboard());
+  assert.deepEqual([seen.answer, seen.what, seen.kind, whatOf(seen.panel), risksOf(seen.panel)], ["online", "dashboard", "COMBAT", "dashboard", []]);
+  assert.equal(look(dashboard(undefined, "boots-on")).kind, "ON FOOT");
+  assert.equal(look(dashboard((_, data) => (data.kind = "ON FOOT"))).answer, "refused", "it is for a ship");
+});
+
+test("the same dashboard in another theme is not another dashboard", () => {
+  const others = ours.filter((one) => one.panel.dash).map((one) => ({ title: one.panel.title, print: print(one.panel) }));
+  const ready = copy(ours.find((one) => one.id === "ours-dashboard-starfighter").panel);
+  ready.title = "MINE";
+  ready.dash.theme = "crimson";
+  const seen = look({ what: "dashboard", panel: ready, kind: "COMBAT" }, others);
+  assert.deepEqual([seen.answer, seen.checks.find((one) => one.id === "new").note], ["refused", "“STARFIGHTER” is the same dashboard"]);
+  assert.equal(look(dashboard(), others).answer, "online");
+});
+
+test("a dashboard that presses a key, or holds anything unknown, is refused", () => {
+  const changes = {
+    key: (panel) => (panel.buttons[0] = { ...panel.buttons[0], type: "button", card: null, piece: null, key: { code: "KeyN" } }),
+    zone: (panel) => (panel.buttons[0].actions = [{ id: "a", label: "A", key: { code: "KeyN" } }]),
+    "own theme": (panel) => (panel.dash.theme = "theme-abc"),
+    "another field": (panel) => (panel.dash.script = "x"),
+    "far planet": (panel) => (panel.dash.back.size = 99_999),
+    world: (panel) => (panel.dash.back.world = "../../x"),
+    page: (panel) => (panel.buttons.find((one) => one.card === "dash-sc-screen").piece.page = "XXX"),
+    "a piece on a card": (panel) => Object.assign(panel.buttons[0], { card: "fuel", piece: { page: "NAV" } }),
+    "an instrument on a HUD": (panel, data) => {
+      delete panel.dash;
+      Object.assign(data, { what: "hud" });
+      panel.hud = { width: 400, height: 200, background: "glass", opacity: 90, show: { when: "ship" } };
+    },
+    empty: (panel) => (panel.buttons = [])
+  };
+  for (const [name, change] of Object.entries(changes)) assert.equal(look(dashboard(change)).answer, "refused", name);
+  assert.throws(() => cleanDashboard(null));
 });
 
 // --- themes --------------------------------------------------------------------------------------------------------------

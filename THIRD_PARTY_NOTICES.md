@@ -11,9 +11,10 @@ These libraries are compiled into the interface, inside `CitizenTelemetry.exe`.
 | [Svelte](https://github.com/sveltejs/svelte) | 5.59.2 | MIT | Copyright (c) 2016-2026 Svelte Contributors |
 | [clsx](https://github.com/lukeed/clsx) | 2.1.1 | MIT | Copyright (c) Luke Edwards (lukeed.com) |
 | [esm-env](https://github.com/benmccann/esm-env) | 1.2.2 | MIT | Copyright 2022 Benjamin McCann |
+| [meshoptimizer](https://github.com/zeux/meshoptimizer) | 1.3.0 | MIT | Copyright (c) 2016-2026 Arseny Kapoulkine |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | 2.0.4 | MIT | Copyright (c) 2009 Kazuhiko Arase |
 
-All four use the MIT License:
+All five use the MIT License:
 
 > Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 >
@@ -21,12 +22,15 @@ All four use the MIT License:
 >
 > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-### Fonts of the app themes
+[Draco](https://github.com/google/draco) (draco3dgltf 1.5.9, Copyright The Draco Authors: Google Inc. and other contributors) reads the ship models. It is unmodified, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), whose text is in the app's `licenses/rust/Apache-2.0.txt`.
 
-The app themes use these fonts, bundled in `web/src/fonts` (Latin subsets, as packaged by [Fontsource](https://fontsource.org) 5.3.0). Each is licensed under the [SIL Open Font License 1.1](https://openfontlicense.org); every copyright line and the full licence text follow the table.
+### Fonts of the app themes and dashboards
+
+The app themes use these fonts, and the screens of the dashboards Electrolize, bundled in `web/src/fonts` (Latin subsets, as packaged by [Fontsource](https://fontsource.org) 5.3.0). Each is licensed under the [SIL Open Font License 1.1](https://openfontlicense.org); every copyright line and the full licence text follow the table.
 
 | Font | License | Copyright |
 | --- | --- | --- |
+| Electrolize | OFL-1.1 | Copyright (c) 2011, Cyreal, Reserved Font Name "Electrolize" |
 | Exo 2 | OFL-1.1 | Copyright 2013 The Exo 2 Project Authors |
 | IBM Plex Mono | OFL-1.1 | Copyright 2017 IBM Corp. |
 | JetBrains Mono | OFL-1.1 | Copyright 2020 The JetBrains Mono Project Authors |
@@ -38,6 +42,7 @@ The app themes use these fonts, bundled in `web/src/fonts` (Latin subsets, as pa
 | Share Tech Mono | OFL-1.1 | Copyright (c) 2012, Carrois Type Design, Ralph du Carrois, Reserved Font Name "Share" |
 
 ```text
+Electrolize: Copyright (c) 2011, Cyreal (www.cyreal.org), with Reserved Font Name "Electrolize"
 Exo 2: Copyright 2013 The Exo 2 Project Authors (https://github.com/googlefonts/Exo-2.0)
 IBM Plex Mono: Copyright 2017 IBM Corp. All rights reserved.
 JetBrains Mono: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
@@ -168,5 +173,5 @@ kokoro-onnx (MIT), the Kokoro model (Apache-2.0) and espeak-ng (GPL-3.0, through
 
 ## Other content
 
-- **Ship images** are downloaded at run time from [FleetYards.net](https://fleetyards.net) and shown with a FleetYards credit. They belong to their owners.
+- **Ship images and models** are downloaded at run time from [FleetYards.net](https://fleetyards.net) and shown with a FleetYards credit. They belong to their owners. The small pictures of the ready-made dashboards (`web/src/dashboards/pictures`) are pictures of the app itself; one shows such a photo.
 - **Star Citizen** is a trademark of Cloud Imperium Rights LLC. The telemetry definitions in `proto/sc_telemetry_v1.proto` describe the game's telemetry service. Citizen Telemetry is an independent community project, not affiliated with or endorsed by Cloud Imperium Games.

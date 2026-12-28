@@ -25,11 +25,11 @@ export const LANGUAGES = ["en", "fr"];
 
 const TEXTS = {
   en: {
-    names: { panel: "A panel", hud: "A HUD", widget: "A widget", theme: "A theme" }, reported: "is reported", waiting: "waits for your answer", answer: "Answer",
+    names: { panel: "A panel", hud: "A HUD", dashboard: "A dashboard", widget: "A widget", theme: "A theme" }, reported: "is reported", waiting: "waits for your answer", answer: "Answer",
     page: ["The gallery's own page, for you", "Pin this message: the page stops the sends or the whole gallery, shows what waits for you, and removes, puts back or deletes any other.", "Keep this link to yourself: whoever has it can use it. The page can be in French too."]
   },
   fr: {
-    names: { panel: "Un panneau", hud: "Un HUD", widget: "Un widget", theme: "Un thème" }, reported: "est signalé", waiting: "attend ta réponse", answer: "Répondre",
+    names: { panel: "Un panneau", hud: "Un HUD", dashboard: "Un dashboard", widget: "Un widget", theme: "Un thème" }, reported: "est signalé", waiting: "attend ta réponse", answer: "Répondre",
     page: ["La page pour gérer la galerie", "Épingle ce message : la page coupe les envois ou toute la galerie, montre ce qui t'attend, et retire, réactive ou supprime les autres.", "Garde ce lien pour toi : qui l'a peut s'en servir."]
   }
 };
