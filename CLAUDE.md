@@ -29,6 +29,12 @@ To try the app while working on it, `cargo build --profile quick` is much faster
 Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .exe, the zip, the installer), then
 `tools/try_update.py OLD_ZIP NEW_ZIP WORK_DIR`, which makes a published version install it.
 
+To see it without the game and without any key sent: `tools/screenshots/shoot.py EXE WORK_DIR [NAME...]` (its header says
+how) runs a quick build on a hidden desktop, with a made-up game and made-up settings, and takes pictures of its pages. For
+moving values only, `../citizen_telemetry/.venv/Scripts/python.exe -B ../citizen_telemetry/tools/perf/fake_game.py --ptu`
+serves made-up telemetry on port 2960; start the .exe with `--address 127.0.0.1:2960`, `LOCALAPPDATA` set to a scratch
+folder and `CT_GAME_FOLDER` to a made-up game folder.
+
 ## Rules
 
 - **Never send real keys or game actions in tests or tools**: use fakes. A work build (not `players`) may run on the
@@ -95,6 +101,8 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `stream_card.rs` | | the STREAM CARD for OBS: a fixed port of its own, off by default, only the values it shows |
 | `backup.rs` | | BACKUP and RESTORE of every setting in one zip, put in place at the next start |
 | `autostart.rs` | | START WITH WINDOWS: the entry in Windows' own list |
+| `log_writer.rs` | | RECORD TELEMETRY: the frames written to `logs/telemetry-….jsonl`, only what changed |
+| `clipboard.rs` | | the clipboard's text, read only when the player presses a button that says so |
 | `one_copy.rs` | | one copy of the app at a time for each settings folder |
 
 ## What differs from the Python app
