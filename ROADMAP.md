@@ -14,8 +14,8 @@ feedback and with Star Citizen's patches: nothing here has a date.
 ```mermaid
 flowchart LR
     NOW["🧪 <b>NOW</b><br/>2.10.0<br/><br/>BLUEPRINTS tab<br/>TO CRAFT<br/>LINK WITH SCMDB"]
-    NEXT["🎯 <b>NEXT</b><br/>2.11.0<br/><br/>Fixes from your reports"]
-    LATER["💡 <b>LATER</b><br/><br/>LOGBOOK export<br/>HUDs in OBS, RGB lights"]
+    NEXT["🎯 <b>NEXT</b><br/>2.11.0<br/><br/>Your own DASHBOARDS<br/>Your ship in 3D<br/>A better phone page"]
+    LATER["💡 <b>LATER</b><br/><br/>The app in French<br/>New looks for COCKPIT and HUDS<br/>LOGBOOK export"]
 
     NOW --> NEXT --> LATER
 
@@ -78,12 +78,26 @@ What your blueprints take and where to mine it, and the same blueprints on scmdb
 
 ## 🎯 Next: 2.11.0
 
-- [ ] Fix what the 2.10 testing turns up.
+Already built, and being tried before it is released:
+
+- [ ] **DASHBOARDS of your own**: up to 16, from an empty one or from one of our nine, with screens like a fighter jet's or a Star Citizen ship's. You lay them out as you do a HUD. The two dashboards of today stay.
+- [ ] **Your ship in 3D** on those dashboards.
+- [ ] **Dashboards in the GALLERY**: try and add those of other players, and share yours.
+- [ ] **Three new themes**: HOLOGRAM, RADAR and AMBER.
+- [ ] **A better page on phones and tablets**: the screen stays on, the arrow keys go from tab to tab, a text size for each device, and LOGBOOK notes.
+- [ ] **TITLES for what you earn**: the money and items of a mission, and a blueprint you receive.
+- [ ] **FUEL and FLIGHT cards**: the hydrogen time left even when you are not burning any, and COUPLED and CRUISE beside the speed.
+
+Still to do:
+
+- [ ] Fix what the 2.10.0 testing turns up.
 
 ## 💡 Later
 
 | Idea | What it does |
 | --- | --- |
+| **The app in French** | French first, then other languages. Players will be able to correct a translation, or add one. |
+| **New looks for COCKPIT and HUDS** | The looks of the new dashboards for your panels, their buttons and your HUDs. |
 | **LOGBOOK export** | Save all your sessions to a file. Copying one session for Discord is in 2.1.0. |
 | **Flight charts** | Curves of a recorded flight (speed, fuel, quantum jumps), read from RECORD TELEMETRY files. |
 | **Mission ending alert** | A sound when the time left on the mission you track runs out. |
