@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import LogbookStats from "./LogbookStats.svelte";
   import { copyText } from "./clipboard";
   import { LogbookReader } from "./logbookReader.svelte";
@@ -31,18 +31,15 @@
   } from "./logbook";
   import { shipDisplayName } from "./visuals";
 
-  /** LOGBOOK: every game session read from the game's logs, newest first; notes on the PC only. */
+  /** LOGBOOK: every game session read from the game's logs, newest first, with the player's notes. */
   let {
     status,
-    canEdit,
     page = $bindable("sessions"),
     onblueprints,
     told
   }: {
     /** The state's `logbook`: its revision says when to fetch it again. */
     status: LogbookStatus | null;
-    /** The PC writes notes; the phone only reads. */
-    canEdit: boolean;
     page?: "sessions" | "stats";
     /** Opens BLUEPRINTS; null in a window without that tab. */
     onblueprints: (() => void) | null;
@@ -55,6 +52,8 @@
   let shown = $state(LOGBOOK_PAGE);
   let openId = $state<string | null>(null);
   let draft = $state("");
+  /** The note as it was when the draft was started. */
+  let started = "";
   let noteBusy = $state(false);
   let noteMessage = $state("");
   let noteTone = $state<"muted" | "good" | "error">("muted");
@@ -137,10 +136,24 @@
       return;
     }
     openId = session.id;
-    draft = session.note;
+    draft = started = session.note;
     noteMessage = "";
     copied = null;
   }
+
+  // The note of the open session was changed on another screen: it shows, unless one is being written here.
+  $effect(() => {
+    const note = logbook?.sessions.find((session) => session.id === openId)?.note;
+    untrack(() => {
+      if (note === undefined || note === started) return;
+      if (draft.trim() === started.trim()) draft = note;
+      else if (draft.trim() !== note.trim()) {
+        noteMessage = "CHANGED ON ANOTHER SCREEN · SAVE NOTE REPLACES IT";
+        noteTone = "error";
+      }
+      started = note;
+    });
+  });
 
   async function saveNote(session: LogbookSession) {
     noteBusy = true;
@@ -373,15 +386,11 @@
                   {/if}
 
                   <h3>NOTE</h3>
-                  {#if canEdit}
-                    <textarea bind:value={draft} maxlength="2000" rows="3" placeholder="What happened in this session?"></textarea>
-                    <div class="note-row">
-                      <button class="button" disabled={noteBusy || draft.trim() === session.note.trim()} onclick={() => saveNote(session)}>SAVE NOTE</button>
-                      {#if noteMessage}<span class={`note-message tone-${noteTone}`} role="status">{noteMessage}</span>{/if}
-                    </div>
-                  {:else}
-                    <p class="note">{session.note || "No note. Write one on the PC."}</p>
-                  {/if}
+                  <textarea data-unsaved={draft.trim() !== session.note.trim()} bind:value={draft} maxlength="2000" rows="3" placeholder="What happened in this session?"></textarea>
+                  <div class="note-row">
+                    <button class="button" disabled={noteBusy || draft.trim() === session.note.trim()} onclick={() => saveNote(session)}>SAVE NOTE</button>
+                    {#if noteMessage}<span class={`note-message tone-${noteTone}`} role="status">{noteMessage}</span>{/if}
+                  </div>
                 </div>
               {/if}
             </li>
@@ -877,13 +886,6 @@
     color: var(--text);
     font: 0.85rem var(--font-ui);
     resize: vertical;
-  }
-
-  .note {
-    margin: 0;
-    color: var(--text);
-    font-size: 0.85rem;
-    white-space: pre-line;
   }
 
   .note-row {

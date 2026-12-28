@@ -79,7 +79,7 @@
   import { lookText, type MadeTheme } from "./themeShapes";
   import ThemeMaker from "./ThemeMaker.svelte";
   import { themeTrial } from "./themeTrial";
-  import { DASHBOARD_STYLES, dashboardStyleOf, storedDashboardStyle, storeDashboardStyle, type DashboardStyleId } from "./dashboardStyle";
+  import { DASHBOARD_STYLES, WIDE_QUERY, dashboardStyleOf, storedDashboardStyle, storeDashboardStyle, type DashboardStyleId } from "./dashboardStyle";
   import { cardStatus, type CardStatus } from "./cardStatus";
   import { nowProblem } from "./now";
   import FlightBand from "./FlightBand.svelte";
@@ -88,7 +88,7 @@
   import PilotAirPanel from "./PilotAirPanel.svelte";
   import BodyPanel from "./BodyPanel.svelte";
   import { mapStyle, mapStyleOf, type MapStyleId } from "./mapStyle";
-  import { applyTextSize, textSize, type TextSizeId } from "./textSize";
+  import { applyTextSize, storedOwnTextSize, storeOwnTextSize, TEXT_SIZES, textSize, type TextSizeId } from "./textSize";
   import { cardFlashes, motionMode, type CardFlash, type FlashTone } from "./motion";
   import { parseAccount, type AccountStatus } from "./account";
   import type { What } from "./gallery";
@@ -99,8 +99,10 @@
   import { fitBar, isProblem, offlineDelay, statusChip } from "./topBar";
   import { parseShipProfile, type ShipProfileState } from "./profiles";
   import { parseRunningMacro, type RunningMacro } from "./cockpit";
-  import { FuelTracker, parseQuantumUse, quantumRange, type FuelEstimate } from "./fuel";
-  import { openFullView, useNativeWindow } from "./fullView";
+  import { FuelTracker, hydrogenLeft, parseHydrogenUse, parseQuantumUse, quantumRange, type FuelEstimate } from "./fuel";
+  import { holdFullscreen, openFullView, useNativeWindow } from "./fullView";
+  import { keepScreenOn } from "./keepAwake";
+  import { PHONE_TABS, phoneTabByKey, type PhoneTab } from "./phoneTabs";
   import { parseUpdate, updateBanner, type UpdateState } from "./updates";
   import { newTelemetryNotice, parseTelemetrySchema, type TelemetrySchemaState } from "./telemetrySchema";
   import {
@@ -114,7 +116,7 @@
   import { groupFields } from "./fieldGroups";
   import SearchSelect, { type SearchGroup } from "./SearchSelect.svelte";
   import { HYDROGEN_PATH, POWER_SYSTEMS, FUEL_METERS } from "./dashboard";
-  import { clientModeFrom, isPcHost, parsePhoneAccess, type ClientMode, type PhoneAccessState } from "./phone";
+  import { browserTooOld, pageChanged, clientModeFrom, isPcHost, parsePhoneAccess, type ClientMode, type PhoneAccessState } from "./phone";
   import {
     changedElsewhere,
     fullscreenKey,
@@ -405,8 +407,8 @@
 
   let values: TelemetryValues = {};
   const fuelTracker = new FuelTracker();
-  let fuelEstimate: FuelEstimate = { hydrogenMinutes: null, range: null };
-  /** STYLE: which of the two dashboards; it changes only once its layouts are here. A phone keeps ORIGINAL. */
+  let fuelEstimate: FuelEstimate = { hydrogenMinutes: null, hydrogen: null, range: null };
+  /** STYLE: which of the two dashboards; it changes only once its layouts are here. A small phone keeps ORIGINAL. */
   let dashboardStyle: DashboardStyleId = storedDashboardStyle();
   let wantedStyle = dashboardStyle;
   let dashboardStyleSaving = 0;
@@ -453,8 +455,13 @@
   /** SETTINGS → ANIMATIONS (the state's `animations`), kept on this device to start in it. */
   let animationsEnabled = storedAnimations();
   let animationsSaving = 0;
-  /** SETTINGS → TEXT SIZE (the state's `textSize`), on the PC only: a phone has its own. */
+  /** SETTINGS → TEXT SIZE (the state's `textSize`): the phone's page follows the PC, unless a size is chosen on it. */
   let textSizeId: TextSizeId = "normal";
+  let pcTextSize: TextSizeId = "normal";
+  let ownTextSize = storedOwnTextSize();
+  /** The menu of Aa: not a popover, which the oldest browsers this page accepts do not know. */
+  let ownTextOpen = false;
+  let ownTextMenu: HTMLElement | undefined;
   let textSizeSaving = 0;
   let mapStyleSaving = 0;
   const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
@@ -510,6 +517,7 @@
   let clientMode: ClientMode | null = null;
   let phoneAccess: PhoneAccessState = parsePhoneAccess(null);
   let phoneAccessRevision = 0;
+  const oldBrowser = browserTooOld((property, value) => CSS.supports(property, value));
   let showPhonePanel = false;
   let shipImagesEnabled = true;
   /** When the PC last cleared its picture cache: part of the picture URL. */
@@ -752,7 +760,7 @@
     if (clientMode === "pair") return;
     if (clientMode === "phone") {
       // A phone shows the dashboard and the cockpit buttons; everything else stays on the PC.
-      wantedStyle = "original";
+      if (!wide) wantedStyle = "original";
       activeTab = location.hash === "#dashboard" ? "dashboard" : location.hash === "#logbook" ? "logbook" : location.hash === "#blueprints" ? "blueprints" : location.hash === "#trade" ? "trade" : "cockpit";
       void loadGrid();
       connectSocket();
@@ -781,20 +789,35 @@
   /** Portrait and wider than a phone: a tablet held upright. */
   const UPRIGHT_QUERY = "(orientation: portrait) and (min-width: 721px)";
   let upright = window.matchMedia(UPRIGHT_QUERY).matches;
+  /** The phone's page follows the PC's STYLE while its screen is wide. */
+  let wide = window.matchMedia(WIDE_QUERY).matches;
+  let pcStyle: DashboardStyleId | null = null;
+
+  function followStyle() {
+    if (pcStyle !== null) showDashboardStyle(isPhone && !wide ? "original" : pcStyle);
+  }
 
   onMount(() => {
     void startApp();
     const uprightMedia = window.matchMedia(UPRIGHT_QUERY);
     const onTurn = () => (upright = uprightMedia.matches);
     uprightMedia.addEventListener("change", onTurn);
+    const wideMedia = window.matchMedia(WIDE_QUERY);
+    const onWide = () => {
+      wide = wideMedia.matches;
+      if (isPhone) followStyle();
+    };
+    wideMedia.addEventListener("change", onWide);
     const motionMedia = window.matchMedia(REDUCED_MOTION_QUERY);
     const onMotion = () => (reducedBySystem = motionMedia.matches);
     motionMedia.addEventListener("change", onMotion);
 
     return () => {
       uprightMedia.removeEventListener("change", onTurn);
+      wideMedia.removeEventListener("change", onWide);
       motionMedia.removeEventListener("change", onMotion);
       window.clearTimeout(powerUpTimer);
+      letScreenSleep?.();
       stopAllRepeatingSounds();
       socket?.close();
       stopPlayingSounds();
@@ -803,6 +826,15 @@
   });
 
   $: isPhone = clientMode === "phone";
+
+  // A phone or tablet is a second screen: it stays on while the page is linked to the PC, and may
+  // sleep once the PC is gone (a full-screen view keeps it on by itself).
+  let letScreenSleep: (() => void) | null = null;
+  $: if (isPhone && socketConnected) letScreenSleep ??= keepScreenOn();
+  else {
+    letScreenSleep?.();
+    letScreenSleep = null;
+  }
 
   // TRADE: UEX's lists stay on the PC, read by the page only while something shows them.
   $: tradeOn = trade?.enabled === true;
@@ -1035,6 +1067,21 @@
     applyTextSize(id);
   }
 
+  function followTextSize(): void {
+    const id = (isPhone && ownTextSize) || pcTextSize;
+    if (id !== textSizeId) showTextSize(id);
+  }
+
+  function leaveOwnText(event: Event): void {
+    if (event instanceof KeyboardEvent ? event.key === "Escape" : !ownTextMenu?.contains(event.target as Node)) ownTextOpen = false;
+  }
+
+  function setOwnTextSize(id: TextSizeId | null): void {
+    ownTextSize = id;
+    storeOwnTextSize(id);
+    followTextSize();
+  }
+
   async function setTextSize(id: TextSizeId): Promise<void> {
     showTextSize(id);
     textSizeSaving += 1;
@@ -1233,11 +1280,35 @@
     }
   }
 
+  /** The phone's page was connected once: the next time, the PC may run another version. */
+  let metPc = false;
+  let reloading = false;
+
+  /** The PC app came back with another page: takes it, once no LOGBOOK note is half written. */
+  async function followNewPage(): Promise<void> {
+    if (reloading) return;
+    reloading = true;
+    try {
+      const response = await fetch("/", { cache: "no-store" });
+      if (response.ok && pageChanged(await response.text(), document.head.innerHTML)) {
+        while (document.querySelector('[data-unsaved="true"]')) await new Promise((resolve) => setTimeout(resolve, 2000));
+        history.replaceState(null, "", `#${activeTab}`);
+        location.reload();
+      }
+    } catch {
+      // Not reachable again: the next connection asks.
+    } finally {
+      reloading = false;
+    }
+  }
+
   function connectSocket(): void {
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
     socket = new WebSocket(`${protocol}//${location.host}/ws`);
     socket.addEventListener("open", () => {
       socketConnected = true;
+      if (isPhone && metPc) void followNewPage();
+      metPc = true;
     });
     socket.addEventListener("message", (event) => {
       try {
@@ -1288,6 +1359,7 @@
         if (differs(shipSpecs, nextShipSpecs)) shipSpecs = nextShipSpecs;
         const nextFuel = {
           hydrogenMinutes: fuelTracker.hydrogenMinutes(),
+          hydrogen: nextStatusTone === "good" ? hydrogenLeft(nextValues, nextShipSpecs, parseHydrogenUse(message.hydrogenUse)) : fuelEstimate.hydrogen,
           range: nextStatusTone === "good" ? quantumRange(nextValues, nextShipSpecs, parseQuantumUse(message.quantumUse)) : fuelEstimate.range
         };
         if (differs(fuelEstimate, nextFuel)) fuelEstimate = nextFuel;
@@ -1342,9 +1414,15 @@
         const nextTips = parseTips(message.tips);
         if (tipsSaving === 0 && differs(tips, nextTips)) tips = nextTips;
         if (animationsSaving === 0 && typeof message.animations === "boolean" && message.animations !== animationsEnabled) showAnimations(message.animations);
-        if (!isPhone && textSizeSaving === 0 && textSize(message.textSize) !== textSizeId) showTextSize(textSize(message.textSize));
+        if (textSizeSaving === 0) {
+          pcTextSize = textSize(message.textSize);
+          followTextSize();
+        }
         if (mapStyleSaving === 0) mapStyle.set(mapStyleOf(message.mapStyle));
-        if (!isPhone && dashboardStyleSaving === 0) showDashboardStyle(dashboardStyleOf(message.dashboardStyle));
+        if (dashboardStyleSaving === 0) {
+          pcStyle = dashboardStyleOf(message.dashboardStyle);
+          followStyle();
+        }
         if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
         shipImagesCleared = typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0;
         // Unchanged objects are kept, so what depends on them is not redrawn 20 times a second.
@@ -2345,7 +2423,13 @@
     showAddMenu = false;
     cancelGridInteraction();
     dashboardFull = true;
-    leaveDashboardFull = openFullView(closeDashboardFull);
+    leaveDashboardFull = openFullView(quitDashboardFull);
+  }
+
+  /** The player leaves it: ✕, Esc, or the phone's back gesture. */
+  function quitDashboardFull() {
+    keepPhoneFull(false);
+    closeDashboardFull();
   }
 
   function closeDashboardFull() {
@@ -2357,6 +2441,41 @@
 
   // Leaving the dashboard tab (or losing it to its own window) leaves the full screen too.
   $: if (dashboardFull && (activeTab !== "dashboard" || shownTabDetached)) closeDashboardFull();
+
+  /** The phone's page: FULL SCREEN goes on from tab to tab, until the player leaves it. */
+  let phoneFull = false;
+  let cockpitFull = false;
+
+  function keepPhoneFull(on: boolean) {
+    phoneFull = on;
+    holdFullscreen(on);
+  }
+
+  function onCockpitFull(on: boolean) {
+    cockpitFull = on;
+    if (!on) keepPhoneFull(false);
+  }
+
+  function showPhoneTab(tab: PhoneTab) {
+    if (tab === activeTab) return;
+    const full = activeTab === "cockpit" ? cockpitFull : phoneFull || dashboardFull;
+    keepPhoneFull(full);
+    activeTab = tab;
+    if (tab === "cockpit" && cockpitFull !== full) cockpitTab?.setFull(full);
+    if (tab === "dashboard" && full && shownGrid.length > 0) openDashboardFull();
+  }
+
+  /** ← and → on another PC's keyboard. A field, a list or a slider keeps its arrows. */
+  function onPhoneKey(event: KeyboardEvent) {
+    if (!isPhone || event.defaultPrevented || event.repeat || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+    if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable], [role=slider], [role=listbox], [role=menu], [role=dialog][aria-modal=true]")) return;
+    const tab = phoneTabByKey(activeTab, event.key);
+    if (!tab) return;
+    event.preventDefault();
+    const onTabs = document.activeElement?.closest(".phone-tabs, .full-tabs") != null;
+    showPhoneTab(tab);
+    if (onTabs) void tick().then(() => document.querySelector<HTMLElement>(".full-tabs .active, .phone-tabs .active")?.focus());
+  }
 
   /** ANIMATIONS: the order the cards power up in, top left first. */
   $: powerOrder = new Map([...shownGrid].sort((a, b) => a.y - b.y || a.x - b.x).map((item, index) => [item.id, index]));
@@ -2529,8 +2648,9 @@
   }}
   onkeydown={(event) => {
     onWindowFullscreenKey(event);
+    onPhoneKey(event);
     if (event.key === "Escape") {
-      if (dashboardFull) closeDashboardFull();
+      if (dashboardFull) quitDashboardFull();
       showAddMenu = false;
       cancelGridInteraction();
     }
@@ -2542,6 +2662,23 @@
     if (showAddMenu && !(event.target instanceof Element && event.target.closest(".add-wrap"))) showAddMenu = false;
   }}
 />
+
+<svelte:document
+  onpointerdown={ownTextOpen ? leaveOwnText : undefined}
+  onkeydown={ownTextOpen ? leaveOwnText : undefined}
+  onfullscreenchange={() => {
+    // Left from a tab without a full-screen view of its own.
+    if (phoneFull && !document.fullscreenElement) keepPhoneFull(false);
+  }}
+/>
+
+{#snippet fullTabs()}
+  <nav class="full-tabs" aria-label="Sections">
+    {#each PHONE_TABS as tab (tab)}
+      <button class:active={activeTab === tab} aria-current={activeTab === tab ? "page" : undefined} onclick={() => showPhoneTab(tab)}>{TAB_NAMES[tab]}</button>
+    {/each}
+  </nav>
+{/snippet}
 
 {#if showPhonePanel && clientMode === "pc"}
   <PhoneAccessPanel revision={phoneAccessRevision} onclose={() => (showPhonePanel = false)} />
@@ -2870,10 +3007,32 @@
         <span class="status-dot"></span>
         <span>{statusText}</span>
       </div>
+      {#if isPhone}
+        <div class="own-text-size" bind:this={ownTextMenu}>
+          <button class="aa" class:own={ownTextSize} aria-expanded={ownTextOpen} aria-label="Text size on this device" onclick={() => (ownTextOpen = !ownTextOpen)}><small>A</small>A</button>
+          {#if ownTextOpen}
+            <div class="aa-menu" role="group" aria-label="Text size on this device">
+              <p>TEXT SIZE · THIS DEVICE</p>
+              <div>
+                {#each TEXT_SIZES as size (size.id)}
+                  <button aria-pressed={ownTextSize === size.id} onclick={() => setOwnTextSize(size.id)}><b style={`font-size:${size.pixels * 1.4 - 4}px`}>A</b>{size.label}</button>
+                {/each}
+              </div>
+              <button aria-pressed={ownTextSize === null} onclick={() => setOwnTextSize(null)}>SAME AS PC</button>
+            </div>
+          {/if}
+        </div>
+      {/if}
     </div>
   </header>
   {/if}
 
+  {#if oldBrowser && (clientMode === "phone" || clientMode === "pair")}
+    <section class="update-strip offline-strip">
+      <strong>THIS BROWSER IS TOO OLD · THE SHIP AND THE GAUGES ARE MISSING</strong>
+      <span>Update it, or open this page in a recent Chrome, Edge or Firefox.</span>
+    </section>
+  {/if}
   {#if clientMode === "pair"}
     <PhonePairing onpaired={() => void startApp()} />
   {:else if clientMode === null}
@@ -2881,46 +3040,16 @@
   {:else}
   {#if isPhone}
   <div class="section-tabs phone-tabs" role="tablist" aria-label="Sections">
-    <button
-      id="cockpit-tab"
-      class:active={activeTab === "cockpit"}
-      role="tab"
-      aria-selected={activeTab === "cockpit"}
-      aria-controls="cockpit-panel"
-      onclick={() => (activeTab = "cockpit")}
-    >COCKPIT</button>
-    <button
-      id="dashboard-tab"
-      class:active={activeTab === "dashboard"}
-      role="tab"
-      aria-selected={activeTab === "dashboard"}
-      aria-controls="dashboard-panel"
-      onclick={() => (activeTab = "dashboard")}
-    >DASHBOARD</button>
-    <button
-      id="logbook-tab"
-      class:active={activeTab === "logbook"}
-      role="tab"
-      aria-selected={activeTab === "logbook"}
-      aria-controls="logbook-panel"
-      onclick={() => (activeTab = "logbook")}
-    >LOGBOOK</button>
-    <button
-      id="blueprints-tab"
-      class:active={activeTab === "blueprints"}
-      role="tab"
-      aria-selected={activeTab === "blueprints"}
-      aria-controls="blueprints-panel"
-      onclick={() => (activeTab = "blueprints")}
-    >BLUEPRINTS</button>
-    <button
-      id="trade-tab"
-      class:active={activeTab === "trade"}
-      role="tab"
-      aria-selected={activeTab === "trade"}
-      aria-controls="trade-panel"
-      onclick={() => (activeTab = "trade")}
-    >TRADE</button>
+    {#each PHONE_TABS as tab (tab)}
+      <button
+        id={`${tab}-tab`}
+        class:active={activeTab === tab}
+        role="tab"
+        aria-selected={activeTab === tab}
+        aria-controls={`${tab}-panel`}
+        onclick={() => showPhoneTab(tab)}
+      >{TAB_NAMES[tab]}</button>
+    {/each}
   </div>
   {@render justSold()}
   {@render lowFuel()}
@@ -3035,13 +3164,14 @@
     >
   {#if dashboardFull}
   <header class="full-view-bar">
-    <button class="full-view-close" onclick={closeDashboardFull} aria-label="Leave full screen" title="Leave full screen (Esc)">✕</button>
+    <button class="full-view-close" onclick={quitDashboardFull} aria-label="Leave full screen" title="Leave full screen (Esc)">✕</button>
     <strong>{VIEW_NAMES[dashboardView]}</strong>
     <nav class="full-view-dots" aria-label="Dashboard views">
       {#each DASHBOARD_VIEWS as view (view)}
         <button class="dot" class:active={view === dashboardView} aria-label={VIEW_NAMES[view]} aria-pressed={view === dashboardView} onclick={() => setDashboardView(view)}></button>
       {/each}
     </nav>
+    {#if isPhone}{@render fullTabs()}{/if}
     <span class="full-view-ship">{shipDisplayName(value("vehicle.state.class_name", values)) ?? "NO SIGNAL"}</span>
     <span class="full-view-status" class:good={statusTone === "good"} class:warn={statusTone !== "good"}><span class="status-dot"></span>{statusText}</span>
     <button class="full-view-night" class:active={dashboardNight} aria-pressed={dashboardNight} onclick={() => (dashboardNight = !dashboardNight)} title="Dim the screen for playing in the dark">☾</button>
@@ -3288,7 +3418,7 @@
     </div>
     </div>
   {:else if activeTab === "logbook"}
-    <LogbookTab status={logbookStatus} canEdit={!isPhone} bind:page={logbookPage} onblueprints={detachedView ? null : seeBlueprints} told={scmdb?.enabled === true} />
+    <LogbookTab status={logbookStatus} bind:page={logbookPage} onblueprints={detachedView ? null : seeBlueprints} told={scmdb?.enabled === true} />
   {:else if activeTab === "blueprints"}
     <BlueprintsTab status={logbookStatus} canEdit={!isPhone} scmdb={isPhone ? null : scmdb} wanted={wantedBlueprints} {wantedSound} onwantedsound={(enabled) => void setWantedSound(enabled)} bind:page={blueprintsPage} bind:linkStep system={hereSystem} revision={externalRevisions.crafting} {clientId} />
   {:else if activeTab === "trade"}
@@ -3404,6 +3534,8 @@
       cardData={cockpitCardData}
       autoSwitch={cockpitAutoSwitch}
       onautoswitch={setCockpitAutoSwitch}
+      fullTabs={isPhone ? fullTabs : undefined}
+      onfull={onCockpitFull}
     />
   </div>
   {/if}

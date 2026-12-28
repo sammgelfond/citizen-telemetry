@@ -299,6 +299,17 @@
   }
 
   /* Less wide: what matters least in a hurry goes first. Very narrow: two columns, everything again. */
+  @container (max-width: 1600px) {
+    .speed {
+      grid-template-columns: 96px minmax(0, 1fr);
+      gap: 8px;
+    }
+
+    .speed strong {
+      font-size: 2rem;
+    }
+  }
+
   @container (max-width: 1080px) {
     .flight-band {
       grid-template-columns: 1.7fr 0.95fr 0.95fr 1.1fr 1.6fr 1fr;

@@ -22,6 +22,7 @@ mod hud_key;
 mod hud_windows;
 mod http_get;
 mod huds;
+mod hydrogen;
 mod injuries;
 mod keybinds;
 mod keys;

@@ -1,7 +1,8 @@
 /**
  * What the fuel left allows.
  *
- * Hydrogen: the time left at the rate of the last ~90 s. Quantum fuel burns with the distance: how far it takes the ship,
+ * Hydrogen: the time left at the rate of the last ~90 s; without one, as this player usually burns it in this ship
+ * (hydrogen.rs), or with its engines at full thrust (the game's files). Quantum fuel burns with the distance: how far it takes the ship,
  * in Gm, from what its drive burns (measured on a jump by quantum.rs, else the drive the ship is sold with).
  */
 
@@ -16,9 +17,14 @@ export const REFUEL_RISE = 0.005;
 /** How far the quantum tank takes the ship, in Gm (a million km). `measured`: on the player's own jump. */
 export type QuantumRange = { now: number; full: number; measured: boolean };
 
+/** Minutes of hydrogen left; `usual`: as the player flies this ship, else at full thrust all along. */
+export type HydrogenLeft = { minutes: number; usual: boolean };
+
 export type FuelEstimate = {
   /** Minutes of hydrogen left at the current rate, or null when idle / not enough data. */
   hydrogenMinutes: number | null;
+  /** What to say without that one. */
+  hydrogen: HydrogenLeft | null;
   /** Null for a ship without a quantum tank, or whose drive the app knows nothing of. */
   range: QuantumRange | null;
 };
@@ -29,6 +35,30 @@ export type QuantumUse = { ship: string; perGm: number };
 export function parseQuantumUse(raw: unknown): QuantumUse | null {
   const { ship, perGm } = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   return typeof ship === "string" && typeof perGm === "number" && perGm > 0 ? { ship, perGm } : null;
+}
+
+/** The state's `hydrogenUse`: the share of this ship's tank the player burns each minute of flight. */
+export type HydrogenUse = { ship: string; perMinute: number };
+
+export function parseHydrogenUse(raw: unknown): HydrogenUse | null {
+  const { ship, perMinute } = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return typeof ship === "string" && typeof perMinute === "number" && perMinute > 0 ? { ship, perMinute } : null;
+}
+
+export function hydrogenLeft(values: Record<string, unknown>, specs: ShipSpecs | null, use: HydrogenUse | null): HydrogenLeft | null {
+  const ship = values["vehicle.state.class_name"];
+  const level = fuelFraction(values["vehicle.state.flight.instruments.hydrogen_fuel"]);
+  const own = specsFor(specs, ship);
+  const usual = use !== null && use.ship === ship;
+  const perMinute = usual ? use.perMinute : own?.hydrogen && own.hydrogenUse ? own.hydrogenUse / own.hydrogen : null;
+  // Whole minutes: the cards are not drawn again for less.
+  return level === null || perMinute === null ? null : { minutes: Math.round(level / perMinute), usual };
+}
+
+/** "≈ 6.0 H" as usual, "≥ 2.0 H" at full thrust. */
+export function hydrogenText({ minutes, usual }: HydrogenLeft): string {
+  const time = minutes < 1 ? "<1 MIN" : minutes < 100 ? `${minutes} MIN` : `${(minutes / 60).toFixed(minutes < 600 ? 1 : 0)} H`;
+  return `${usual ? "≈" : "≥"} ${time}`;
 }
 
 export function quantumRange(values: Record<string, unknown>, specs: ShipSpecs | null, use: QuantumUse | null): QuantumRange | null {

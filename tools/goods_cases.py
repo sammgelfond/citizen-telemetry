@@ -1,4 +1,4 @@
-"""A made-up Data.p4k with goods and a ship with a quantum drive, and what the app must read in it, for the Rust tests.
+"""A made-up Data.p4k with goods and a ship with a quantum drive and two engines, and what the app must read in it, for the Rust tests.
 
 Run it with the original app's Python, from this project's folder:
     ../citizen_telemetry/.venv/Scripts/python.exe -B tools/goods_cases.py
@@ -44,6 +44,8 @@ def build_database() -> bytes:
     centi = f.add_struct("SCentiCargoUnit", [("centiSCU", SINGLE)])
     container = f.add_struct("ResourceContainer", [("capacity", STRONG)])
     drive = f.add_struct("SCItemQuantumDriveParams", [("quantumFuelRequirement", SINGLE), ("jumpRange", SINGLE)])
+    rate = f.add_struct("SStandardResourceUnit", [("standardResourceUnits", SINGLE)])
+    engine = f.add_struct("SCItemThrusterParams", [("thrustCapacity", SINGLE), ("fuelBurnRatePer10KNewtonRN", STRONG)])
     vehicle = f.add_struct("VehicleComponentParams", [("crewSize", INT32), ("vehicleCareer", LOCALE), ("vehicleRole", LOCALE)])
     entry = f.add_struct("SItemPortLoadoutEntryParams", [("entityClassName", STRING), ("entityClassReference", REFERENCE), ("loadout", STRONG)])
     manual = f.add_struct("SItemPortLoadoutManualParams", [("entries", CLASS, 1, entry)])
@@ -58,13 +60,17 @@ def build_database() -> bytes:
     item("TEST_Tank_Q", "QuantumFuelTank", (container, f.add(container, struct.pack("<II", centi, f.add(centi, struct.pack("<f", 60.0))))), 1)
     item("TEST_Drive", "QuantumDrive", (drive, f.add(drive, struct.pack("<2f", 0.0098, 3.4e38))), 2)
 
+    burn = struct.pack("<f", 1e6) + struct.pack("<II", rate, f.add(rate, struct.pack("<f", 1e-6)))
+    item("TEST_Engine", "MainThruster", (engine, f.add(engine, burn)), 5)
+    item("TEST_Brake", "ManneuverThruster", (engine, f.add(engine, burn)), 6)
+
     def ship(name: str, items: list[str], number: int) -> None:
         rows = [f.text(one) + struct.pack("<I", 0) + bytes(16) + struct.pack("<II", NULL, NULL) for one in items]
         loadout = f.add(manual, f.array(entry, rows))
         parts = [(vehicle, f.add(vehicle, struct.pack("<i", 1) + f.text("") + f.text(""))), (default, f.add(default, struct.pack("<II", manual, loadout)))]
         f.record(f"EntityClassDefinition.{name}", entity, f.add(entity, f.pointers(parts)), guid(number))
 
-    ship("TEST_Runner", ["TEST_Drive", "TEST_Tank_Q"], 3)
+    ship("TEST_Runner", ["TEST_Drive", "TEST_Tank_Q", "TEST_Engine", "TEST_Engine", "TEST_Brake"], 3)
     ship("TEST_Snub", ["TEST_Missing"], 4)
     for number, (name, key) in enumerate(GOODS):
         f.record(f"ResourceType.{name}", goods, f.add(goods, f.text(key) + struct.pack("<f", 1.5)), guid(10 + number))
@@ -79,6 +85,6 @@ path = ROOT / "src-tauri" / "tests" / "data" / "goods.json"
 path.write_text(json.dumps({
     "archive": data,
     "goods": {shown(10): "Made-up Tin", shown(11): "X2"},
-    "specs": {"test_runner": {"crew": 1, "quantum": 0.6, "quantumUse": 0.0098}, "test_snub": {"crew": 1}},
+    "specs": {"test_runner": {"crew": 1, "quantum": 0.6, "quantumUse": 0.0098, "hydrogenUse": 0.012}, "test_snub": {"crew": 1}},
 }, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
 print(path.stat().st_size, "bytes")

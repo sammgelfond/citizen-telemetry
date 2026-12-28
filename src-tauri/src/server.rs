@@ -53,6 +53,7 @@ use crate::{
     preferences::{self, Preferences},
     press::{self, Running},
     quantum::QuantumUse,
+    hydrogen::HydrogenUse,
     rewards, runs, schema,
     scmdb::{self, Scmdb},
     scmdb_sync::{self, ScmdbSync},
@@ -155,6 +156,7 @@ pub struct App {
     pub account: Arc<Account>,
     pub gallery: Gallery,
     quantum: QuantumUse,
+    hydrogen: HydrogenUse,
     pub stream_deck: StreamDeck,
     pub stream_card: StreamCard,
     pub updates: Arc<Updates>,
@@ -192,7 +194,7 @@ impl Live {
         logbook: Value,
         (ship_images, images_cleared): (bool, i64),
         phone_access: Value,
-        (social, (here, quantum_use), scmdb, trade, stream_deck, stream_card, (account, update)): (Value, (Value, Value), Value, Value, Value, Value, (Value, Value)),
+        (social, (here, quantum_use, hydrogen_use), scmdb, trade, stream_deck, stream_card, (account, update)): (Value, (Value, Value, Value), Value, Value, Value, Value, (Value, Value)),
     ) -> String {
         // The first reading takes a while: only once there is something to name.
         let named = game_tables::classes_on_screen(&self.values).next().is_some();
@@ -243,6 +245,7 @@ impl Live {
             "itemNames": tables.as_ref().map_or_else(|| json!({}), |tables| tables.names_on_screen(&self.values)),
             "shipSpecs": tables.as_ref().map_or(Value::Null, |tables| tables.specs_on_screen(&self.values)),
             "quantumUse": quantum_use,
+            "hydrogenUse": hydrogen_use,
             "shipImages": ship_images,
             "shipImagesCleared": images_cleared,
             "damagedSettings": self.damaged,
@@ -300,7 +303,7 @@ impl App {
             "fullscreen": windows.map(Windows::fullscreen).unwrap_or_default(),
         });
         let (logbook, images, phone) = (self.logbook.status(), self.ship_images.status(), self.phone.state());
-        let here = self.with_player(|_, values, _, _| (self.party.here(values), self.quantum.state(values)));
+        let here = self.with_player(|_, values, _, _| (self.party.here(values), self.quantum.state(values), self.hydrogen.state(values)));
         let (deck, card) = (self.stream_deck.state(), self.stream_card.state());
         let mut scmdb = self.scmdb.state();
         scmdb["sync"] = self.scmdb_sync.state();
@@ -705,6 +708,7 @@ impl App {
         {
             self.logbook.follow_balance(values.get("actor.state.uec_balance"));
             self.quantum.follow(values, Instant::now());
+            self.hydrogen.follow(values, Instant::now());
         }
         self.update(|live| {
             if live.connection_number != number {
@@ -1118,6 +1122,7 @@ pub fn app(address: String, folder: PathBuf, keys: Sender) -> Shared {
         gallery: Gallery::load(&folder, account.clone()),
         account,
         quantum: QuantumUse::load(&folder),
+        hydrogen: HydrogenUse::load(&folder),
         stream_deck: StreamDeck::load(&folder, changed.clone()),
         stream_card: StreamCard::load(&folder, changed.clone()),
         updates: Arc::new(Updates::load(&folder, changed.clone())),

@@ -23,6 +23,8 @@ export type ShipSpecs = {
   quantum: number | null;
   /** What the quantum drive the ship is sold with burns, in SCU for each Gm. */
   quantumUse: number | null;
+  /** What its main engines burn at full thrust, in SCU for each minute. */
+  hydrogenUse: number | null;
 };
 
 const count = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null);
@@ -46,7 +48,8 @@ export function parseShipSpecs(raw: unknown): ShipSpecs | null {
     max: count(data.max),
     hydrogen: count(data.hydrogen),
     quantum: count(data.quantum),
-    quantumUse: count(data.quantumUse)
+    quantumUse: count(data.quantumUse),
+    hydrogenUse: count(data.hydrogenUse)
   };
 }
 

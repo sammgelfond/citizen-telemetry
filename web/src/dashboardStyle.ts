@@ -1,7 +1,7 @@
 /**
  * STYLE: two dashboards to choose from. ORIGINAL is the one everybody has; BRIDGE puts the flight in a band on
  * top and says what matters now. Each keeps its own layouts (`/api/grid?style=…`): trying one never touches the other.
- * On the PC only: a phone always shows ORIGINAL.
+ * Chosen on the PC. The page of a phone follows on a wide screen (a tablet, another PC); a small one shows ORIGINAL.
  */
 
 export type DashboardStyleId = "original" | "bridge";
@@ -26,3 +26,6 @@ export function storedDashboardStyle(): DashboardStyleId {
 export function storeDashboardStyle(id: DashboardStyleId): void {
   localStorage.setItem(KEY, id);
 }
+
+/** Wide enough for BRIDGE on the phone's page. */
+export const WIDE_QUERY = "(min-width: 1000px)";

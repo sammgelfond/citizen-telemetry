@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { FuelTracker, formatMinutes, fuelFraction, gmText, parseQuantumUse, quantumRange } from "../src/fuel.ts";
+import { FuelTracker, formatMinutes, fuelFraction, gmText, hydrogenLeft, hydrogenText, parseHydrogenUse, parseQuantumUse, quantumRange } from "../src/fuel.ts";
 import { parseShipSpecs } from "../src/shipSpecs.ts";
 
 const SHIP = "DRAK_Marauder_1";
@@ -28,6 +28,22 @@ test("hydrogen: a refuel or a new ship starts over", () => {
   assert.notEqual(tracker.hydrogenMinutes(), null);
   tracker.update(92_000, "RSI_Perseus_2", 0.9);
   assert.equal(tracker.hydrogenMinutes(), null);
+});
+
+test("hydrogen: without a burn, the time left as the player flies, else at full thrust", () => {
+  const values = (level, ship = SHIP) => ({ "vehicle.state.class_name": ship, "vehicle.state.flight.instruments.hydrogen_fuel": level });
+  const specs = parseShipSpecs({ ship: SHIP, hydrogen: 1.6, hydrogenUse: 0.016 });
+  assert.deepEqual(hydrogenLeft(values(1), specs, null), { minutes: 100, usual: false });
+  const use = parseHydrogenUse({ ship: SHIP, perMinute: 0.002 });
+  assert.deepEqual(hydrogenLeft(values(0.5), specs, use), { minutes: 250, usual: true });
+  assert.equal(hydrogenLeft(values(1, "RSI_Perseus_2"), specs, use), null);
+  assert.equal(hydrogenLeft(values(undefined), specs, use), null);
+  for (const raw of [null, {}, { ship: SHIP }, { ship: SHIP, perMinute: 0 }]) assert.equal(parseHydrogenUse(raw), null);
+  assert.equal(hydrogenText({ minutes: 122, usual: false }), "≥ 2.0 H");
+  assert.equal(hydrogenText({ minutes: 360, usual: true }), "≈ 6.0 H");
+  assert.equal(hydrogenText({ minutes: 1500, usual: true }), "≈ 25 H");
+  assert.equal(hydrogenText({ minutes: 42, usual: true }), "≈ 42 MIN");
+  assert.equal(hydrogenText({ minutes: 0, usual: true }), "≈ <1 MIN");
 });
 
 test("quantum: how far the tank goes, by the ship's own jump before the drive it is sold with", () => {

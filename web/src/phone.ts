@@ -97,3 +97,17 @@ export function qrPath(size: number, isDark: (row: number, col: number) => boole
   }
   return parts.join("");
 }
+
+/** The page the PC serves now has other files than the one shown (its `head`): the app was updated. */
+export function pageChanged(served: string, head: string): boolean {
+  const files = served.match(/\/assets\/[^"]+/g) ?? [];
+  return files.some((file) => !head.includes(`"${file}"`));
+}
+
+/**
+ * The page needs colours and sizes that browsers know since 2023 (Chrome and Edge 111, Firefox 113,
+ * Safari 16.2). Without them the ship, the gauges and the rings are not drawn at all.
+ */
+export function browserTooOld(supports: (property: string, value: string) => boolean): boolean {
+  return !supports("color", "color-mix(in srgb, red, blue)") || !supports("width", "1cqw");
+}

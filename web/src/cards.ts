@@ -91,7 +91,7 @@ export type CardData = {
 };
 export const NO_CARD_DATA: CardData = {
   live: false,
-  fuelEstimate: { hydrogenMinutes: null, range: null },
+  fuelEstimate: { hydrogenMinutes: null, hydrogen: null, range: null },
   shipImages: false,
   shipImagesCleared: 0,
   ship: null,

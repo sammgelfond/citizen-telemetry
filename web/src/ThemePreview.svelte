@@ -79,7 +79,7 @@
             {:else if id === "weapons"}
               <WeaponsPanel {values} ship="DRAK_Cutlass_Black" bind:problem={weaponsProblem} />
             {:else if id === "fuel"}
-              <FuelPanel {values} live={true} estimate={{ hydrogenMinutes: trouble ? 6 : 52, range: null }} />
+              <FuelPanel {values} live={true} estimate={{ hydrogenMinutes: trouble ? 6 : 52, hydrogen: null, range: null }} />
             {:else if id === "power"}
               <PowerPanel {values} />
             {:else if id === "vitals"}

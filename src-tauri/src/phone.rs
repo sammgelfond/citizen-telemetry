@@ -383,7 +383,7 @@ impl Connected<IncomingStream<'_, TcpListener>> for Ends {
     }
 }
 
-/// Everything a phone may reach: the telemetry, what it shows, and the cockpit's buttons. No settings.
+/// Everything a phone may reach: the telemetry, what it shows, the cockpit's buttons and the LOGBOOK's notes. No settings.
 fn router(app: Shared) -> Router {
     Router::new()
         .route("/ws", get(server::websocket))
@@ -394,6 +394,7 @@ fn router(app: Shared) -> Router {
         .route("/api/ship-photo/{name}", get(ship_images::get_photo))
         .route("/api/cockpit-images/{name}", get(packs::get_picture))
         .route("/api/logbook", get(logbook::get_logbook))
+        .route("/api/logbook/note", post(logbook::set_note))
         .route("/api/blueprints", get(game_tables::get_blueprints))
         .route("/api/crafting", get(crafting::get_crafting))
         .route("/api/trade", get(uex::get_lists))
@@ -846,7 +847,7 @@ mod tests {
     /// Every route of the sources is tried: a new one is closed to phones unless it is listed here.
     #[tokio::test]
     async fn a_phone_reaches_nothing_else() {
-        const OPEN: [(&str, &str); 16] = [
+        const OPEN: [(&str, &str); 17] = [
             ("GET", "/ws"),
             ("GET", "/api/grid"),
             ("GET", "/api/controls"),
@@ -855,6 +856,7 @@ mod tests {
             ("GET", "/api/ship-photo/{name}"),
             ("GET", "/api/cockpit-images/{name}"),
             ("GET", "/api/logbook"),
+            ("POST", "/api/logbook/note"),
             ("GET", "/api/blueprints"),
             ("GET", "/api/crafting"),
             ("GET", "/api/social/dots"),
@@ -887,6 +889,10 @@ mod tests {
         }
         assert_eq!(home.get("/api/grid?view=foot").await.status, 200);
         assert_eq!(home.get("/api/logbook").await.status, 200);
+        let note = json!({"id": "LIVE/nothing", "text": "Made up"});
+        let paired = request(home.phone, "POST", "/api/logbook/note", &home.cookie, &note).await;
+        assert_eq!((paired.status, &paired.body["error"]), (404, &json!("No such session.")));
+        assert_eq!(request(home.phone, "POST", "/api/logbook/note", "", &note).await.status, 401);
         let dots = home.get("/api/social/dots").await;
         assert_eq!((dots.status, &dots.body["party"]), (200, &Value::Null));
     }

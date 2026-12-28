@@ -627,7 +627,7 @@
           <div class="setting">
             <div class="setting-text">
               <span class="setting-name">Text size</span>
-              <span class="setting-hint">For the app's windows on this PC. Cards may need more room: make them taller in EDIT LAYOUT. Cockpit panels and HUDs keep the SIZE chosen in their editor.</span>
+              <span class="setting-hint">For the app's windows, and for a phone or tablet left on SAME AS PC (Aa, at the top of its page). Cards may need more room: make them taller in EDIT LAYOUT. Cockpit panels and HUDs keep the SIZE chosen in their editor.</span>
             </div>
             <span class="choice" role="radiogroup" aria-label="Text size">
               {#each TEXT_SIZES as size (size.id)}
@@ -639,7 +639,7 @@
           <div class="setting">
             <div class="setting-text">
               <span class="setting-name">Dashboard style</span>
-              <span class="setting-hint">BRIDGE has the flight in a band on top and a card that follows the moment. Each style keeps its own layout: yours stays as it is. A phone always shows ORIGINAL.</span>
+              <span class="setting-hint">BRIDGE has the flight in a band on top and a card that follows the moment. Each style keeps its own layout: yours stays as it is. A tablet or another PC follows; a small phone shows ORIGINAL.</span>
             </div>
             <span class="choice" role="radiogroup" aria-label="Dashboard style">
               {#each DASHBOARD_STYLES as style (style.id)}

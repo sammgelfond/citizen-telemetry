@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { clientModeFrom, codeFromSearch, isPcHost, pairingUrl, parsePhoneAccess, parseRemoteInfo, qrPath } from "../src/phone.ts";
+import { browserTooOld, pageChanged, clientModeFrom, codeFromSearch, isPcHost, pairingUrl, parsePhoneAccess, parseRemoteInfo, qrPath } from "../src/phone.ts";
 
 test("whoami decides between the PC app, an unpaired phone and a paired phone", () => {
   assert.equal(clientModeFrom({ remote: false, paired: true }), "pc");
@@ -40,4 +40,18 @@ test("remote info is parsed defensively", () => {
 
 test("the QR path draws one square per dark module", () => {
   assert.equal(qrPath(2, (row, col) => row === col), "M0 0h1v1h-1zM1 1h1v1h-1z");
+});
+
+test("a browser that cannot draw the page is told apart", () => {
+  assert.equal(browserTooOld(() => true), false);
+  assert.equal(browserTooOld((property) => property !== "color"), true);
+  assert.equal(browserTooOld((property) => property !== "width"), true);
+});
+
+test("the page knows that the app was updated", () => {
+  const page = (js, css) => `<script src="/assets/${js}"></script><link href="/assets/${css}">`;
+  assert.equal(pageChanged(page("a.js", "a.css"), page("a.js", "a.css") + '<link href="/assets/later.js">'), false);
+  assert.equal(pageChanged(page("b.js", "a.css"), page("a.js", "a.css")), true);
+  assert.equal(pageChanged(page("a.js", "b.css"), page("a.js", "a.css")), true);
+  assert.equal(pageChanged("nothing of ours", page("a.js", "a.css")), false);
 });

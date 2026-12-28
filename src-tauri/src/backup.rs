@@ -79,6 +79,7 @@ const SETTINGS: &[&str] = &[
     "welcome.json",
     "whats-new.json",
     "quantum-use.json",
+    "hydrogen-use.json",
     "uex.json",
     "scmdb.json",
     "stream-card.json",

@@ -1,4 +1,4 @@
-/** SETTINGS → TEXT SIZE: the size every text of the app's windows follows (they are in rem). The HUDs have their own. */
+/** SETTINGS → TEXT SIZE: the size every text of the app's windows and of the phone's page follows (they are in rem). The HUDs have their own. */
 
 import { writable } from "svelte/store";
 
@@ -16,6 +16,18 @@ export const textScale = writable(1);
 
 export function textSize(raw: unknown): TextSizeId {
   return TEXT_SIZES.find((size) => size.id === raw)?.id ?? "normal";
+}
+
+const OWN_KEY = "own-text-size";
+
+/** The size chosen on this phone or tablet, for it only; null: the PC's. */
+export function storedOwnTextSize(): TextSizeId | null {
+  return TEXT_SIZES.find((size) => size.id === localStorage.getItem(OWN_KEY))?.id ?? null;
+}
+
+export function storeOwnTextSize(id: TextSizeId | null): void {
+  if (id) localStorage.setItem(OWN_KEY, id);
+  else localStorage.removeItem(OWN_KEY);
 }
 
 export function applyTextSize(id: TextSizeId): void {

@@ -52,7 +52,7 @@
     onclose?: () => void;
     /** Shown inside the COCKPIT tab instead of full screen. */
     embedded?: boolean;
-    /** What the tab puts at the end of the row of tabs (embedded only). */
+    /** What the tab puts at the end of the row of tabs; in full screen, after the dots. */
     tools?: Snippet;
     /** SHOW WHEN: the page the player's context turned to; a new seq turns to it again. */
     goToPanel?: { panelId: string; page: number; seq: number } | null;
@@ -224,13 +224,14 @@
         <button class="dot" class:active={index === current} aria-label={`Page ${index + 1}: ${page.title}`} onclick={() => goTo(index)}></button>
       {/each}
     </nav>
+    {#if tools}{@render tools()}{/if}
     <p class={`message tone-${messageTone}`} role="status">{message}</p>
     <button class="night-toggle" class:active={night} aria-pressed={night} onclick={() => (night = !night)} title="Dim the screen for playing in the dark">☾</button>
   </header>
   {/if}
 
   <div class="stage">
-  {#if embedded}
+  {#if embedded || pages.length > 1}
     <button class="arrow" aria-label="Previous page" disabled={current === 0} onclick={() => goTo(current - 1)}>‹</button>
   {/if}
   <div class="pages" class:night={night && !embedded} style={embedded && roomHeight ? `--room:${roomHeight}px` : undefined} bind:this={scroller} onscroll={onScroll}>
@@ -262,7 +263,7 @@
       </section>
     {/each}
   </div>
-  {#if embedded}
+  {#if embedded || pages.length > 1}
     <button class="arrow" aria-label="Next page" disabled={current >= pages.length - 1} onclick={() => goTo(current + 1)}>›</button>
   {/if}
   </div>
@@ -285,6 +286,19 @@
   .stage {
     display: grid;
     min-height: 0;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  /* Alone on its row when the arrows are not there. */
+  .pager:not(.embedded) .pages {
+    grid-column: 2;
+    align-self: stretch;
+  }
+
+  .pager:not(.embedded) .arrow {
+    width: 30px;
+    margin: 0 3px;
   }
 
   /*
@@ -331,7 +345,7 @@
       aspect-ratio: 2.2;
     }
 
-    .embedded .arrow {
+    .pager .arrow {
       display: none;
     }
   }

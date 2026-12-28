@@ -2,7 +2,7 @@
   import { onMount, setContext } from "svelte";
   import { CARD_DATA, NO_CARD_DATA, type CardData } from "./cards";
   import { HYDROGEN_PATH } from "./dashboard";
-  import { FuelTracker, parseQuantumUse, quantumRange } from "./fuel";
+  import { FuelTracker, hydrogenLeft, parseHydrogenUse, parseQuantumUse, quantumRange } from "./fuel";
   import { parseInjuries } from "./injuries";
   import { parseMissions } from "./missions";
   import { parseShipProfile } from "./profiles";
@@ -45,7 +45,7 @@
     const shipSpecs = parseShipSpecs(message.shipSpecs);
     const data: CardData = {
       live,
-      fuelEstimate: { hydrogenMinutes: fuelTracker.hydrogenMinutes(), range: quantumRange(next, shipSpecs, parseQuantumUse(message.quantumUse)) },
+      fuelEstimate: { hydrogenMinutes: fuelTracker.hydrogenMinutes(), hydrogen: hydrogenLeft(next, shipSpecs, parseHydrogenUse(message.hydrogenUse)), range: quantumRange(next, shipSpecs, parseQuantumUse(message.quantumUse)) },
       shipImages: message.shipImages !== false,
       shipImagesCleared: typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0,
       ship: parseShipProfile(message.shipProfile).ship,

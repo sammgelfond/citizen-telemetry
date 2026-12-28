@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, setContext, untrack } from "svelte";
+  import { onMount, setContext, untrack, type Snippet } from "svelte";
   import { EditHistory } from "./history";
   import { groupFields } from "./fieldGroups";
   import SearchSelect, { type SearchGroup, type SearchOption } from "./SearchSelect.svelte";
@@ -149,7 +149,9 @@
     onseehud = () => {},
     onseetheme = () => {},
     ongallery = null,
-    onautoswitch = () => {}
+    onautoswitch = () => {},
+    fullTabs,
+    onfull = () => {}
   }: {
     active: boolean;
     clientId: string;
@@ -185,6 +187,10 @@
     /** Opens the GALLERY's own tab; null, in a window without it: in place of the cockpit. */
     ongallery?: ((what: What, back: string) => void) | null;
     onautoswitch?: (enabled: boolean) => void;
+    /** The app's tabs, shown at the top of FULL SCREEN (the phone's page only). */
+    fullTabs?: Snippet;
+    /** FULL SCREEN was opened or left. */
+    onfull?: (on: boolean) => void;
   } = $props();
 
   // Every card in this tab (panels, phone pages, previews) reads it through CardFace.
@@ -224,6 +230,10 @@
   });
   /** Full-screen pages, made for a phone held sideways. */
   let fullscreen = $state(false);
+  export function setFull(on: boolean) {
+    fullscreen = on;
+    onfull(on);
+  }
   /** The page in view, in the tab or in full screen: each opens where the other was. */
   let place = $state<{ panelId: string; page: number } | null>(null);
   /** Panel shown in the editor (one at a time, picked with the panel tabs). */
@@ -1370,7 +1380,8 @@
     {pressDisabled}
     keyLabel={(button) => pressText(button, macro)}
     onpress={press}
-    onclose={() => (fullscreen = false)}
+    onclose={() => setFull(false)}
+    tools={fullTabs}
     at={place}
     onpage={(shown) => (place = shown)}
     goToPanel={autoSwitch ? autoTarget : null}
@@ -1470,7 +1481,7 @@
     <button class="button accent-button" onclick={startEditing} disabled={!loaded}>EDIT PANELS</button>
   {/if}
   {#if loaded && controls.panels.length > 0}
-    <button class="button accent-button" onclick={() => (fullscreen = true)} title="The panels alone on the whole screen; Esc leaves (F11: the whole app)">FULL SCREEN</button>
+    <button class="button accent-button" onclick={() => setFull(true)} title="The panels alone on the whole screen; Esc leaves (F11: the whole app)">FULL SCREEN</button>
   {/if}
 {/snippet}
 

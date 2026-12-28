@@ -299,6 +299,97 @@ button {
   gap: 16px;
 }
 
+/* Aa on the phone's page. Sizes in pixels: the menu stays in place while the page's text changes. */
+.own-text-size {
+  position: relative;
+}
+
+.own-text-size button {
+  border: 1px solid var(--edge);
+  border-radius: calc(6px * var(--round));
+  background: var(--panel-raised);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.own-text-size .aa {
+  display: flex;
+  width: 44px;
+  height: 36px;
+  align-items: baseline;
+  justify-content: center;
+  gap: 1px;
+  padding: 0;
+  color: var(--text);
+  font: 700 20px/34px var(--font-ui);
+}
+
+.own-text-size .aa small {
+  font-size: 14px;
+}
+
+.own-text-size .aa:is(.own, [aria-expanded="true"]) {
+  border-color: var(--accent);
+  color: var(--accent-bright);
+}
+
+.aa-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  width: 264px;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--accent);
+  border-radius: calc(8px * var(--round));
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 60%);
+}
+
+.aa-menu p {
+  margin: 0;
+  color: var(--accent);
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.08em;
+}
+
+.aa-menu div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.aa-menu button {
+  min-height: 44px;
+  font: 600 12px var(--font-mono);
+}
+
+.aa-menu div button {
+  display: grid;
+  height: 72px;
+  align-content: end;
+  justify-items: center;
+  gap: 6px;
+  padding: 0 0 10px;
+}
+
+.aa-menu b {
+  color: var(--text);
+  font-family: var(--font-ui);
+  line-height: 1;
+}
+
+.aa-menu button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+}
+
+.aa-menu button[aria-pressed="true"], .aa-menu button[aria-pressed="true"] b {
+  color: var(--accent-bright);
+}
+
 .update-strip {
   display: flex;
   flex-wrap: wrap;
@@ -1017,6 +1108,41 @@ button {
   color: var(--ink-night);
 }
 
+/* The phone page's tabs, in the bar of a full-screen view, where it is wide enough. */
+.full-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+.full-tabs button {
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--edge);
+  border-radius: calc(4px * var(--round));
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: 700 0.62rem var(--font-mono);
+  letter-spacing: 0.06em;
+  touch-action: manipulation;
+}
+
+.full-tabs button:hover {
+  color: var(--text);
+}
+
+.full-tabs button.active {
+  border-color: var(--accent);
+  color: var(--accent-bright);
+}
+
+@media (max-width: 900px) {
+  .full-tabs {
+    display: none;
+  }
+}
+
 /* Narrow phones: the status text gives way to the ship name. */
 @media (max-width: 480px) {
   .full-view-status {
@@ -1377,7 +1503,8 @@ button {
 }
 
 .card-body.fill .fuel-column {
-  grid-template-rows: minmax(82px, 1fr);
+  /* On a low screen, shorter tubes rather than the time left out of sight. */
+  grid-template-rows: minmax(36px, 1fr);
 }
 
 .card-body.fill .fuel-tube {
@@ -2003,17 +2130,19 @@ button {
 
 .fuel-bank {
   display: grid;
-  min-height: 137px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* What is written under a tube gives it its width: a tank's amount is longer than BOOST. */
+  grid-template-columns: repeat(3, minmax(0, auto));
   align-items: end;
   justify-items: center;
-  gap: 8px;
-  padding: 7px 5px 5px;
+  gap: 3px;
+  padding: 7px 0 5px;
 }
 
 .fuel-column {
   display: grid;
   min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, auto);
   justify-items: center;
   gap: 5px;
 }
@@ -2081,9 +2210,12 @@ button {
   color: var(--signal);
   font: 600 0.62rem var(--font-mono);
   font-style: normal;
-  letter-spacing: 0.04em;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.fuel-estimate.waiting {
+  color: var(--muted);
 }
 
 .fuel-footer {
@@ -3044,6 +3176,11 @@ input:focus-visible {
 .phone-shell .masthead-readouts {
   width: 100%;
   justify-content: space-between;
+}
+
+/* At the right end, beside the text size. */
+.phone-shell .live-status {
+  margin-left: auto;
 }
 
 .phone-shell .brand-lockup p {

@@ -39,7 +39,7 @@ use crate::{
 };
 
 /// Bump when the reading or the cleaning of a text changes: what is kept is then made again.
-const READER_VERSION: u64 = 8;
+const READER_VERSION: u64 = 9;
 const MAX_DESCRIPTION: usize = 4000;
 const MAX_NAME: usize = 80;
 const MAX_TITLE: usize = 120;
@@ -351,9 +351,22 @@ impl<'a> Entities<'a> {
         Ok(self.number(unit, field)?.unwrap_or(0.0) * scale)
     }
 
+    /// What an engine burns at full thrust, in SCU for each second (checked on a real flight, 2026-12-28).
+    fn burn(&self, item: Instance) -> Checked<f64> {
+        let engine = self.component(item, "SCItemThrusterParams")?;
+        let rate = self.follow(engine, &["fuelBurnRatePer10KNewtonRN"])?;
+        for (field, scale) in [("standardResourceUnits", 1.0), ("centiResourceUnits", 0.01), ("milliResourceUnits", 1e-3), ("microResourceUnits", 1e-6)] {
+            if let (Some(thrust), Some(rate)) = (self.number(engine, "thrustCapacity")?, self.number(rate, field)?) {
+                return Ok((thrust / 10_000.0 * rate * scale).max(0.0));
+            }
+        }
+        Ok(0.0)
+    }
+
     /// The specs of a vehicle's hull: the parts a player can swap are left out, the game does not say which
     /// ones they have. So is the cargo: some ships keep grids outside their default loadout. `quantumUse` is the one
     /// exception: what the drive the ship is sold with burns, in SCU for each Gm, until a jump says better (quantum.rs).
+    /// `hydrogenUse`: what its main engines burn at full thrust, in SCU for each minute (they are part of the hull).
     fn specs(&self, entity: Instance) -> Checked<Option<Specs>> {
         let vehicle = self.component(entity, "VehicleComponentParams")?;
         if vehicle.is_none() {
@@ -378,11 +391,12 @@ impl<'a> Entities<'a> {
         let mut items = Vec::new();
         let default = self.component(entity, "SEntityComponentDefaultLoadoutParams")?;
         self.loadout(self.follow(default, &["loadout"])?, 0, &mut items)?;
-        let (mut hydrogen, mut quantum) = (0.0, 0.0);
+        let (mut hydrogen, mut quantum, mut burn) = (0.0, 0.0, 0.0);
         for item in items {
             let definition = self.follow(self.component(item, "SAttachableComponentParams")?, &["AttachDef"])?;
             match self.text(definition, "Type")?.as_deref() {
                 Some("FuelTank") => hydrogen += self.capacity(item)?,
+                Some("MainThruster") => burn += self.burn(item)?,
                 Some("QuantumFuelTank") => quantum += self.capacity(item)?,
                 Some("QuantumDrive") if !shown.contains_key("quantumUse") => {
                     let drive = self.component(item, "SCItemQuantumDriveParams")?;
@@ -405,6 +419,9 @@ impl<'a> Entities<'a> {
             if amount > 0.0 {
                 shown.insert(key.into(), json!(rounded(amount, 2)));
             }
+        }
+        if burn > 0.0 {
+            shown.insert("hydrogenUse".into(), json!(rounded(burn * 60.0, 6)));
         }
         Ok(Some(Specs { shown, career, role }))
     }
@@ -1070,6 +1087,10 @@ mod tests {
         let range = |ship: &str| tables.ships[ship]["quantum"].as_f64().unwrap() / tables.ships[ship]["quantumUse"].as_f64().unwrap();
         assert!((55.0..70.0).contains(&range("aegs_avenger_titan")) && (380.0..460.0).contains(&range("drak_cutlass_black")));
         let (tank, drive) = tables.ships.values().fold((0, 0), |(tank, drive), ship| (tank + usize::from(ship["quantum"].is_number()), drive + usize::from(ship["quantumUse"].is_number())));
+        let hours = |ship: &str| tables.ships[ship]["hydrogen"].as_f64().unwrap() / tables.ships[ship]["hydrogenUse"].as_f64().unwrap() / 60.0;
+        assert!((1.9..2.2).contains(&hours("orig_m60")), "measured in flight on 2026-12-28");
+        let (fuel, engines) = tables.ships.values().filter(|ship| ship["hydrogen"].is_number()).fold((0, 0), |(fuel, engines), ship| (fuel + 1, engines + usize::from(ship["hydrogenUse"].is_number())));
+        println!("{fuel} ships with a hydrogen tank, {engines} with engines; hours at full thrust: {:?}", tables.ships.iter().filter(|(_, ship)| ship["hydrogenUse"].is_number() && ship["hydrogen"].is_number()).map(|(name, _)| format!("{name} {:.1}", hours(name))).collect::<Vec<_>>());
         println!("{} goods, {tank} ships with a quantum tank, {drive} with a drive", tables.goods.len());
         println!("sold on 2026-12-23: {:?}", tables.goods_name("db838bfc-b5a5-4ac3-bb09-ca4c3eb7f06e"));
         assert!(tables.goods.len() > 150 && drive * 10 > tank * 9);

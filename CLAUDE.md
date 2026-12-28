@@ -89,6 +89,7 @@ Run all of them after a change. For players: `tools/build_app.sh OUT_DIR` (the .
 | `uex.rs` | | the TRADE tab: UEX's public price lists, off by default, never the player's place or ship |
 | `runs.rs` | | MY RUNS (TRADE): goods bought and sold, from Game.log, with their place and whether the money moved |
 | `quantum.rs` | | what the flown ship's quantum drive burns for each Gm, measured on its jumps |
+| `hydrogen.rs` | | what the player burns of the flown ship's hydrogen each minute, over their last hour in it |
 | `stream_deck.rs` | | the Stream Deck plugin (`stream-deck/`): a port of its own, a token, presses and values |
 | `stream_card.rs` | | the STREAM CARD for OBS: a fixed port of its own, off by default, only the values it shows |
 | `backup.rs` | | BACKUP and RESTORE of every setting in one zip, put in place at the next start |

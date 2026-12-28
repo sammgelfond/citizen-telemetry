@@ -839,7 +839,7 @@ fn names(view: &Value, tables: &Tables) -> Map<String, Value> {
     names
 }
 
-async fn set_note(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value>, Failure> {
+pub async fn set_note(State(app): State<Shared>, Body(body): Body) -> Result<Json<Value>, Failure> {
     let (Some(id), Some(text)) = (body["id"].as_str(), body["text"].as_str()) else {
         return Err("Expected {id, text}.".into());
     };
