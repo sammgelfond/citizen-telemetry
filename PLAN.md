@@ -226,6 +226,9 @@ work, no new default over a layout the player saved.
 - [ ] TITLES, none when getting up from a ship (2026-12-29, seen in the real game by the user: "GOLEM" on leaving a Golem WWS). Its cause was worked out from
       Game.log and a screenshot, the telemetry of that moment was not seen. Corrected in `titles.ts`, with tests. In the quick build of
       2026-12-29. To see: in the real game, on leaving the same ship. For its release: CHANGELOG, WHAT'S NEW.
+- [ ] TITLES, a ship told each time the player sits in it (2026-12-30, asked for by the user, who saw nothing on coming back in an M60 10 s after a
+      death in Arena Commander): the wait of 1 minute is gone, the seat's number tells a new ship from the same one (`titles.ts`, with tests).
+      To see: in the real game, up and back in the seat, and a respawn: one title each time. For its release: CHANGELOG, WHAT'S NEW.
 - [ ] THE PLAYER'S OWN DASHBOARDS (2026-12-28, mockups approved by the user): nine of ours in the GALLERY, screens like a jet's or a ship's of the game, the
       ship in 3D, the editor, the phone and the tablet, the GALLERY. Tried in a browser with made-up values and a made-up gallery only. To see: in the
       app's own window, in the real game, on a real phone. Before its release: the gallery's server online again (`build:owner` first; the

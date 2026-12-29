@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import test from "node:test";
 import {
-  createTitleWatch, lowIn, MAX_TITLE_SOUND_BYTES, nameScale, NO_TITLES, noteText, parseTitles, placeSort, placeTitle, SHIP_AGAIN_MS, shipTitle, TITLE_ACROSS, TITLE_AGAIN_MS, TITLE_BAND,
+  createTitleWatch, lowIn, MAX_TITLE_SOUND_BYTES, nameScale, NO_TITLES, noteText, parseTitles, placeSort, placeTitle, shipTitle, TITLE_ACROSS, TITLE_AGAIN_MS, TITLE_BAND,
   TITLE_DOWN, TITLE_INKS, TITLE_SIZES, TITLE_SOUNDS, TITLE_STAYS, TITLE_STYLES, TITLE_UNDER, titleSoundUrl, underText
 } from "../src/titles.ts";
 import { body, list, number, source } from "./server.mjs";
@@ -12,6 +12,7 @@ const FOOT = { "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT", "vehi
 const seat = (ship, more = {}) => ({ "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_SEATED", "vehicle.state.class_name": ship, "vehicle.state.name": "Made-up name", ...more });
 /** The game says nothing of the ship yet: its class is what its seat says. */
 const seatOnly = (ship) => ({ "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_SEATED", "vehicle.state.class_name": ship });
+const seatNumber = (number, name = "TEST_Hauler_Seat_Pilot") => ({ "actor.state.seat_name": `${name}_${number}` });
 const NAMES = { TEST_Hauler: { name: "Maker Hauler", short: "Hauler" } };
 const SPECS = { ship: "TEST_Hauler", role: "Light Freight" };
 const CITY = ["Stanton", "Crusader", "Orison"];
@@ -105,20 +106,42 @@ test("the ship one sits in, once", () => {
   const low = { "vehicle.state.flight.instruments.hydrogen_fuel": 0.22 };
   assert.deepEqual(play(20, { place: CITY, values: seat("TEST_Hauler", low) }), ["Hauler"]);
   assert.deepEqual(shown[0], { kind: "ship", name: "Hauler", around: ["Maker", "Light Freight"], low: ["Hydrogen 22 %"], law: null, picture: "TEST_Hauler" });
-  assert.deepEqual([...play(30, { place: CITY }), ...play(20, { place: CITY, values: seat("TEST_Hauler") })], [], "up, then back in the seat");
+  assert.deepEqual(play(600, { place: CITY, values: seat("TEST_Hauler", low) }), [], "not again while seated");
   assert.deepEqual(play(20, { place: CITY, values: seat("TEST_Other_Ship_12") }), ["Other Ship"]);
   const none = game({ ...ON, ships: false });
   none.play(20, { place: CITY });
   assert.deepEqual(none.play(20, { place: CITY, values: seat("TEST_Hauler") }), []);
 });
 
-test("back in the same ship: quiet after a moment, told again after a walk", () => {
+test("back in the same ship: told each time, once", () => {
   const { play } = game();
-  play(20, { values: seat("TEST_Hauler") }); // in it when the app starts
-  play(SHIP_AGAIN_MS / 1000 - 10);
-  assert.deepEqual(play(20, { values: seat("TEST_Hauler") }), []);
-  play(SHIP_AGAIN_MS / 1000 + 10);
-  assert.deepEqual(play(20, { values: seat("TEST_Hauler") }), ["Hauler"]);
+  assert.deepEqual(play(20, { values: seat("TEST_Hauler", seatNumber(41)) }), [], "in it when the app starts");
+  for (const away of [5, 30, 300]) {
+    assert.deepEqual(play(away), [], "getting up");
+    assert.deepEqual(play(60, { values: seat("TEST_Hauler", seatNumber(41)) }), ["Hauler"], `after ${away} s`);
+  }
+  play(1);
+  assert.deepEqual(play(20, { values: seat("TEST_Hauler", seatNumber(41)) }), [], "a name that comes and goes is no way out");
+});
+
+test("dead, then at once in a new ship of the same kind: told, once", () => {
+  const nothing = { "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_UNSPECIFIED" };
+  const [first, second] = [41, 97].map((number) => seat("TEST_Hauler", seatNumber(number)));
+  // What the game says of a dead player was not seen: each possible one.
+  for (const [name, dead] of Object.entries({ "on foot": FOOT, nothing, "still seated": first, "seated, no name": { ...seatOnly("TEST_Hauler"), ...seatNumber(41) } })) {
+    const { play } = game();
+    play(200, { place: CITY, values: first });
+    assert.deepEqual([...play(10, { place: CITY, values: dead }), ...play(60, { place: CITY, values: second })], ["Hauler"], name);
+  }
+});
+
+test("until the player gets up, the ship has one title, whatever the game names", () => {
+  const { play } = game();
+  play(20, { place: CITY });
+  const mine = seatNumber(41);
+  assert.deepEqual(play(20, { place: CITY, values: seat("TEST_Hauler", mine) }), ["Hauler"]);
+  assert.deepEqual([...play(20, { place: CITY, values: seat("TEST_Hauler_Mk5", mine) }), ...play(20, { place: CITY, values: seat("TEST_Hauler", mine) })], [], "another name, the same seat");
+  assert.deepEqual([...play(20, { place: CITY, values: seat("TEST_Hauler", seatNumber(52, "TEST_Hauler_Seat_Remote_Turret")) }), ...play(20, { place: CITY, values: seat("TEST_Hauler") })], [], "another seat of it, then none named");
 });
 
 test("a ship named by its seat first: one title, with the game's name", () => {
@@ -136,7 +159,6 @@ test("getting up from a ship is no arrival in another: the game stops naming it 
   const { play } = game();
   play(20, { place: CITY, values: seat("TEST_Hauler_Collector") }); // in it when the app starts
   assert.deepEqual([...play(12, { place: CITY, values: seatOnly("TEST_Hauler") }), ...play(20, { place: CITY })], []);
-  play(SHIP_AGAIN_MS / 1000, { place: CITY });
   assert.deepEqual(play(20, { place: CITY, values: seat("TEST_Hauler_Collector") }), ["Hauler Collector"], "back in it");
   play(12, { place: CITY, values: seatOnly("TEST_Hauler") });
   play(5, { place: CITY });

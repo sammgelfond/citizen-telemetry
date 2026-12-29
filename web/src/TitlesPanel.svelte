@@ -219,7 +219,7 @@
       <div class="field"><span>PLACES</span>{@render ticks(SORTS, "place")}</div>
       <div class="field"><span>SHIPS</span>{@render ticks(SHIPS, "ship")}</div>
       <div class="field"><span>REWARDS</span>{@render ticks(REWARDS, "mission")}</div>
-      <p>The same place or ship waits 10 minutes before it comes back. If you stream your whole screen, your viewers see where you are and what you earn.</p>
+      <p>A ship shows each time you sit in it. The same place waits 10 minutes before it comes back. If you stream your whole screen, your viewers see where you are and what you earn.</p>
     {/if}
   </div>
 </section>

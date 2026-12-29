@@ -190,8 +190,6 @@ const GUESS_HOLD_MS = 8000;
 const CALM_MS = 8000;
 /** The same place is told again only this long after it was left. */
 export const TITLE_AGAIN_MS = 10 * 60_000;
-/** The same for a ship: getting up for a moment is quiet, coming back from a walk is not. */
-export const SHIP_AGAIN_MS = 60_000;
 /** Said later than this, a title has no meaning any more. */
 const LATE_MS = 25_000;
 /** Between two titles, after the first one has gone. */
@@ -274,25 +272,37 @@ const systemOf = (trail: readonly string[]): string | null => systemNamed(trail[
 /** The game says nothing of the ship, not even its name: its class comes from the seat (frame.rs). */
 const guessed = (values: Values): boolean => !String(values["vehicle.state.name"] ?? "").trim();
 
+/** The ship the player sits in, and their seat as the game names it, with its number. Both empty out of a ship. */
+interface Aboard {
+  ship: string;
+  seat: string;
+}
+
+/** "ORIG_m60_Seat_Pilot_200000303137": the same seat with another number is that of another ship, after a respawn. */
+function otherHull(before: string, seat: string): boolean {
+  const [was, is] = [before, seat].map((name) => /^(.+)_(\d+)$/.exec(name));
+  return !!was && !!is && was[1] === is[1] && was[2] !== is[2];
+}
+
 export function createTitleWatch(): TitleWatch {
   let places = settling<readonly string[]>((trail) => trail.join("\n"));
-  let ships = settling<string>((ship) => ship);
+  let ships = settling<Aboard>(({ ship, seat }) => `${ship}\n${seat}`);
   let calm: number | null = null;
   /** The ship told from its seat alone, while the player sits in it. */
   let guess: string | null = null;
   /** The game has named the ship the player sits in. */
   let named = false;
-  /** When each place and ship was last left. */
+  /** When each place was last left. */
   const left = new Map<string, number>();
   let waiting: ({ kind: "place" | "ship"; key: string; trail: readonly string[]; sort: PlaceSort; since: number } | { kind: "earned"; title: Title; since: number })[] = [];
   let free = 0;
 
-  const known = (key: string, now: number, again = TITLE_AGAIN_MS) => now - (left.get(key) ?? -Infinity) < again;
+  const known = (key: string, now: number) => now - (left.get(key) ?? -Infinity) < TITLE_AGAIN_MS;
 
   const watch: TitleWatch = {
     reset() {
       places = settling((trail) => trail.join("\n"));
-      ships = settling((ship) => ship);
+      ships = settling(({ ship, seat }) => `${ship}\n${seat}`);
       calm = null;
       guess = null;
       named = false;
@@ -337,20 +347,22 @@ export function createTitleWatch(): TitleWatch {
       // Getting up: the game stops naming the ship before it says the player stands, and the seat may tell another
       // name ("Golem" in a "Golem WWS").
       const leaving = named && unsure;
-      const boarded = view && !leaving ? ships.follow(ship, now, unsure && !starting ? GUESS_HOLD_MS : hold) : null;
-      // The game names at last the ship told from its seat: the same one.
-      const same = !!boarded && guess !== null && boarded.before === guess;
+      const seat = ship ? String(values["actor.state.seat_name"] ?? "").trim() : "";
+      const boarded = view && !leaving ? ships.follow({ ship, seat }, now, unsure && !starting ? GUESS_HOLD_MS : hold) : null;
+      // Told each time the player sits down, and once: until they get up, only another ship counts. The same seat is
+      // the same ship, whatever its name becomes, and so is the one the game names at last after its seat told it.
+      const before = boarded?.before;
+      const same = !!before?.ship && !otherHull(before.seat, seat) && (before.ship === ship || before.ship === guess || (!!seat && before.seat === seat));
       if (boarded) guess = unsure ? ship : null;
-      if (boarded && ship && !same && !starting && choices.ships && !known(`ship ${ship}`, now, SHIP_AGAIN_MS)) {
+      if (boarded && ship && !same && !starting && choices.ships) {
         waiting = waiting.filter((one) => one.kind !== "ship");
         waiting.push({ kind: "ship", key: ship, trail: [], sort: "outposts", since: now });
       }
-      if (ships.value) left.set(`ship ${ships.value}`, now);
 
       for (const title of facts.earned ?? []) waiting.push({ kind: "earned", title, since: now });
       if (!choices.enabled) waiting = [];
       // Still there, and not for too long.
-      waiting = waiting.filter((one) => now - one.since < LATE_MS && (one.kind === "earned" || (one.kind === "ship" ? ships.value === one.key && !leaving : !jumping && (places.value ?? []).includes(one.key))));
+      waiting = waiting.filter((one) => now - one.since < LATE_MS && (one.kind === "earned" || (one.kind === "ship" ? ships.value?.ship === one.key && !leaving : !jumping && (places.value ?? []).includes(one.key))));
       const index = jumping ? waiting.findIndex((one) => one.kind === "earned") : 0;
       if (index < 0 || !waiting.length || busy || now < free) return null;
       const [next] = waiting.splice(index, 1);
