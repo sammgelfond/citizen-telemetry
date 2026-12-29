@@ -236,6 +236,12 @@
   }
   /** The page in view, in the tab or in full screen: each opens where the other was. */
   let place = $state<{ panelId: string; page: number } | null>(null);
+  let tabPager = $state<CockpitPager>();
+  let fullPager = $state<CockpitPager>();
+  /** Turns the pages of the view shown, the tab's or FULL SCREEN's; false when there is nothing to turn. */
+  export function turnPage(step: number): boolean {
+    return (fullPager ?? tabPager)?.turnPage(step) ?? false;
+  }
   /** Panel shown in the editor (one at a time, picked with the panel tabs). */
   let editPanelId = $state<string | null>(null);
   const editPanel = $derived(controls.panels.find((panel) => panel.id === editPanelId) ?? controls.panels[0] ?? null);
@@ -1367,6 +1373,7 @@
 
 {#if fullscreen && !editing && active}
   <CockpitPager
+    bind:this={fullPager}
     panels={controls.panels}
     {values}
     {format}
@@ -1644,6 +1651,7 @@
       <!-- In play the cockpit is its pages, the same as on the phone: one grid, nothing else. -->
       <div class="play-pages">
         <CockpitPager
+          bind:this={tabPager}
           embedded
           at={fullscreen ? place : comeBack}
           onpage={(shown) => {

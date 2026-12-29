@@ -828,7 +828,9 @@ mod tests {
         assert_eq!(home.post("/api/controls/press", json!({"buttonId": "gear"})).await.status, 401);
         assert!(home.keyboard.downs().is_empty());
         assert_eq!(home.get("/api/remote/whoami").await.body, json!({"remote": true, "paired": false, "device": null}));
-        assert_eq!(home.get("/").await.status, 200);
+        let page = home.get("/").await;
+        assert_eq!(page.status, 200);
+        assert!(page.head.contains("cache-control: no-cache"), "a kept page would miss an update");
         home.pc("/api/remote/code", json!({})).await;
         let wrong = home.post("/api/remote/pair", json!({"code": "abc"})).await;
         assert_eq!(wrong.status, 403);

@@ -103,7 +103,8 @@
   import { holdFullscreen, openFullView, useNativeWindow } from "./fullView";
   import { keepScreenOn, needsSoundVideo } from "./keepAwake";
   import KeepScreenOn from "./KeepScreenOn.svelte";
-  import { PHONE_TABS, phoneTabByKey, type PhoneTab } from "./phoneTabs";
+  import PhoneReload from "./PhoneReload.svelte";
+  import { PHONE_TABS, pageStepByKey, phoneTabByKey, type PhoneTab } from "./phoneTabs";
   import { parseUpdate, updateBanner, type UpdateState } from "./updates";
   import { newTelemetryNotice, parseTelemetrySchema, type TelemetrySchemaState } from "./telemetrySchema";
   import {
@@ -1310,23 +1311,28 @@
   /** The phone's page was connected once: the next time, the PC may run another version. */
   let metPc = false;
   let reloading = false;
+  /** The PC serves a newer page than this one: UPDATE on the ↻ button. */
+  let pageUpdated = false;
 
-  /** The PC app came back with another page: takes it, once no LOGBOOK note is half written. */
-  async function followNewPage(): Promise<void> {
-    if (reloading) return;
-    reloading = true;
+  function reloadPage(): void {
+    history.replaceState(null, "", `#${activeTab}`);
+    location.reload();
+  }
+
+  /** Is this page still the PC's? With `follow` (the PC app came back), takes the new one, once no LOGBOOK note is half written. */
+  async function lookForNewPage(follow: boolean): Promise<void> {
     try {
       const response = await fetch("/", { cache: "no-store" });
-      if (response.ok && pageChanged(await response.text(), document.head.innerHTML)) {
-        while (document.querySelector('[data-unsaved="true"]')) await new Promise((resolve) => setTimeout(resolve, 2000));
-        history.replaceState(null, "", `#${activeTab}`);
-        location.reload();
-      }
+      if (!response.ok) return;
+      pageUpdated = pageChanged(await response.text(), document.head.innerHTML);
     } catch {
-      // Not reachable again: the next connection asks.
-    } finally {
-      reloading = false;
+      return; // Not reachable again: the next connection asks.
     }
+    if (!follow || !pageUpdated || reloading) return;
+    reloading = true;
+    while (document.querySelector('[data-unsaved="true"]')) await new Promise((resolve) => setTimeout(resolve, 2000));
+    reloading = false;
+    reloadPage();
   }
 
   function connectSocket(): void {
@@ -1334,7 +1340,7 @@
     socket = new WebSocket(`${protocol}//${location.host}/ws`);
     socket.addEventListener("open", () => {
       socketConnected = true;
-      if (isPhone && metPc) void followNewPage();
+      if (isPhone) void lookForNewPage(metPc);
       metPc = true;
     });
     socket.addEventListener("message", (event) => {
@@ -2514,10 +2520,15 @@
     if (tab === "dashboard" && full && ($deskOpen || shownGrid.length > 0)) openDashboardFull();
   }
 
-  /** ← and → on another PC's keyboard. A field, a list or a slider keeps its arrows. */
+  /** On another PC's keyboard, ← → change the tab and ↑ ↓ the cockpit's page. A field, a list or a slider keeps its arrows. */
   function onPhoneKey(event: KeyboardEvent) {
     if (!isPhone || event.defaultPrevented || event.repeat || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
     if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable], [role=slider], [role=listbox], [role=menu], [role=dialog][aria-modal=true]")) return;
+    const step = pageStepByKey(event.key);
+    if (step !== 0) {
+      if (activeTab === "cockpit" && cockpitTab?.turnPage(step)) event.preventDefault();
+      return;
+    }
     const tab = phoneTabByKey(activeTab, event.key);
     if (!tab) return;
     event.preventDefault();
@@ -2715,6 +2726,10 @@
 <svelte:document
   onpointerdown={ownTextOpen ? leaveOwnText : undefined}
   onkeydown={ownTextOpen ? leaveOwnText : undefined}
+  onvisibilitychange={() => {
+    // Safari pauses a page out of sight: the PC may have been updated meanwhile.
+    if (isPhone && document.visibilityState === "visible") void lookForNewPage(false);
+  }}
   onfullscreenchange={() => {
     // Left from a tab without a full-screen view of its own.
     if (phoneFull && !document.fullscreenElement) keepPhoneFull(false);
@@ -3056,20 +3071,23 @@
         <span>{statusText}</span>
       </div>
       {#if isPhone}
-        {#if needsSoundVideo(navigator.vendor)}<KeepScreenOn linked={socketConnected} />{/if}
-        <div class="own-text-size" bind:this={ownTextMenu}>
-          <button class="aa" class:own={ownTextSize} aria-expanded={ownTextOpen} aria-label="Text size on this device" onclick={() => (ownTextOpen = !ownTextOpen)}><small>A</small>A</button>
-          {#if ownTextOpen}
-            <div class="aa-menu" role="group" aria-label="Text size on this device">
-              <p>TEXT SIZE · THIS DEVICE</p>
-              <div>
-                {#each TEXT_SIZES as size (size.id)}
-                  <button aria-pressed={ownTextSize === size.id} onclick={() => setOwnTextSize(size.id)}><b style={`font-size:${size.pixels * 1.4 - 4}px`}>A</b>{size.label}</button>
-                {/each}
+        <div class="phone-tools">
+          {#if needsSoundVideo(navigator.vendor)}<KeepScreenOn linked={socketConnected} />{/if}
+          <PhoneReload updated={pageUpdated} onreload={reloadPage} />
+          <div class="own-text-size" bind:this={ownTextMenu}>
+            <button class="aa" class:own={ownTextSize} aria-expanded={ownTextOpen} aria-label="Text size on this device" onclick={() => (ownTextOpen = !ownTextOpen)}><small>A</small>A</button>
+            {#if ownTextOpen}
+              <div class="aa-menu" role="group" aria-label="Text size on this device">
+                <p>TEXT SIZE · THIS DEVICE</p>
+                <div>
+                  {#each TEXT_SIZES as size (size.id)}
+                    <button aria-pressed={ownTextSize === size.id} onclick={() => setOwnTextSize(size.id)}><b style={`font-size:${size.pixels * 1.4 - 4}px`}>A</b>{size.label}</button>
+                  {/each}
+                </div>
+                <button aria-pressed={ownTextSize === null} onclick={() => setOwnTextSize(null)}>SAME AS PC</button>
               </div>
-              <button aria-pressed={ownTextSize === null} onclick={() => setOwnTextSize(null)}>SAME AS PC</button>
-            </div>
-          {/if}
+            {/if}
+          </div>
         </div>
       {/if}
     </div>

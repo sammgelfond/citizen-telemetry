@@ -8,3 +8,8 @@ export function phoneTabByKey(tab: string, key: string): PhoneTab | null {
   const at = (PHONE_TABS as readonly string[]).indexOf(tab);
   return step === 0 || at < 0 ? null : (PHONE_TABS[at + step] ?? null);
 }
+
+/** Where ↑ and ↓ turn the cockpit's pages: -1 back, 1 on; 0 for another key. */
+export function pageStepByKey(key: string): -1 | 0 | 1 {
+  return key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0;
+}

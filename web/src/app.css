@@ -3212,13 +3212,20 @@ input:focus-visible {
 }
 
 .phone-shell .masthead-readouts {
+  position: relative;
   width: 100%;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
-/* At the right end, beside the text size. */
+/* At the right end, beside the buttons; above them where one line is too short. */
 .phone-shell .live-status {
   margin-left: auto;
+}
+
+.phone-tools {
+  display: flex;
+  gap: 7px;
 }
 
 .phone-shell .brand-lockup p {

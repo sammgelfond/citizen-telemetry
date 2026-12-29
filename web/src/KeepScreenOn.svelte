@@ -23,7 +23,7 @@
 
 <svelte:document onpointerdown={told ? leave : undefined} onkeydown={told ? leave : undefined} />
 
-<div class="keep-on" bind:this={box}>
+<div bind:this={box}>
   <button class:on={wanted && !waiting} class:waiting role="switch" aria-checked={wanted} onclick={change}><i></i>KEEP SCREEN ON</button>
   {#if told}
     <div class="keep-on-note" role="status">
@@ -42,10 +42,6 @@
 </div>
 
 <style>
-  .keep-on {
-    position: relative;
-  }
-
   /* In pixels, like Aa beside it. */
   button {
     display: flex;
@@ -83,11 +79,12 @@
     background: currentColor;
   }
 
+  /* Placed from the header's readouts: never off a narrow screen. */
   .keep-on-note {
     position: absolute;
     z-index: 40;
     top: calc(100% + 8px);
-    right: -51px;
+    right: 0;
     display: grid;
     width: 264px;
     gap: 10px;

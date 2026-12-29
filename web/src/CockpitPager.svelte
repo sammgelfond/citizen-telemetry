@@ -103,6 +103,19 @@
     scroller?.scrollTo({ left: index * scroller.clientWidth, behavior: motion ? "smooth" : "auto" });
   }
 
+  /** The page the keys are going to: a second press during the smooth scroll counts from there. */
+  let heading = { index: 0, until: 0 };
+
+  /** ↑ ↓ on another PC's keyboard: the next page, or the one before; stops at both ends. False when there is no other page. */
+  export function turnPage(step: number): boolean {
+    if (pages.length < 2) return false;
+    const from = performance.now() < heading.until ? heading.index : current;
+    const index = Math.min(pages.length - 1, Math.max(0, from + step));
+    heading = { index, until: performance.now() + 500 };
+    goTo(index);
+    return true;
+  }
+
   // SHOW WHEN: turn to the page the context asks for, unless it is shown already. The first turn
   // is straight away (the cockpit opens on it), later ones smoothly.
   let turned = false;
@@ -232,7 +245,7 @@
 
   <div class="stage">
   {#if embedded || pages.length > 1}
-    <button class="arrow" aria-label="Previous page" disabled={current === 0} onclick={() => goTo(current - 1)}>‹</button>
+    <button class="arrow" aria-label="Previous page" title={remote ? "Previous page (↑)" : undefined} disabled={current === 0} onclick={() => goTo(current - 1)}>‹</button>
   {/if}
   <div class="pages" class:night={night && !embedded} style={embedded && roomHeight ? `--room:${roomHeight}px` : undefined} bind:this={scroller} onscroll={onScroll}>
     {#each pages as page, index (page.key)}
@@ -264,7 +277,7 @@
     {/each}
   </div>
   {#if embedded || pages.length > 1}
-    <button class="arrow" aria-label="Next page" disabled={current >= pages.length - 1} onclick={() => goTo(current + 1)}>›</button>
+    <button class="arrow" aria-label="Next page" title={remote ? "Next page (↓)" : undefined} disabled={current >= pages.length - 1} onclick={() => goTo(current + 1)}>›</button>
   {/if}
   </div>
   <p class="turn">{embedded ? "Turn the phone sideways, or tap FULL SCREEN, for bigger buttons." : "Turn the phone sideways for the best fit."}</p>

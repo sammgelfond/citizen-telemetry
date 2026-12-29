@@ -15,7 +15,7 @@ use axum::{
         DefaultBodyLimit, FromRequest, Query, Request, State,
         ws::{Message, WebSocket, WebSocketUpgrade},
     },
-    http::{HeaderMap, Method, StatusCode, Uri, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -881,7 +881,12 @@ pub async fn file(uri: Uri) -> Response {
     match Interface::get(name) {
         Some(found) => {
             let kind = mime_guess::from_path(name).first_or_octet_stream();
-            ([(header::CONTENT_TYPE, kind.as_ref())], found.data).into_response()
+            let mut answer = ([(header::CONTENT_TYPE, kind.as_ref())], found.data).into_response();
+            if name == "index.html" {
+                // It names the files of this version: a browser that kept it (Safari) must ask again.
+                answer.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+            }
+            answer
         }
         None => StatusCode::NOT_FOUND.into_response(),
     }
