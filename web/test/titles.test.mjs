@@ -132,6 +132,24 @@ test("a ship named by its seat first: one title, with the game's name", () => {
   assert.deepEqual(play(20, { place: CITY, values: seat("TEST_Other") }), ["Other"], "another ship");
 });
 
+test("getting up from a ship is no arrival in another: the game stops naming it before the player stands", () => {
+  const { play } = game();
+  play(20, { place: CITY, values: seat("TEST_Hauler_Collector") }); // in it when the app starts
+  assert.deepEqual([...play(12, { place: CITY, values: seatOnly("TEST_Hauler") }), ...play(20, { place: CITY })], []);
+  play(SHIP_AGAIN_MS / 1000, { place: CITY });
+  assert.deepEqual(play(20, { place: CITY, values: seat("TEST_Hauler_Collector") }), ["Hauler Collector"], "back in it");
+  play(12, { place: CITY, values: seatOnly("TEST_Hauler") });
+  play(5, { place: CITY });
+  assert.deepEqual(play(20, { place: CITY, values: seatOnly("TEST_Rover_Six") }), ["Rover Six"], "on foot in between: another one, which the game never names");
+});
+
+test("a ship's title held back by a voice is dropped once the player gets up", () => {
+  const { play } = game();
+  play(20, { place: CITY });
+  play(5, { place: CITY, values: seat("TEST_Hauler"), busy: true });
+  assert.deepEqual([...play(10, { place: CITY, values: seatOnly("TEST_Hauler") }), ...play(20, { place: CITY })], []);
+});
+
 test("a station, then the system it is in: one title, the station's", () => {
   const delta = "People's Service Station Delta";
   for (const after of [["Nyx", delta], ["Nyx System", delta], ["Nyx"], ["Nyx System", "Keeger Belt", delta]]) {

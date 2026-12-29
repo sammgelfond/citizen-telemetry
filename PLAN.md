@@ -223,6 +223,9 @@ work, no new default over a layout the player saved.
       first name came from the seat's, before the game sent the ship's), and a station, Delta, then "Nyx". Corrected in `frame.rs` and
       `titles.ts`, with tests; the order in which the game names Delta and Nyx was not seen, so each possible one is tested. Tried in
       the real game by the user the same day: "it works". For its release: CHANGELOG, WHAT'S NEW.
+- [ ] TITLES, none when getting up from a ship (2026-12-29, seen in the real game by the user: "GOLEM" on leaving a Golem WWS). Its cause was worked out from
+      Game.log and a screenshot, the telemetry of that moment was not seen. Corrected in `titles.ts`, with tests. In the quick build of
+      2026-12-29. To see: in the real game, on leaving the same ship. For its release: CHANGELOG, WHAT'S NEW.
 - [ ] THE PLAYER'S OWN DASHBOARDS (2026-12-28, mockups approved by the user): nine of ours in the GALLERY, screens like a jet's or a ship's of the game, the
       ship in 3D, the editor, the phone and the tablet, the GALLERY. Tried in a browser with made-up values and a made-up gallery only. To see: in the
       app's own window, in the real game, on a real phone. Before its release: the gallery's server online again (`build:owner` first; the

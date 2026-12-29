@@ -280,6 +280,8 @@ export function createTitleWatch(): TitleWatch {
   let calm: number | null = null;
   /** The ship told from its seat alone, while the player sits in it. */
   let guess: string | null = null;
+  /** The game has named the ship the player sits in. */
+  let named = false;
   /** When each place and ship was last left. */
   const left = new Map<string, number>();
   let waiting: ({ kind: "place" | "ship"; key: string; trail: readonly string[]; sort: PlaceSort; since: number } | { kind: "earned"; title: Title; since: number })[] = [];
@@ -293,6 +295,7 @@ export function createTitleWatch(): TitleWatch {
       ships = settling((ship) => ship);
       calm = null;
       guess = null;
+      named = false;
       waiting = [];
     },
     update(facts, choices, now, busy) {
@@ -329,7 +332,12 @@ export function createTitleWatch(): TitleWatch {
       const view = viewForLocomotion(values["actor.state.locomotion"]);
       const ship = view === "ship" ? String(values["vehicle.state.class_name"] ?? "") : "";
       const unsure = !!ship && guessed(values);
-      const boarded = view ? ships.follow(ship, now, unsure && !starting ? GUESS_HOLD_MS : hold) : null;
+      if (view === "foot") named = false;
+      else if (ship && !unsure) named = true;
+      // Getting up: the game stops naming the ship before it says the player stands, and the seat may tell another
+      // name ("Golem" in a "Golem WWS").
+      const leaving = named && unsure;
+      const boarded = view && !leaving ? ships.follow(ship, now, unsure && !starting ? GUESS_HOLD_MS : hold) : null;
       // The game names at last the ship told from its seat: the same one.
       const same = !!boarded && guess !== null && boarded.before === guess;
       if (boarded) guess = unsure ? ship : null;
@@ -342,7 +350,7 @@ export function createTitleWatch(): TitleWatch {
       for (const title of facts.earned ?? []) waiting.push({ kind: "earned", title, since: now });
       if (!choices.enabled) waiting = [];
       // Still there, and not for too long.
-      waiting = waiting.filter((one) => now - one.since < LATE_MS && (one.kind === "earned" || (one.kind === "ship" ? ships.value === one.key : !jumping && (places.value ?? []).includes(one.key))));
+      waiting = waiting.filter((one) => now - one.since < LATE_MS && (one.kind === "earned" || (one.kind === "ship" ? ships.value === one.key && !leaving : !jumping && (places.value ?? []).includes(one.key))));
       const index = jumping ? waiting.findIndex((one) => one.kind === "earned") : 0;
       if (index < 0 || !waiting.length || busy || now < free) return null;
       const [next] = waiting.splice(index, 1);
