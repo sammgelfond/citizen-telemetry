@@ -152,7 +152,7 @@
   </div>
 {/snippet}
 
-{#snippet pages()}
+{#snippet branches()}
   {#if game && game.branches.length > 1}
     <div class="branch-switch" role="radiogroup" aria-label="Game branch">
       {#each game.branches as name (name)}
@@ -160,10 +160,6 @@
       {/each}
     </div>
   {/if}
-  <div class="branch-switch main" role="radiogroup" aria-label="Blueprints page">
-    <button role="radio" aria-checked={page === "get"} class:active={page === "get"} onclick={() => (page = "get")}>★ TO GET</button>
-    <button role="radio" aria-checked={page === "craft"} class:active={page === "craft"} onclick={() => (page = "craft")}>TO CRAFT</button>
-  </div>
 {/snippet}
 
 {#snippet places()}
@@ -186,16 +182,22 @@
       <p>YOURS, THOSE STILL TO GET, AND WHAT THEY TAKE</p>
       <h2>BLUEPRINTS</h2>
     </div>
-    {#if link}<button class="button link" class:accent-button={link.tone === "off" || link.tone === "wait"} title={link.title} onclick={openLink}>{link.text}{#if link.tone !== "off"}<i class={`link-mark ${link.tone}`}></i>{/if}</button>{/if}
+    <div class="heading-end">
+      {#if link}<button class="button link" class:accent-button={link.tone === "off" || link.tone === "wait"} title={link.title} onclick={openLink}>{link.text}{#if link.tone !== "off"}<i class={`link-mark ${link.tone}`}></i>{/if}</button>{/if}
+      <div class="page-switch" role="radiogroup" aria-label="Blueprints page">
+        <button role="radio" aria-checked={page === "get"} class:active={page === "get"} onclick={() => (page = "get")}>★ TO GET</button>
+        <button role="radio" aria-checked={page === "craft"} class:active={page === "craft"} onclick={() => (page = "craft")}>TO CRAFT</button>
+      </div>
+    </div>
   </header>
   {#if status?.importing}<p class="note" role="status">READING PAST SESSIONS… {status.importing.done} / {status.importing.total}</p>{/if}
   {#if reader.error}<p class="note error" role="alert">{reader.error}</p>{/if}
 {#if page === "craft"}
   {#if loadError}<p class="note error" role="alert">{loadError}</p>{/if}
-  <CraftView {game} {index} {branch} received={owned.map((blueprint) => blueprint.name)} {where} {canEdit} {clientId} {revision} {pages} {places} onlink={scmdb && link?.tone === "off" ? openLink : null} />
+  <CraftView {game} {index} {branch} received={owned.map((blueprint) => blueprint.name)} {where} {canEdit} {clientId} {revision} {branches} {places} onlink={scmdb && link?.tone === "off" ? openLink : null} />
 {:else}
   <div class="blueprint-tools">
-    {@render pages()}
+    {@render branches()}
     <p class="score">
       {#if game?.blueprints.length}
         <b>{view.ownedFromMissions}</b> OF <b>{view.fromMissions}</b> THAT MISSIONS GIVE{game.version ? ` · ${game.branch} ${game.version}` : ""}
@@ -304,9 +306,18 @@
     border-bottom: 1px solid var(--edge-soft);
   }
 
-  .heading > div {
+  .heading > div:first-child {
     display: grid;
     gap: 5px;
+  }
+
+  .heading-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: end;
+    gap: 8px 14px;
+    margin-left: auto;
   }
 
   .heading p,
@@ -355,11 +366,6 @@
     font: 600 0.64rem var(--font-mono);
     letter-spacing: 0.08em;
     cursor: pointer;
-  }
-
-  .branch-switch.main button {
-    padding: 7px 16px;
-    font-size: 0.72rem;
   }
 
   .branch-switch button:last-child {

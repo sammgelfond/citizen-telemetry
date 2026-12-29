@@ -18,7 +18,7 @@
     canEdit,
     clientId,
     revision,
-    pages,
+    branches,
     places,
     onlink
   }: {
@@ -35,7 +35,7 @@
     /** Changed in another window. */
     revision: number;
     /** The switches of the page above, drawn in the same line. */
-    pages: Snippet;
+    branches: Snippet;
     places: Snippet;
     /** LINK WITH SCMDB; null once linked, and on the phone. */
     onlink: (() => void) | null;
@@ -139,7 +139,7 @@
 {/snippet}
 
 <div class="tools">
-  {@render pages()}
+  {@render branches()}
   <p class="score">
     {#if recipes.size}<b>{owned.size.toLocaleString("en-US")}</b> YOU HAVE · OF <b>{recipes.size.toLocaleString("en-US")}</b> THE GAME CAN CRAFT{game?.version ? ` · ${game.branch} ${game.version}` : ""}{/if}
   </p>

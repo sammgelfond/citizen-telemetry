@@ -169,6 +169,26 @@
     color: var(--warning);
   }
 
+  /* A low card on the DASHBOARD (`card`, app.css). */
+  @container card (max-height: 18rem) {
+    .vitals {
+      gap: 6px;
+    }
+
+    .rings {
+      row-gap: 5px;
+    }
+
+    .meter {
+      gap: 3px;
+    }
+
+    .lines {
+      gap: 2px;
+      padding-top: 5px;
+    }
+  }
+
   .heart,
   .glass {
     color: var(--muted);

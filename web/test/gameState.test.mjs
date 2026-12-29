@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { gameStatus, performanceParts, SHOWN_PATHS } from "../src/gameState.ts";
+import { gameStatus, performanceParts, shipReadout, SHOWN_PATHS } from "../src/gameState.ts";
 
 test("LIVE (no game frame) shows nothing, nor does the default the app's own schema prints", () => {
   assert.equal(gameStatus({}), null);
@@ -76,4 +76,16 @@ test("OTHER DATA leaves out what the header and footer draw, not the rest of the
   assert.ok(SHOWN_PATHS.includes("game.debug.gpu_ms"));
   assert.ok(SHOWN_PATHS.includes("game.debug.shard_id"));
   assert.ok(!SHOWN_PATHS.includes("game.game_mode"));
+});
+
+test("out of a ship is not a lost signal", () => {
+  const on = (state) => ({ "actor.state.locomotion": `ACTOR_LOCOMOTION_STATE_${state}` });
+  const ship = { "vehicle.state.class_name": "DRAK_Marauder_200000304238" };
+  assert.deepEqual(shipReadout({ ...ship, ...on("SEATED") }, true), { title: "SHIP", text: "Marauder" });
+  assert.deepEqual(shipReadout(on("ON_FOOT"), true), { title: "YOU", text: "ON FOOT" });
+  assert.deepEqual(shipReadout(on("EVA"), true), { title: "YOU", text: "EVA" });
+  assert.deepEqual(shipReadout(on("SEATED"), true), { title: "SHIP", text: "NO SHIP" });
+  assert.deepEqual(shipReadout({}, true), { title: "SHIP", text: "NO SHIP" });
+  assert.deepEqual(shipReadout(on("ON_FOOT"), false), { title: "SHIP", text: "NO SIGNAL" });
+  assert.deepEqual(shipReadout({}, false), { title: "SHIP", text: "NO SIGNAL" });
 });

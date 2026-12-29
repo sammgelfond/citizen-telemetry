@@ -21,7 +21,7 @@ export function isProblem(notice: string): boolean {
 }
 
 /** How many steps the bar can give way (data-tight in app.css). */
-export const TIGHT_STEPS = 5;
+export const TIGHT_STEPS = 8;
 
 /** The first step at which the bar fits, or the last one. */
 export function tightStep(fits: (step: number) => boolean): number {
@@ -39,7 +39,7 @@ export function fitBar(bar: HTMLElement): { destroy(): void } {
   };
   const fit = (): void => {
     // A tab's own window, very narrow: the bar goes on two lines (app.css), with the short labels.
-    if (getComputedStyle(bar).flexWrap === "wrap") return wear(3);
+    if (getComputedStyle(bar).flexWrap === "wrap") return wear(6);
     wear(tightStep((step) => {
       wear(step);
       // The last button up to the margin: scrollWidth forgets the bar's padding.

@@ -324,6 +324,31 @@ button {
   font: 700 20px/34px var(--font-ui);
 }
 
+/* FULL SCREEN beside them, at the same place on every tab. */
+.full-tool {
+  --icon: 20px;
+  display: flex;
+  min-width: 44px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 9px;
+  border: 1px solid var(--edge);
+  border-radius: calc(6px * var(--round));
+  background: var(--panel-raised);
+  color: var(--text);
+  cursor: pointer;
+  font: 600 12px var(--font-mono);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.full-tool:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 .own-text-size .aa small {
   font-size: 14px;
 }
@@ -814,56 +839,63 @@ button {
 }
 
 /* What gives way when the bar is short of room, one step after the other: fitBar() in topBar.ts measures it. */
-.top-bar[data-tight~="1"] .wide-only {
-  display: none;
-}
-
 .top-bar[data-tight~="1"] .top-tabs button {
   padding-inline: 9px;
 }
 
-/* The dashboards keep their name a little longer. */
-.top-bar[data-tight~="2"] .dashboards-button .name {
+/* The words go one after the other, the least pressed first: not all at once for a few pixels. */
+.top-bar[data-tight~="2"] .feedback-button .wide-only,
+.top-bar[data-tight~="3"] .settings-button .wide-only,
+.top-bar[data-tight~="4"] .wide-only {
   display: none;
 }
 
-.top-bar[data-tight~="2"] .top-tabs button {
+.top-bar[data-tight~="4"] .button:has(> svg) {
+  padding-inline: 8px;
+}
+
+/* The dashboards keep their name a little longer. */
+.top-bar[data-tight~="5"] .dashboards-button .name {
+  display: none;
+}
+
+.top-bar[data-tight~="5"] .top-tabs button {
   padding-inline: 5px;
 }
 
-.top-bar[data-tight~="3"] :is(.brand-mark, .tab-more) {
+.top-bar[data-tight~="6"] :is(.brand-mark, .tab-more) {
   display: none;
 }
 
-.top-bar[data-tight~="3"] :is(.top-tabs, .view-switch) button {
+.top-bar[data-tight~="6"] :is(.top-tabs, .view-switch) button {
   letter-spacing: 0;
 }
 
-.top-bar[data-tight~="3"] .view-switch button {
+.top-bar[data-tight~="6"] .view-switch button {
   min-width: 0;
   padding: 0 6px;
 }
 
 /* SETTINGS → HELP has FEEDBACK too; LIVE keeps its light only. */
-.top-bar[data-tight~="4"] .feedback-button {
+.top-bar[data-tight~="7"] .feedback-button {
   display: none;
 }
 
-.top-bar[data-tight~="4"] .live-status {
+.top-bar[data-tight~="7"] .live-status {
   min-width: 0;
 }
 
-.top-bar[data-tight~="4"] .top-tabs button {
+.top-bar[data-tight~="7"] .top-tabs button {
   gap: 3px;
   padding-inline: 3px;
 }
 
 /* The smallest window with the biggest text: F11 and the DASHBOARD's own page do without these. */
-.top-bar[data-tight~="5"] :is(.auto-button, .icon-only, .full-button) {
+.top-bar[data-tight~="8"] :is(.auto-button, .icon-only, .full-button) {
   display: none;
 }
 
-.top-bar[data-tight~="5"] {
+.top-bar[data-tight~="8"] {
   gap: 4px;
 }
 
@@ -984,6 +1016,49 @@ button {
 .view-switch button:disabled {
   cursor: not-allowed;
   opacity: 0.45;
+}
+
+/* The pages of a tab, at the right of its title: the same place and size in LOGBOOK, BLUEPRINTS and TRADE. */
+.page-switch {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: calc(4px * var(--round));
+}
+
+.page-switch button {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-right: 1px solid var(--edge-soft);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font: 600 0.66rem var(--font-mono);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.page-switch button:last-child {
+  border-right: 0;
+}
+
+.page-switch button:hover {
+  color: var(--text);
+}
+
+.page-switch button.active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-bright);
+}
+
+.page-switch button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.phone-shell .page-switch button {
+  min-height: 40px;
 }
 
 .view-auto {
@@ -1346,6 +1421,13 @@ button {
   contain: size;
 }
 
+/* A card too low for all it says tightens before anything is cut: `@container card (max-height: …)`, here and in the panels. */
+@media (min-width: 721px) {
+  .dashboard-grid > .card {
+    container: card / size;
+  }
+}
+
 .card {
   position: relative;
   z-index: 1;
@@ -1607,6 +1689,13 @@ button {
 @container (max-width: 440px) {
   .card-body.fill > .ship-systems {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Five rows of two do not hold in a low card. */
+@container card (max-height: 14rem) and (min-width: 17.5rem) {
+  .card-body.fill > .ship-systems {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
@@ -2561,6 +2650,11 @@ button {
   letter-spacing: 0.08em;
 }
 
+/* On two lines, never in the middle of the time left. */
+.mission-meta span {
+  display: inline-block;
+}
+
 .mission-steps,
 .mission-list {
   display: grid;
@@ -2738,6 +2832,42 @@ button {
 
 .mission-list.ended li {
   opacity: 0.75;
+}
+
+/* In a low card, the title, the objective of the moment and the time left come first. */
+@container card (max-height: 14rem) {
+  .mission-card {
+    min-height: 0;
+    gap: 5px;
+  }
+
+  .mission-focus {
+    gap: 3px;
+    padding: 5px 7px;
+  }
+
+  .mission-steps li.completed {
+    display: none;
+  }
+
+  .mission-list li {
+    padding-block: 2px;
+  }
+
+  .mission-list div {
+    gap: 0;
+  }
+}
+
+/* Lower still, the other missions keep their name alone. */
+@container card (max-height: 12.5rem) {
+  .mission-list {
+    gap: 2px;
+  }
+
+  .mission-list small {
+    display: none;
+  }
 }
 
 .telemetry-footer {
@@ -3211,16 +3341,12 @@ input:focus-visible {
   gap: 8px;
 }
 
+/* Beside the name where one line is long enough, else under it; at the right end either way. */
 .phone-shell .masthead-readouts {
   position: relative;
-  width: 100%;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   justify-content: flex-end;
-}
-
-/* At the right end, beside the buttons; above them where one line is too short. */
-.phone-shell .live-status {
-  margin-left: auto;
 }
 
 .phone-tools {
@@ -3230,6 +3356,13 @@ input:focus-visible {
 
 .phone-shell .brand-lockup p {
   font-size: 0.62rem;
+}
+
+/* On one line on a phone. */
+@media (max-width: 480px) {
+  .phone-shell .brand-lockup p {
+    letter-spacing: 0.05em;
+  }
 }
 
 /* The page goes under them. */

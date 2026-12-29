@@ -151,7 +151,8 @@
     ongallery = null,
     onautoswitch = () => {},
     fullTabs,
-    onfull = () => {}
+    onfull = () => {},
+    oncanfull = () => {}
   }: {
     active: boolean;
     clientId: string;
@@ -191,6 +192,8 @@
     fullTabs?: Snippet;
     /** FULL SCREEN was opened or left. */
     onfull?: (on: boolean) => void;
+    /** Whether FULL SCREEN, in the app's bar, has pages to show. */
+    oncanfull?: (can: boolean) => void;
   } = $props();
 
   // Every card in this tab (panels, phone pages, previews) reads it through CardFace.
@@ -234,6 +237,7 @@
     fullscreen = on;
     onfull(on);
   }
+  $effect(() => oncanfull(loaded && !editing && !gallery && controls.panels.length > 0));
   /** The page in view, in the tab or in full screen: each opens where the other was. */
   let place = $state<{ panelId: string; page: number } | null>(null);
   let tabPager = $state<CockpitPager>();
@@ -1466,16 +1470,19 @@
   {#if info.ships.length > 0}
     <span class="profile-chip" title="Panels in use for this ship">{profileLabel(info.profile)}</span>
   {/if}
-  <p class={`cockpit-message tone-${messageTone}`} class:idle={!message && !remote} role="status" title={message || (remote ? "" : PLAY_NOTE)}>{message || (remote ? "" : PLAY_NOTE)}</p>
-  {#if !remote}
+  {#if remote}
+    <!-- One place for both: a press that fails must not move the buttons under the finger. -->
+    <div class="remote-note">
+      <p class="cockpit-note" class:covered={message !== ""}>Buttons only work while <b>Star Citizen is the active window</b> on the PC. Edit panels on the PC.</p>
+      <p class={`cockpit-message tone-${messageTone}`} role="status" title={message}>{message}</p>
+    </div>
+  {:else}
+    <p class={`cockpit-message tone-${messageTone}`} class:idle={!message} role="status" title={message || PLAY_NOTE}>{message || PLAY_NOTE}</p>
     {#if exported}
       <button class="button" onclick={showExportedFile} title="Open the folder of the file just exported">SHOW FILE</button>
     {/if}
     {#if galleryOffered}<button class="button" onclick={() => openGallery("panel")} disabled={!loaded} title="Everything ready to use: ours, and what players share">GALLERY</button>{/if}
     <button class="button accent-button" onclick={startEditing} disabled={!loaded}>EDIT PANELS</button>
-  {/if}
-  {#if loaded && controls.panels.length > 0}
-    <button class="button accent-button" onclick={() => setFull(true)} title="The panels alone on the whole screen; Esc leaves (F11: the whole app)">FULL SCREEN</button>
   {/if}
 {/snippet}
 
@@ -1566,7 +1573,7 @@
       ondelete={deleteProfile}
     />
   </div>
-  {:else if remote || controls.panels.length === 0}
+  {:else if controls.panels.length === 0}
   <div class="cockpit-bar">{@render playTools()}</div>
   {/if}
 
@@ -1574,11 +1581,7 @@
     <KeyCheck controls={saved} {active} {saving} onfix={useMyKeys} />
   {/if}
 
-  {#if remote}
-  <p class="cockpit-note">
-    Buttons only work while <b>Star Citizen is the active window</b> on the PC. Edit panels on the PC.
-  </p>
-  {:else if controls.panels.length === 0}
+  {#if !remote && controls.panels.length === 0}
   <p class="cockpit-note">
     Each button brings Star Citizen to the front and presses the key you bound in the game
     (<b>Options → Keybindings</b>). The light shows the real state reported by the game.
@@ -1631,7 +1634,7 @@
             comeBack = null;
             if (!fullscreen) place = shown;
           }}
-          tools={remote ? undefined : playTools}
+          tools={playTools}
           panels={controls.panels}
           {values}
           {format}
@@ -2928,8 +2931,29 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .remote .cockpit-message {
-    min-height: 1.3em;
+  /* What was just pressed takes the place of the note, never a line of its own. */
+  .remote-note {
+    display: grid;
+    min-width: 0;
+    align-items: center;
+  }
+
+  .remote-note > p {
+    grid-area: 1 / 1;
+    min-width: 0;
+    text-align: right;
+  }
+
+  .remote-note .covered {
+    visibility: hidden;
+  }
+
+  /* On its own line, under the panel tabs. */
+  @media (max-width: 720px) {
+    .remote-note > p {
+      margin: 0;
+      text-align: left;
+    }
   }
 
   @media (max-width: 900px) {

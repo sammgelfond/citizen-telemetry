@@ -61,7 +61,6 @@
   import {
     shieldFaces,
     shieldPercent,
-    shipDisplayName,
     shipImageUrl
   } from "./visuals";
   import CockpitTab from "./CockpitTab.svelte";
@@ -98,6 +97,7 @@
   import PhonePairing from "./PhonePairing.svelte";
   import { restoredNotice, type RestoredNotice } from "./backup";
   import { damagedNotices, parseDamaged, type DamagedNotice } from "./damaged";
+  import BarIcon from "./BarIcon.svelte";
   import { fitBar, isProblem, offlineDelay, statusChip } from "./topBar";
   import { parseShipProfile, type ShipProfileState } from "./profiles";
   import { parseRunningMacro, type RunningMacro } from "./cockpit";
@@ -172,7 +172,7 @@
   import { NOWHERE, parseHere, type Here } from "./whereabouts";
   import { parseInjuries, type BodyPart, type Injury } from "./injuries";
   import { NO_MISSIONS, parseMissions, wantedNews, type MissionsState, type WantedNews } from "./missions";
-  import { gameStatus, performanceParts, SHOWN_PATHS } from "./gameState";
+  import { gameStatus, performanceParts, shipReadout, SHOWN_PATHS } from "./gameState";
   import { gameName, parseItemNames, type ItemNames } from "./weapons";
   import { createRewardWatch } from "./rewardTitles";
   import { createTitleWatch, NO_TITLES, parseTitles, type Title, type TitleChoices } from "./titles";
@@ -709,8 +709,8 @@
   $: orderedGrid = gridOrder
     .map((id) => (previewGrid ?? grid).find((item) => item.id === id))
     .filter((item): item is GridItem => item !== undefined);
-  // A tablet held upright shows the cards two by two (phones already stack them in one column).
-  $: shownGrid = upright && !editLayout ? portraitGrid(orderedGrid) : orderedGrid;
+  // A tablet held upright and a phone lying down show the cards two by two (a phone held upright stacks them in one column).
+  $: shownGrid = (upright || (isPhone && !wide)) && !editLayout ? portraitGrid(orderedGrid) : orderedGrid;
   // FULL SCREEN always fills the screen.
   $: fitted = fit && !dashboardFull && gridInteraction === null;
   $: gridRows = Math.max(1, bottomRow(shownGrid) + (editLayout && !fitted ? EDIT_SPARE_ROWS : 0));
@@ -727,6 +727,7 @@
   $: fieldCount = Object.keys(values).length;
   // From the game's `game` frame (PTU and later): nothing in LIVE.
   $: gameChip = gameStatus(values);
+  $: shipNow = shipReadout(values, statusTone === "good");
   $: performance = performanceParts(values);
   $: enabledSoundCount = Object.values(savedSounds).filter((sound) => sound.enabled && hasSound(sound)).length;
   $: customSoundRules = Object.values(savedSounds).filter(
@@ -2517,6 +2518,20 @@
   /** The phone's page: FULL SCREEN goes on from tab to tab, until the player leaves it. */
   let phoneFull = false;
   let cockpitFull = false;
+  /** COCKPIT has pages to show alone: not while its panels are edited. */
+  let cockpitCanFull = false;
+  let browserFull = document.fullscreenElement !== null;
+
+  /** The phone's FULL SCREEN, at the same place on every tab: LOGBOOK, BLUEPRINTS and TRADE show their usual page in it. */
+  function pressPhoneFull() {
+    if (activeTab === "cockpit") cockpitTab?.setFull(true);
+    else if (activeTab === "dashboard") openDashboardFull();
+    else if (browserFull) void document.exitFullscreen().catch(() => {});
+    else {
+      keepPhoneFull(true);
+      void document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => keepPhoneFull(false));
+    }
+  }
 
   function keepPhoneFull(on: boolean) {
     phoneFull = on;
@@ -2748,6 +2763,7 @@
     if (isPhone && document.visibilityState === "visible") void lookForNewPage(false);
   }}
   onfullscreenchange={() => {
+    browserFull = document.fullscreenElement !== null;
     // Left from a tab without a full-screen view of its own.
     if (phoneFull && !document.fullscreenElement) keepPhoneFull(false);
   }}
@@ -3015,13 +3031,16 @@
           aria-pressed={editLayout}
           title={editLayout ? "Finish editing" : "Edit layout: move, resize, add and remove cards"}
           onclick={toggleEditLayout}
-        >{#if editLayout}✓ DONE{:else}✎<span class="wide-only">&nbsp;EDIT LAYOUT</span>{/if}</button>
+        >{#if editLayout}✓ DONE{:else}<BarIcon name="edit" /><span class="wide-only">&nbsp;EDIT LAYOUT</span>{/if}</button>
       {/if}
       {#if !editLayout && !windowFullscreen && (!freeShown || $deskPage === "show")}
-        <button class="button full-button" onclick={openDashboardFull} disabled={!freeShown && shownGrid.length === 0} aria-label="Full screen" title="The dashboard alone on the whole screen; Esc leaves (F11: the whole app)">⛶<span class="wide-only">&nbsp;FULL SCREEN</span></button>
+        <button class="button full-button" onclick={openDashboardFull} disabled={!freeShown && shownGrid.length === 0} aria-label="Full screen" title="The dashboard alone on the whole screen; Esc leaves (F11: the whole app)"><BarIcon name="full" /><span class="wide-only">&nbsp;FULL SCREEN</span></button>
       {/if}
     {/if}
-    <!-- The COCKPIT has its own FULL SCREEN, beside EDIT PANELS: only its page. F11 still does the whole app. -->
+    <!-- On the COCKPIT too, only its page. F11 still does the whole app: both buttons are there then, a window often opens so. -->
+    {#if cockpitShown && cockpitCanFull}
+      <button class="button" onclick={() => cockpitTab?.setFull(true)} aria-label={windowFullscreen ? "Panels only" : "Full screen"} title="The panels alone on the whole screen; Esc leaves (F11: the whole app)"><BarIcon name="full" /><span class="wide-only">&nbsp;{windowFullscreen ? "PANELS ONLY" : "FULL SCREEN"}</span></button>
+    {/if}
     {#if windowsAvailable && (windowFullscreen || (activeTab !== "dashboard" && !cockpitShown) || shownTabDetached)}
       <button
         class="button"
@@ -3029,7 +3048,7 @@
         aria-label={windowFullscreen ? "Exit full screen" : "Full screen"}
         title={windowFullscreen ? "Back to a normal window (F11 or Esc)" : "The whole app fills the screen (F11)"}
         onclick={() => void setWindowFullscreen(!windowFullscreen)}
-      >{windowFullscreen ? "✕" : "⛶"}<span class="wide-only">&nbsp;{windowFullscreen ? "EXIT " : ""}FULL SCREEN</span></button>
+      ><BarIcon name={windowFullscreen ? "leave" : "full"} /><span class="wide-only">&nbsp;{windowFullscreen ? "EXIT " : ""}FULL SCREEN</span></button>
     {/if}
     {#if !detachedView}
       <button
@@ -3044,15 +3063,15 @@
         aria-label="Feedback"
         title="Report a bug or share an idea, without an account"
         onclick={() => (showFeedback = true)}
-      >✉<span class="wide-only">&nbsp;FEEDBACK</span></button>
+      ><BarIcon name="feedback" /><span class="wide-only">&nbsp;FEEDBACK</span></button>
       <button
-        class="button"
+        class="button settings-button"
         class:active={logActive}
         aria-label="Settings"
         data-tour="settings"
         title={logActive ? "Recording telemetry: stop it in SETTINGS → HELP" : "Settings: theme, connection, ship pictures, game data, updates and bug reports"}
         onclick={() => openSettings()}
-      >⚙<span class="wide-only">&nbsp;SETTINGS</span>{logActive ? " · REC" : ""}</button>
+      ><BarIcon name="settings" /><span class="wide-only">&nbsp;SETTINGS</span>{logActive ? " · REC" : ""}</button>
     {/if}
   </header>
 {/snippet}
@@ -3079,17 +3098,30 @@
     </div>
     <div class="masthead-readouts">
       <div class="header-readout">
-        <small>SHIP</small>
-        <strong>{shipDisplayName(value("vehicle.state.class_name", values)) ?? "NO SIGNAL"}</strong>
+        <small>{shipNow.title}</small>
+        <strong>{shipNow.text}</strong>
       </div>
       {#if gameChip}<div class="game-status" title="What the game says it is doing">{gameChip}</div>{/if}
       <div class:good={statusTone === "good"} class:warn={statusTone !== "good"} class="live-status">
         <span class="status-dot"></span>
-        <span>{statusText}</span>
+        <span>{wide ? statusText : statusChip(statusText)}</span>
       </div>
       {#if isPhone}
         <div class="phone-tools">
           {#if needsSoundVideo(navigator.vendor)}<KeepScreenOn linked={socketConnected} />{/if}
+          {#if activeTab === "cockpit" || activeTab === "dashboard" || document.fullscreenEnabled}
+            {@const leaves = browserFull && activeTab !== "cockpit" && activeTab !== "dashboard"}
+            <button
+              class="full-tool"
+              disabled={activeTab === "cockpit" ? !cockpitCanFull : activeTab === "dashboard" && !freeShown && shownGrid.length === 0}
+              aria-label={leaves ? "Exit full screen" : "Full screen"}
+              title={leaves ? "Back to a normal page (Esc)" : activeTab === "cockpit" ? "The panels alone on the whole screen" : activeTab === "dashboard" ? "The dashboard alone on the whole screen" : "This page on the whole screen"}
+              onclick={pressPhoneFull}
+            >
+              <BarIcon name={leaves ? "leave" : "full"} />
+              {#if wide}{leaves ? "EXIT FULL SCREEN" : "FULL SCREEN"}{/if}
+            </button>
+          {/if}
           <PhoneReload updated={pageUpdated} onreload={reloadPage} />
           <div class="own-text-size" bind:this={ownTextMenu}>
             <button class="aa" class:own={ownTextSize} aria-expanded={ownTextOpen} aria-label="Text size on this device" onclick={() => (ownTextOpen = !ownTextOpen)}><small>A</small>A</button>
@@ -3265,7 +3297,7 @@
       {@render fullTabs()}
       <button class="full-view-night" aria-label="Dashboards" aria-haspopup="dialog" onclick={() => (desk.menu = true)}>▦</button>
     {/if}
-    <span class="full-view-ship">{shipDisplayName(value("vehicle.state.class_name", values)) ?? "NO SIGNAL"}</span>
+    <span class="full-view-ship">{shipNow.text}</span>
     <span class="full-view-status" class:good={statusTone === "good"} class:warn={statusTone !== "good"}><span class="status-dot"></span>{statusText}</span>
     <button class="full-view-night" class:active={dashboardNight} aria-pressed={dashboardNight} onclick={() => (dashboardNight = !dashboardNight)} title="Dim the screen for playing in the dark">☾</button>
   </header>
@@ -3275,7 +3307,6 @@
       {@render viewSwitch()}
       {#if dashboardAutoSwitch}<span class="view-auto" title="Follows you: ON FOOT out of a seat, SHIP in one">AUTO</span>{/if}
       <button class="button" aria-haspopup="dialog" onclick={() => (desk.menu = true)}>DASHBOARDS ▾</button>
-      <button class="button accent-button" onclick={openDashboardFull} disabled={!freeShown && shownGrid.length === 0} title="The dashboard alone on the whole screen" aria-label="Full screen">⛶{#if wide}&nbsp;FULL SCREEN{/if}</button>
     </div>
   </section>
   {:else if editLayout}
@@ -3657,6 +3688,7 @@
       onautoswitch={setCockpitAutoSwitch}
       fullTabs={isPhone ? fullTabs : undefined}
       onfull={onCockpitFull}
+      oncanfull={(can) => (cockpitCanFull = can)}
     />
   </div>
   {/if}

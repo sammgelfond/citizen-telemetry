@@ -204,6 +204,12 @@
     max-height: 5.5rem;
   }
 
+  @container card (max-height: 7.6rem) {
+    svg {
+      max-height: 4.8rem;
+    }
+  }
+
   path {
     fill: none;
     stroke-linecap: round;

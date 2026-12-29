@@ -31,7 +31,7 @@
   }
 </script>
 
-<div class="environment">
+<div class="environment" class:whole={place}>
   {#if location}
     <div class="location">
       <div class="where">
@@ -276,5 +276,51 @@
 
   .grid > div.warn strong {
     color: var(--warning);
+  }
+
+  /* A low card on the DASHBOARD (`card`, app.css). Wide: the air and the temperature side by side. */
+  @container card (max-height: 14.75rem) and (min-width: 24rem) {
+    .whole {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      gap: 8px 14px;
+    }
+
+    .whole > :is(.location, .grid) {
+      grid-column: 1 / -1;
+    }
+
+    .whole > .air {
+      align-content: center;
+      padding-block: 4px;
+    }
+  }
+
+  /* Narrow: a line for each value, without its box. */
+  @container card ((max-height: 16.2rem) and (max-width: 24rem)) or ((max-height: 19rem) and (max-width: 15.5rem)) {
+    .whole {
+      gap: 7px;
+    }
+
+    .whole > .air {
+      padding-block: 5px;
+    }
+
+    .whole .ends {
+      display: none;
+    }
+
+    .whole > .grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 3px;
+    }
+
+    .whole > .grid > div {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 0;
+      border: 0;
+      background: none;
+    }
   }
 </style>

@@ -251,6 +251,11 @@ work, no new default over a layout the player saved.
       layout in FULL SCREEN, and the key sent under the finger after 60 ms, a swipe sending nothing (`web/src/touchPress.ts`). COCKPIT ↔ DASHBOARD and
       FULL SCREEN quicker on an old tablet (asked the same day): one page prepared at a time. The 60 ms may still be tuned.
       For its release: say it in WHAT'S NEW, with the arrows on phones.
+- [ ] The same things at the same place on every tab (asked by the user, 2026-12-29): FULL SCREEN in the header of the phone's page and in the PC's bar, COCKPIT
+      included; the pages of LOGBOOK, BLUEPRINTS and TRADE at the right of the title; a bigger panel on the phone's COCKPIT; ON FOOT, not NO SIGNAL, out of a
+      ship. Then, the same day: the low cards of the DASHBOARD tighten before they are cut, two by two on a phone lying down; the words of the PC's bar go one
+      after the other, with drawn icons. Seen in a browser with made-up values only, at the three text sizes. Every test passes; in the quick build of 2026-12-29. To see: the app's own
+      window, a real phone. For its release: CHANGELOG, WHAT'S NEW, the pictures of the COCKPIT and of BLUEPRINTS.
 - [ ] ↑ ↓ turn the COCKPIT's pages on the phone's page opened on another PC (asked by the user, 2026-12-29). For its release: CHANGELOG, WHAT'S NEW.
 - Later, if the user wants it: a layout for one ship.
 

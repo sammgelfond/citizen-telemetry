@@ -198,7 +198,7 @@
       {#if totals.first && totals.last}
         <span>{shortDate.format(new Date(totals.first))} → {shortDate.format(new Date(totals.last))}</span>
       {/if}
-      <div class="branch-switch page-switch" role="tablist" aria-label="Logbook page">
+      <div class="page-switch" role="tablist" aria-label="Logbook page">
         <button role="tab" aria-selected={page === "sessions"} class:active={page === "sessions"} onclick={() => (page = "sessions")}>SESSIONS</button>
         <button role="tab" aria-selected={page === "stats"} class:active={page === "stats"} onclick={() => (page = "stats")}>STATS</button>
       </div>

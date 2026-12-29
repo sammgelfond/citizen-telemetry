@@ -68,7 +68,7 @@
         <small class="mission-tag">{focus.tracked ? "TRACKED" : "ACTIVE"}{missionKind(focus) ? ` · ${missionKind(focus)}` : ""}</small>
         <h3>{missionTitle(focus)}</h3>
         {#if progressText(focus) || timeLeft(focus.endsAt, now)}
-          <small class="mission-meta">{[progressText(focus), timeLeft(focus.endsAt, now)].filter(Boolean).join(" · ")}</small>
+          <small class="mission-meta">{#each [progressText(focus), timeLeft(focus.endsAt, now)].filter(Boolean) as part, index (index)}{index ? " · " : ""}<span>{part}</span>{/each}</small>
         {/if}
         {#if steps(focus).length}
           <ol class="mission-steps">

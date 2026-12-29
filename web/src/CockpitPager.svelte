@@ -343,7 +343,7 @@
     <button class="arrow" aria-label="Next page" title={remote ? "Next page (↓)" : undefined} disabled={current >= pages.length - 1} onclick={() => goTo(current + 1)}>›</button>
   {/if}
   </div>
-  <p class="turn">{embedded ? "Turn the phone sideways, or tap FULL SCREEN, for bigger buttons." : "Turn the phone sideways for the best fit."}</p>
+  <p class="turn">{embedded ? "Turn the phone sideways, or open FULL SCREEN at the top, for bigger buttons." : "Turn the phone sideways for the best fit."}</p>
 </div>
 
 <style>
@@ -388,6 +388,8 @@
     inset: auto;
     z-index: auto;
     grid-template-rows: auto auto;
+    /* Never as wide as the line beside the tabs: the page went off a narrow window. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     padding: 0;
     background: transparent;
@@ -456,8 +458,15 @@
     flex: none;
   }
 
+  /* Gives way before the ship's name does. */
   .tools > :global([role="status"]) {
-    flex: 0 1 auto;
+    flex: 0 50 auto;
+    min-width: 0;
+  }
+
+  /* The phone's. */
+  .tools > :global(.remote-note) {
+    flex: 1 1 0;
     min-width: 0;
   }
 

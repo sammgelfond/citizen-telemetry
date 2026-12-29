@@ -60,4 +60,15 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  /* A low card on the DASHBOARD (`card`, app.css). */
+  @container card (max-height: 7.5rem) {
+    .session {
+      gap: 0;
+    }
+
+    strong {
+      font-size: 0.85rem;
+    }
+  }
 </style>

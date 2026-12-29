@@ -265,7 +265,11 @@
       <h2>TRADE</h2>
     </div>
     {#if status}
-      {@render choice("Page", PAGES, kept.page, (page) => (kept.page = page))}
+      <div class="page-switch" role="radiogroup" aria-label="Page">
+        {#each PAGES as [id, name] (id)}
+          <button role="radio" aria-checked={kept.page === id} class:active={kept.page === id} onclick={() => (kept.page = id)}>{name}</button>
+        {/each}
+      </div>
     {/if}
   </header>
 
@@ -525,6 +529,7 @@
 
   .heading p {
     color: var(--accent);
+    font: 600 0.62rem var(--font-mono);
     letter-spacing: 0.1em;
   }
 
@@ -1269,11 +1274,12 @@
       padding: 9px 8px;
     }
 
-    .heading > .choice {
+    .heading > .page-switch {
       width: 100%;
+      flex-wrap: wrap;
     }
 
-    .heading > .choice button {
+    .heading > .page-switch button {
       flex: 1 0 30%;
     }
 

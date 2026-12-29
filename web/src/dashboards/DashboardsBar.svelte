@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BarIcon from "../BarIcon.svelte";
   import type { CardData } from "../cards";
   import type { DashboardStyleId } from "../dashboardStyle";
   import DashboardsMenu from "./DashboardsMenu.svelte";
@@ -29,12 +30,12 @@
   aria-label="Dashboards"
   disabled={editing}
   title={editing ? "Finish editing first" : "ORIGINAL, BRIDGE and your own"}
->▦<span class="name">&nbsp;DASHBOARDS ▾</span></button>
+><BarIcon name="dashboards" /><span class="name">&nbsp;DASHBOARDS ▾</span></button>
 <div class="menu" id="dashboards-menu" popover bind:this={menu} ontoggle={(event) => (desk.menu = event.newState === "open")}>
   {#if desk.menu}<DashboardsMenu {style} {onstyle} {values} {data} />{/if}
 </div>
 {#if desk.page === "show" && desk.shown && !desk.trying}
-  <button class="button accent-button" data-tour="layout" title="Change its instruments, their place and what is behind them" onclick={() => (desk.page = "edit")}>✎<span class="wide-only">&nbsp;EDIT</span></button>
+  <button class="button accent-button" data-tour="layout" title="Change its instruments, their place and what is behind them" onclick={() => (desk.page = "edit")}><BarIcon name="edit" /><span class="wide-only">&nbsp;EDIT</span></button>
 {/if}
 
 <style>

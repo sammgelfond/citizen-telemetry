@@ -5,6 +5,9 @@
  * schema prints for a frame without it) counts as nothing. Data only.
  */
 
+import { viewForLocomotion } from "./dashboardViews.ts";
+import { shipDisplayName } from "./visuals.ts";
+
 const G = "game.";
 const D = "game.debug.";
 
@@ -15,6 +18,19 @@ export function gameStatus(values: Record<string, unknown>): string | null {
   if (state === "GAME_STATE_LOADING") return "LOADING";
   if (state === "GAME_STATE_IN_GAME" && values[`${G}menu_open`] === true) return "MENU OPEN";
   return null;
+}
+
+/**
+ * The ship of the phone's header and of the full-screen bar. Out of a ship the game names none: that is not a lost
+ * signal, which is only said when no telemetry comes.
+ */
+export function shipReadout(values: Record<string, unknown>, live: boolean): { title: string; text: string } {
+  const ship = shipDisplayName(values["vehicle.state.class_name"]);
+  if (ship) return { title: "SHIP", text: ship };
+  if (!live) return { title: "SHIP", text: "NO SIGNAL" };
+  const state = values["actor.state.locomotion"];
+  if (viewForLocomotion(state) !== "foot") return { title: "SHIP", text: "NO SHIP" };
+  return { title: "YOU", text: state === "ACTOR_LOCOMOTION_STATE_EVA" ? "EVA" : "ON FOOT" };
 }
 
 export interface PerformancePart {

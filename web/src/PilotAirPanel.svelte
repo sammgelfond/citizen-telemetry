@@ -98,6 +98,17 @@
     text-overflow: ellipsis;
   }
 
+  @container card (max-height: 13.5rem) {
+    .pilot,
+    .air {
+      gap: 4px;
+    }
+
+    .rings {
+      row-gap: 2px;
+    }
+  }
+
   @container (max-width: 340px) {
     .pilot-air {
       grid-template-columns: minmax(0, 1fr);
