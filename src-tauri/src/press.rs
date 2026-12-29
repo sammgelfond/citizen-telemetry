@@ -29,9 +29,11 @@ use crate::{
 
 /// The second click of a double-click does not stop the sequence the first one started.
 const STOP_GRACE: Duration = Duration::from_millis(400);
-/// Another press at the same moment (from a phone) gets a short while to finish.
-const BUSY_TRIES: u32 = 10;
-const BUSY_WAIT: Duration = Duration::from_millis(100);
+/// Presses made quickly one after the other (two fingers, a phone and the PC) are all sent, each once the one before has let
+/// its key go; one that would come too late is not.
+const TURN_WAIT: Duration = Duration::from_millis(500);
+/// A step of a sequence waits longer: without it, the sequence stops.
+const STEP_WAIT: Duration = Duration::from_secs(1);
 
 /// The sequence being played.
 pub struct Running {
@@ -136,14 +138,19 @@ async fn send(app: &Shared, target: &Value, what: &str, only_in_front: bool) -> 
             (Some(_), None) => conflict("The game is not connected: connect first."),
         });
     }
-    press_key(&app.keys, key, hold, only_in_front).await.map_err(|problem| conflict(problem.to_string()))?;
+    press_key(&app.keys, key, hold, only_in_front, TURN_WAIT).await.map_err(|problem| conflict(problem.to_string()))?;
     Ok("key")
 }
 
 /// Once started, a press ends with its key up, whatever becomes of the request.
-async fn press_key(keys: &Arc<Sender>, key: &Value, hold: Option<i64>, only_in_front: bool) -> Result<(), Problem> {
+async fn press_key(keys: &Arc<Sender>, key: &Value, hold: Option<i64>, only_in_front: bool, wait: Duration) -> Result<(), Problem> {
+    let turn = tokio::time::timeout(wait, keys.turn.clone().lock_owned()).await.map_err(|_| Problem::Busy)?;
     let (keys, key) = (keys.clone(), key.clone());
-    let pressed = tokio::task::spawn_blocking(move || keys.press(&key, hold, only_in_front)).await;
+    let press = move || {
+        let _turn = turn;
+        keys.press(&key, hold, only_in_front)
+    };
+    let pressed = tokio::task::spawn_blocking(press).await;
     pressed.unwrap_or(Err(Problem::Busy))
 }
 
@@ -198,17 +205,7 @@ async fn play_steps(
             }
         });
         let hold = step["holdMs"].as_i64().filter(|_| step["press"] == "hold");
-        let mut tries = 1;
-        let pressed = loop {
-            match press_key(&app.keys, &step["key"], hold, only_in_front || index > 0).await {
-                Err(Problem::Busy) if tries < BUSY_TRIES => {
-                    tries += 1;
-                    tokio::time::sleep(BUSY_WAIT).await;
-                }
-                result => break result,
-            }
-        };
-        if let Err(problem) = pressed {
+        if let Err(problem) = press_key(&app.keys, &step["key"], hold, only_in_front || index > 0, STEP_WAIT).await {
             let text = format!("Stopped at step {} of {}: {problem}", index + 1, steps.len());
             return (StatusCode::CONFLICT, Json(json!({"error": text, "step": index + 1}))).into_response();
         }
@@ -297,6 +294,23 @@ mod tests {
             assert_eq!(ask(&app, body.clone()).await.0, status, "{body}");
         }
         assert_eq!(fake.downs().len(), 3, "nothing else was sent");
+        std::fs::remove_dir_all(&app.folder).unwrap();
+    }
+
+    #[tokio::test]
+    async fn quick_presses_are_all_sent_one_after_the_other() {
+        let fake = Arc::new(Fake::default());
+        let app = app(&fake, json!([step("KeyU", 0)]));
+        let up = json!({"buttonId": "gear", "action": "up"});
+        let (first, second, third) = tokio::join!(ask(&app, json!({"buttonId": "gear"})), ask(&app, up.clone()), ask(&app, json!({"buttonId": "gear"})));
+        assert_eq!((first.0, second.0, third.0), (200, 200, 200));
+        let tap = |scan| [(scan, false, false), (scan, false, true)];
+        assert_eq!(*fake.events.lock().unwrap(), [tap(N), tap(U), tap(N)].concat(), "never two keys down");
+        // Behind a key held for long: too late to be sent.
+        let held = app.keys.turn.clone().lock_owned().await;
+        assert_eq!(ask(&app, up).await.0, 409);
+        drop(held);
+        assert_eq!(fake.downs().len(), 3);
         std::fs::remove_dir_all(&app.folder).unwrap();
     }
 

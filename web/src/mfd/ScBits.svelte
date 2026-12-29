@@ -425,6 +425,10 @@
   .glow {
     filter: drop-shadow(0 0 6px color-mix(in srgb, var(--sel) 75%, transparent));
   }
+  /* A phone or a tablet that does not keep up (pace.ts): a halo is painted again at each step. */
+  :global(html.lighter) .glow {
+    filter: none;
+  }
   .blink {
     animation: blink 0.8s steps(2, jump-none) infinite;
   }

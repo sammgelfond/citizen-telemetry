@@ -217,7 +217,7 @@
         <div class="tape">
           <b>{heading === null ? "—" : headingText(heading)}<u>°</u></b>
           <div>
-            {#each headingTicks(heading, 75) as tick (tick.offset)}
+            {#each headingTicks(heading, 75) as tick (tick.bearing)}
               <i class:major={tick.major} style={`left:${50 + (tick.offset / 75) * 50}%`}>
                 {#if tick.label}<em class:card={/^[NESW]+$/.test(tick.label)}>{tick.label}</em>{/if}
               </i>

@@ -3,12 +3,13 @@
   import CockpitWidget from "./CockpitWidget.svelte";
   import { gridOf, pageLayout, pageRule, panelRules, PANEL_SHOW_NAMES, PANEL_SHOW_TAGS, type CockpitButton, type CockpitPanel } from "./cockpit";
   import { openFullView } from "./fullView";
+  import { pressOnTouch } from "./touchPress";
 
   type Place = { panelId: string; page: number };
 
   /**
-   * The cockpit's pages: one page per panel page, swiped sideways. A swipe scrolls the pages,
-   * and the browser drops the click of a finger that moved, so a swipe never presses a key.
+   * The cockpit's pages: one page per panel page, swiped sideways. A swipe may start on a button: it
+   * presses nothing. On a phone or a tablet, a finger that stays in place presses without going up (touchPress.ts).
    * Full screen by default (FULL SCREEN, the phone). `embedded`: the same pages inside the
    * COCKPIT tab, at the layout editor's phone shape, with panel and page tabs and arrows.
    */
@@ -28,6 +29,7 @@
     onpress,
     onclose = () => {},
     embedded = false,
+    covered = false,
     tools,
     goToPanel = null,
     at = null,
@@ -40,7 +42,7 @@
     remote: boolean;
     message: string;
     messageTone: "muted" | "good" | "error";
-    pressing: string | null;
+    pressing: readonly string[];
     runningId: string | null;
     /** The step of that sequence under way, from 1. */
     runningStep?: number;
@@ -52,6 +54,8 @@
     onclose?: () => void;
     /** Shown inside the COCKPIT tab instead of full screen. */
     embedded?: boolean;
+    /** Out of sight, behind FULL SCREEN or another tab: nothing of it is laid out nor drawn again meanwhile. */
+    covered?: boolean;
     /** What the tab puts at the end of the row of tabs; in full screen, after the dots. */
     tools?: Snippet;
     /** SHOW WHEN: the page the player's context turned to; a new seq turns to it again. */
@@ -93,13 +97,60 @@
   const placeOf = (place: Place) => pages.findIndex((page) => page.panelId === place.panelId && page.page === place.page);
   let current = $state(untrack(() => (!embedded && at ? Math.max(0, placeOf(at)) : 0)));
 
+  /** The pages are moving: the ones beside show too. */
+  let sliding = $state(false);
+  let slid: number | undefined;
+  /** What each page last showed: out of sight, it is not drawn again 20 times a second, and catches up as it comes back. */
+  const lastShown = new Map<string, Record<string, unknown>>();
+  function valuesOf(key: string, index: number): Record<string, unknown> {
+    const seen = !covered && (index === current || (sliding && Math.abs(index - current) <= 1));
+    if (!seen) return lastShown.get(key) ?? untrack(() => values);
+    lastShown.set(key, values);
+    return values;
+  }
+
+  /**
+   * The pages laid out beside the one in view, by key. All of them at once took an old tablet seconds each time the cockpit
+   * came back: the one in view comes first, then its two neighbours, ready for a swipe, once nothing moves.
+   */
+  let laid = $state.raw<ReadonlySet<string>>(new Set());
+  /** Those whose widgets were made: they stay made, only put away. */
+  let made = $state.raw<ReadonlySet<string>>(new Set());
+  const BESIDE = 250;
+  function lay(keys: (string | undefined)[]) {
+    const all = keys.filter((key) => key !== undefined);
+    if (all.length !== laid.size || all.some((key) => !laid.has(key))) laid = new Set(all);
+    if (all.some((key) => !made.has(key))) made = new Set([...made, ...all]);
+  }
+  $effect(() => {
+    if (covered) return untrack(() => lay([]));
+    const shownNow = pages[current]?.key;
+    if (sliding) return untrack(() => lay([...laid, shownNow]));
+    const beside = [pages[current + 1]?.key, pages[current - 1]?.key].filter((key) => key !== undefined);
+    untrack(() => lay([shownNow, ...beside.filter((key) => laid.has(key))]));
+    let timer = window.setTimeout(function next() {
+      const missing = beside.find((key) => !laid.has(key));
+      if (missing === undefined) return;
+      lay([...laid, missing]);
+      timer = window.setTimeout(next, BESIDE);
+    }, BESIDE);
+    return () => window.clearTimeout(timer);
+  });
+
   function onScroll() {
     if (!scroller || scroller.clientWidth === 0) return;
-    current = Math.round(scroller.scrollLeft / scroller.clientWidth);
+    sliding = true;
+    window.clearTimeout(slid);
+    slid = window.setTimeout(() => (sliding = false), 250);
+    const at = scroller.scrollLeft / scroller.clientWidth;
+    // Never an empty page under the finger, even before its turn came.
+    if (!covered) lay([...laid, pages[Math.floor(at)]?.key, pages[Math.ceil(at)]?.key]);
+    current = Math.round(at);
   }
 
   function goTo(index: number, smooth = true) {
-    const motion = smooth && document.documentElement.dataset.motion === "full";
+    // On a phone, a page further away is shown at once: those in between are not made for nothing.
+    const motion = smooth && document.documentElement.dataset.motion === "full" && !(remote && Math.abs(index - current) > 1);
     scroller?.scrollTo({ left: index * scroller.clientWidth, behavior: motion ? "smooth" : "auto" });
   }
 
@@ -166,12 +217,16 @@
 
   let leave: (() => void) | null = null;
 
+  /** Sends under the finger, not when it goes up. */
+  const atOnce = (button: CockpitButton) => remote && button.type !== "guarded" && button.control !== "hold-ring";
+
   onMount(() => {
     if (!embedded) {
       if (current > 0) goTo(current, false);
       turned = at !== null;
       leave = openFullView(onclose, { landscape: true });
     }
+    if (remote && scroller) pressOnTouch(scroller, ".at-once button", () => !sliding);
     measureRoom();
     // A tab shown after being hidden, or a window resized: measure again.
     const stage = scroller?.parentElement;
@@ -194,12 +249,15 @@
   /** The pages of the panel shown, for the page tabs. */
   const panelPages = $derived(shown ? pages.map((page, index) => ({ page, index })).filter(({ page }) => page.panelId === shown.panelId) : []);
 
-  onDestroy(() => leave?.());
+  onDestroy(() => {
+    window.clearTimeout(slid);
+    leave?.();
+  });
 </script>
 
 <svelte:window onresize={onResize} />
 
-<div class="pager" class:embedded role={embedded ? "region" : "dialog"} aria-label={embedded ? "Cockpit pages" : "Cockpit, full screen"}>
+<div class="pager" class:embedded class:remote role={embedded ? "region" : "dialog"} aria-label={embedded ? "Cockpit pages" : "Cockpit, full screen"}>
   {#if embedded}
   <div class="tabs">
     <div class="tab-group" role="group" aria-label="Panels">
@@ -249,24 +307,27 @@
   {/if}
   <div class="pages" class:night={night && !embedded} style={embedded && roomHeight ? `--room:${roomHeight}px` : undefined} bind:this={scroller} onscroll={onScroll}>
     {#each pages as page, index (page.key)}
-      <section class={`page theme-${page.theme}`} class:fine={page.grid.columns > 16} style={`--columns:${page.grid.columns};--rows:${page.grid.rows}`} aria-label={page.title}>
+      {@const pageValues = valuesOf(page.key, index)}
+      {@const here = !covered && (index === current || laid.has(page.key))}
+      <section class={`page theme-${page.theme}`} class:fine={page.grid.columns > 16} class:away={!here} style={`--columns:${page.grid.columns};--rows:${page.grid.rows}`} aria-label={page.title}>
         {#if page.widgets.length === 0}
           <p class="empty">{page.page > 0 ? "Empty page." : remote ? "No button on this panel. Add some on the PC." : "No button on this panel. Click EDIT PANELS to add some."}</p>
         {/if}
+        {#if here || made.has(page.key)}
         {#each page.widgets as { button, pos } (button.id)}
-          <div class="cell" style={`grid-area:${pos.y + 1} / ${pos.x + 1} / span ${pos.h} / span ${pos.w}`}>
+          <div class="cell" class:at-once={atOnce(button)} style={`grid-area:${pos.y + 1} / ${pos.x + 1} / span ${pos.h} / span ${pos.w}`}>
             <CockpitWidget
               {button}
               theme={page.theme}
-              {values}
+              values={pageValues}
               {format}
               {remote}
               editing={false}
               visible={index === current}
-              pressing={pressing === button.id}
+              pressing={!covered && pressing.includes(button.id)}
               running={runningId === button.id}
               step={runningId === button.id ? runningStep : 0}
-              flash={flash?.buttonId === button.id ? (flash.ok ? "sent" : "failed") : null}
+              flash={!covered && flash?.buttonId === button.id ? (flash.ok ? "sent" : "failed") : null}
               disabled={pressDisabled(button)}
               keyLabel={keyLabel(button)}
               onpress={(action) => onpress(button, action)}
@@ -274,6 +335,7 @@
             />
           </div>
         {/each}
+        {/if}
       </section>
     {/each}
   </div>
@@ -301,6 +363,8 @@
     display: grid;
     min-height: 0;
     grid-template-columns: auto minmax(0, 1fr) auto;
+    /* A height known at once: one that follows the page had every widget measured again, twice, at each press. */
+    grid-template-rows: minmax(0, 1fr);
     align-items: center;
   }
 
@@ -361,6 +425,14 @@
 
     .pager .arrow {
       display: none;
+    }
+
+    /* Another page without a finger on the buttons. The tab has the names of the pages. */
+    .pager.remote:not(.embedded) .arrow {
+      display: block;
+      width: 26px;
+      margin: 0 1px;
+      padding: 0;
     }
   }
 
@@ -550,6 +622,12 @@
     display: grid;
     min-width: 0;
     min-height: 0;
+    /* What changes in a widget is laid out in its cell alone (a third of a second for each press on a slow tablet otherwise). */
+    contain: layout size;
+  }
+
+  .page.away > .cell {
+    display: none;
   }
 
   /* 48×27: no gap between cells (it would eat the page), each widget keeps a thin margin instead. */

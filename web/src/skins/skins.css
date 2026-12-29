@@ -244,6 +244,11 @@
   filter: drop-shadow(0 0 4px color-mix(in srgb, var(--widget-light) 65%, transparent));
 }
 
+/* On a phone or a tablet that does not keep up: pace.ts. */
+html.lighter .widget:is(#_, .skin-sc).light-on .tile-icon {
+  filter: none;
+}
+
 /* the switch: which side it is on */
 .widget:is(#_, .skin):not(.type-card) .slide {
   border-radius: 0;

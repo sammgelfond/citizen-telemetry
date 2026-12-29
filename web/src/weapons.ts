@@ -1,5 +1,7 @@
 /** WEAPONS card: readable weapon names, weapons grouped by model, and their state. */
 
+import { oncePer } from "./once.ts";
+
 export type WeaponRecord = Record<string, unknown>;
 
 export type WeaponName = {
@@ -153,7 +155,7 @@ function groupStatus(group: Omit<WeaponGroup, "status">): WeaponStatus {
  * Same model and size together, in the order the game lists them. With the game's own names the
  * model reads as the game shows it ("CF-337 Panther Repeater"); groups stay keyed on the class.
  */
-export function groupWeapons(records: WeaponRecord[], names: ItemNames = {}): WeaponGroup[] {
+export function groupWeapons(records: readonly WeaponRecord[], names: ItemNames = {}): WeaponGroup[] {
   const groups = new Map<string, Omit<WeaponGroup, "status">>();
   records.forEach((record, index) => {
     const raw = typeof record.name === "string" ? record.name : "";
@@ -173,7 +175,7 @@ export function groupWeapons(records: WeaponRecord[], names: ItemNames = {}): We
   return [...groups.values()].map((group) => ({ ...group, status: groupStatus(group) }));
 }
 
-export function summarizeWeapons(records: WeaponRecord[]): WeaponsSummary {
+export function summarizeWeapons(records: readonly WeaponRecord[]): WeaponsSummary {
   const known = records.every((record) => typeof record.contained_in_preset === "boolean");
   const active = records.filter((record) => record.contained_in_preset !== false);
   return {
@@ -185,7 +187,7 @@ export function summarizeWeapons(records: WeaponRecord[]): WeaponsSummary {
 }
 
 /** Sum of the countermeasures of one type, or null when the game reports none. */
-export function countermeasureAmount(records: WeaponRecord[], type: string): number | null {
+export function countermeasureAmount(records: readonly WeaponRecord[], type: string): number | null {
   const amounts = records
     .filter((record) => record.type === type)
     .map((record) => record.amount)
@@ -210,7 +212,14 @@ export const HUD_SETTINGS: { path: string; short: string; label: string }[] = [
 ];
 
 /** Records of a repeated telemetry field: "weapons.weapons.0.name" … → [{ name: … }, …], in index order. */
-export function recordsAt(prefix: string, values: Record<string, unknown>): WeaponRecord[] {
+export function recordsAt(prefix: string, values: Record<string, unknown>): readonly WeaponRecord[] {
+  let read = recordsOf.get(prefix);
+  if (!read) recordsOf.set(prefix, (read = oncePer((all) => readRecords(prefix, all))));
+  return read(values);
+}
+const recordsOf = new Map<string, (values: Record<string, unknown>) => readonly WeaponRecord[]>();
+
+function readRecords(prefix: string, values: Record<string, unknown>): readonly WeaponRecord[] {
   const records = new Map<number, WeaponRecord>();
   for (const [path, raw] of Object.entries(values)) {
     if (!path.startsWith(prefix)) continue;

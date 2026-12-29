@@ -909,6 +909,10 @@
   .glow {
     filter: drop-shadow(0 0 5px color-mix(in srgb, var(--sel) 80%, transparent));
   }
+  /* On a phone or a tablet that does not keep up: pace.ts. */
+  :global(html.lighter) .glow {
+    filter: none;
+  }
   .halo {
     paint-order: stroke;
     stroke: var(--deep);

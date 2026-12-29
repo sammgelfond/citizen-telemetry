@@ -885,6 +885,9 @@ pub async fn file(uri: Uri) -> Response {
             if name == "index.html" {
                 // It names the files of this version: a browser that kept it (Safari) must ask again.
                 answer.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+            } else if name.starts_with("assets/") {
+                // Named after what they hold: another version has other names.
+                answer.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=31536000, immutable"));
             }
             answer
         }
@@ -1172,6 +1175,16 @@ pub async fn start(address: String, folder: PathBuf) -> io::Result<(String, Shar
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_browser_keeps_the_files_of_a_version_but_not_the_page() {
+        let kept = async |path: &str| file(path.parse().unwrap()).await.headers().get(header::CACHE_CONTROL).map(|value| value.to_str().unwrap().to_owned());
+        assert_eq!(kept("/").await.as_deref(), Some("no-cache"));
+        let script = Interface::iter().find(|name| name.starts_with("assets/") && name.ends_with(".js")).expect("the interface is built");
+        assert!(kept(&format!("/{script}")).await.unwrap().contains("immutable"));
+        let clip = Interface::iter().find(|name| name.starts_with("titles/")).unwrap();
+        assert_eq!(kept(&format!("/{clip}")).await, None, "its name stays when it changes");
+    }
 
     #[test]
     fn only_our_own_pages_are_answered() {

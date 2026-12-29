@@ -97,11 +97,35 @@ function program(v: string, f: string) {
     const x = g.createShader(t)!;
     g.shaderSource(x, s);
     g.compileShader(x);
-    if (!g.getShaderParameter(x, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(x) ?? "");
     g.attachShader(p, x);
   }
   g.linkProgram(p);
   return p;
+}
+/** Asked only when they are used: a question about a program waits until it is made, and stops the page meanwhile. */
+let sure = false;
+function check() {
+  if (sure) return;
+  for (const p of [shape, light, wall])
+    if (!gl!.getProgramParameter(p, gl!.LINK_STATUS) && !gl!.isContextLost())
+      throw new Error(gl!.getAttachedShaders(p)?.map((x) => gl!.getShaderInfoLog(x)).join("") || (gl!.getProgramInfoLog(p) ?? ""));
+  sure = true;
+}
+/** Has the device make its programs in the background: the first ship shown, minutes later or not, does not stop the page. */
+export function warm(): void {
+  if (gl || !start()) return;
+  const g = gl!,
+    side = g.getExtension("KHR_parallel_shader_compile");
+  // Sent now: what is asked of WebGL waits, else, for the first picture.
+  g.flush();
+  if (!side) return;
+  // Asking whether they are ready does not wait, and lets some devices go on with them.
+  let looks = 0;
+  const look = () => {
+    if (g.isContextLost() || ++looks > 60) return;
+    if (![shape, light, wall].every((p) => g.getProgramParameter(p, side.COMPLETION_STATUS_KHR))) window.setTimeout(look, 100);
+  };
+  look();
 }
 function start() {
   if (gl) return true;
@@ -113,6 +137,7 @@ function start() {
     "webglcontextlost",
     () => {
       gl = null;
+      sure = false;
       kept = new WeakMap();
       places.clear();
       size = [0, 0];
@@ -166,14 +191,17 @@ function load(s: Ship3D) {
   return a;
 }
 const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
-/** Draws the ship, `yaw` and `pitch` in degrees: 0, 0 is seen from right behind it. */
-export function draw(to: HTMLCanvasElement, ship: Ship3D, look: Look): boolean {
+/** Draws the ship, `yaw` and `pitch` in degrees: 0, 0 is seen from right behind it. `moves`: a lighter picture, for a moment. */
+export function draw(to: HTMLCanvasElement, ship: Ship3D, look: Look, moves = false): boolean {
   if (!start()) return false;
+  check();
   const g = gl!,
     w = to.width,
     h = to.height;
   if (!w || !h) return false;
-  const ss = Math.max(w, h) > 900 ? 1.5 : 2,
+  // Drawn larger than shown, for fine lines. On a sharp screen, a moving ship does without.
+  const fine = Math.max(w, h) > 900 ? 1.5 : 2,
+    ss = moves ? Math.min(fine, Math.max(1, 2 / (devicePixelRatio || 1))) : fine,
     W = Math.round(w * ss),
     H = Math.round(h * ss);
   room(W, H);
@@ -255,7 +283,7 @@ export function draw(to: HTMLCanvasElement, ship: Ship3D, look: Look): boolean {
   walls(false);
   const c = to.getContext("2d")!;
   c.clearRect(0, 0, w, h);
-  c.imageSmoothingQuality = "high";
+  c.imageSmoothingQuality = moves ? "low" : "high";
   c.drawImage(board, 0, size[1] - H, W, H, 0, 0, w, h);
   return true;
 }

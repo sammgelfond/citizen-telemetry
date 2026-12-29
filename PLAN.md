@@ -237,6 +237,14 @@ work, no new default over a layout the player saved.
       README (+ PANEL, INSERT, the HUDS picture), CHANGELOG, WHAT'S NEW, the site's words, pictures (`huds`, `gallery`, `gallery-huds`).
 - [ ] The phone page's ↻ button, UPDATE when the PC has a newer page (asked by the user, 2026-12-29, after 2.11.0). To see on a real iPhone, in Safari,
       at the next update. For its release: CHANGELOG, WHAT'S NEW.
+- [ ] The ship in 3D turns better on a tablet and comes back by itself (asked by the user, 2026-12-29): tried by the
+      user, who finds it works well (2026-12-29). For its release: CHANGELOG, WHAT'S NEW. A smoother page on phones and tablets
+      (the user's OK, 2026-12-29): files kept by the browser, readings worked out once a message, only the newest message shown, and 10 a second
+      without halos only on a device that does not keep up (`web/src/pace.ts`).
+      Presses in the COCKPIT (asked by the user after trying it, 2026-12-29): no more dimming of the whole panel, quick presses all sent, no long
+      layout in FULL SCREEN, and the key sent under the finger after 60 ms, a swipe sending nothing (`web/src/touchPress.ts`). COCKPIT ↔ DASHBOARD and
+      FULL SCREEN quicker on an old tablet (asked the same day): one page prepared at a time. The 60 ms may still be tuned.
+      For its release: say it in WHAT'S NEW, with the arrows on phones.
 - [ ] ↑ ↓ turn the COCKPIT's pages on the phone's page opened on another PC (asked by the user, 2026-12-29). For its release: CHANGELOG, WHAT'S NEW.
 - Later, if the user wants it: a layout for one ship.
 

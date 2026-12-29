@@ -4,7 +4,7 @@
 use std::{
     fmt,
     sync::{
-        Mutex, TryLockError,
+        Arc, Mutex, TryLockError,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -81,6 +81,8 @@ pub struct Sender {
     keyboard: Box<dyn Keyboard>,
     /// One press at a time: a second click never mixes with a running one.
     pressing: Mutex<()>,
+    /// Presses made at the same moment, first come first served (`press.rs` waits here, for a short while).
+    pub turn: Arc<tokio::sync::Mutex<()>>,
     closing: AtomicBool,
 }
 
@@ -91,7 +93,7 @@ impl Sender {
     }
 
     pub fn with(keyboard: Box<dyn Keyboard>) -> Self {
-        Self { keyboard, pressing: Mutex::new(()), closing: AtomicBool::new(false) }
+        Self { keyboard, pressing: Mutex::new(()), turn: Arc::default(), closing: AtomicBool::new(false) }
     }
 
     pub fn find_game(&self) -> Option<isize> {

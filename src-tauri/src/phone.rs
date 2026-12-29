@@ -19,13 +19,13 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
-    serve::IncomingStream,
+    serve::{IncomingStream, Listener},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::{
-    net::TcpListener,
+    net::{TcpListener, TcpStream},
     sync::{Notify, oneshot, watch},
     task::JoinHandle,
 };
@@ -379,8 +379,26 @@ struct Ends {
     here: Option<IpAddr>,
 }
 
-impl Connected<IncomingStream<'_, TcpListener>> for Ends {
-    fn connect_info(stream: IncomingStream<'_, TcpListener>) -> Self {
+/// Whatever is sent leaves at once, instead of waiting for the phone to have the rest (Nagle's algorithm).
+struct AtOnce(TcpListener);
+
+impl Listener for AtOnce {
+    type Io = TcpStream;
+    type Addr = SocketAddr;
+
+    async fn accept(&mut self) -> (TcpStream, SocketAddr) {
+        let (stream, address) = Listener::accept(&mut self.0).await;
+        let _ = stream.set_nodelay(true);
+        (stream, address)
+    }
+
+    fn local_addr(&self) -> io::Result<SocketAddr> {
+        self.0.local_addr()
+    }
+}
+
+impl Connected<IncomingStream<'_, AtOnce>> for Ends {
+    fn connect_info(stream: IncomingStream<'_, AtOnce>) -> Self {
         Self { phone: stream.remote_addr().ip(), here: stream.io().local_addr().ok().map(|address| address.ip()) }
     }
 }
@@ -477,7 +495,7 @@ async fn open(app: &Shared, listening: &mut Option<Listening>) {
                 let _ = stopped.await;
             };
             let task = tokio::spawn(async move {
-                let _ = axum::serve(listener, service).with_graceful_shutdown(stopped).await;
+                let _ = axum::serve(AtOnce(listener), service).with_graceful_shutdown(stopped).await;
             });
             *listening = Some(Listening { stop, task });
             None
@@ -987,7 +1005,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let service = router(app).into_make_service_with_connect_info::<Ends>();
-        tokio::spawn(async move { axum::serve(listener, service).await });
+        tokio::spawn(async move { axum::serve(AtOnce(listener), service).await });
         assert_eq!(request(address, "GET", "/", "", &Value::Null).await.status, 403);
     }
 }

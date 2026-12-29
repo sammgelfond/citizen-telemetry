@@ -103,15 +103,15 @@ export function centeredBar(value: number | null, scale: number): { left: number
 
 const POINTS: Record<number, string> = { 0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW" };
 
-/** Ticks of a compass tape centred on the heading; offset is in degrees from the centre. */
-export function headingTicks(heading: number | null, span = 60): { offset: number; label: string | null; major: boolean }[] {
+/** Ticks of a compass tape centred on the heading; offset is in degrees from the centre. `bearing` is the same for a tick while it slides: its key. */
+export function headingTicks(heading: number | null, span = 60): { bearing: number; offset: number; label: string | null; major: boolean }[] {
   if (heading === null) return [];
   const ticks = [];
   const first = Math.ceil((heading - span) / 5) * 5;
   for (let degrees = first; degrees <= heading + span; degrees += 5) {
     const bearing = ((degrees % 360) + 360) % 360;
     const label = POINTS[bearing] ?? (bearing % 30 === 0 ? String(bearing).padStart(3, "0") : null);
-    ticks.push({ offset: degrees - heading, label, major: bearing % 15 === 0 });
+    ticks.push({ bearing, offset: degrees - heading, label, major: bearing % 15 === 0 });
   }
   return ticks;
 }

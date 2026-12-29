@@ -77,7 +77,7 @@
   <div class="cell heading">
     <span>HEADING<em class="degrees">{heading === null ? "—" : `${headingText(heading)}°`}</em></span>
     <div class="tape" aria-hidden="true">
-      {#each ticks as tick (tick.offset)}
+      {#each ticks as tick (tick.bearing)}
         <i class:major={tick.major} style={`left:${50 + (tick.offset / 60) * 50}%`}>
           {#if tick.label && Math.abs(tick.offset) < 54}<em class:cardinal={/^[NESW]+$/.test(tick.label)}>{tick.label}</em>{/if}
         </i>

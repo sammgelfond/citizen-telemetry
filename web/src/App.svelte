@@ -22,6 +22,7 @@
     type TelemetryValueKind
   } from "./soundAlerts";
   import { createShieldWatch } from "./shieldWatch";
+  import { newestOnly } from "./pace";
   import { createVoicePlayer } from "./voicePlayer";
   import { createLandingWatch, LANDED, NO_LANDING_CALLS, parseLandingCalls, type LandingCall, type LandingCalls } from "./landingCalls";
   import AlertsTab from "./AlertsTab.svelte";
@@ -163,6 +164,7 @@
   import DashboardsBar from "./dashboards/DashboardsBar.svelte";
   import DashboardsSheet from "./dashboards/DashboardsSheet.svelte";
   import { dashboardTheme, desk, deskBare, deskDirty, deskHeld, deskOpen, deskPage } from "./dashboards/desk.svelte";
+  import { warm } from "./ships3d/holo";
   import FreeDashboard from "./dashboards/FreeDashboard.svelte";
   import { worn } from "./mfd/worn.svelte";
   import MissionPanel from "./MissionPanel.svelte";
@@ -695,6 +697,12 @@
   // One of the player's own dashboards takes the place of the cards.
   $: desk.view = dashboardView;
   $: freeShown = activeTab === "dashboard" && !shownTabDetached && $deskOpen;
+  /** A phone or a tablet that starts on another tab gets ready to draw the ship, once its page is quiet. */
+  let shipWarmed = false;
+  $: if (isPhone && $deskOpen && !freeShown && !shipWarmed) {
+    shipWarmed = true;
+    window.setTimeout(warm, 2500);
+  }
   // DOM order follows the committed grid so cards are not re-inserted mid-drag.
   $: gridOrder = [...grid].sort((left, right) => left.y - right.y || left.x - right.x).map((item) => item.id);
   $: orderedGrid = gridOrder
@@ -727,7 +735,8 @@
   // the alert pickers and the cockpit's pickers are built from it.
   let telemetryFields: TelemetryField[] = [];
   let telemetryFieldsKey = "";
-  $: refreshTelemetryFields(values, customSoundRules);
+  // A phone has no pickers.
+  $: if (!isPhone) refreshTelemetryFields(values, customSoundRules);
   $: alertsShown = activeTab === "alerts" && !shownTabDetached;
   // MY LINES (Citizen Telemetry Voices writes them): read again each time ALERTS & SOUNDS shows,
   // and when the window comes back to the front (the player may have just made one).
@@ -1335,6 +1344,184 @@
     reloadPage();
   }
 
+  const phoneStates = newestOnly(showState, (light) => document.documentElement.classList.toggle("lighter", light));
+
+  /** Everything the page shows, from the PC. */
+  function showState(event: MessageEvent): void {
+    try {
+      const message = JSON.parse(String(event.data)) as Record<string, unknown>;
+      if (message.type !== "state") return;
+      const nextValues = isTelemetryValues(message.values) ? message.values : {};
+      const nextFrameCount = typeof message.frameCount === "number" ? message.frameCount : frameCount;
+      const nextStatusTone = typeof message.statusTone === "string" ? message.statusTone : statusTone;
+      // Before the alerts: the first message already says whether they may play.
+      if (soundsOnSaving === 0) showSoundsOn(message.alertSounds !== false);
+      const nextLandingCalls = parseLandingCalls(message.landingCalls);
+      if (landingCallsSaving === 0 && differs(landingCalls, nextLandingCalls)) landingCalls = nextLandingCalls;
+      // Alert sounds only play from the main window on the PC, never twice.
+      if (detachedView || isPhone) {
+        // no alert playback here
+      } else if (nextStatusTone === "good" && nextFrameCount > frameCount) {
+        shieldWatch.update(nextValues);
+        const landingCall = landingWatch.update(nextValues, landingCalls.heights);
+        if (landingCall && landingCalls.enabled && soundsOn && !saidByAlert(landingCall.line)) sayLanding(landingCall);
+        if (soundsOn && !loadingSoundProfile) {
+          const soundRules = Object.values(savedSounds);
+          updateRepeatingAlerts(nextValues, soundRules);
+          for (const alertId of detectSoundAlerts(values, nextValues, soundRules)) {
+            const sound = savedSounds[alertId];
+            if (
+              sound?.enabled &&
+              !shieldWatch.quiet(sound) &&
+              !(sound.repeat && isSoundAlertConditionActive(nextValues, sound))
+            ) soundAlert(alertId);
+          }
+        }
+      } else if (nextStatusTone !== "good") {
+        stopAllRepeatingSounds();
+      }
+      // ANIMATIONS: the cards power up when values start arriving (again).
+      const frameArrived = nextStatusTone === "good" && nextFrameCount > frameCount;
+      if (nextStatusTone !== "good" && message.connectionActive !== true) streamLive = false;
+      else if (frameArrived && !streamLive) {
+        streamLive = true;
+        startPowerUp();
+      }
+      const previousValues = values;
+      values = nextValues;
+      if (nextStatusTone === "good") {
+        fuelTracker.update(Date.now(), nextValues["vehicle.state.class_name"], nextValues[HYDROGEN_PATH]);
+      }
+      const nextShipSpecs = parseShipSpecs(message.shipSpecs);
+      if (differs(shipSpecs, nextShipSpecs)) shipSpecs = nextShipSpecs;
+      const nextFuel = {
+        hydrogenMinutes: fuelTracker.hydrogenMinutes(),
+        hydrogen: nextStatusTone === "good" ? hydrogenLeft(nextValues, nextShipSpecs, parseHydrogenUse(message.hydrogenUse)) : fuelEstimate.hydrogen,
+        range: nextStatusTone === "good" ? quantumRange(nextValues, nextShipSpecs, parseQuantumUse(message.quantumUse)) : fuelEstimate.range
+      };
+      if (differs(fuelEstimate, nextFuel)) fuelEstimate = nextFuel;
+      statusText = typeof message.statusText === "string" ? message.statusText : statusText;
+      statusTone = nextStatusTone;
+      logActive = message.logActive === true;
+      connectionActive = message.connectionActive === true;
+      waitingForGame = message.waitingForGame === true;
+      windowsAvailable = message.windowsAvailable === true;
+      galleryOffered = message.gallery === true;
+      const nextAccount = parseAccount(message.account);
+      if (differs(account, nextAccount)) account = nextAccount;
+      const nextHudWindows = parseHudWindows(message.hudWindows);
+      if (differs(hudWindows, nextHudWindows)) hudWindows = nextHudWindows;
+      const nextDetachedTabs = parseTabs(message.detachedTabs);
+      if (differs(detachedTabs, nextDetachedTabs)) detachedTabs = nextDetachedTabs;
+      windowFullscreen = isWindowFullscreen(message.fullscreenWindows, detachedView);
+      const nextUpdate = parseUpdate(message.update);
+      if (differs(update, nextUpdate)) update = nextUpdate;
+      const nextLogbookStatus = parseLogbookStatus(message.logbook);
+      if (differs(logbookStatus, nextLogbookStatus)) logbookStatus = nextLogbookStatus;
+      const nextScmdb = parseScmdb(message.scmdb);
+      if (differs(scmdb, nextScmdb)) scmdb = nextScmdb;
+      const nextTrade = parseTradeStatus(message.trade);
+      if (differs(trade, nextTrade)) trade = nextTrade;
+      const nextStreamDeck = parseStreamDeck(message.streamDeck);
+      if (differs(streamDeck, nextStreamDeck)) streamDeck = nextStreamDeck;
+      const nextStreamCard = parseStreamCard(message.streamCard);
+      if (differs(streamCard, nextStreamCard)) streamCard = nextStreamCard;
+      const nextSocialStatus = parseSocialStatus(message.social);
+      if (differs(socialStatus, nextSocialStatus)) socialStatus = nextSocialStatus;
+      const nextHere = parseHere(message.here);
+      if (differs(here, nextHere)) here = nextHere;
+      const nextTelemetrySchema = parseTelemetrySchema(message.telemetrySchema);
+      if (differs(telemetrySchema, nextTelemetrySchema)) telemetrySchema = nextTelemetrySchema;
+      const nextDamaged = damaged && damagedNotices(parseDamaged(message.damagedSettings));
+      if (differs(damaged, nextDamaged)) damaged = nextDamaged;
+      const nextRestored = restoredRead ? null : restoredNotice(message.restored);
+      if (differs(restored, nextRestored)) restored = nextRestored;
+      shipImagesEnabled = message.shipImages !== false;
+      dashboardAutoSwitch = message.dashboardAutoSwitch !== false;
+      if (cockpitAutoSaving === 0) cockpitAutoSwitch = message.cockpitAutoSwitch !== false;
+      if (welcomeSaving === 0) welcome = message.welcome === true;
+      if (!newsKnown && message.whatsNewSeen !== undefined) {
+        newsKnown = true;
+        news = unseenRecaps(typeof message.whatsNewSeen === "string" ? message.whatsNewSeen : null);
+      }
+      if (sessionEndSaving === 0) sessionEndEnabled = message.sessionEnd !== false;
+      const nextWanted = parseWanted(message.wantedBlueprints);
+      if (differs(wantedBlueprints, nextWanted)) wantedBlueprints = nextWanted;
+      if (wantedSoundSaving === 0) wantedSound = message.wantedSound !== false;
+      const nextTips = parseTips(message.tips);
+      if (tipsSaving === 0 && differs(tips, nextTips)) tips = nextTips;
+      if (animationsSaving === 0 && typeof message.animations === "boolean" && message.animations !== animationsEnabled) showAnimations(message.animations);
+      if (textSizeSaving === 0) {
+        pcTextSize = textSize(message.textSize);
+        followTextSize();
+      }
+      if (mapStyleSaving === 0) mapStyle.set(mapStyleOf(message.mapStyle));
+      if (dashboardStyleSaving === 0) {
+        pcStyle = dashboardStyleOf(message.dashboardStyle);
+        followStyle();
+      }
+      if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
+      shipImagesCleared = typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0;
+      if (!isPhone && !detachedView) makeShape(message.shapeWanted);
+      // Unchanged objects are kept, so what depends on them is not redrawn 20 times a second.
+      const nextShipProfile = parseShipProfile(message.shipProfile);
+      if (differs(shipProfile, nextShipProfile)) shipProfile = nextShipProfile;
+      const nextRunningMacro = parseRunningMacro(message.macro);
+      if (differs(runningMacro, nextRunningMacro)) runningMacro = nextRunningMacro;
+      const nextMissions = parseMissions(message.missions);
+      // A flash only when there is one: a new object every message would redraw every card.
+      const missionsChanged = differs(missions, nextMissions);
+      const flashes = cardFlashes(previousValues, nextValues, missions.missions, missionsChanged ? nextMissions.missions : []);
+      if (flashes.length) showFlashes(flashes);
+      if (missionsChanged) {
+        missions = nextMissions;
+        if (!isPhone && !detachedView) followWanted();
+      }
+      if (!missions.available) gameSeen = false;
+      else if (!missions.gameClosed) {
+        gameSeen = true;
+        sessionEndShown = false; // back in the game
+      } else if (gameSeen) {
+        gameSeen = false;
+        sessionEndShown = sessionEndEnabled;
+      }
+      const nextTitles = parseTitles(message.titles);
+      if (titlesSaving === 0 && differs(titles, nextTitles)) titles = nextTitles;
+      // From the main window only, like the alerts, whose voices it waits for.
+      if (detachedView || isPhone) {
+        // no title here
+      } else if (nextStatusTone !== "good") {
+        titleWatch.reset();
+        rewardWatch.reset();
+      } else if (frameArrived) {
+        const status = gameStatus(nextValues);
+        const away = status === "MAIN MENU" || status === "LOADING";
+        if (away) rewardWatch.reset();
+        const earned = away ? [] : rewardWatch.update({ missions: nextMissions, balance: nextValues["actor.state.uec_balance"] }, titles, Date.now());
+        const facts = { values: nextValues, here: nextHere, placeKind: message.placeKind, names: parseItemNames(message.itemNames), specs: nextShipSpecs, away, earned };
+        const title = titleWatch.update(facts, titles, Date.now(), voicePlayer.busy || playingSounds.length > 0 || status !== null);
+        if (title) void showTitle(title);
+      }
+      const nextInjuries = parseInjuries(message.injuries);
+      if (differs(injuries, nextInjuries)) injuries = nextInjuries;
+      const nextItemNames = parseItemNames(message.itemNames);
+      if (differs(itemNames, nextItemNames)) itemNames = nextItemNames;
+      const nextPhoneAccess = parsePhoneAccess(message.phoneAccess);
+      if (JSON.stringify(nextPhoneAccess) !== JSON.stringify(phoneAccess)) {
+        phoneAccess = nextPhoneAccess;
+        phoneAccessRevision += 1;
+      }
+      applyRevisions(message.revisions);
+      logStatus = typeof message.logStatus === "string" ? message.logStatus : logStatus;
+      frameCount = nextFrameCount;
+      address = typeof message.address === "string" ? message.address : address;
+    } catch {
+      stopAllRepeatingSounds();
+      statusText = "INVALID TELEMETRY MESSAGE";
+      statusTone = "warning";
+    }
+  }
+
   function connectSocket(): void {
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
     socket = new WebSocket(`${protocol}//${location.host}/ws`);
@@ -1343,181 +1530,10 @@
       if (isPhone) void lookForNewPage(metPc);
       metPc = true;
     });
-    socket.addEventListener("message", (event) => {
-      try {
-        const message = JSON.parse(String(event.data)) as Record<string, unknown>;
-        if (message.type !== "state") return;
-        const nextValues = isTelemetryValues(message.values) ? message.values : {};
-        const nextFrameCount = typeof message.frameCount === "number" ? message.frameCount : frameCount;
-        const nextStatusTone = typeof message.statusTone === "string" ? message.statusTone : statusTone;
-        // Before the alerts: the first message already says whether they may play.
-        if (soundsOnSaving === 0) showSoundsOn(message.alertSounds !== false);
-        const nextLandingCalls = parseLandingCalls(message.landingCalls);
-        if (landingCallsSaving === 0 && differs(landingCalls, nextLandingCalls)) landingCalls = nextLandingCalls;
-        // Alert sounds only play from the main window on the PC, never twice.
-        if (detachedView || isPhone) {
-          // no alert playback here
-        } else if (nextStatusTone === "good" && nextFrameCount > frameCount) {
-          shieldWatch.update(nextValues);
-          const landingCall = landingWatch.update(nextValues, landingCalls.heights);
-          if (landingCall && landingCalls.enabled && soundsOn && !saidByAlert(landingCall.line)) sayLanding(landingCall);
-          if (soundsOn && !loadingSoundProfile) {
-            const soundRules = Object.values(savedSounds);
-            updateRepeatingAlerts(nextValues, soundRules);
-            for (const alertId of detectSoundAlerts(values, nextValues, soundRules)) {
-              const sound = savedSounds[alertId];
-              if (
-                sound?.enabled &&
-                !shieldWatch.quiet(sound) &&
-                !(sound.repeat && isSoundAlertConditionActive(nextValues, sound))
-              ) soundAlert(alertId);
-            }
-          }
-        } else if (nextStatusTone !== "good") {
-          stopAllRepeatingSounds();
-        }
-        // ANIMATIONS: the cards power up when values start arriving (again).
-        const frameArrived = nextStatusTone === "good" && nextFrameCount > frameCount;
-        if (nextStatusTone !== "good" && message.connectionActive !== true) streamLive = false;
-        else if (frameArrived && !streamLive) {
-          streamLive = true;
-          startPowerUp();
-        }
-        const previousValues = values;
-        values = nextValues;
-        if (nextStatusTone === "good") {
-          fuelTracker.update(Date.now(), nextValues["vehicle.state.class_name"], nextValues[HYDROGEN_PATH]);
-        }
-        const nextShipSpecs = parseShipSpecs(message.shipSpecs);
-        if (differs(shipSpecs, nextShipSpecs)) shipSpecs = nextShipSpecs;
-        const nextFuel = {
-          hydrogenMinutes: fuelTracker.hydrogenMinutes(),
-          hydrogen: nextStatusTone === "good" ? hydrogenLeft(nextValues, nextShipSpecs, parseHydrogenUse(message.hydrogenUse)) : fuelEstimate.hydrogen,
-          range: nextStatusTone === "good" ? quantumRange(nextValues, nextShipSpecs, parseQuantumUse(message.quantumUse)) : fuelEstimate.range
-        };
-        if (differs(fuelEstimate, nextFuel)) fuelEstimate = nextFuel;
-        statusText = typeof message.statusText === "string" ? message.statusText : statusText;
-        statusTone = nextStatusTone;
-        logActive = message.logActive === true;
-        connectionActive = message.connectionActive === true;
-        waitingForGame = message.waitingForGame === true;
-        windowsAvailable = message.windowsAvailable === true;
-        galleryOffered = message.gallery === true;
-        const nextAccount = parseAccount(message.account);
-        if (differs(account, nextAccount)) account = nextAccount;
-        const nextHudWindows = parseHudWindows(message.hudWindows);
-        if (differs(hudWindows, nextHudWindows)) hudWindows = nextHudWindows;
-        const nextDetachedTabs = parseTabs(message.detachedTabs);
-        if (differs(detachedTabs, nextDetachedTabs)) detachedTabs = nextDetachedTabs;
-        windowFullscreen = isWindowFullscreen(message.fullscreenWindows, detachedView);
-        const nextUpdate = parseUpdate(message.update);
-        if (differs(update, nextUpdate)) update = nextUpdate;
-        const nextLogbookStatus = parseLogbookStatus(message.logbook);
-        if (differs(logbookStatus, nextLogbookStatus)) logbookStatus = nextLogbookStatus;
-        const nextScmdb = parseScmdb(message.scmdb);
-        if (differs(scmdb, nextScmdb)) scmdb = nextScmdb;
-        const nextTrade = parseTradeStatus(message.trade);
-        if (differs(trade, nextTrade)) trade = nextTrade;
-        const nextStreamDeck = parseStreamDeck(message.streamDeck);
-        if (differs(streamDeck, nextStreamDeck)) streamDeck = nextStreamDeck;
-        const nextStreamCard = parseStreamCard(message.streamCard);
-        if (differs(streamCard, nextStreamCard)) streamCard = nextStreamCard;
-        const nextSocialStatus = parseSocialStatus(message.social);
-        if (differs(socialStatus, nextSocialStatus)) socialStatus = nextSocialStatus;
-        const nextHere = parseHere(message.here);
-        if (differs(here, nextHere)) here = nextHere;
-        const nextTelemetrySchema = parseTelemetrySchema(message.telemetrySchema);
-        if (differs(telemetrySchema, nextTelemetrySchema)) telemetrySchema = nextTelemetrySchema;
-        const nextDamaged = damaged && damagedNotices(parseDamaged(message.damagedSettings));
-        if (differs(damaged, nextDamaged)) damaged = nextDamaged;
-        const nextRestored = restoredRead ? null : restoredNotice(message.restored);
-        if (differs(restored, nextRestored)) restored = nextRestored;
-        shipImagesEnabled = message.shipImages !== false;
-        dashboardAutoSwitch = message.dashboardAutoSwitch !== false;
-        if (cockpitAutoSaving === 0) cockpitAutoSwitch = message.cockpitAutoSwitch !== false;
-        if (welcomeSaving === 0) welcome = message.welcome === true;
-        if (!newsKnown && message.whatsNewSeen !== undefined) {
-          newsKnown = true;
-          news = unseenRecaps(typeof message.whatsNewSeen === "string" ? message.whatsNewSeen : null);
-        }
-        if (sessionEndSaving === 0) sessionEndEnabled = message.sessionEnd !== false;
-        const nextWanted = parseWanted(message.wantedBlueprints);
-        if (differs(wantedBlueprints, nextWanted)) wantedBlueprints = nextWanted;
-        if (wantedSoundSaving === 0) wantedSound = message.wantedSound !== false;
-        const nextTips = parseTips(message.tips);
-        if (tipsSaving === 0 && differs(tips, nextTips)) tips = nextTips;
-        if (animationsSaving === 0 && typeof message.animations === "boolean" && message.animations !== animationsEnabled) showAnimations(message.animations);
-        if (textSizeSaving === 0) {
-          pcTextSize = textSize(message.textSize);
-          followTextSize();
-        }
-        if (mapStyleSaving === 0) mapStyle.set(mapStyleOf(message.mapStyle));
-        if (dashboardStyleSaving === 0) {
-          pcStyle = dashboardStyleOf(message.dashboardStyle);
-          followStyle();
-        }
-        if (typeof message.appTheme === "string" && message.appTheme !== appThemeId && appThemeSaving === 0) showAppTheme(message.appTheme);
-        shipImagesCleared = typeof message.shipImagesCleared === "number" ? message.shipImagesCleared : 0;
-        if (!isPhone && !detachedView) makeShape(message.shapeWanted);
-        // Unchanged objects are kept, so what depends on them is not redrawn 20 times a second.
-        const nextShipProfile = parseShipProfile(message.shipProfile);
-        if (differs(shipProfile, nextShipProfile)) shipProfile = nextShipProfile;
-        const nextRunningMacro = parseRunningMacro(message.macro);
-        if (differs(runningMacro, nextRunningMacro)) runningMacro = nextRunningMacro;
-        const nextMissions = parseMissions(message.missions);
-        // A flash only when there is one: a new object every message would redraw every card.
-        const missionsChanged = differs(missions, nextMissions);
-        const flashes = cardFlashes(previousValues, nextValues, missions.missions, missionsChanged ? nextMissions.missions : []);
-        if (flashes.length) showFlashes(flashes);
-        if (missionsChanged) {
-          missions = nextMissions;
-          if (!isPhone && !detachedView) followWanted();
-        }
-        if (!missions.available) gameSeen = false;
-        else if (!missions.gameClosed) {
-          gameSeen = true;
-          sessionEndShown = false; // back in the game
-        } else if (gameSeen) {
-          gameSeen = false;
-          sessionEndShown = sessionEndEnabled;
-        }
-        const nextTitles = parseTitles(message.titles);
-        if (titlesSaving === 0 && differs(titles, nextTitles)) titles = nextTitles;
-        // From the main window only, like the alerts, whose voices it waits for.
-        if (detachedView || isPhone) {
-          // no title here
-        } else if (nextStatusTone !== "good") {
-          titleWatch.reset();
-          rewardWatch.reset();
-        } else if (frameArrived) {
-          const status = gameStatus(nextValues);
-          const away = status === "MAIN MENU" || status === "LOADING";
-          if (away) rewardWatch.reset();
-          const earned = away ? [] : rewardWatch.update({ missions: nextMissions, balance: nextValues["actor.state.uec_balance"] }, titles, Date.now());
-          const facts = { values: nextValues, here: nextHere, placeKind: message.placeKind, names: parseItemNames(message.itemNames), specs: nextShipSpecs, away, earned };
-          const title = titleWatch.update(facts, titles, Date.now(), voicePlayer.busy || playingSounds.length > 0 || status !== null);
-          if (title) void showTitle(title);
-        }
-        const nextInjuries = parseInjuries(message.injuries);
-        if (differs(injuries, nextInjuries)) injuries = nextInjuries;
-        const nextItemNames = parseItemNames(message.itemNames);
-        if (differs(itemNames, nextItemNames)) itemNames = nextItemNames;
-        const nextPhoneAccess = parsePhoneAccess(message.phoneAccess);
-        if (JSON.stringify(nextPhoneAccess) !== JSON.stringify(phoneAccess)) {
-          phoneAccess = nextPhoneAccess;
-          phoneAccessRevision += 1;
-        }
-        applyRevisions(message.revisions);
-        logStatus = typeof message.logStatus === "string" ? message.logStatus : logStatus;
-        frameCount = nextFrameCount;
-        address = typeof message.address === "string" ? message.address : address;
-      } catch {
-        stopAllRepeatingSounds();
-        statusText = "INVALID TELEMETRY MESSAGE";
-        statusTone = "warning";
-      }
-    });
+    // A phone or a tablet takes the newest one, as often as it can: pace.ts.
+    socket.addEventListener("message", (event) => (isPhone ? phoneStates.give(event) : showState(event)));
     socket.addEventListener("close", () => {
+      phoneStates.forget();
       socketConnected = false;
       connectionActive = false;
       waitingForGame = false;

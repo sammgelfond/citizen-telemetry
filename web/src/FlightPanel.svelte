@@ -92,7 +92,7 @@
 
   <div class="heading" aria-label={`Heading ${show(heading, whole)} degrees`}>
     <div class="tape">
-      {#each ticks as tick (tick.offset)}
+      {#each ticks as tick (tick.bearing)}
         <span class="tick" class:major={tick.major} style={`left:${50 + (tick.offset / 60) * 50}%`}>
           {#if tick.label}<em class:cardinal={/^[NESW]+$/.test(tick.label)}>{tick.label}</em>{/if}
         </span>

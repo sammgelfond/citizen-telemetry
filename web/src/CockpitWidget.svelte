@@ -1,7 +1,7 @@
 <script lang="ts">
   import "./themes.css";
   import "./skins/skins.css";
-  import { buttonState, lookCss, lookStateFor, TEXT_SCALE, zonesOnly, type CockpitButton, type Light } from "./cockpit";
+  import { buttonState, lookCss, lookStateFor, TEXT_SCALE, zonesOnly, type ButtonState, type CockpitButton, type Light } from "./cockpit";
   import ButtonFace from "./widgets/ButtonFace.svelte";
   import CardFace from "./widgets/CardFace.svelte";
   import DecorFace from "./widgets/DecorFace.svelte";
@@ -77,7 +77,12 @@
     onselect: () => void;
   } = $props();
 
-  const gameStatus = $derived(buttonState(button.state, values, format));
+  // The same one while it says the same: nothing of the widget is worked out again for it.
+  let before: ButtonState | undefined;
+  const gameStatus = $derived.by(() => {
+    const now = buttonState(button.state, values, format);
+    return before?.light === now.light && before.text === now.text ? before : (before = now);
+  });
   const status = $derived(previewLight ? { ...gameStatus, light: previewLight } : gameStatus);
   // The widget's own look for its current state, over its style and the panel theme.
   const lookState = $derived(lookStateFor(button, status.light));

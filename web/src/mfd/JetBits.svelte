@@ -61,7 +61,7 @@
       <rect class="lcd" x="12" y="12" width={W - 24} height={H - 24} rx="4" />
       {@const mid = W / 2}{@const half = W / 2 - 96}
       <clipPath id={`${id}c`}><rect x={mid - half} y="12" width={half * 2} height="60" /></clipPath><g clip-path={`url(#${id}c)`}
-        >{#each m.ticks(60) as one (one.offset)}{@const x = mid + (one.offset / 60) * half}<path
+        >{#each m.ticks(60) as one (one.bearing)}{@const x = mid + (one.offset / 60) * half}<path
             class="x l"
             d={`M${x} 66v${one.major ? -13 : -7}`}
           />{#if one.label && Math.abs(one.offset) < 53}{@render t(

@@ -1,7 +1,9 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { BACK_AFTER, BACK_IN, backAt, nearest } from "./back";
   import { againIn, draw, makesShapes, shipShape, type Ship3D } from "./holo";
-  /** The ship in 3D. A finger or the mouse turns it, two presses put it back. It is drawn again only when something it shows changes.
+  /** The ship in 3D. A finger or the mouse turns it; let go, it comes back by itself, or at once with two presses.
+   *  It is drawn again only when something it shows changes: lighter while it moves, in full once it rests.
    *  `got`: false when this ship has no model; `foot`: `y` is where its legs stand, not its middle. */
   let {
     name,
@@ -87,7 +89,13 @@
   const angle = $derived(Math.max(4, Math.min(most, pitch + tilt))),
     walls = $derived(sides?.join() ?? ""),
     near = $derived(zoom * Math.min(1, 0.8 / (ship?.box[0] ?? 0.8))); // a wide ship is drawn a little smaller
-  let waiting = 0;
+  /** Turned again this soon after the last time, it moves. */
+  const RESTS = 180;
+  let waiting = 0,
+    rests = 0,
+    last = 0,
+    was = [0, 0],
+    /** In a frame already: drawn in that one, not the next. */ atOnce = false;
   const seen = $derived([yaw + spin, angle, near, tint, skin, body, show, walls].join("|"));
   $effect(() => {
     void seen;
@@ -97,27 +105,93 @@
       [W, H] = [Math.round(w * r), Math.round(h * r)];
     if (!s || !board || !W || !H) return;
     const to = board;
-    cancelAnimationFrame(waiting);
-    waiting = requestAnimationFrame(() => {
+    const paint = (moves: boolean) => {
       if (to.width !== W || to.height !== H) {
         to.width = W;
         to.height = H;
       }
-      if (!draw(to, s, look)) got = false;
-    });
+      if (!draw(to, s, look, moves)) got = false;
+    };
+    const frame = (now: number) => {
+      const turned = look.yaw !== was[0] || look.pitch !== was[1];
+      was = [look.yaw, look.pitch];
+      // Turned by hand; or by its flight, on a device that does not keep up (pace.ts). Its shields alone do not count.
+      const moves = held || coming !== 0 || (turned && now - last < RESTS && document.documentElement.classList.contains("lighter"));
+      if (turned) last = now;
+      paint(moves);
+      if (moves) rests = window.setTimeout(() => paint(false), RESTS);
+    };
+    cancelAnimationFrame(waiting);
+    clearTimeout(rests);
+    if (atOnce) untrack(() => frame(performance.now()));
+    else waiting = requestAnimationFrame(frame);
+    atOnce = false;
+  });
+  $effect(() => () => {
+    cancelAnimationFrame(waiting);
+    clearTimeout(rests);
+    stay();
   });
   const stand = $derived(foot && ship ? (-ship.box[1] * Math.cos((angle * Math.PI) / 180) * near * Math.min(w, h)) / 2 : 0);
-  let from = [0, 0, 0, 0];
+  let from = [0, 0, 0, 0],
+    finger = -1,
+    at = [0, 0],
+    turning = 0,
+    leaving = 0,
+    coming = 0;
+  /** It no longer comes back. */
+  function stay() {
+    clearTimeout(leaving);
+    cancelAnimationFrame(coming);
+    cancelAnimationFrame(turning);
+    coming = turning = 0;
+  }
+  function comeBack() {
+    stay();
+    const [s0, t0] = [nearest(spin), tilt];
+    if (calm || (!s0 && !t0)) {
+      spin = tilt = 0;
+      return;
+    }
+    const start = performance.now();
+    const step = (now: number) => {
+      const left = backAt((now - start) / BACK_IN);
+      atOnce = true;
+      spin = s0 * left;
+      tilt = t0 * left;
+      coming = left ? requestAnimationFrame(step) : 0;
+    };
+    coming = requestAnimationFrame(step);
+  }
   function press(e: PointerEvent) {
-    if (e.button) return;
+    if (e.button || held) return;
+    stay();
     held = true;
+    finger = e.pointerId;
     from = [e.clientX, e.clientY, spin, tilt];
+    at = [e.clientX, e.clientY];
     board!.setPointerCapture(e.pointerId);
   }
+  function turn() {
+    turning = 0;
+    atOnce = true;
+    spin = from[2] + (at[0] - from[0]) * 0.6;
+    tilt = Math.max(4 - pitch, Math.min(most - pitch, from[3] + (at[1] - from[1]) * 0.4));
+  }
   function move(e: PointerEvent) {
-    if (!held) return;
-    spin = from[2] + (e.clientX - from[0]) * 0.6;
-    tilt = Math.max(4 - pitch, Math.min(most - pitch, from[3] + (e.clientY - from[1]) * 0.4));
+    if (!held || e.pointerId !== finger) return;
+    at = [e.clientX, e.clientY];
+    // Once a frame, however often the finger tells.
+    turning ||= requestAnimationFrame(turn);
+  }
+  function letGo(e: PointerEvent) {
+    if (!held || e.pointerId !== finger) return;
+    held = false;
+    if (turning) {
+      cancelAnimationFrame(turning);
+      turn();
+    }
+    leaving = window.setTimeout(comeBack, BACK_AFTER);
   }
 </script>
 
@@ -127,15 +201,12 @@
       class:held
       style={`transform:translateY(${stand.toFixed(1)}px)`}
       aria-label="Your ship in 3D"
-      title="Drag to turn it, double-click to put it back"
+      title="Drag to turn it: it comes back by itself"
       onpointerdown={press}
       onpointermove={move}
-      onpointerup={() => (held = false)}
-      onpointercancel={() => (held = false)}
-      ondblclick={() => {
-        spin = 0;
-        tilt = 0;
-      }}
+      onpointerup={letGo}
+      onpointercancel={letGo}
+      ondblclick={comeBack}
     ></canvas>{:else if making}<p>LOADING YOUR SHIP IN 3D…</p>{/if}
 </div>
 
@@ -149,7 +220,8 @@
     width: 100%;
     height: 100%;
     cursor: grab;
-    touch-action: pan-y;
+    /* A finger on the ship turns it, never the page. */
+    touch-action: none;
   }
   .held {
     cursor: grabbing;

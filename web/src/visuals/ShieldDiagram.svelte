@@ -8,7 +8,7 @@
     hull = null,
     shipImage = null
   }: {
-    faces: (number | null)[];
+    faces: readonly (number | null)[];
     level: number | null;
     /** Hull health in %: the ship's colour (the ring and GLOBAL follow the shields). */
     hull?: number | null;

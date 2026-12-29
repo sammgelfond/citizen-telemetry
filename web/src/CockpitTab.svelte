@@ -257,7 +257,9 @@
   const capturingStep = (index: number) => capturing && captureTarget.kind === "step" && captureTarget.index === index;
   const capturingZone = (id: string) => capturing && captureTarget.kind === "zone" && captureTarget.id === id;
   let captureHint = $state("");
-  let pressing = $state<string | null>(null);
+  /** The buttons whose press is on its way: the others stay ready, like the keys of a keyboard. */
+  let pressing = $state.raw<string[]>([]);
+  const MOST_PRESSES = 4;
   let flash = $state<{ buttonId: string; ok: boolean } | null>(null);
   let message = $state("");
   let messageTone = $state<"muted" | "good" | "error">("muted");
@@ -457,8 +459,8 @@
     const target = pressTarget(button, action);
     if (!target) return;
     if (target.press === "sequence") return pressSequence(button);
-    if (pressing || !canPress(target)) return;
-    pressing = button.id;
+    if (pressing.length >= MOST_PRESSES || !canPress(target)) return;
+    pressing = [...pressing, button.id];
     let ok = false;
     if (remote) navigator.vibrate?.(vibrationFor(button.type));
     try {
@@ -481,7 +483,8 @@
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
     } finally {
-      pressing = null;
+      const done = pressing.indexOf(button.id);
+      pressing = pressing.filter((_, index) => index !== done);
       flash = { buttonId: button.id, ok };
       window.clearTimeout(flashTimer);
       flashTimer = window.setTimeout(() => (flash = null), 700);
@@ -1299,13 +1302,13 @@
   }
 
   function pressDisabled(button: CockpitButton): boolean {
-    // A card has no key of its own: it is only "disabled" while another press runs; each zone
-    // checks its own key.
-    if (zonesOnly(button)) return pressing !== null || macro !== null;
+    // A card has no key of its own: it is only "disabled" while a sequence runs; each zone checks its own key.
+    // Never because another press is on its way: the whole panel went dim, then lit again, at each press.
+    if (zonesOnly(button)) return macro !== null;
     if (button.type === "decor") return true;
     return button.press === "sequence"
       ? button.steps.length === 0 || (macro !== null && macro.buttonId !== button.id)
-      : !canPress(button) || pressing !== null || macro !== null;
+      : !canPress(button) || macro !== null;
   }
 
   /** "None" first (and a field this stream does not send, kept as it is), then the categories. */
@@ -1622,6 +1625,7 @@
         <CockpitPager
           bind:this={tabPager}
           embedded
+          covered={fullscreen || !active}
           at={fullscreen ? place : comeBack}
           onpage={(shown) => {
             comeBack = null;

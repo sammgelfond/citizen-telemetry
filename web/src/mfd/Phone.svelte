@@ -79,6 +79,8 @@
     choose(KEYS[(at + by + KEYS.length) % KEYS.length]);
   };
   let from: [number, number] | null = null;
+  /** There, a finger turns the ship. */
+  const onShip = (e: PointerEvent) => e.target instanceof HTMLCanvasElement;
   const end = (e: PointerEvent) => {
     if (!from) return;
     const x = e.clientX - from[0],
@@ -109,7 +111,7 @@
     class="screen"
     role="group"
     aria-label="Slide to change page"
-    onpointerdown={(e) => (from = [e.clientX, e.clientY])}
+    onpointerdown={(e) => (from = onShip(e) ? null : [e.clientX, e.clientY])}
     onpointerup={end}
     onpointercancel={() => (from = null)}
   >

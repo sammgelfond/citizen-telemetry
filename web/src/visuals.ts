@@ -1,5 +1,7 @@
 /** Pure helpers behind the dashboard's vector visuals (gear, shields, indicators). */
 
+import { oncePer } from "./once.ts";
+
 export type DeploymentPhase = "absent" | "unknown" | "retracted" | "deploying" | "deployed" | "retracting";
 
 /** `undefined` means the game does not send the field at all (e.g. no landing gear). */
@@ -133,7 +135,7 @@ export function polarPoint(cx: number, cy: number, radius: number, degrees: numb
 }
 
 /** Ordered shield face values from flattened telemetry (`...faces.0`, `...faces.1`, ...). */
-export function shieldFaces(values: Readonly<Record<string, unknown>>): (number | null)[] {
+export const shieldFaces = oncePer((values: Readonly<Record<string, unknown>>): readonly (number | null)[] => {
   const prefix = "vehicle.state.shields.faces.";
   const faces: [number, number | null][] = [];
   for (const [path, raw] of Object.entries(values)) {
@@ -142,7 +144,7 @@ export function shieldFaces(values: Readonly<Record<string, unknown>>): (number 
     if (Number.isInteger(index) && index >= 0) faces.push([index, shieldPercent(raw)]);
   }
   return faces.sort(([left], [right]) => left - right).map(([, face]) => face);
-}
+});
 
 export type VehicleShape = "spaceship" | "ground" | "gravlev" | "boat";
 

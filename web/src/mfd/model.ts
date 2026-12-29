@@ -27,7 +27,17 @@ const POWER: [string, string, string][] = [
   ["life_support", "LIFE SPT", "LIFE SUPPORT"],
   ["gravity_generators", "GRAV GEN", "GRAVITY"]
 ];
-export function read(values: Record<string, any>, data: CardData) {
+type Read = ReturnType<typeof readAll>;
+const reads = new WeakMap<object, { data: CardData; model: Read }>();
+/** What the instruments show of a message, read once for all of them: a dashboard has ten or more. Never changed by them. */
+export function read(values: Record<string, any>, data: CardData): Read {
+  const had = reads.get(values);
+  if (had?.data === data) return had.model;
+  const model = readAll(values, data);
+  reads.set(values, { data, model });
+  return model;
+}
+function readAll(values: Record<string, any>, data: CardData) {
   const n = (k: string) => num(values[I + k]),
     on = (k: string) => values[F + k] === true,
     share = (k: string) => {

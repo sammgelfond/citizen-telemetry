@@ -57,7 +57,7 @@
     </defs>
     <!-- heading -->
     <g clip-path={`url(#${id}c)`}>
-      {#each m.ticks(36) as one (one.offset)}
+      {#each m.ticks(36) as one (one.bearing)}
         {@const x = mid + (one.offset / 36) * reach}
         <path d={jet ? `M${x} 40v${one.major ? -12 : -6}` : `M${x} 34v${one.major ? -9 : -5}`} class={one.major ? "tick major" : "tick"} />
         {#if one.label && Math.abs(one.offset) < 32}<text
