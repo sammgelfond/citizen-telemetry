@@ -219,9 +219,10 @@ work, no new default over a layout the player saved.
       Scrip…), and a blueprint received. Tried with a made-up game; the contracts of the user's 69 completed missions are all found in the
       game's files. To see in the real game: how soon the balance moves after a mission, a mission that gives Scrip, one shared by a
       friend. For its release: README, CHANGELOG, WHAT'S NEW, the site.
-- [ ] TO CHECK, nothing changed yet: TITLES, two names for one ship (seen in the real game by the user, 2026-12-29). Sitting down in the seat of
-      their Galaxy, the title showed "Galaxy pilot", then "Galaxy Modular" (their words). Expected: one title, with the ship's name. Cause not looked
-      for: see which names the telemetry sends, in what order, as one sits down (RECORD TELEMETRY), and if other ships with modules do the same.
+- [ ] TITLES, one title for each arrival (2026-12-29, two bugs seen in the real game by the user): "Galaxy Pilot" then "Galaxy · Modular" (the
+      first name came from the seat's, before the game sent the ship's), and a station, Delta, then "Nyx". Corrected in `frame.rs` and
+      `titles.ts`, with tests; the order in which the game names Delta and Nyx was not seen, so each possible one is tested. Tried in
+      the real game by the user the same day: "it works". For its release: CHANGELOG, WHAT'S NEW.
 - [ ] THE PLAYER'S OWN DASHBOARDS (2026-12-28, mockups approved by the user): nine of ours in the GALLERY, screens like a jet's or a ship's of the game, the
       ship in 3D, the editor, the phone and the tablet, the GALLERY. Tried in a browser with made-up values and a made-up gallery only. To see: in the
       app's own window, in the real game, on a real phone. Before its release: the gallery's server online again (`build:owner` first; the

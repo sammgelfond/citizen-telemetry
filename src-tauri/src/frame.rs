@@ -29,7 +29,8 @@ pub fn player_name(message: &DynamicMessage) -> Option<String> {
 
 /// The game sends nothing of some vehicles (an Ursa rover: no `vehicle.*` at all), but the seat names them:
 /// "RSI_Ursa_Rover_SCItem_Seat_Pilot_1010064051706" → class "RSI_Ursa_Rover", for its name, picture and specs.
-/// Only when the game sends no class of its own; a seat outside a vehicle (a bar stool) names no maker.
+/// Only when the game sends no class of its own; a seat outside a vehicle (a bar stool) names no maker. A ship the
+/// game does name goes through here too, until its values come: "RSI_Galaxy_Pilot_SeatDashboard" is no "Galaxy Pilot".
 pub fn vehicle_from_seat(values: &mut Values) {
     let sent = values.get(CLASS_PATH).and_then(Value::as_str).is_some_and(|class| !class.trim().is_empty());
     if sent {
@@ -54,16 +55,24 @@ const HYDROGEN_PATH: &str = "vehicle.state.flight.instruments.hydrogen_fuel";
 const CLASS_PATH: &str = "vehicle.state.class_name";
 const SEAT_PATH: &str = "actor.state.seat_name";
 
+/// "Co": of "Co_Pilot".
+const SEAT_OF: [&str; 7] = ["pilot", "copilot", "co", "driver", "captain", "gunner", "remote"];
+
 fn seat_vehicle(seat: &str) -> Option<String> {
     let seat = seat.trim();
     let lower = seat.to_ascii_lowercase();
     let end = lower.find("_scitem_").or_else(|| lower.find("_seat"))?;
-    let class = &seat[..end];
-    let (maker, rest) = class.split_once('_')?;
+    let named = &seat[..end];
+    let (maker, _) = named.split_once('_')?;
+    // Whose seat it is may come before the word "Seat".
+    let of_someone = named.split('_').skip(2).position(|word| SEAT_OF.iter().any(|one| word.eq_ignore_ascii_case(one)));
+    let words = of_someone.map_or(usize::MAX, |place| place + 2);
+    let class = named.split('_').take(words).collect::<Vec<_>>().join("_");
+    let rest = class.get(maker.len() + 1..)?;
     let maker_fits = (2..=5).contains(&maker.len()) && maker.bytes().all(|byte| byte.is_ascii_uppercase());
     let plain = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
     let rest_fits = !rest.is_empty() && class.len() <= 80 && rest.bytes().all(plain);
-    (maker_fits && rest_fits).then(|| class.to_owned())
+    (maker_fits && rest_fits).then_some(class)
 }
 
 fn flatten(message: &DynamicMessage, path: &mut String, out: &mut Values) {
@@ -220,6 +229,24 @@ mod tests {
         assert_eq!(found[CLASS_PATH], "TEST_Buggy");
         let found = after_seat(serde_json::json!({"actor.state.seat_name": "TEST_Rover_SCItem_Seat", CLASS_PATH: ""}));
         assert_eq!(found[CLASS_PATH], "TEST_Rover");
+    }
+
+    /// The ways the game writes a seat's name, as seen in Game.log.
+    #[test]
+    fn whose_seat_it_is_is_not_in_the_vehicles_name() {
+        for (seat, class) in [
+            ("TEST_Hauler_Pilot_SeatDashboard_200000001041", "TEST_Hauler"),
+            ("TEST_Hauler_CoPilot_SeatDashboard", "TEST_Hauler"),
+            ("TEST_Hauler_Captain_SeatDashboard", "TEST_Hauler"),
+            ("TEST_Hauler_Gunner_Front_SeatDashboard_Right", "TEST_Hauler"),
+            ("TEST_Hauler_Mk5_Gunner_Right_SeatDashboard", "TEST_Hauler_Mk5"),
+            ("TEST_Hauler_GS_Copilot_Left_SCItem_SeatDashboard", "TEST_Hauler_GS"),
+            ("TEST_Hauler_SCItem_SeatDashboard_Co_Pilot", "TEST_Hauler"),
+            ("TEST_Buggy_Driver_SeatAccess", "TEST_Buggy"),
+            ("TEST_Pilot_Seat", "TEST_Pilot"),
+        ] {
+            assert_eq!(after_seat(serde_json::json!({"actor.state.seat_name": seat}))[CLASS_PATH], class, "{seat}");
+        }
     }
 
     #[test]

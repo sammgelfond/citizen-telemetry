@@ -184,6 +184,8 @@ export interface TitleFacts {
 
 /** A name that comes and goes at once is a place flown past. */
 const HOLD_MS = 2000;
+/** The app takes a ship's name from its seat until the game says it (frame.rs), which may be another: longer than the game takes. */
+const GUESS_HOLD_MS = 8000;
 /** The start of the game, or of the app: the player has not arrived, they are there. */
 const CALM_MS = 8000;
 /** The same place or ship is told again only this long after it was left. */
@@ -264,10 +266,18 @@ export function placeTitle(trail: readonly string[], sort: PlaceSort, values: Va
   };
 }
 
+/** The system a trail is in, even when the game does not name it. */
+const systemOf = (trail: readonly string[]): string | null => systemNamed(trail[0])?.name ?? locate(trail)?.system ?? null;
+
+/** The game says nothing of the ship, not even its name: its class comes from the seat (frame.rs). */
+const guessed = (values: Values): boolean => !String(values["vehicle.state.name"] ?? "").trim();
+
 export function createTitleWatch(): TitleWatch {
   let places = settling<readonly string[]>((trail) => trail.join("\n"));
   let ships = settling<string>((ship) => ship);
   let calm: number | null = null;
+  /** The ship told from its seat alone, while the player sits in it. */
+  let guess: string | null = null;
   /** When each place and ship was last left. */
   const left = new Map<string, number>();
   let waiting: ({ kind: "place" | "ship"; key: string; trail: readonly string[]; sort: PlaceSort; since: number } | { kind: "earned"; title: Title; since: number })[] = [];
@@ -280,6 +290,7 @@ export function createTitleWatch(): TitleWatch {
       places = settling((trail) => trail.join("\n"));
       ships = settling((ship) => ship);
       calm = null;
+      guess = null;
       waiting = [];
     },
     update(facts, choices, now, busy) {
@@ -298,9 +309,13 @@ export function createTitleWatch(): TitleWatch {
       const moved = trail.length && !jumping ? places.follow(trail, now, hold) : null;
       if (moved && !starting) {
         // Leaving a city for its planet is no arrival. Straight to a landing pad, the city is what counts.
+        const before = moved.before ?? [];
+        // The game may name a station first, and what is around it after: the player was there already.
+        const inside = trail.findLastIndex((name) => before.includes(name));
+        const system = systemOf(before);
         const found = trail
           .map((name, index) => ({ name, index, sort: placeSort(name, trail[0], index === trail.length - 1 ? placeKind : null) }))
-          .findLast(({ name, sort }) => !(moved.before ?? []).includes(name) && choices[sort]);
+          .findLast(({ name, index, sort }) => index > inside && choices[sort] && !(system && systemNamed(name)?.name === system));
         if (found && !known(found.name, now)) {
           waiting = waiting.filter((one) => one.kind !== "place");
           waiting.push({ kind: "place", key: found.name, trail: trail.slice(0, found.index + 1), sort: found.sort, since: now });
@@ -311,8 +326,12 @@ export function createTitleWatch(): TitleWatch {
       // Seated: the game keeps the ship's name for a while after the player has left it.
       const view = viewForLocomotion(values["actor.state.locomotion"]);
       const ship = view === "ship" ? String(values["vehicle.state.class_name"] ?? "") : "";
-      const boarded = view ? ships.follow(ship, now, hold) : null;
-      if (boarded && ship && !starting && choices.ships && !known(`ship ${ship}`, now)) {
+      const unsure = !!ship && guessed(values);
+      const boarded = view ? ships.follow(ship, now, unsure && !starting ? GUESS_HOLD_MS : hold) : null;
+      // The game names at last the ship told from its seat: the same one.
+      const same = !!boarded && guess !== null && boarded.before === guess;
+      if (boarded) guess = unsure ? ship : null;
+      if (boarded && ship && !same && !starting && choices.ships && !known(`ship ${ship}`, now)) {
         waiting = waiting.filter((one) => one.kind !== "ship");
         waiting.push({ kind: "ship", key: ship, trail: [], sort: "outposts", since: now });
       }

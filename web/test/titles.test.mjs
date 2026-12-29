@@ -9,7 +9,9 @@ import { body, list, number, source } from "./server.mjs";
 
 const ON = { ...NO_TITLES, enabled: true, outposts: true };
 const FOOT = { "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT", "vehicle.state.class_name": "TEST_Just_Left" };
-const seat = (ship, more = {}) => ({ "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_SEATED", "vehicle.state.class_name": ship, ...more });
+const seat = (ship, more = {}) => ({ "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_SEATED", "vehicle.state.class_name": ship, "vehicle.state.name": "Made-up name", ...more });
+/** The game says nothing of the ship yet: its class is what its seat says. */
+const seatOnly = (ship) => ({ "actor.state.locomotion": "ACTOR_LOCOMOTION_STATE_SEATED", "vehicle.state.class_name": ship });
 const NAMES = { TEST_Hauler: { name: "Maker Hauler", short: "Hauler" } };
 const SPECS = { ship: "TEST_Hauler", role: "Light Freight" };
 const CITY = ["Stanton", "Crusader", "Orison"];
@@ -108,6 +110,39 @@ test("the ship one sits in, once", () => {
   const none = game({ ...ON, ships: false });
   none.play(20, { place: CITY });
   assert.deepEqual(none.play(20, { place: CITY, values: seat("TEST_Hauler") }), []);
+});
+
+test("a ship named by its seat first: one title, with the game's name", () => {
+  const { play } = game();
+  play(20, { place: CITY });
+  assert.deepEqual([...play(5, { place: CITY, values: seatOnly("TEST_Hauler_Mk5") }), ...play(20, { place: CITY, values: seat("TEST_Hauler") })], ["Hauler"]);
+  play(5, { place: CITY });
+  assert.deepEqual(play(20, { place: CITY, values: seatOnly("TEST_Rover_Six") }), ["Rover Six"], "the game never names it");
+  assert.deepEqual(play(20, { place: CITY, values: seat("TEST_Rover_Six_Blue") }), [], "named late: the same one");
+  play(5, { place: CITY });
+  assert.deepEqual(play(20, { place: CITY, values: seat("TEST_Other") }), ["Other"], "another ship");
+});
+
+test("a station, then the system it is in: one title, the station's", () => {
+  const delta = "People's Service Station Delta";
+  for (const after of [["Nyx", delta], ["Nyx System", delta], ["Nyx"], ["Nyx System", "Keeger Belt", delta]]) {
+    const { play } = game();
+    play(20, { place: ["Pyro", "Nyx Gateway"] });
+    assert.deepEqual([...play(20, { place: [delta] }), ...play(30, { place: after })], [delta], after.join(" › "));
+  }
+  const { play } = game();
+  play(20, { place: ["Nyx System"] });
+  assert.deepEqual([...play(20, { place: ["Nyx System", `Near ${delta}`] }), ...play(20, { place: ["Nyx", delta] })], [delta], "one name for the system, then another");
+  const unknown = game();
+  unknown.play(20, { place: ["Nyx"] });
+  assert.deepEqual([...unknown.play(20, { place: ["Made-up Place"] }), ...unknown.play(20, { place: ["Pyro", "Made-up Moon", "Made-up Place"] })], ["Made-up Place"]);
+});
+
+test("another system is still an arrival", () => {
+  const { play } = game();
+  play(20, { place: ["Stanton", "Nyx Gateway"] });
+  assert.deepEqual(play(20, { place: ["Nyx"] }), ["Nyx"]);
+  assert.deepEqual(play(20, { place: ["Nyx", "Delamar", "Levski"] }), ["Levski"]);
 });
 
 test("one at a time, and never over a voice, nor late", () => {
