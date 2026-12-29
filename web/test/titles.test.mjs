@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import test from "node:test";
 import {
-  createTitleWatch, lowIn, MAX_TITLE_SOUND_BYTES, nameScale, NO_TITLES, noteText, parseTitles, placeSort, placeTitle, shipTitle, TITLE_ACROSS, TITLE_AGAIN_MS, TITLE_BAND,
+  createTitleWatch, lowIn, MAX_TITLE_SOUND_BYTES, nameScale, NO_TITLES, noteText, parseTitles, placeSort, placeTitle, SHIP_AGAIN_MS, shipTitle, TITLE_ACROSS, TITLE_AGAIN_MS, TITLE_BAND,
   TITLE_DOWN, TITLE_INKS, TITLE_SIZES, TITLE_SOUNDS, TITLE_STAYS, TITLE_STYLES, TITLE_UNDER, titleSoundUrl, underText
 } from "../src/titles.ts";
 import { body, list, number, source } from "./server.mjs";
@@ -105,11 +105,20 @@ test("the ship one sits in, once", () => {
   const low = { "vehicle.state.flight.instruments.hydrogen_fuel": 0.22 };
   assert.deepEqual(play(20, { place: CITY, values: seat("TEST_Hauler", low) }), ["Hauler"]);
   assert.deepEqual(shown[0], { kind: "ship", name: "Hauler", around: ["Maker", "Light Freight"], low: ["Hydrogen 22 %"], law: null, picture: "TEST_Hauler" });
-  assert.deepEqual([...play(60, { place: CITY }), ...play(20, { place: CITY, values: seat("TEST_Hauler") })], [], "up, then back in the seat");
+  assert.deepEqual([...play(30, { place: CITY }), ...play(20, { place: CITY, values: seat("TEST_Hauler") })], [], "up, then back in the seat");
   assert.deepEqual(play(20, { place: CITY, values: seat("TEST_Other_Ship_12") }), ["Other Ship"]);
   const none = game({ ...ON, ships: false });
   none.play(20, { place: CITY });
   assert.deepEqual(none.play(20, { place: CITY, values: seat("TEST_Hauler") }), []);
+});
+
+test("back in the same ship: quiet after a moment, told again after a walk", () => {
+  const { play } = game();
+  play(20, { values: seat("TEST_Hauler") }); // in it when the app starts
+  play(SHIP_AGAIN_MS / 1000 - 10);
+  assert.deepEqual(play(20, { values: seat("TEST_Hauler") }), []);
+  play(SHIP_AGAIN_MS / 1000 + 10);
+  assert.deepEqual(play(20, { values: seat("TEST_Hauler") }), ["Hauler"]);
 });
 
 test("a ship named by its seat first: one title, with the game's name", () => {

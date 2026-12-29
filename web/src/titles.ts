@@ -188,8 +188,10 @@ const HOLD_MS = 2000;
 const GUESS_HOLD_MS = 8000;
 /** The start of the game, or of the app: the player has not arrived, they are there. */
 const CALM_MS = 8000;
-/** The same place or ship is told again only this long after it was left. */
+/** The same place is told again only this long after it was left. */
 export const TITLE_AGAIN_MS = 10 * 60_000;
+/** The same for a ship: getting up for a moment is quiet, coming back from a walk is not. */
+export const SHIP_AGAIN_MS = 60_000;
 /** Said later than this, a title has no meaning any more. */
 const LATE_MS = 25_000;
 /** Between two titles, after the first one has gone. */
@@ -283,7 +285,7 @@ export function createTitleWatch(): TitleWatch {
   let waiting: ({ kind: "place" | "ship"; key: string; trail: readonly string[]; sort: PlaceSort; since: number } | { kind: "earned"; title: Title; since: number })[] = [];
   let free = 0;
 
-  const known = (key: string, now: number) => now - (left.get(key) ?? -Infinity) < TITLE_AGAIN_MS;
+  const known = (key: string, now: number, again = TITLE_AGAIN_MS) => now - (left.get(key) ?? -Infinity) < again;
 
   const watch: TitleWatch = {
     reset() {
@@ -331,7 +333,7 @@ export function createTitleWatch(): TitleWatch {
       // The game names at last the ship told from its seat: the same one.
       const same = !!boarded && guess !== null && boarded.before === guess;
       if (boarded) guess = unsure ? ship : null;
-      if (boarded && ship && !same && !starting && choices.ships && !known(`ship ${ship}`, now)) {
+      if (boarded && ship && !same && !starting && choices.ships && !known(`ship ${ship}`, now, SHIP_AGAIN_MS)) {
         waiting = waiting.filter((one) => one.kind !== "ship");
         waiting.push({ kind: "ship", key: ship, trail: [], sort: "outposts", since: now });
       }
