@@ -212,6 +212,12 @@ def deck() -> dict:
     ]}]}
 
 
+def ready_dashboards() -> list[dict]:
+    """Two of ours, as if taken in the GALLERY."""
+    script = "const {READY}=await import('./web/src/dashboards/ready.ts');console.log(JSON.stringify(READY.slice(0,2).map(({about,...one})=>one)))"
+    return json.loads(subprocess.run(["node", "--input-type=module", "-e", script], cwd=REPO, capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+
+
 # Made up: what the player wants to craft, and what they own.
 BLUEPRINTS = {
     "craft-list.json": {"craft": ["Yeager", "11-Series Broadsword Cannon", "Polar"], "have": ["Iron"]},
@@ -230,6 +236,7 @@ def prepare(work: Path) -> None:
         "tips.json": {"tips": []},
         "sound-alerts.json": alerts(),
         "logbook.json": logbook(),
+        "dashboards.json": {"version": 1, "shown": {"ship": None, "foot": None}, "dashboards": ready_dashboards()},
     }
     settings.mkdir(parents=True)
     for name, data in files.items():
@@ -318,6 +325,12 @@ class Page:
         if text in (TICK, TITLES):
             await self.run(f"document.querySelectorAll('main {'.titles header' if text == TITLES else ':not(.titles *)'} > input[type=checkbox]:not(:checked)').forEach(box=>box.click())")
             return await asyncio.sleep(2)
+        if text == SHAPE:  # made once, by the page: some fifteen seconds here
+            for _ in range(60):
+                if await self.run("!!document.querySelector('canvas[aria-label=\"Your ship in 3D\"]')"):
+                    return await asyncio.sleep(4)
+                await asyncio.sleep(1)
+            raise SystemExit("The ship in 3D was not made")
         place = await self.run(
             f"(()=>{{const t={json.dumps(text)},all=[...document.querySelectorAll('button')].filter(b=>b.offsetParent);"
             "const b=all.find(b=>b.textContent.trim()===t)||all.find(b=>(b.getAttribute('aria-label')||'').startsWith(t))"
@@ -331,7 +344,7 @@ class Page:
         await asyncio.sleep(1)
 
 
-TICK, TITLES = "(tick every box)", "(turn TITLES on)"
+TICK, TITLES, SHAPE = "(tick every box)", "(turn TITLES on)", "(wait for the ship in 3D)"
 
 # name: (tab, height, buttons pressed, the part kept: a CSS selector, or None for the whole page)
 PICTURES = {
@@ -351,8 +364,10 @@ PICTURES = {
     "gallery": ("cockpit", 900, ["GALLERY"], None),
     "gallery-huds": ("huds", 900, ["GALLERY · MADE BY PLAYERS"], None),
     "theme-maker": ("dashboard", 900, ["Settings", "APPEARANCE", "+ MAKE YOURS"], None),
-    # The last one: the style chosen stays.
-    "dashboard-bridge": ("dashboard", 900, ["STYLE", "BRIDGE"], None),
+    # The last ones: the dashboard chosen stays.
+    "dashboard-fast-jet": ("dashboard", 900, ["DASHBOARDS ▾", "FAST JET"], None),
+    "dashboard-starfighter": ("dashboard", 900, ["DASHBOARDS ▾", "STARFIGHTER", SHAPE], None),
+    "dashboard-bridge": ("dashboard", 900, ["DASHBOARDS ▾", "BRIDGE"], None),
 }
 # SCALE=1.5 for the site's pictures: sharper, the same page.
 SCALE = float(os.environ.get("SCALE", "1"))

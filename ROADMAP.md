@@ -13,9 +13,9 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.10.0<br/><br/>BLUEPRINTS tab<br/>TO CRAFT<br/>LINK WITH SCMDB"]
-    NEXT["🎯 <b>NEXT</b><br/>2.11.0<br/><br/>Your own DASHBOARDS<br/>Your ship in 3D<br/>A better phone page"]
-    LATER["💡 <b>LATER</b><br/><br/>The app in French<br/>New looks for COCKPIT and HUDS<br/>LOGBOOK export"]
+    NOW["🧪 <b>NOW</b><br/>2.11.0<br/><br/>Your own DASHBOARDS<br/>Your ship in 3D<br/>A better phone page"]
+    NEXT["🎯 <b>NEXT</b><br/>2.12.0<br/><br/>New looks for COCKPIT and HUDS<br/>Fixes from your reports"]
+    LATER["💡 <b>LATER</b><br/><br/>The app in French<br/>LOGBOOK export"]
 
     NOW --> NEXT --> LATER
 
@@ -34,10 +34,16 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.10.0
+## 🧪 Now: 2.11.0
 
-What your blueprints take and where to mine it, and the same blueprints on scmdb.net ([what changed](CHANGELOG.md)). Your reports count most on these parts:
+Dashboards of your own with your ship in 3D, and a better page on phones and tablets ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
+- [ ] **DASHBOARDS of your own** in real play: the screens, their pages, and those that change by themselves.
+- [ ] **Your ship in 3D**: which ship looks wrong, or stays flat?
+- [ ] **Dashboards on a phone and a tablet**, and those of the **GALLERY**.
+- [ ] **KEEP SCREEN ON** on an iPhone, an iPad or in Safari: does the screen stay on, and does your music keep playing?
+- [ ] **TITLES for what you earn**: the right sum, a mission that gives Scrip, a contract shared by a friend.
+- [ ] **FUEL at rest**: the hydrogen time left, against what your ship really burns.
 - [ ] **TO CRAFT**: the materials and their amounts against a real fabricator, and the places: is the material really mined there?
 - [ ] **LINK WITH SCMDB**: the three steps in your browser, then a blueprint won in game and one ticked on the site.
 - [ ] **TITLES**: the name at the right moment when you reach a place or get into a ship, never twice, and the sounds.
@@ -76,28 +82,16 @@ What your blueprints take and where to mine it, and the same blueprints on scmdb
 - [ ] **LOGBOOK** with your own past sessions: restarts joined, the blueprints you received and those still to get, aUEC won or spent, and the summary when you quit the game.
 - [ ] **Cockpit buttons on a double-tap bind**, and **ground vehicles** such as the Ursa.
 
-## 🎯 Next: 2.11.0
+## 🎯 Next: 2.12.0
 
-Already built, and being tried before it is released:
-
-- [ ] **DASHBOARDS of your own**: up to 16, from an empty one or from one of our nine, with screens like a fighter jet's or a Star Citizen ship's. You lay them out as you do a HUD. The two dashboards of today stay.
-- [ ] **Your ship in 3D** on those dashboards.
-- [ ] **Dashboards in the GALLERY**: try and add those of other players, and share yours.
-- [ ] **Three new themes**: HOLOGRAM, RADAR and AMBER.
-- [ ] **A better page on phones and tablets**: the screen stays on, the arrow keys go from tab to tab, a text size for each device, and LOGBOOK notes.
-- [ ] **TITLES for what you earn**: the money and items of a mission, and a blueprint you receive.
-- [ ] **FUEL and FLIGHT cards**: the hydrogen time left even when you are not burning any, and COUPLED and CRUISE beside the speed.
-
-Still to do:
-
-- [ ] Fix what the 2.10.0 testing turns up.
+- [ ] **New looks for COCKPIT and HUDS**: those of the FAST JET and STARFIGHTER dashboards, for your panels, their buttons and your HUDs. Those you have do not change.
+- [ ] Fix what the 2.11.0 testing turns up.
 
 ## 💡 Later
 
 | Idea | What it does |
 | --- | --- |
 | **The app in French** | French first, then other languages. Players will be able to correct a translation, or add one. |
-| **New looks for COCKPIT and HUDS** | The looks of the new dashboards for your panels, their buttons and your HUDs. |
 | **LOGBOOK export** | Save all your sessions to a file. Copying one session for Discord is in 2.1.0. |
 | **Flight charts** | Curves of a recorded flight (speed, fuel, quantum jumps), read from RECORD TELEMETRY files. |
 | **Mission ending alert** | A sound when the time left on the mission you track runs out. |

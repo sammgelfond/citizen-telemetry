@@ -289,7 +289,7 @@ async function shapeOfShip(ship: string): Promise<Ship3D | null> {
   const model = await fetch(`/api/ship-model/${ship}`);
   const shape = model.ok ? await lightened(await model.arrayBuffer()) : null;
   if (!shape) return null;
-  void fetch(`/api/ship-shape/${ship}`, { method: "POST", body: shape }).catch(() => {});
+  void fetch(`/api/ship-shape/${ship}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: shape }).catch(() => {});
   return unpack(shape);
 }
 

@@ -10,6 +10,19 @@ export type Recap = {
 /** The newest first. Each X.Y.0 gets one before its release, and so does a fix version with something to show. */
 export const RECAPS: readonly Recap[] = [
   {
+    version: "2.11.0",
+    items: [
+      { name: "DASHBOARDS OF YOUR OWN", text: "DASHBOARD → DASHBOARDS ▾ (it was STYLE): start from one of our nine or an empty one, and lay it out like a HUD. ORIGINAL, BRIDGE and your layouts stay." },
+      { name: "SCREENS LIKE A COCKPIT'S", text: "FAST JET has a fighter jet's screens, STARFIGHTER those of a Star Citizen ship. Press a name on the edge of a screen: it changes page." },
+      { name: "YOUR SHIP IN 3D", text: "On those dashboards, in the middle of its shields. Its model comes from FleetYards.net the first time you fly it." },
+      { name: "DASHBOARDS IN THE GALLERY", text: "TRY IT shows one with your own values: keep it, or go back to yours. SHARE sends yours to the other players." },
+      { name: "HOLOGRAM, RADAR AND AMBER", text: "Three new themes for the whole app, in SETTINGS → APPEARANCE." },
+      { name: "TITLES FOR WHAT YOU EARN", text: "A mission's money and items, and a blueprint you receive, over the game. With TITLES on, in HUDS: untick them under REWARDS if you prefer." },
+      { name: "A BETTER PAGE ON YOUR PHONE", text: "The screen stays on, Aa sets the text size, and you can write LOGBOOK notes. A page left open since before this update needs one last refresh." },
+      { name: "HYDROGEN AND FLIGHT", text: "FUEL says how long your hydrogen lasts even at rest. FLIGHT shows COUPLED and CRUISE beside the speed." }
+    ]
+  },
+  {
     version: "2.10.0",
     items: [
       { name: "BLUEPRINTS HAS ITS TAB", text: "Between LOGBOOK and TRADE: those you have, those still to get with the missions that give them, and those you want to craft." },

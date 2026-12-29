@@ -125,6 +125,11 @@ The Python app stays the one players get until the Rust one does everything it d
       Tried in the real app with a made-up scmdb.net page, then by the player (2026-12-27): it works. Released with 28.
 - [x] 31. 2.10.0 (2026-12-27): 28, 29 and 30 together. Prepared 2026-12-27: version, README, CHANGELOG, the WHAT'S NEW recap, ROADMAP, pictures,
       the site and its privacy pages (CLOUD SAVE holds the blueprints too); the update from 2.9.0 tried. Released 2026-12-27.
+- [x] 32. 2.11.0 (2026-12-29): the player's own DASHBOARDS, the ship in 3D, HOLOGRAM, RADAR and AMBER, TITLES for what is earned, the phone page,
+      FUEL and FLIGHT. Prepared 2026-12-29: version, README, CHANGELOG, the WHAT'S NEW recap, ROADMAP, pictures, the site and its privacy pages; the
+      update from 2.10.0 tried. Found while preparing it: the ship in 3D was never kept on the PC (its POST had no type the server takes),
+      so no phone could show it; corrected, with a test on every POST of the pages. To see: in the real game, on a real phone, and
+      KEEP SCREEN ON on a real iPhone or iPad. Released 2026-12-29.
 
 ## The interface of 2.1.0
 
@@ -214,6 +219,9 @@ work, no new default over a layout the player saved.
       Scrip…), and a blueprint received. Tried with a made-up game; the contracts of the user's 69 completed missions are all found in the
       game's files. To see in the real game: how soon the balance moves after a mission, a mission that gives Scrip, one shared by a
       friend. For its release: README, CHANGELOG, WHAT'S NEW, the site.
+- [ ] TO CHECK, nothing changed yet: TITLES, two names for one ship (seen in the real game by the user, 2026-12-29). Sitting down in the seat of
+      their Galaxy, the title showed "Galaxy pilot", then "Galaxy Modular" (their words). Expected: one title, with the ship's name. Cause not looked
+      for: see which names the telemetry sends, in what order, as one sits down (RECORD TELEMETRY), and if other ships with modules do the same.
 - [ ] THE PLAYER'S OWN DASHBOARDS (2026-12-28, mockups approved by the user): nine of ours in the GALLERY, screens like a jet's or a ship's of the game, the
       ship in 3D, the editor, the phone and the tablet, the GALLERY. Tried in a browser with made-up values and a made-up gallery only. To see: in the
       app's own window, in the real game, on a real phone. Before its release: the gallery's server online again (`build:owner` first; the
@@ -221,7 +229,7 @@ work, no new default over a layout the player saved.
       Then, asked by the user the same day: no colours of their own on the screens, which follow the app's theme, and three new themes, HOLOGRAM, RADAR
       and AMBER (twelve in all: README says "eight other dark themes" until the release).
 - [ ] The looks of the new dashboards (FAST JET, STARFIGHTER) for the COCKPIT panels, their buttons and the HUDS (asked by the user, 2026-12-28): mockups first,
-      colours from the app's theme, saved panels and HUDs unchanged. Not started.
+      colours from the app's theme, saved panels and HUDs unchanged. Mockup approved by the user (2026-12-29): to code, for the version after 2.11.0.
 - Later, if the user wants it: a layout for one ship.
 
 The new look (ship in the centre) and 3D come after that.

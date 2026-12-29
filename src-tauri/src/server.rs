@@ -857,8 +857,8 @@ pub fn foreign(method: &Method, headers: &HeaderMap) -> Refused {
         return Some((StatusCode::FORBIDDEN, "Cross-origin requests are not allowed."));
     }
     let kind = text(header::CONTENT_TYPE).and_then(|kind| kind.split(';').next()).map(str::trim);
-    // Neither can be sent by another site's form: its browser asks first.
-    if *method == Method::POST && !matches!(kind, Some("application/json" | "application/zip")) {
+    // None can be sent by another site's form: its browser asks first.
+    if *method == Method::POST && !matches!(kind, Some("application/json" | "application/zip" | "application/octet-stream")) {
         return Some((StatusCode::UNSUPPORTED_MEDIA_TYPE, "Expected a JSON request body."));
     }
     None
@@ -1181,7 +1181,12 @@ mod tests {
         assert_eq!(check(Method::GET, &[("host", "example.com")]), Some(421));
         assert_eq!(check(Method::GET, &[host, ("origin", "http://example.com")]), Some(403));
         assert_eq!(check(Method::POST, &[host, ("content-type", "text/plain")]), Some(415));
-        assert_eq!(check(Method::POST, &[host, ("content-type", "application/json; charset=utf-8")]), None);
+        assert_eq!(check(Method::POST, &[host]), Some(415));
+        // The page's own: settings, a backup, a ship's shape.
+        for kind in ["application/json; charset=utf-8", "application/zip", "application/octet-stream"] {
+            assert_eq!(check(Method::POST, &[host, ("content-type", kind)]), None, "{kind}");
+            assert_eq!(check(Method::POST, &[host, ("content-type", kind), ("origin", "http://example.com")]), Some(403), "{kind}");
+        }
     }
 
     #[tokio::test]

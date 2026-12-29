@@ -3,6 +3,25 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## 2.11.0 (2026-12-29)
+
+- **DASHBOARDS of your own.** **DASHBOARDS ▾**, in the DASHBOARD tab (it was STYLE), keeps up to 16: for the ship or on foot, from an
+  empty one or from one of our nine, laid out like a HUD. The best known are **FAST JET**, the screens of a fighter jet, and
+  **STARFIGHTER**, those of a Star Citizen ship. Press a name on the edge of a screen and it changes page. ORIGINAL and BRIDGE stay,
+  with your layouts, and ORIGINAL is still the one shown until you pick another.
+- **Your ship in 3D** on those dashboards, from FleetYards.net's models, kept on your PC once downloaded. A ship without a model stays flat.
+- **SCREENS THAT CHANGE BY THEMSELVES**, if you turn it on: under fire, on a breakdown, in a quantum jump or near the ground, one screen
+  shows the page that helps, then goes back to yours.
+- **DASHBOARDS in the GALLERY**: try those of other players on your own values, add them, and share yours.
+- **Three new themes**: HOLOGRAM, RADAR and AMBER.
+- **TITLES for what you earn**: a mission completed, with its money and its items, and a blueprint received. Three ticks under
+  **REWARDS**; on if you already use TITLES.
+- **A better page on phones, tablets and other PCs**: the screen stays on (touch **KEEP SCREEN ON** first on an iPhone, an iPad or in
+  Safari), the arrow keys go from tab to tab, it takes the PC's look on a large screen, **Aa** sets a text size for that device, the
+  LOGBOOK's notes can be written there, and it reloads by itself after an update.
+- FUEL says how long your hydrogen lasts even when you burn none, the way you usually fly this ship.
+- FLIGHT shows COUPLED and CRUISE beside the speed, and **+ ADD CARD** says which cards are already shown.
+
 ## 2.10.0 (2026-12-27)
 
 - **BLUEPRINTS has its own tab**, between LOGBOOK and TRADE, on the phone too. **TO GET** is what LOGBOOK → BLUEPRINTS was.
