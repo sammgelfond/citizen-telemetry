@@ -9,6 +9,8 @@
   import { PAGES, type Page } from "./pages";
   import Sc from "./Sc.svelte";
   import ScBits from "./ScBits.svelte";
+  import { textScale } from "../textSize";
+  import { widthAtOne } from "./size";
   import { stroke, widthOf } from "./stroke";
   import { worn } from "./worn.svelte";
 
@@ -35,6 +37,26 @@
     m = $derived(read(values, data));
   const side = $derived(wide > tall),
     big = $derived(!side && wide >= 700);
+  /** TEXT SIZE, as far as a key or a light, five and ten in a row, lets its longest word grow. */
+  const letters = (size: number, room: number, longest: number) => Math.max(size, Math.min(size * $textScale, room / (longest * 0.74)));
+  /** On its side: half of what the keys leave, and the lights on two lines when their letters are larger. */
+  const half = $derived((wide - 178) / 2),
+    two = $derived(side && $textScale > 1);
+  const sizes = $derived(
+    `--more:${$textScale};--word:${letters(big ? 14 : 11, side ? 64 : (wide - 36) / 5 - 8, 7).toFixed(2)}px;--lamp:${(side && !two ? Math.min(10.5, (half - 27) / 10 / 2.8 - 0.7) : letters(wide <= 380 ? 10 : 10.5, two ? half / 5 - 9 : wide / 10 - 7, 4)).toFixed(2)}px`
+  );
+  const strokes = $derived(Math.max(15, Math.min(15 * $textScale, (15 * ((side ? 74 : (wide - 36) / 5) - 14)) / widthOf("FUEL", 15))));
+  const far = $derived((m.ground ?? 0) >= 10000),
+    ground = $derived(m.ground === null ? "--" : far ? String(Math.round(m.ground / 1000)) : m.whole(m.ground)),
+    moment = $derived(data.live ? m.moment : "WAITING FOR THE GAME");
+  /** On its side, what happens has the room the two figures leave it: the time to go is under it. */
+  const word = $derived.by(() => {
+    if (!side) return "";
+    const figures = widthAtOne(m.speedText + ground) * 19 + widthAtOne(far ? "M/SKM" : "M/SM") * 11 * $textScale + 8,
+      wideAt = (text: string) => widthAtOne(text) + text.length * 0.05,
+      lines = data.live && m.eta ? [moment, m.eta] : [moment];
+    return `font-size:${Math.max(9, Math.min(15 * $textScale, (half - 50 - figures) / Math.max(...lines.map(wideAt)), lines.length > 1 ? 15 * (0.5 + 0.5 * $textScale) : 99)).toFixed(2)}px`;
+  });
   type Key = Page | "SHIP";
   const KEYS = $derived((look === "sc" && !side && !big ? ["SHIP", ...PAGES.map((p) => p[0])] : [...PAGES.map((p) => p[0])]) as Key[]),
     WORDS: Record<Key, string> = {
@@ -98,11 +120,11 @@
     aria-pressed={page === one}
     aria-label={one === "SHIP" ? "Your ship" : PAGES.find((p) => p[0] === one)![1]}
     onclick={() => choose(one)}
-    >{#if auto && page === one}<em>AUTO</em>{/if}{#if look === "jet"}{@const w = widthOf(one, 15)}<svg
+    >{#if auto && page === one}<em>AUTO</em>{/if}{#if look === "jet"}{@const w = widthOf(one, strokes)}<svg
         class="ltr"
         width={w + 6}
-        height="22"
-        viewBox={`-3 -18 ${w + 6} 22`}><path d={stroke(one, 0, 0, 15, "s")} /></svg
+        height={strokes + 7}
+        viewBox={`-3 ${-strokes - 3} ${w + 6} ${strokes + 7}`}><path d={stroke(one, 0, 0, strokes, "s")} /></svg
       >{:else}<svg class="ico" viewBox="0 0 24 24"
         ><path d={one === "SHIP" ? "M12 3l2.4 8 7 4v2.6l-7-1.6-.6 3 1.8 1.6h-7.2L10.2 19l-.6-3-7 1.6V15l7-4z" : ICONS[one]} /></svg
       ><span>{WORDS[one]}</span>{/if}</button
@@ -127,11 +149,11 @@
   </div>{/snippet}
 {#snippet reads()}<div class="reads" class:danger={m.danger}>
     <div><b>{m.speedText}</b><i>M/S</i></div>
-    <strong
-      >{data.live ? m.moment : "WAITING FOR THE GAME"}{#if data.live && m.eta}<em>{m.eta}</em>{/if}</strong
+    <strong style={word}
+      >{moment}{#if data.live && m.eta}<em>{m.eta}</em>{/if}</strong
     >
     <div>
-      <b>{m.ground === null ? "--" : m.ground >= 10000 ? Math.round(m.ground / 1000) : m.whole(m.ground)}</b><i>{(m.ground ?? 0) >= 10000 ? "KM" : "M"}</i>
+      <b>{ground}</b><i>{far ? "KM" : "M"}</i>
     </div>
   </div>{/snippet}
 {#snippet lamps()}<div class="lamps">
@@ -144,7 +166,7 @@
     <button class="out" class:lit={bar?.night} aria-label="Dim the screen" aria-pressed={bar?.night} onclick={bar?.dim}>☾</button>
   </header>{/snippet}
 
-<section class={`deck ${look}`} class:side class:big class:alone={bar !== null} class:waiting={!data.live} style={vars} aria-label={dashboard.name}>
+<section class={`deck ${look}`} class:side class:big class:two-lines={two} class:alone={bar !== null} class:waiting={!data.live} style={`${vars};${sizes}`} aria-label={dashboard.name}>
   {#if side}
     <div class="keys left">
       {#if bar}<button class="key out" aria-label="Leave full screen" onclick={bar.close}>✕</button>{/if}{#each KEYS.slice(0, 4) as one (one)}{@render key(one)}{/each}
@@ -224,8 +246,15 @@
     display: grid;
     min-width: 0;
     min-height: 0;
-    grid-template-rows: 32px minmax(0, 1fr) 20px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: calc(32px * (0.5 + 0.5 * var(--more, 1))) minmax(0, 1fr) 20px;
     gap: 4px;
+  }
+  .two-lines .mid {
+    grid-template-rows: calc(32px * (0.5 + 0.5 * var(--more, 1))) minmax(0, 1fr) 40px;
+  }
+  .two-lines .lamps {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
   .two {
     display: grid;
@@ -258,7 +287,7 @@
     background: none;
     color: var(--v);
     font:
-      400 15px Electrolize,
+      400 calc(15px * var(--more, 1)) Electrolize,
       sans-serif;
     cursor: pointer;
     touch-action: manipulation;
@@ -294,20 +323,20 @@
     background: linear-gradient(color-mix(in srgb, var(--sel) 13%, transparent), transparent);
   }
   .reads b {
-    font-size: 25px;
+    font-size: calc(25px * (0.5 + 0.5 * var(--more, 1)));
     font-weight: 400;
   }
   .reads i {
     margin-left: 4px;
     color: var(--l);
-    font-size: 11px;
+    font-size: calc(11px * var(--more, 1));
     font-style: normal;
   }
   .reads div:last-child {
     text-align: right;
   }
   .reads strong {
-    font-size: 15px;
+    font-size: calc(15px * var(--more, 1));
     font-weight: 400;
     letter-spacing: 0.05em;
     text-align: center;
@@ -329,8 +358,16 @@
   .side .reads b {
     font-size: 19px;
   }
+  .side .reads strong {
+    line-height: 1.05;
+    white-space: nowrap;
+  }
+  .side .reads em {
+    display: block;
+    margin: 0;
+  }
   .big .reads b {
-    font-size: 34px;
+    font-size: calc(34px * (0.6 + 0.4 * var(--more, 1)));
   }
   .screen {
     min-width: 0;
@@ -358,7 +395,7 @@
     border-radius: 3px;
     background: color-mix(in srgb, var(--rim) 25%, var(--frame));
     color: var(--l);
-    font-size: 10.5px;
+    font-size: var(--lamp, 10.5px);
   }
   .lamps .ok {
     border-color: color-mix(in srgb, var(--sel) 55%, transparent);
@@ -396,7 +433,7 @@
     background: linear-gradient(color-mix(in srgb, var(--sel) 15%, #0d1417), #0a1013);
     color: var(--l);
     font:
-      400 11px Electrolize,
+      400 var(--word, 11px) Electrolize,
       sans-serif;
     letter-spacing: 0.02em;
     cursor: pointer;
@@ -408,7 +445,6 @@
   }
   .big .key {
     min-height: 66px;
-    font-size: 14px;
   }
   .ico {
     width: 21px;
@@ -453,7 +489,7 @@
     background: var(--sel);
     color: #021016;
     font:
-      400 10px/1.25 Electrolize,
+      400 calc(10px * var(--more, 1)) / 1.25 Electrolize,
       sans-serif;
     letter-spacing: 0.06em;
     transform: translateX(-50%);
@@ -485,9 +521,6 @@
   @media (max-width: 380px) {
     .lamps {
       gap: 2px;
-    }
-    .lamps span {
-      font-size: 10px;
     }
   }
   .blink {

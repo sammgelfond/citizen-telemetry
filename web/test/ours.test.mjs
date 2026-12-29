@@ -14,7 +14,7 @@ const of = (what) => OURS.filter(({ panel }) => panel.what === what);
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 test("everything of ours comes with the app: what the server shows, and what the app had already", () => {
-  assert.deepEqual(WHATS.map((what) => of(what).length), [10, 15, 9, 12, 8]);
+  assert.deepEqual(WHATS.map((what) => of(what).length), [10, 19, 9, 12, 8]);
   assert.equal(new Set(OURS.map(({ panel }) => panel.id)).size, OURS.length);
   assert.deepEqual(served.map((one) => one.id), OURS.map(({ panel }) => panel.id).filter((id) => !APP_ONLY.has(id)));
   for (const { panel, shape } of OURS) {
@@ -42,6 +42,18 @@ test("one of ours can be taken, and nobody shares the very same", () => {
   for (const { shape } of of("hud")) assert.ok(hudOfShape(shape, new Set()).buttons.length === shape.buttons.length && shape.buttons.length);
   for (const { shape } of of("widget")) assert.equal(templateOfShape(shape, "tpl-1").name, shape.title);
   for (const { shape } of of("theme")) assert.ok(parseLook(themeOfShape(shape)));
+});
+
+test("each dashboard of screens has its HUDs, one to fly and one to fight, in its own look; an older app, which cannot draw it, is never offered them", () => {
+  for (const look of ["starfighter", "fast-jet"]) {
+    const huds = of("hud").filter(({ shape }) => shape.theme === look);
+    assert.deepEqual(huds.map(({ panel }) => [panel.id, panel.kind]), [[`ours-hud-${look}-flight`, "FLYING"], [`ours-hud-${look}-fight`, "COMBAT"]]);
+    for (const { panel, shape } of huds) {
+      assert.ok(APP_ONLY.has(panel.id));
+      assert.equal(hudOfShape(shape, new Set()).theme, look);
+      assert.deepEqual([shape.show?.when ?? shape.hud?.show?.when, panel.risks], ["ship", []]);
+    }
+  }
 });
 
 test("a search finds ours by its name, what it is for and its kind", () => {

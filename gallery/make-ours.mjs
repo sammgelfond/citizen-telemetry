@@ -27,7 +27,7 @@ export function make() {
 
 export function makeInsert() {
   // Neither a PICTURE without its picture nor a screen whose value is still to choose is ever shared.
-  const made = [...TEMPLATES.filter(({ widget }) => widget.decor !== "image" && (widget.type !== "display" || widget.state?.field)).map(({ name, ...one }) => asWidget({ ...one, title: name })), ...HUD_PRESETS.map(asHud), ...OURS.filter(({ panel }) => panel.what === "panel" && APP_ONLY.has(panel.id)).map(({ shape }) => cleaned(shape)), ...themeBases().map(({ label, look }) => cleanTheme({ title: label, look }))];
+  const made = [...TEMPLATES.filter(({ widget }) => widget.decor !== "image" && (widget.type !== "display" || widget.state?.field)).map(({ name, ...one }) => asWidget({ ...one, title: name })), ...HUD_PRESETS.map(asHud), ...OURS.filter(({ panel }) => APP_ONLY.has(panel.id) && !HUD_PRESETS.some(({ id }) => panel.id === `ours-hud-${id}`)).map(({ shape }) => cleaned(shape)), ...themeBases().map(({ label, look }) => cleanTheme({ title: label, look }))];
   return `// Written by gallery/make-ours.mjs: do not change it by hand.\nexport const insert = ${JSON.stringify(made.map((one) => ({ title: one.title, print: print(one) })))};\n`;
 }
 

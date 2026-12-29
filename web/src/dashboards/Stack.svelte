@@ -3,6 +3,7 @@
   import type { Dashboard } from "../dashboards";
   import { formatHudValue } from "../huds";
   import Backdrop from "./Backdrop.svelte";
+  import { textScale } from "../textSize";
   import { columnsOf, stacked } from "./stack";
 
   /** A dashboard too wide for this screen: its instruments one under the other, over what is behind it, which stays still. */
@@ -10,7 +11,7 @@
 
   let width = $state(0);
   const columns = $derived(columnsOf(width || 390));
-  const placed = $derived(stacked(dashboard.buttons, columns));
+  const placed = $derived(stacked(dashboard.buttons, columns, $textScale));
   /** Behind a list, the planet is seen from the side: large, and lower. The map's names would be read through it: its stars alone. */
   const back = $derived.by(() => {
     const { back } = dashboard;

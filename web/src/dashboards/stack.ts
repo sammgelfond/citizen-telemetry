@@ -62,8 +62,14 @@ function sizeOf(button: CockpitButton): readonly [1 | 2, number] {
   return [span, Math.round(Math.max(80, Math.min(420, (span * COLUMN * h) / w)))];
 }
 
-/** What shows, in the order it is read: from the top, then from the left. Decorations only make sense at their place. */
-export function stacked(buttons: readonly CockpitButton[], columns = 2): Placed[] {
+/** Drawings: larger letters do not make them higher. */
+const DRAWN = /^dash-(jet-|sc-|tactical|ring|body)/;
+
+/**
+ * What shows, in the order it is read: from the top, then from the left. Decorations only make sense at their place.
+ * `text`: how much larger than usual the letters are (TEXT SIZE).
+ */
+export function stacked(buttons: readonly CockpitButton[], columns = 2, text = 1): Placed[] {
   const read = buttons.filter((button) => !button.hidden && button.type !== "decor" && button.pos);
   read.sort((a, b) => a.pos!.y - b.pos!.y || a.pos!.x - b.pos!.x);
   const placed: Placed[] = [];
@@ -76,7 +82,7 @@ export function stacked(buttons: readonly CockpitButton[], columns = 2): Placed[
       if (last && used < columns) last.span += columns - used;
       used = 0;
     }
-    placed.push({ button, span, height });
+    placed.push({ button, span, height: isInstrument(button.card) && !DRAWN.test(button.card) ? Math.round(height * text) : height });
     used = (used + span) % columns;
   }
   const last = placed.at(-1);

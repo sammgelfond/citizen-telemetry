@@ -6,6 +6,7 @@
 </script>
 
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { CardData, InstrumentName } from "../cards";
   import type { CockpitButton } from "../cockpit";
   import { percent } from "../dashboard";
@@ -19,6 +20,7 @@
   import { clockText, jumpLeft, shieldSides } from "../now";
   import { distanceText, quantumView } from "../quantum";
   import { roleLine, specsFor } from "../shipSpecs";
+  import { textScale } from "../textSize";
   import { levelTone, shieldPercent } from "../visuals";
   import { nameOfShip } from "./shipName";
   import BodyFigure from "../visuals/BodyFigure.svelte";
@@ -31,6 +33,7 @@
   import SystemsStrip from "./SystemsStrip.svelte";
   import Tactical from "./Tactical.svelte";
   import Warnings from "./Warnings.svelte";
+  import { groupWeapons, recordsAt } from "../weapons";
   import { worldAt } from "./worldAt";
 
   /** One instrument of a dashboard (INSTRUMENTS in cards.ts), filling its place. It only shows. */
@@ -76,9 +79,46 @@
   });
   const zoom = $derived.by(() => {
     const lines = Math.ceil((what === "strip" ? 10 : numbers.length) / (across || 1));
-    const need = across ? [across * (what === "strip" ? 104 : 112), lines * 70] : NEEDS[what];
+    const need = across ? [across * (what === "strip" ? 104 : 112), lines * 70] : what === "clock" ? NEEDS.clock.map((side) => side * $textScale) : NEEDS[what];
     const fits = width && height && need ? Math.max(0.12, Math.min(1, width / need[0], height / need[1])) : 1;
     return TEXT[button.style.textSize] * fits;
+  });
+  /** What a long mission, many guns or large letters (TEXT SIZE) take back: the instrument shrinks until all of it holds in its place. */
+  let held = $state(1);
+  let inner = $state<HTMLElement>();
+  let lettersReady = $state(false);
+  void document.fonts.ready.then(() => (lettersReady = true));
+  /** Drawings hold by themselves; in the others, the lines may be too many, and in some the figures too long. */
+  const HOLDS: Readonly<Record<string, "lines" | "both">> = {
+    mission: "lines", guns: "lines", energy: "lines", warnings: "lines", sides: "lines", g: "lines", route: "lines",
+    speed: "both", vitals: "both", air: "both", money: "both", ground: "both", numbers: "both", strip: "both"
+  };
+  /** What changes the room it takes, and nothing else: it is measured only then. */
+  const filled = $derived.by(() => {
+    if (what === "mission") return [mission?.id, mission?.title, others.length, ...steps.map((step) => step.text)].join();
+    if (what === "guns") return groupWeapons(recordsAt("weapons.weapons.", values), data.itemNames).map((group) => group.label).join();
+    if (what === "ground") return whole(read("radar_altitude")).length;
+    if (what === "money") return session.map(([, text]) => text.length).join();
+    if (what === "numbers") return numbers.map((one) => one.text.length).join();
+    return what === "energy" ? data.fuelEstimate.hydrogenMinutes === null : 0;
+  });
+  $effect(() => {
+    void [filled, lettersReady, $textScale, across];
+    const [node, base, how] = [inner, zoom, HOLDS[what]];
+    if (!node || !width || !height) return;
+    let share = 1;
+    if (how) {
+      const boxes = [node, ...node.querySelectorAll<HTMLElement>(":scope > *, :scope > .shell > div, .nums > div, .sysband > * > *")];
+      const room = () => Math.min(...boxes.map((box) => Math.min(box.clientHeight / (box.scrollHeight - 1), how === "both" ? box.clientWidth / (box.scrollWidth - 1) : 1)));
+      for (let tries = 0; tries < 14 && share > 0.5; tries++) {
+        node.style.setProperty("zoom", String(base * share));
+        const fits = room();
+        if (fits >= 1) break;
+        // Smaller letters need fewer lines: a step at a time.
+        share *= Math.max(0.93, Math.min(0.98, fits));
+      }
+    }
+    untrack(() => (held = share));
   });
   /** A long name gets smaller rather than cut. */
   const nameSize = (name: string, rem: number) => `font-size:${width ? `min(${rem}rem, ${(width / zoom / (Math.max(4, name.length) * 0.56)).toFixed(1)}px)` : `${rem}rem`}`;
@@ -183,7 +223,7 @@
   <Mfd {button} {card} {values} {data} />
 {:else}
   <div class="instrument" bind:clientWidth={width} bind:clientHeight={height}>
-    <div class="in" style={`${colours}${zoom === 1 ? "" : `zoom:${zoom}`}`}>
+    <div class="in" bind:this={inner} style={`${colours}${zoom * held === 1 ? "" : `zoom:${zoom * held}`}`}>
       {#if what === "tactical"}
         <Tactical {values} shipImages={data.shipImages} cleared={data.shipImagesCleared} names={data.itemNames} {specs} />
       {:else if what === "ring"}
@@ -384,7 +424,7 @@
   .vsi > div {
     position: relative;
     flex: 1;
-    margin-left: 34px;
+    margin-left: 2.125rem;
   }
   .vsi i {
     position: absolute;
@@ -395,8 +435,8 @@
   }
   .vsi em {
     position: absolute;
-    left: -34px;
-    width: 26px;
+    left: -2.125rem;
+    width: 1.625rem;
     color: var(--muted);
     font: 600 0.72rem/1 var(--font-mono);
     font-style: normal;
@@ -480,6 +520,7 @@
   }
   .place p {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: 10px;
   }
@@ -500,7 +541,8 @@
   }
   .title dl {
     display: flex;
-    gap: 0;
+    flex-wrap: wrap;
+    gap: 8px 0;
   }
   .title dl div {
     padding: 0 20px;
@@ -613,7 +655,7 @@
   .line {
     position: relative;
     height: 4px;
-    margin: 6px 0 18px;
+    margin: 6px 0 1.125rem;
     background: color-mix(in srgb, var(--text) 20%, transparent);
   }
   .line b {
@@ -636,6 +678,10 @@
     font: 600 0.6rem var(--font-mono);
     font-style: normal;
     transform: translateX(-50%);
+  }
+  /** The last one stays inside: past the end, a list cuts it. */
+  .line i:last-child em {
+    transform: translateX(-100%);
   }
   .big footer {
     display: flex;

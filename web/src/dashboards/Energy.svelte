@@ -47,7 +47,7 @@
   }
   .e > div {
     display: grid;
-    grid-template-columns: 1fr auto 50px;
+    grid-template-columns: 1fr auto 3.125rem;
     align-items: baseline;
     gap: 3px 10px;
   }

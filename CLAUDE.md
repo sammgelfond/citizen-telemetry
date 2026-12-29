@@ -59,6 +59,9 @@ folder and `CT_GAME_FOLDER` to a made-up game folder.
   User-Agent "CitizenTelemetry".
 - UI text and code in English; reply to the user in French.
 - Light on RAM, CPU and GPU. No CSS transition on what a telemetry value drives.
+- **Every dashboard works at every TEXT SIZE** (NORMAL, LARGE, LARGER; the user's rule, 2026-12-29), ORIGINAL, BRIDGE, the player's
+  own and any new one, on the PC and the phone: the texts grow, none is cut, none covers another. Look at the three sizes before
+  calling one ready.
 - Commit, push and release only when the user asks.
 
 ## Where things are

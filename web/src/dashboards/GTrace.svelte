@@ -74,7 +74,7 @@
     display: grid;
     height: 100%;
     min-height: 0;
-    grid-template-columns: 74px minmax(0, 1fr);
+    grid-template-columns: 4.625rem minmax(0, 1fr);
     gap: 8px;
   }
   .g > div {
@@ -145,7 +145,7 @@
   section {
     position: relative;
     min-height: 0;
-    padding: 4px 0 13px 20px;
+    padding: 4px 0 0.8125rem 1.25rem;
   }
   section svg {
     display: block;
@@ -158,18 +158,18 @@
   }
   .y {
     top: 0;
-    right: calc(100% - 15px);
+    right: calc(100% - 0.9375rem);
   }
   .m {
     top: calc(50% - 10px);
   }
   .z {
     top: auto;
-    bottom: 11px;
+    bottom: 0.6875rem;
   }
   .x {
     bottom: 0;
-    left: 20px;
+    left: 1.25rem;
   }
   .n {
     right: 0;

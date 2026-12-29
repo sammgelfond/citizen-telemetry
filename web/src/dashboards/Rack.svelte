@@ -90,7 +90,7 @@
   .gun {
     flex: 0 1 62px;
     display: grid;
-    grid-template-columns: 58px minmax(0, 1fr) auto 30px;
+    grid-template-columns: 58px minmax(0, 1fr) auto 1.875rem;
     align-items: center;
     gap: 10px;
     padding: 7px 0;

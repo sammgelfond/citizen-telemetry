@@ -232,6 +232,9 @@ work, no new default over a layout the player saved.
 - [ ] The looks of the new dashboards (FAST JET, STARFIGHTER) for the COCKPIT panels, their buttons and the HUDS (asked by the user, 2026-12-28): mockups first,
       colours from the app's theme, saved panels and HUDs unchanged. Mockup approved by the user (2026-12-29). Coded the same day, two more panel themes (`web/src/skins/`, see the note) and a ready-made panel for each. To see: in the
       real game, on a real phone. Before its release: the gallery's server online again (the user's OK). For its release: README, CHANGELOG, WHAT'S NEW, pictures.
+      Then four ready-made HUDs in these looks, in the GALLERY (asked by the user, 2026-12-29). To see: over the real game.
+- [ ] TEXT SIZE on every dashboard: the new ones ignored it (the user, 2026-12-29); now a rule, with a test. To see: LARGE and LARGER in the app's own
+      window and on a real phone. For its release: CHANGELOG, WHAT'S NEW.
 - [ ] Everything ready to use in the GALLERY, ours first, + PANEL and ADD A HUD down to three and four choices (asked by the user, mockup approved, coded
       2026-12-29; `web/src/ours.ts`, see the note). To see: in the app's own window and in the real game. The server's ours did not change. For its release:
       README (+ PANEL, INSERT, the HUDS picture), CHANGELOG, WHAT'S NEW, the site's words, pictures (`huds`, `gallery`, `gallery-huds`).

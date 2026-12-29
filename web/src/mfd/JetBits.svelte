@@ -2,7 +2,9 @@
   import { clock } from "../dashboards/clock.svelte";
   import type { Model, State } from "./model";
   import { level } from "./model";
-  import { GHOST, segments, stroke } from "./stroke";
+  import { textScale } from "../textSize";
+  import { fitted, grown } from "./size";
+  import { GHOST, segments, stroke, widthOf } from "./stroke";
   /** Around the screens of the jet: its caution lights, its up-front display, its small advisory lights, its row of figures. */
   let { m, kind }: { m: Model; kind: "lamps" | "ufc" | "advisory" | "ifei" } = $props();
   let bw = $state(0),
@@ -11,6 +13,11 @@
   const k = $derived(bw && bh ? Math.min(bw / BASE[kind][0], bh / BASE[kind][1]) : 1),
     W = $derived(bw / k || BASE[kind][0]),
     H = $derived(bh / k || BASE[kind][1]);
+  // TEXT SIZE: the letters grow in the same drawing. `more`: 0 at NORMAL, 0.25 at LARGER.
+  const more = $derived($textScale - 1),
+    z = (size: number) => grown(size, $textScale),
+    /** The size, before it grows, at which a text holds in `room`; never smaller than NORMAL draws it. */
+    fit = (text: string, size: number, room: number) => (size * Math.max(size, fitted(z(size), widthOf(text, 1), room))) / z(size);
   const gear = $derived(m.gear),
     id = `b${Math.random().toString(36).slice(2, 8)}`;
   const notes = $derived([
@@ -39,8 +46,8 @@
 
 {#snippet t(x: number, y: number, size: number, text: string, as: "s" | "m" | "e" = "s", cls = "v")}<path
     class={`x ${cls}`}
-    style={`stroke-width:${size > 18 ? 2 : 1.5}`}
-    d={stroke(text, x, y, size, as)}
+    style={`stroke-width:${size > 18 ? 2 : 1.5 + more}`}
+    d={stroke(text, x, y, z(size), as)}
   />{/snippet}
 <div class="bits" bind:clientWidth={bw} bind:clientHeight={bh}>
   <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={kind}>
@@ -55,7 +62,7 @@
         (W - 28) / 5}{@const h = (H - 26) / 2}
       {#each list as [code, state, flash], i (code)}{@const x = 14 + (i % 5) * w}{@const y = 13 + Math.floor(i / 5) * h}
         <g class={`lamp ${kind} ${state}`} class:blink={flash}
-          ><rect x={x + 3} y={y + 3} width={w - 6} height={h - 6} rx="3" />{@render t(x + w / 2, y + h / 2 + 6.5, 13, code, "m", "ltr")}</g
+          ><rect x={x + 3} y={y + 3} width={w - 6} height={h - 6} rx="3" />{@render t(x + w / 2, y + h / 2 + z(13) / 2, 13, code, "m", "ltr")}</g
         >{/each}
     {:else if kind === "ufc"}
       <rect class="lcd" x="12" y="12" width={W - 24} height={H - 24} rx="4" />
@@ -64,11 +71,11 @@
         >{#each m.ticks(60) as one (one.bearing)}{@const x = mid + (one.offset / 60) * half}<path
             class="x l"
             d={`M${x} 66v${one.major ? -13 : -7}`}
-          />{#if one.label && Math.abs(one.offset) < 53}{@render t(
+          />{#if one.label && Math.abs(one.offset) < 53}{@const label = /[NESW]/.test(one.label) ? one.label : one.label.replace(/^0+(?=\d)/, "")}{@render t(
               x,
               45,
-              12,
-              /[NESW]/.test(one.label) ? one.label : one.label.replace(/^0+(?=\d)/, ""),
+              fit(label, 12, 30),
+              label,
               "m",
               /[NESW]/.test(one.label) ? "sel" : "l"
             )}{/if}{/each}</g
@@ -80,10 +87,10 @@
         m.headingText,
         "m"
       )}
-      {@render t(22, 37, 17, m.mode)}{@render t(22, H - 18, 11, clock.text, "s", "l")}{@render t(W - 22, 37, 15, m.landed ? "ON GND" : "", "e", "l")}{@render t(
+      {@render t(22, 37, 17, m.mode)}{@render t(22, H - 18, 11, clock.text, "s", "l")}{@render t(W - 22, 37, fit("ON GND", 15, W - 26 - mid - half), m.landed ? "ON GND" : "", "e", "l")}{@render t(
         W - 22,
         H - 18,
-        11.5,
+        fit(m.moment.slice(0, 15), 11.5, W / 2 - 22 - 34),
         m.moment.slice(0, 15),
         "e",
         m.danger ? "bad" : "sel"

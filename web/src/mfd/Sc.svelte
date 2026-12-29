@@ -8,6 +8,8 @@
   import { level, type Model, type State } from "./model";
   import { PAGES, type Page } from "./pages";
   import { ICONS } from "./icons";
+  import { textScale } from "../textSize";
+  import { fitted, grown, widthAtOne } from "./size";
   /** One screen of a Star Citizen ship: its page's name between two arrows at the bottom, every page as an icon at the top, the ship in hologram. */
   let {
     m,
@@ -41,6 +43,19 @@
     L = $derived(X0 + 12),
     R = $derived(X1 - 12),
     tab = $derived((X1 - X0) / PAGES.length);
+  // TEXT SIZE: the letters grow in the same drawing, and what stands beside them makes room. `more`: 0 at NORMAL, 0.25 at LARGER.
+  const more = $derived($textScale - 1),
+    z = (size: number) => grown(size, $textScale),
+    wide = (text: string, size: number) => widthAtOne(text) * z(size),
+    /** A name too long loses its last words, never half of one. */
+    whole = (name: string, most: number) => (name.length > most ? name.slice(0, most + 1).replace(/\s+\S*$/, "").slice(0, most) : name),
+    /** The letters of a chip and of a system's light. */
+    small = (text: string, room: number) => Math.max(12, fitted(z(12), widthAtOne(text), room)),
+    /** The size, before it grows, at which a text holds in `room`; never smaller than NORMAL draws it. */
+    fit = (text: string, size: number, room: number) => {
+      const full = z(size);
+      return (size * Math.max(size, fitted(full, widthAtOne(text), room))) / full;
+    };
   let got = $state<boolean | null>(null),
     art = $state<string | null>(null);
   const top = $derived(m.top_view);
@@ -163,7 +178,7 @@
 {#snippet t(x: number, y: number, size: number, text: string, as: "start" | "middle" | "end" = "start", color = "var(--v)")}<text
     {x}
     {y}
-    font-size={size}
+    font-size={z(size)}
     text-anchor={as}
     fill={color}>{text}</text
   >{/snippet}
@@ -183,7 +198,7 @@
     fill="color-mix(in srgb, var(--bar) 34%, transparent)"
     stroke="var(--sel)"
     stroke-width="1.3"
-  />{@render t(right ? x + w - 9 : x + 9, y + 30, 19, text, right ? "end" : "start", paint(state))}{/snippet}
+  />{@render t(right ? x + w - 9 : x + 9, y + 30 + more * 5, fit(text, 19, w - 16), text, right ? "end" : "start", paint(state))}{/snippet}
 {#snippet bars(x: number, y: number, h: number, v: number | null, state: State, right = false)}{@const n = Math.floor(
     h / 7
   )}{#each Array(n) as _, i (i)}{@const on = (n - i - 0.5) / n <= (v ?? 0) / 100}<rect
@@ -201,10 +216,10 @@
     d={cut(x, y, w, 24, 6, "tlbr")}
     fill={on ? (state === "ok" ? "color-mix(in srgb, var(--sel) 26%, transparent)" : `var(--${state})`) : "transparent"}
     stroke={on ? (state === "ok" ? "var(--sel)" : `var(--${state})`) : "var(--n)"}
-  /><text class="chip" x={x + w / 2} y={y + 16.5} text-anchor="middle" fill={on ? (state === "ok" ? "var(--v)" : "#140a00") : "var(--l)"}>{text}</text
+  /><text class="chip" x={x + w / 2} y={y + 16.5 + more * 4} font-size={small(text, w - 8)} text-anchor="middle" fill={on ? (state === "ok" ? "var(--v)" : "#140a00") : "var(--l)"}>{text}</text
   >{/snippet}
 
-<div class="sc" class:bare bind:clientWidth={bw} bind:clientHeight={bh}>
+<div class="sc" class:bare style={more ? `--more:${$textScale}` : ""} bind:clientWidth={bw} bind:clientHeight={bh}>
   <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Screen, ${name}`}>
     <defs>
       <linearGradient id={`${id}b`} x1="0" y1="0" x2="0" y2="1"
@@ -272,7 +287,7 @@
 
     {#if page === "DEF"}
       {@const pw = 90}{@const r = defR}{@const cy = defY}
-      {@render t(cx, T + 10, 17, m.group, "middle")}
+      {@render t(cx, T + 10, fit(m.group, 17, 2 * (cx - L + 6 - pw) - 22), m.group, "middle")}
       {#if got === false}<circle {cx} {cy} r={r + 4} fill="var(--deep)" opacity=".55" />{#each m.sides as s, q (s.name)}{@const st = level(
             s.level
           )}{@const mid = q * 90}{@const c = st === "ok" ? "var(--sel)" : st === "off" ? "var(--n)" : `var(--${st})`}<g class:blink={st === "bad"}
@@ -296,7 +311,7 @@
         />{/if}
       {#each [[cx, cy - r * 0.9, "middle"], [cx + r * 1.13, cy + r * 0.62, "end"], [cx, cy + r * 1.07, "middle"], [cx - r * 1.13, cy + r * 0.62, "start"]] as [x, y, as], q (q)}{@const s =
           m.sides[q]}{@const st = level(s?.level ?? null)}<g class:blink={st === "bad"}
-          ><text class="halo" {x} {y} font-size="17" text-anchor={as as "end"} fill={paint(st)}>{m.whole(s?.level ?? null)} %</text></g
+          ><text class="halo" {x} {y} font-size={z(17)} text-anchor={as as "end"} fill={paint(st)}>{m.whole(s?.level ?? null)} %</text></g
         >{/each}
       {@render panel(L - 6, T - 6, pw, 150, "br", 26)}{@render lab(L + 4, T + 12, "HULL")}<rect
         x={L + 4}
@@ -317,7 +332,7 @@
       />{@render t(L + 4, T + 90, 14, "GIMBAL", "start", m.gimbal ? "var(--v)" : "var(--n2)")}{@render t(
         L + 4,
         T + 113,
-        14,
+        fit(m.sights[0].short.slice(0, 9), 14, pw - 10),
         m.sights[0].short.slice(0, 9),
         "start",
         m.sights[0].on ? "var(--v)" : "var(--n2)"
@@ -348,7 +363,7 @@
         /><path d={`M${x + 11} ${y - 16}V${y + 6}`} stroke={g.used ? "var(--v)" : "var(--n2)"} stroke-width="1.4" />{@render t(
           x + 25,
           y,
-          14,
+          fit(`${g.size || "GUN"} ${g.word}`, 14, gw - 42),
           `${g.size || "GUN"} ${g.word}`,
           "start",
           g.used ? paint(g.state) : "var(--n2)"
@@ -359,14 +374,14 @@
             d={cut(L - 4 + i * gw, B - 34, gw - 8, 34, 9, i === 0 ? "bl" : i === 2 ? "br" : "")}
             fill={hot ? `var(--${lamp.state})` : "transparent"}
             stroke={hot ? "none" : "var(--n)"}
-          />{@render t(L - 4 + i * gw + (gw - 8) / 2, B - 12, 13.5, word, "middle", hot ? "#160500" : "var(--n2)")}</g
+          />{@render t(L - 4 + i * gw + (gw - 8) / 2, B - 12 + more * 5, fit(word, 13.5, gw - 18), word, "middle", hot ? "#160500" : "var(--n2)")}</g
         >{/each}
     {:else if page === "WPN"}
       <path d={cut(L - 4, T - 6, R - L + 8, 44, 14, "br")} fill={`url(#${id}h)`} opacity=".55" /><path
         d={cut(L - 4, T - 6, R - L + 8, 44, 14, "br")}
         fill="color-mix(in srgb, var(--bar) 55%, transparent)"
         stroke="var(--sel)"
-      />{@render t(L + 10, T + 22, 19, m.group)}{@render t(
+      />{@render t(L + 10, T + 22, fit(m.group, 19, R - L - 34 - wide(`${m.ready} / ${m.used} READY`, 17)), m.group)}{@render t(
         R - 14,
         T + 22,
         17,
@@ -391,7 +406,7 @@
           String(g.n),
           "start",
           "var(--l)"
-        )}{@render t(L + 30, y + rh / 2 + 3, 15.5, g.label.replace(/^\S+-\d+\w*\s/, "").slice(0, 20), "start", g.used ? "var(--v)" : "var(--n2)")}{@render t(
+        )}{@const label = whole(g.label.replace(/^\S+-\d+\w*\s/, ""), 26)}{@render t(L + 30, y + rh / 2 + 3, (15.5 * fitted(z(15.5), widthAtOne(label), R - L - 188)) / z(15.5), label, "start", g.used ? "var(--v)" : "var(--n2)")}{@render t(
           R - 118,
           y + rh / 2 + 3,
           15,
@@ -415,13 +430,13 @@
         (m.decoy ?? 99) < 5 ? "warn" : "ok"
       )}{@render value(R + 4 - w2, y1, w2, "NOISE", String(m.noise ?? "--"), (m.noise ?? 99) < 2 ? "warn" : "ok", true)}
       {#each Array(Math.min(48, m.decoy ?? 0)) as _, i (i)}<rect
-          x={L + 46 + (i % 24) * ((w2 - 60) / 24)}
+          x={L + 46 + more * 56 + (i % 24) * ((w2 - 60 - more * 56) / 24)}
           y={y1 + 14 + Math.floor(i / 24) * 10}
           width="2.6"
           height="7"
           fill="var(--sel)"
         />{/each}{#each Array(Math.min(24, m.noise ?? 0)) as _, i (i)}<rect
-          x={R + 14 - w2 + i * 9}
+          x={R + 14 - w2 + i * (9 - more * 8)}
           y={y1 + 18}
           width="5"
           height="10"
@@ -457,13 +472,14 @@
           height="11"
           fill={(i + 0.5) / 40 <= m.boost / 100 ? (i < 6 ? "var(--warn)" : "var(--sel)") : "var(--n)"}
         />{/each}
-      {@render t(L - 4, B - 4, 15, m.to ? `TO ${m.to.toUpperCase()}` : "NO ROUTE SET", "start", m.to ? "var(--v)" : "var(--l)")}{#if m.far}{@render t(
-          R + 4,
-          B - 4,
-          15,
-          `${m.far}${m.eta ? " · " + m.eta : ""}`,
-          "end"
-        )}{/if}
+      {@const to = m.to ? `TO ${m.to.toUpperCase()}` : "NO ROUTE SET"}{@const far = m.far ? `${m.far}${m.eta ? " · " + m.eta : ""}` : ""}{@render t(
+        L - 4,
+        B - 4,
+        fit(to, 15, R - L - 4 - wide(far, 15)),
+        to,
+        "start",
+        m.to ? "var(--v)" : "var(--l)"
+      )}{@render t(R + 4, B - 4, 15, far, "end")}
     {:else if page === "FLT"}
       {@const r = Math.min(122, (R - L) / 2 - 100)}{@const cy = T + r + 26}{@const part = Math.min(1, m.speed / m.top)}{@const limit =
         m.scm && m.mode === "SCM" ? Math.min(1, m.scm / m.top) : null}
@@ -529,9 +545,9 @@
           height="12"
           fill={on ? "var(--ok)" : "transparent"}
           stroke={on ? "var(--ok)" : "var(--n2)"}
-        />{@render t(x + 29, y + bh3 / 2 + 5, 14, label, "start", on ? "var(--v)" : "var(--n2)")}{@render t(
+        />{@render t(x + 29, y + bh3 / 2 + 5 + more * 4, fit(label, 14, aw - 54 - wide("OFF", 13)), label, "start", on ? "var(--v)" : "var(--n2)")}{@render t(
           x + aw - 17,
-          y + bh3 / 2 + 5,
+          y + bh3 / 2 + 5 + more * 4,
           13,
           on ? "ON" : "OFF",
           "end",
@@ -545,7 +561,7 @@
             transform={`translate(${x + (w - 6) / 2 - 14} ${y + 9})`}
             style={`color:${hot ? "#160500" : l.state === "off" ? "var(--n2)" : "var(--sel)"}`}
             ><svg width="28" height="28"><SystemIcon code={l.code} /></svg></g
-          ><text class="chip" x={x + (w - 6) / 2} y={y + 52} text-anchor="middle" fill={hot ? "#160500" : "var(--v)"}>{l.label.replace(".", "")}</text><text
+          ><text class="chip" x={x + (w - 6) / 2} y={y + 52} font-size={small(l.label, w - 12)} text-anchor="middle" fill={hot ? "#160500" : "var(--v)"}>{l.label.replace(".", "")}</text><text
             class="lab"
             x={x + (w - 6) / 2}
             y={y + 68}
@@ -562,14 +578,14 @@
                     : "GOOD"}</text
           ></g
         >{/each}
-      {@const y0 = T + 2 * h + 14}{@render t(L - 4, y0 + 8, 15, "POWER")}<path d={`M${L + 62} ${y0 + 3}H${R + 4}`} stroke="var(--n)" />{@const rh = Math.min(
+      {@const y0 = T + 2 * h + 14}{@render t(L - 4, y0 + 8, 15, "POWER")}<path d={`M${L + 62 + more * 56} ${y0 + 3}H${R + 4}`} stroke="var(--n)" />{@const rh = Math.min(
         34,
         (B - y0 - 72) / 5
       )}{@const aw = (R - L + 8) / 2}
       {#each m.power as p, i (p.short)}{@const x = L - 4 + (i % 2) * aw}{@const y = y0 + 20 + Math.floor(i / 2) * rh}{@render t(
           x + 4,
-          y + 17,
-          14,
+          y + 17 + more * 4,
+          fit(p.label, 14, aw - 64),
           p.label,
           "start",
           p.on ? "var(--v)" : "var(--l)"
@@ -590,7 +606,7 @@
           42,
           "br",
           9
-        )}{@render lab(L + 4 + i * w4, B - 27, a)}{@render t(L + 4 + i * w4, B - 9, 15, b)}{/each}
+        )}{@render lab(L + 4 + i * w4, B - 27, a)}{@render t(L + 4 + i * w4, B - 9 + more * 6, fit(b, 15, w4 - 18), b)}{/each}
     {:else if page === "NAV"}
       {#each system.bodies as b (b.name)}{@const o = orbitShape(b.orbit)}{@const c = at({ x: o.cx, y: o.cy })}<ellipse
           cx={c.x}
@@ -613,7 +629,7 @@
           fill="none"
           stroke="var(--l)"
           stroke-width="1.4"
-        /><text class="lab small" x={p.x} y={p.y + 19} text-anchor="middle">{g.name.split(" ")[0].toUpperCase()}</text>{/each}
+        /><text class="lab small" x={p.x} y={p.y + 19 + more * 8} text-anchor="middle">{g.name.split(" ")[0].toUpperCase()}</text>{/each}
       {#if me && goal}<path d={`M${me.x} ${me.y}L${goal.x} ${goal.y}`} stroke="var(--v)" stroke-width="1.6" stroke-dasharray="7 5" />{/if}
       {#each system.bodies as b (b.name)}{@const p = at(bodyPoint(b))}{@const br = 6 + b.radius / 3}<circle
           cx={p.x}
@@ -625,8 +641,8 @@
         /><path d={arc(br - 3, 200, 320, p.x, p.y)} stroke="var(--sel)" stroke-opacity=".55" fill="none" /><text
           class="halo"
           x={p.x}
-          y={p.y + br + (goal && Math.abs(goal.x - p.x) < 1 ? 30 : 16)}
-          font-size="13"
+          y={p.y + br + (goal && Math.abs(goal.x - p.x) < 1 ? 30 : 16) + more * 8}
+          font-size={z(13)}
           text-anchor="middle"
           fill="var(--v)">{b.name.toUpperCase()}</text
         >{/each}
@@ -641,7 +657,7 @@
         L + 8,
         y + 20,
         "YOU ARE AT"
-      )}{@render t(L + 8, y + 50, 20, wrap((m.place ?? "--").toUpperCase(), 15, 1)[0])}{@render lab(
+      )}{@const here = wrap((m.place ?? "--").toUpperCase(), 15, 1)[0]}{@const there = wrap((m.to ?? "None set").toUpperCase(), 15, 1)[0]}{@render t(L + 8, y + 50, fit(here, 20, w - 20), here)}{@render lab(
         L + 8,
         y + 74,
         m.around.slice(-1).join("").toUpperCase()
@@ -655,19 +671,19 @@
       {@render lab(R + 16 - w, y + 20, m.travel?.phase === "traveling" ? "IN QUANTUM TO" : "ROUTE")}{@render t(
         R + 16 - w,
         y + 50,
-        20,
-        wrap((m.to ?? "None set").toUpperCase(), 15, 1)[0],
+        fit(there, 20, w - 20),
+        there,
         "start",
         m.to ? "var(--v)" : "var(--n2)"
-      )}{#if m.eta}{@render t(R - 8, y + 114, 28, m.eta, "end", "var(--sel)")}{/if}{#if m.far}{@render lab(R + 16 - w, y + 74, `${m.far} LEFT`)}<path
+      )}{#if m.eta}{@render t(R - 8, y + 114, fit(m.eta, 28, w - 30 - widthAtOne("ARRIVAL") * 13.5 * $textScale), m.eta, "end", "var(--sel)")}{/if}{#if m.far}{@render lab(R + 16 - w, y + 74, `${m.far} LEFT`)}<path
           d={`M${R + 16 - w} ${y + 88}h${w - 30}`}
           stroke="var(--n)"
-        />{@render lab(R + 16 - w, y + 112, "ARRIVAL IN")}{/if}
+        />{@render lab(R + 16 - w, y + 112, more ? "ARRIVAL" : "ARRIVAL IN")}{/if}
     {:else if page === "LDG"}
       {@const cy = landY}{@const rx = landX}{@const up = landUp}{@const flat = got === false ? 0.34 : 0.21}{@const s = rx * 1.3}
-      {@render t(cx, T + 34, 50, m.ground === null ? "--" : m.whole(m.ground), "middle")}{@render lab(
+      {@render t(cx, T + 34 + more * 8, 50, m.ground === null ? "--" : m.whole(m.ground), "middle")}{@render lab(
         cx,
-        T + 54,
+        T + 54 + more * 8,
         m.ground === null ? "NO GROUND BELOW" : "METRES TO THE GROUND",
         "middle"
       )}
@@ -724,8 +740,8 @@
           stroke={alert ? "none" : "var(--n)"}
         /><text class="lab" x={L + 5 + i * w5} y={B - 31} style={alert ? "fill:#160500" : ""}>{a}</text>{@render t(
           L + 5 + i * w5,
-          B - 11,
-          17,
+          B - 11 + more * 8,
+          fit(b as string, 17, w5 - 18),
           b as string,
           "start",
           alert ? "#160500" : on ? "var(--ok)" : "var(--n2)"
@@ -735,7 +751,7 @@
           d={cut(L - 4, T - 6, R - L + 8, 22 + title.length * 24, 14, "br")}
           fill="color-mix(in srgb, var(--bar) 45%, transparent)"
           stroke="var(--sel)"
-        />{#each title as line, i (i)}{@render t(L + 10, T + 18 + i * 24, 18, line)}{/each}
+        />{#each title as line, i (i)}{@render t(L + 10, T + 18 + i * 24, fit(line, 18, R - L - 22), line)}{/each}
         {@const y0 = T + 48 + title.length * 24}{@const lines = m.mission.steps
           .slice(0, 6)
           .flatMap((s, n) => wrap(s.text, 36, 2).map((line, i) => ({ line, first: i === 0, state: s.state, key: `${n}-${i}` })))}<path
@@ -748,11 +764,11 @@
               fill={one.state === "completed" ? "var(--ok)" : "var(--glass)"}
               stroke={one.state === "completed" ? "var(--ok)" : "var(--sel)"}
               stroke-width="1.8"
-            />{/if}{@render t(L + 32, y, 15.5, one.line, "start", one.state === "completed" ? "var(--l)" : "var(--v)")}{/each}
+            />{/if}{@render t(L + 32, y, fit(one.line, 15.5, R - L - 30), one.line, "start", one.state === "completed" ? "var(--l)" : "var(--v)")}{/each}
         {#if m.mission.also.length}{@const ya = Math.max(y0 + 196, B - 140)}{@render lab(L - 4, ya, "ALSO")}<path
-            d={`M${L + 38} ${ya - 4}H${R + 4}`}
+            d={`M${L + 38 + more * 40} ${ya - 4}H${R + 4}`}
             stroke="var(--n)"
-          />{#each m.mission.also.slice(0, 2) as one, i (i)}{@render t(L + 32, ya + 28 + i * 27, 15, wrap(one, 36, 1)[0], "start", "var(--l)")}{/each}{/if}
+          />{#each m.mission.also.slice(0, 2) as one, i (i)}{@const line = wrap(one, 36, 1)[0]}{@render t(L + 32, ya + 28 + i * 27, fit(line, 15, R - L - 30), line, "start", "var(--l)")}{/each}{/if}
         {@render value(L - 4, B - 40, 200, "TIME", (m.mission.left ?? "NO LIMIT").replace(/^ENDS IN /i, ""))}{#if m.mission.others}{@render t(
             R + 4,
             B - 8,
@@ -782,15 +798,15 @@
         L + 8,
         y0 + 20,
         "HEART"
-      )}{@render t(L + 8, y0 + 62, 38, m.whole(m.heart))}{@render lab(L + 84, y0 + 60, "BPM")}<path
+      )}{@render t(L + 8, y0 + 62, 38, m.whole(m.heart))}{@render lab(L + 84 + more * 32, y0 + 60, "BPM")}<path
         class="pulse"
         d={`M${L + 8} ${y0 + 78}h52l6 -10l8 18l7 -14l5 6H${L + w - 22}`}
         fill="none"
         stroke="var(--ok)"
         stroke-width="1.6"
-      />{@render lab(R + 16 - w, y0 + 20, "BODY")}{@render t(R + 16 - w, y0 + 62, 38, m.body?.toFixed(1) ?? "--")}{@render lab(R + 108 - w, y0 + 60, "°C")}
+      />{@render lab(R + 16 - w, y0 + 20, "BODY")}{@render t(R + 16 - w, y0 + 62, 38, m.body?.toFixed(1) ?? "--")}{@render lab(R + 108 - w + more * 48, y0 + 60, "°C")}
       {@const y1 = y0 + 116}{@render t(L - 4, y1 + 8, 15, "OUTSIDE")}<path
-        d={`M${L + 82} ${y1 + 3}H${R + 4}`}
+        d={`M${L + 82 + more * 72} ${y1 + 3}H${R + 4}`}
         stroke="var(--n)"
       />{#each [["TEMPERATURE", m.out === null ? "--" : `${m.out.toFixed(0)} °C`], ["PRESSURE", m.press?.toFixed(2) ?? "--"], ["GRAVITY", m.grav?.toFixed(2) ?? "--"], ["RADIATION", m.rad?.toFixed(2) ?? "--"]] as [a, b], i (a)}{@render value(
           L - 4 + (i % 2) * (w + 8),
@@ -807,7 +823,7 @@
         stroke={m.breathe === false ? "none" : "var(--ok)"}
       />{@render t(
         cx,
-        B - 13,
+        B - 13 + more * 6,
         17,
         m.breathe === undefined ? "AIR UNKNOWN" : m.breathe ? "YOU CAN BREATHE HERE" : "NO AIR: KEEP YOUR HELMET",
         "middle",
@@ -837,10 +853,10 @@
           >{/each}{#if auto}<path d={`M${X0 + 94} ${Y1 - 36}h52v28h-52Z`} fill="var(--sel)" /><text
             x={X0 + 120}
             y={Y1 - 16.5}
-            font-size="15"
+            font-size={Math.min(z(15), 17)}
             text-anchor="middle"
             fill="#021016">AUTO</text
-          >{/if}<text class="name" x={auto ? cx + 28 : cx} y={Y1 - 15} text-anchor="middle">{name}</text></g
+          >{/if}<text class="name" x={auto ? cx + 28 + more * 16 : cx} y={Y1 - 15 + more * 6} text-anchor="middle">{name}</text></g
       >
     {/if}
     <path d={cut(X0, Y0, X1 - X0, Y1 - Y0, 12, "tltrblbr")} fill={`url(#${id}s)`} pointer-events="none" />
@@ -871,7 +887,7 @@
     position: absolute;
   }
   .bare .lab {
-    font-size: 13.5px;
+    font-size: calc(13.5px * (0.4 + 0.6 * var(--more, 1)));
   }
   .bare .ship3d {
     pointer-events: none;
@@ -896,14 +912,13 @@
   }
   .lab {
     fill: var(--l);
-    font-size: 12px;
+    font-size: calc(12px * var(--more, 1));
     letter-spacing: 0.06em;
   }
   .small {
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--more, 1));
   }
   .chip {
-    font-size: 12px;
     letter-spacing: 0.02em;
   }
   .glow {
@@ -963,7 +978,7 @@
   }
   .name {
     fill: var(--v);
-    font-size: 18px;
+    font-size: calc(18px * var(--more, 1));
     letter-spacing: 0.05em;
   }
   .sys :global(svg) {

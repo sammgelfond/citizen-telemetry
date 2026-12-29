@@ -8,6 +8,8 @@
   import type { ItemNames } from "../weapons";
   import ShipHolo from "../visuals/ShipHolo.svelte";
   import type { ShipSpecs } from "../shipSpecs";
+  import { textScale } from "../textSize";
+  import { grown } from "../mfd/size";
 
   /** The ship in its compass, its shields in fine ticks, the speed and the height on two moving scales. */
   let {
@@ -105,9 +107,13 @@
   const speeds = $derived(tape(speed, 10, 1.75)),
     heights = $derived(tape(ground, 2, 6.6));
   const whole = (v: number) => Math.round(v).toLocaleString("en-US");
+  /** TEXT SIZE: the letters of the drawing are not in rem. `more`: 0 at NORMAL, 0.25 at LARGER. */
+  const more = $derived($textScale - 1);
+  /** The figure on a moving scale, as large as its small box lets it. */
+  const figure = (text: string) => Math.min(grown(23, $textScale), 46 / (text.replace(/,/g, "").length * 0.53 + (text.includes(",") ? 0.25 : 0)));
 </script>
 
-<div class="tac">
+<div class="tac" style={more ? `--more:${$textScale}` : ""}>
   <svg class:bare viewBox={bare ? "68 0 584 612" : `0 0 ${W} ${H}`} role="img" aria-label={name}>
     <defs>
       <radialGradient id="tac-g"
@@ -136,7 +142,7 @@
             class:cardinal={d in POINTS}
             transform={`rotate(${d} ${x} ${y})`}
             {x}
-            y={y + 3.5}>{POINTS[d] ?? String(d / 10).padStart(2, "0")}</text
+            y={y + 3.5 + more * 4}>{POINTS[d] ?? String(d / 10).padStart(2, "0")}</text
           >{/each}
     </g>
     {#if src && src !== missing}<ShipHolo {src} cx={CX} cy={CY} size={318} tone="bright" onfail={() => (missing = src)} />{:else}<path
@@ -147,48 +153,48 @@
     {#each arcs as a, q (a.name)}
       <g class={`side tone-${a.tone}`}
         ><path class="edge" d={a.edge} /><path class="off" d={a.off} /><path class="on" d={a.on} />
-        <text class="lvl" x={spots[q][0]} y={spots[q][1] + 5}>{a.level === null ? "—" : Math.round(a.level)}<tspan>%</tspan></text><text
+        <text class="lvl" x={spots[q][0]} y={spots[q][1] + 5} style={`font-size:${grown(25, $textScale)}px`}>{a.level === null ? "—" : Math.round(a.level)}<tspan>%</tspan></text><text
           class="who"
           x={spots[q][0]}
-          y={spots[q][1] + 18}>{a.name}</text
+          y={spots[q][1] + 18 + more * 10}>{a.name}</text
         ></g
       >
     {/each}
-    <g class="nose"><path d={`M${CX - 32} 6h64v23h-23l-9 8-9-8h-23z`} /><text x={CX} y="23">{headingText(heading)}°</text></g>
+    <g class="nose"><path d={`M${CX - 32} 6h64v23h-23l-9 8-9-8h-23z`} /><text x={CX} y={23 + more * 4} style={`font-size:${grown(16, $textScale)}px`}>{headingText(heading)}°</text></g>
     <g class="scales" mask="url(#tac-m)">
       <path class="rail" d={`M62 ${CY - 178}V${CY + 178}M658 ${CY - 178}V${CY + 178}`} />
       <path class="lim" d={`M66 ${Math.max(CY - 178, CY - (limit - speed) * 1.75)}V${CY - 178}`} />
       {#each speeds as t (t.v)}<path class={t.big ? "t3" : "t2"} d={`M62 ${t.y}h${t.big ? -13 : -7}`} />{#if t.big && Math.abs(t.y - CY) > 20}<text
             class="num r"
             x="46"
-            y={t.y + 4}>{t.v}</text
+            y={t.y + 4 + more * 5}>{t.v}</text
           >{/if}{/each}
       {#each heights as t (t.v)}<path class={t.big ? "t3" : "t2"} d={`M658 ${t.y}h${t.big ? 13 : 7}`} />{#if t.big && Math.abs(t.y - CY) > 20}<text
             class="num"
             x="674"
-            y={t.y + 4}>{t.v}</text
+            y={t.y + 4 + more * 5}>{t.v}</text
           >{/if}{/each}
       <path class="soil" d={`M658 ${CY + ground * 6.6}h60`} />
     </g>
-    <g class="box"><path d={`M2 ${CY - 17}h52l9 17-9 17H2z`} /><text x="49" y={CY + 8} class="r">{whole(speed)}</text></g>
-    <g class="box"><path d={`M718 ${CY - 17}h-52l-9 17 9 17h52z`} /><text x="671" y={CY + 8}>{whole(ground)}</text></g>
-    <text class="cap" x="4" y="20">SPEED</text><text class="unit" x="4" y="35">M/S</text><text class="cap r" x="716" y="20">GROUND</text><text
+    <g class="box"><path d={`M2 ${CY - 17}h52l9 17-9 17H2z`} /><text x="49" y={CY + (figure(whole(speed)) * 8) / 23} class="r" style={`font-size:${figure(whole(speed))}px`}>{whole(speed)}</text></g>
+    <g class="box"><path d={`M718 ${CY - 17}h-52l-9 17 9 17h52z`} /><text x="671" y={CY + (figure(whole(ground)) * 8) / 23} style={`font-size:${figure(whole(ground))}px`}>{whole(ground)}</text></g>
+    <text class="cap" x="4" y="20">SPEED</text><text class="unit" x="4" y={35 + more * 10}>M/S</text><text class="cap r" x="716" y="20">GROUND</text><text
       class="unit r"
       x="716"
-      y="35">METRES</text
+      y={35 + more * 10}>METRES</text
     >
-    <g class="chip"><rect x="4" y="586" width="44" height="18" rx="2" /><text x="26" y="599">{modeLabel(mode)}</text></g>
+    <g class="chip"><rect x="4" y="586" width="44" height="18" rx="2" /><text x="26" y={599 + more * 4}>{modeLabel(mode)}</text></g>
     <g class="chip" class:good={coupled} class:warn={!coupled}
-      ><rect x="4" y="610" width={coupled ? 66 : 82} height="18" rx="2" /><text x={coupled ? 37 : 45} y="623">{coupled ? "COUPLED" : "DECOUPLED"}</text></g
+      ><rect x="4" y="610" width={(coupled ? 66 : 82) + more * 40} height="18" rx="2" /><text x={(coupled ? 37 : 45) + more * 20} y={623 + more * 4}>{coupled ? "COUPLED" : "DECOUPLED"}</text></g
     >
-    <text class="unit r" x="716" y="593">VERTICAL</text><text class="v r" x="716" y="610">{vertical > 0 ? "+" : ""}{vertical.toFixed(1)} m/s</text><text
+    <text class="unit r" x="716" y={593 - more * 16}>VERTICAL</text><text class="v r" x="716" y={610 - more * 4} style={`font-size:${grown(15, $textScale)}px`}>{vertical > 0 ? "+" : ""}{vertical.toFixed(1)} m/s</text><text
       class="unit r"
       x="716"
       y="626">ALT {altitude === null ? "—" : whole(altitude)} m</text
     >
   </svg>
   <div class="foot">
-    <strong>{name}</strong>{#each [{ label: "SHIELDS", level: shields }, { label: "HULL", level: hull }] as { label, level } (label)}<span>{label}</span><i
+    <strong style={`font-size:min(1.3rem, ${(240 / (Math.max(4, name.length) * 0.56)).toFixed(1)}px)`}>{name}</strong>{#each [{ label: "SHIELDS", level: shields }, { label: "HULL", level: hull }] as { label, level } (label)}<span>{label}</span><i
         class={`tone-${levelTone(level)}`}><b style={`width:${level ?? 0}%`}></b></i
       ><em>{level === null ? "—" : `${Math.round(level)}%`}</em>{/each}
   </div>
@@ -235,16 +241,13 @@
   }
   text {
     fill: var(--muted);
-    font: 600 10px var(--font-mono);
+    font: 600 calc(10px * var(--more, 1)) var(--font-mono);
     text-anchor: middle;
     font-variant-numeric: tabular-nums;
   }
-  .rose {
-    font-size: 10px;
-  }
   .rose.cardinal {
     fill: var(--accent-bright);
-    font-size: 13px;
+    font-size: calc(13px * var(--more, 1));
     font-weight: 700;
   }
   .side {
@@ -281,7 +284,7 @@
   }
   .lvl tspan {
     fill: var(--muted);
-    font-size: 14px;
+    font-size: calc(14px * var(--more, 1));
   }
   .tone-caution .lvl,
   .tone-danger .lvl {
@@ -291,7 +294,7 @@
     stroke: var(--panel);
     stroke-width: 3px;
     paint-order: stroke;
-    font-size: 9px;
+    font-size: calc(9px * var(--more, 1));
     letter-spacing: 0.12em;
   }
   .plain {
@@ -322,7 +325,7 @@
     stroke-width: 2;
   }
   .num {
-    font: 600 13px var(--font-ui);
+    font: 600 calc(13px * var(--more, 1)) var(--font-ui);
     text-anchor: start;
   }
   .r {
@@ -340,12 +343,12 @@
   }
   .cap {
     fill: var(--accent);
-    font: 700 11px var(--font-mono);
+    font: 700 calc(11px * var(--more, 1)) var(--font-mono);
     letter-spacing: 0.1em;
     text-anchor: start;
   }
   .unit {
-    font-size: 9px;
+    font-size: calc(9px * var(--more, 1));
     letter-spacing: 0.08em;
     text-anchor: start;
   }

@@ -5,6 +5,8 @@
   import { whenShaped } from "../ships3d/holo";
   import Holo from "../ships3d/Holo.svelte";
   import { level, type Model, type State } from "./model";
+  import { textScale } from "../textSize";
+  import { fitted, grown, widthAtOne } from "./size";
   /** Around the screens of a Star Citizen ship. `side`: which half of the alerts, or which gauge. */
   let {
     m,
@@ -27,6 +29,11 @@
   const k = $derived(bw && bh ? Math.min(bw / BASE[kind][0], bh / BASE[kind][1]) : 1),
     W = $derived(bw / k || BASE[kind][0]),
     H = $derived(bh / k || BASE[kind][1]);
+  // TEXT SIZE: the letters grow in the same drawing. `more`: 0 at NORMAL, 0.25 at LARGER.
+  const more = $derived($textScale - 1),
+    z = (size: number) => grown(size, $textScale),
+    /** A text's size, grown as far as `room` lets it; never smaller than NORMAL draws it. */
+    fit = (text: string, size: number, room: number) => Math.max(size, fitted(z(size), widthAtOne(text), room));
   // The view follows the ship a little late, as a chase camera: a turn shows on the ship first.
   let got = $state<boolean | null>(null),
     seen = $state(untrack(() => m.heading ?? 0)),
@@ -156,7 +163,7 @@
   });
 </script>
 
-<div class="bits" bind:clientWidth={bw} bind:clientHeight={bh}>
+<div class="bits" style={more ? `--more:${$textScale}` : ""} bind:clientWidth={bw} bind:clientHeight={bh}>
   <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={kind}>
     <defs
       ><pattern id={`${id}h`} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"
@@ -193,7 +200,8 @@
           />{#if hot}<rect x="10.5" y={y0 + i * h + 8.5} width={W - 21} height={h - 17} rx="4.5" fill="none" stroke="#160500" stroke-opacity=".55" />{/if}<text
             class="key"
             x={W / 2}
-            y={y0 + (i + 0.5) * h + 5}
+            y={y0 + (i + 0.5) * h + 5 + more * 4}
+            font-size={fit(code, 15, W - 19)}
             text-anchor="middle"
             fill={hot ? "#1b1000" : l.state === "off" ? "var(--l)" : "#fff"}>{code === "QDRV" ? "QTM" : code}</text
           ></g
@@ -238,7 +246,7 @@
             y={y + 31}
             style="fill:var(--warn)">{gauge.mark.text}</text
           >{/if}<text class="lab" x={x0 + w} y={y + 31} text-anchor="end">{gauge.end}</text><text class="lab" x={x0} y={y + 31}>{gauge.name}</text>
-        <text x={left ? W - 6 : 94} y="46" font-size="30" text-anchor="end" fill={gauge.low && gauge.part < 0.2 ? "var(--warn)" : "var(--v)"}>{gauge.text}</text
+        <text x={left ? W - 6 : 94} y="46" font-size={fit(gauge.text, 30, left ? 100 : 90)} text-anchor="end" fill={gauge.low && gauge.part < 0.2 ? "var(--warn)" : "var(--v)"}>{gauge.text}</text
         ><text class="lab" x={left ? W - 6 : 94} y="64" text-anchor="end">{gauge.unit}</text></g
       >
     {:else if kind === "tape"}
@@ -248,7 +256,7 @@
           stroke="var(--v)"
           stroke-opacity={o}
           stroke-width="1.6"
-        />{#if one.label}<text x={f(x)} y="26" font-size="15" text-anchor="middle" fill={/[NESW]/.test(one.label) ? "var(--sel)" : "var(--v)"} opacity={o}
+        />{#if one.label}<text x={f(x)} y="26" font-size={z(15)} text-anchor="middle" fill={/[NESW]/.test(one.label) ? "var(--sel)" : "var(--v)"} opacity={o}
             >{one.label}</text
           >{/if}{/each}
       <path d={`M${mid - 9} 60L${mid} 50L${mid + 9} 60`} fill="none" stroke="var(--v)" stroke-width="2.4" /><path
@@ -288,7 +296,7 @@
       {#each d.names as n (n.t)}<text
           x={f(n.x)}
           y={f(n.y + 5)}
-          font-size={Math.max(12 + n.near * 2, least)}
+          font-size={Math.max(z(12 + n.near * 2), least)}
           text-anchor="middle"
           fill={/[NESW]/.test(n.t) ? "var(--sel)" : "var(--v)"}
           opacity={0.72 + n.near * 0.28}>{n.t}</text
@@ -304,44 +312,45 @@
       {#if art && got === false}<g transform={`translate(${d.cx} ${f(d.cy - lift)}) scale(1 .44)`}
           ><image href={art} x={-s / 2} y={-s / 2} width={s} height={s} /></g
         >{/if}
-      {#if !lone}<text x={W - 6} y="26" font-size="26" text-anchor="end" fill="var(--v)"
+      {#if !lone}<text x={W - 6} y="26" font-size={z(26)} text-anchor="end" fill="var(--v)"
           >{m.ground === null ? "--" : m.ground >= 10000 ? `${Math.round(m.ground / 1000)} KM` : `${m.whole(m.ground)} M`}</text
-        ><text class="lab" x={W - 6} y="43" text-anchor="end">GROUND</text>{/if}<text x="6" y="26" font-size="26" fill="var(--v)">{m.headingText}°</text><text
+        ><text class="lab" x={W - 6} y="43" text-anchor="end">GROUND</text>{/if}<text x="6" y="26" font-size={z(26)} fill="var(--v)">{m.headingText}°</text><text
         class="lab"
         x="6"
-        y={30 + Math.max(13, least)}
-        style={`font-size:${Math.max(13, least)}px`}>HEADING</text
+        y={30 + Math.max(z(13), least)}
+        style={`font-size:${Math.max(z(13), least)}px`}>HEADING</text
       >
     {:else if kind === "core"}
-      {@const w3 = (W - 12) / 3}{#each ["SCM", "NAV"] as one, i (one)}<path
+      {@const w3 = (W - 12) / 3}{@const spot = ((m.eta ? m.to : m.place) ?? "--").toUpperCase().slice(0, 26)}{@const over =
+        !!m.eta && widthAtOne(spot) * z(22) + widthAtOne(m.eta) * z(28) > W - 38}{#each ["SCM", "NAV"] as one, i (one)}<path
           d={cut(i * (W / 2 + 3), 4, W / 2 - 3, 32, 9)}
           fill={m.mode === one ? "color-mix(in srgb, var(--sel) 30%, transparent)" : "transparent"}
           stroke={m.mode === one ? "var(--sel)" : "var(--n)"}
           stroke-width="1.5"
-        /><text x={W / 4 + i * (W / 2 + 3) - (i ? 3 : 0)} y="26" font-size="17" text-anchor="middle" fill={m.mode === one ? "var(--v)" : "var(--l)"}>{one}</text
+        /><text x={W / 4 + i * (W / 2 + 3) - (i ? 3 : 0)} y="26" font-size={z(17)} text-anchor="middle" fill={m.mode === one ? "var(--v)" : "var(--l)"}>{one}</text
         >{/each}
       <path d={cut(0, 46, W, 52, 13)} fill={m.danger ? "var(--bad)" : `url(#${id}p)`} stroke={m.danger ? "none" : "var(--n)"} class:blink={m.danger} /><text
         x="14"
         y="80"
-        font-size="22"
+        font-size={fit(m.moment, 22, W - 28)}
         fill={m.danger ? "#160500" : "var(--v)"}>{m.moment}</text
-      >{#if m.moment.length * 13.5 + m.ship.length * 8.4 < W - 30}<text class="lab" x={W - 12} y="78" text-anchor="end" style={m.danger ? "fill:#160500" : ""}>{m.ship}</text>{/if}
+      >{#if (m.moment.length * 13.5 + m.ship.length * 8.4) * $textScale < W - 30}<text class="lab" x={W - 12} y="78" text-anchor="end" style={m.danger ? "fill:#160500" : ""}>{m.ship}</text>{/if}
       {#each [["G-FORCE", m.g.toFixed(1), level(100 - (100 * m.g) / m.gMax, 30, 12)], ["VERTICAL", `${m.vertical > 0 ? "+" : ""}${m.vertical.toFixed(1)}`, m.vertical < -15 ? "bad" : "ok"], ["SHIELD", `${m.whole(m.shield)} %`, level(m.shield)]] as [a, b, st], i (a)}<path
           d={cut(i * (w3 + 6), 108, w3, 60, 10)}
           fill={`url(#${id}p)`}
           stroke="var(--n)"
         /><text class="lab" x={i * (w3 + 6) + 13} y="126">{a}</text><text
           x={i * (w3 + 6) + 12}
-          y="154"
-          font-size="24"
+          y={154 + more * 8}
+          font-size={fit(b, 24, w3 - 20)}
           fill={st === "ok" ? "var(--v)" : `var(--${st})`}>{b}</text
         >{/each}
       <path d={cut(0, 178, W, H - 182, 13)} fill="transparent" stroke="var(--n)" /><text class="lab" x="14" y="197"
         >{m.eta ? "IN QUANTUM TO" : m.around.slice(-1).join("").toUpperCase() || "PLACE"}</text
-      ><text x="14" y="226" font-size="22" fill="var(--v)">{((m.eta ? m.to : m.place) ?? "--").toUpperCase().slice(0, 20)}</text>{#if m.eta}<text
+      ><text x="14" y={226 + (over ? 6 : 0)} font-size={fitted(z(22), widthAtOne(spot), W - 28)} fill="var(--v)">{spot}</text>{#if m.eta}<text
           x={W - 12}
-          y="226"
-          font-size="28"
+          y={over ? 208 : 226}
+          font-size={z(28)}
           text-anchor="end"
           fill="var(--sel)">{m.eta}</text
         >{:else if m.armistice}<text class="lab" x={W - 12} y="197" text-anchor="end" style="fill:var(--ok)">ARMISTICE</text>{/if}
@@ -369,7 +378,7 @@
           y={H / 2 - 6}
           text-anchor="middle"
           style={st === "warn" ? "fill:#160500" : ""}>{a}</text
-        ><text x={x + w / 2} y={H / 2 + 18} font-size="19" text-anchor="middle" fill={st === "warn" ? "#160500" : st === "ok" ? "var(--v)" : "var(--l)"}
+        ><text x={x + w / 2} y={H / 2 + 18 + more * 8} font-size={fit(b, 19, w - 22)} text-anchor="middle" fill={st === "warn" ? "#160500" : st === "ok" ? "var(--v)" : "var(--l)"}
           >{b}</text
         >{/each}
     {/if}
@@ -413,11 +422,10 @@
   }
   .lab {
     fill: var(--l);
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--more, 1));
     letter-spacing: 0.06em;
   }
   .key {
-    font-size: 15px;
     font-weight: 700;
     stroke: currentColor;
     stroke-width: 0;

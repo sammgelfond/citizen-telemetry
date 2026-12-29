@@ -1,6 +1,7 @@
 <script lang="ts">
   import { clock } from "../dashboards/clock.svelte";
   import { level, type Model } from "../mfd/model";
+  import { widthAtOne } from "../mfd/size";
   import { cut, type Skin } from "./skin";
   /** FLIGHT, drawn as the screens draw it: the heading, the speed on its scale, and what a landing or a fight needs. */
   let { m, skin }: { m: Model; skin: Skin } = $props();
@@ -42,6 +43,10 @@
   const Lw = $derived(split - 28);
   const big = $derived(Math.min((ch - 22) * (jet ? 0.82 : 0.66), cw * (jet ? 0.36 : 0.27))),
     huge = $derived(Math.min((foot - top - 52) * (jet ? 1.25 : 0.95), (split - 24) / 1.95));
+  /** A figure's width at size 1, and that figure no wider than its place: 12,345 m or 1,134 m/s are longer than usual. */
+  const wideAt = (figure: string) => (jet ? [...figure].reduce((all, one) => all + (one === "." ? 0.13 : 0.5), 0) : widthAtOne(figure) + figure.length * 0.03);
+  const within = (size: number, figure: string, room: number) => Math.min(size, Math.max(8, room) / wideAt(figure));
+  const beside = (unit: string) => (jet ? (unit.length > 5 ? 54 : unit.length > 3 ? 45 : 30) + 10 : 24 + 13 * (widthAtOne(unit) + unit.length * 0.03));
 </script>
 
 <div class={`drawn ${skin}`} bind:clientWidth={bw} bind:clientHeight={bh}>
@@ -84,7 +89,7 @@
     <text class="s" x="10" y={top + 13}>SPEED</text>
     <text class="s" x={split - 18} y={top + 13} text-anchor="end">M/S</text>
     {#if jet}<text class="ghost huge" font-size={huge} x={split - 18} y={foot - (jet ? 37 : 41)} text-anchor="end">888</text>{/if}
-    <text class="huge num" font-size={huge} x={split - 18} y={foot - (jet ? 37 : 41)} text-anchor="end">{m.speedText}</text>
+    <text class="huge num" font-size={within(huge, m.speedText, split - 26)} x={split - 18} y={foot - (jet ? 37 : 41)} text-anchor="end">{m.speedText}</text>
     {#if jet}
       {#each { length: 41 } as _, i (i)}{@const at = i / 40}<path
           d={`M${10 + at * Lw} ${foot - 12}v${i % 10 === 0 ? -16 : -10}`}
@@ -110,7 +115,7 @@
         <path d={`M${x} ${y + 4}V${y + ch - 2}`} class="rule" />
         <text class="s" x={x + 10} y={y + 13}>{name}</text>
         <text class="s xs" x={x + cw - 2} y={y + ch - 5} text-anchor="end">{unit}</text>
-        <text class="big num" font-size={big} x={x + cw - (unit.length > 3 ? 45 : 30)} y={y + ch - 5} text-anchor="end" style={`fill:${paint(state)}`}
+        <text class="big num" font-size={within(big, value, cw - beside(unit))} x={x + cw - (unit.length > 5 ? 54 : unit.length > 3 ? 45 : 30)} y={y + ch - 5} text-anchor="end" style={`fill:${paint(state)}`}
           >{value}</text
         >
         {#if state === "warn" || state === "bad"}<rect
@@ -124,7 +129,7 @@
       {:else}
         <path d={cut(x, y, cw, ch, 9, "br")} fill={`url(#${id}p)`} stroke={state === "ok" || state === "off" ? "var(--n)" : paint(state)} />
         <text class="s" x={x + 9} y={y + 16}>{name}</text>
-        <text class="big num" font-size={big} x={x + 9} y={y + ch - 9} style={`fill:${paint(state)}`}>{value}<tspan class="s" dx="5">{unit}</tspan></text>
+        <text class="big num" font-size={within(big, value, cw - beside(unit))} x={x + 9} y={y + ch - 9} style={`fill:${paint(state)}`}>{value}<tspan class="s" dx="5">{unit}</tspan></text>
       {/if}
     {/each}
     <!-- boost -->

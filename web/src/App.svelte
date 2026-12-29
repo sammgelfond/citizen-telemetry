@@ -89,7 +89,8 @@
   import PilotAirPanel from "./PilotAirPanel.svelte";
   import BodyPanel from "./BodyPanel.svelte";
   import { mapStyle, mapStyleOf, type MapStyleId } from "./mapStyle";
-  import { applyTextSize, storedOwnTextSize, storeOwnTextSize, TEXT_SIZES, textSize, type TextSizeId } from "./textSize";
+  import { applyTextSize, storedOwnTextSize, storeOwnTextSize, TEXT_SIZES, textScale, textSize, type TextSizeId } from "./textSize";
+  import { holdsIn } from "./holdsIn";
   import { cardFlashes, motionMode, type CardFlash, type FlashTone } from "./motion";
   import { parseAccount, type AccountStatus } from "./account";
   import type { What } from "./gallery";
@@ -3436,7 +3437,7 @@
             </div>
           {/if}
 
-            <div class="card-body" class:fill={FILLING_CARDS.has(cardId)} class:flush={cardId === "flight_band"}>
+            <div class="card-body" class:fill={FILLING_CARDS.has(cardId)} class:flush={cardId === "flight_band"} use:holdsIn={$textScale}>
               {#if cardId === "flight_band"}
                 <FlightBand {values} specs={specsFor(shipSpecs, values["vehicle.state.class_name"])} />
               {:else if cardId === "now"}

@@ -111,8 +111,31 @@ const HUDS: readonly { id: string; kind: Kind; about: string; hud: Omit<HudPrese
     hud: { name: "COLD WORLD", theme: "holo", width: 420, height: 130, background: "glass", show: ON_FOOT, widgets: [
       on("outside-temp", 0, 0, 16, 14), on("body-temp", 16, 0, 16, 14, "BODY"), on("radiation", 32, 0, 16, 14),
       on("pressure", 0, 14, 16, 13), on("gravity", 16, 14, 16, 13), on("breathable", 32, 14, 16, 13)] }
+  },
+  // In the looks of the STARFIGHTER and FAST JET dashboards: one to fly, one to fight.
+  {
+    id: "starfighter-flight", kind: "FLYING", about: "Goes with the STARFIGHTER dashboard: heading, speed, altitude, G-force and boost, with both fuels under them.",
+    hud: { name: "STARFIGHTER FLIGHT", theme: "starfighter", width: 500, height: 280, background: "glass", show: IN_A_SHIP, widgets: [
+      on("card-flight", 0, 0, 48, 20), on("hydrogen-bar", 0, 20, 24, 7), on("quantum-bar", 24, 20, 24, 7, "QUANTUM")] }
+  },
+  {
+    id: "starfighter-fight", kind: "COMBAT", about: "Goes with the STARFIGHTER dashboard: your ship in its four shields, the hull, weapons, decoys and noise.",
+    hud: { name: "STARFIGHTER FIGHT", theme: "starfighter", width: 560, height: 230, background: "glass", show: IN_A_SHIP, widgets: [
+      on("card-ship-shields", 0, 0, 22, 27), on("hud-weapons", 22, 0, 26, 18), on("speed", 22, 18, 14, 9), on("g-number", 36, 18, 12, 9)] }
+  },
+  {
+    id: "fast-jet-flight", kind: "FLYING", about: "Goes with the FAST JET dashboard: heading, speed, altitude, G-force and boost in jet digits, with both fuels in blocks.",
+    hud: { name: "FAST JET FLIGHT", theme: "fast-jet", width: 500, height: 280, background: "glass", show: IN_A_SHIP, widgets: [
+      on("card-flight", 0, 0, 48, 20), on("hydrogen-blocks", 0, 20, 24, 7), on("quantum-blocks", 24, 20, 24, 7)] }
+  },
+  {
+    id: "fast-jet-fight", kind: "COMBAT", about: "Goes with the FAST JET dashboard: shields and hull, weapons, decoys, noise, speed and G-force.",
+    hud: { name: "FAST JET FIGHT", theme: "fast-jet", width: 560, height: 230, background: "glass", show: IN_A_SHIP, widgets: [
+      on("card-ship-shields", 0, 0, 22, 27), on("hud-weapons", 22, 0, 26, 18), on("speed", 22, 18, 14, 9), on("g-number", 36, 18, 12, 9)] }
   }
 ];
+/** Looks the apps before 2.12.0 cannot draw: the server leaves them to this app. */
+const NEW_LOOKS = HUDS.filter(({ hud }) => hud.theme === "starfighter" || hud.theme === "fast-jet").map(({ id }) => `ours-hud-${id}`);
 
 /** What each of `HUD_PRESETS` is for; the others are for FLYING. */
 const HUD_KINDS: Readonly<Record<string, Kind>> = { combat: "COMBAT", "on-foot": "ON FOOT" };
@@ -197,4 +220,4 @@ export const OURS: readonly Ours[] = [
   ...THEMES.map(({ id, title, about, look }) => entry(`ours-theme-${id}`, themeKind(look), about, HUDS_SINCE, { id, title, grid: "8x5", theme: "standard", pageShow: [], buttons: [], look }))
 ];
 /** The app has these since before the gallery, or alone: the server does not show them, and refuses the very same from a player. */
-export const APP_ONLY: ReadonlySet<string> = new Set(["ours-starfighter", "ours-fast-jet", ...HUD_PRESETS.map((preset) => `ours-hud-${preset.id}`)]);
+export const APP_ONLY: ReadonlySet<string> = new Set(["ours-starfighter", "ours-fast-jet", ...HUD_PRESETS.map((preset) => `ours-hud-${preset.id}`), ...NEW_LOOKS]);
