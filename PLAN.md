@@ -251,6 +251,10 @@ work, no new default over a layout the player saved.
       layout in FULL SCREEN, and the key sent under the finger after 60 ms, a swipe sending nothing (`web/src/touchPress.ts`). COCKPIT ↔ DASHBOARD and
       FULL SCREEN quicker on an old tablet (asked the same day): one page prepared at a time. The 60 ms may still be tuned.
       For its release: say it in WHAT'S NEW, with the arrows on phones.
+- [ ] STARFIGHTER late on the others (seen by the user, 2026-12-30): its compass followed 0.8 s behind the heading, on purpose; now 0.05 s, as ORIGINAL and BRIDGE
+      (measured with a made-up game), and the ship in 3D is no longer drawn 40 times a second in a turn. In the quick build of 2026-12-30.
+      Still late on the user's tablet, fine on their PC: its shields made the whole ship be drawn again 19 times a second. The ship is now kept as a picture (the graphics card
+      spends 5 times less on the 3D, 30 % less on the whole page, measured on the PC, not on the tablet). In the quick build of 2026-12-30, 00:34. Tried by the user on their tablet: better.
 - [ ] The same things at the same place on every tab (asked by the user, 2026-12-29): FULL SCREEN in the header of the phone's page and in the PC's bar, COCKPIT
       included; the pages of LOGBOOK, BLUEPRINTS and TRADE at the right of the title; a bigger panel on the phone's COCKPIT; ON FOOT, not NO SIGNAL, out of a
       ship. Then, the same day: the low cards of the DASHBOARD tighten before they are cut, two by two on a phone lying down; the words of the PC's bar go one

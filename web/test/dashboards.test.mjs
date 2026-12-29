@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { CARDS, INSTRUMENTS, isInstrument } from "../src/cards.ts";
 import { APP_THEMES } from "../src/appThemes.ts";
@@ -108,4 +109,16 @@ test("the gallery says once what a dashboard is made of", () => {
   const parts = partsOf(ready("fast-jet"), wordsOf);
   assert.equal(new Set(parts).size, parts.length);
   assert.ok(parts.includes("Screens, nine pages each"));
+});
+
+test("the instruments show a value as soon as it comes: nothing follows it late", () => {
+  // STARFIGHTER's compass took 0.75 s to catch up with the ship (seen by the user, 2026-12-30).
+  for (const folder of ["mfd", "dashboards"]) {
+    const files = new URL(`../src/${folder}/`, import.meta.url);
+    for (const name of readdirSync(files)) {
+      const text = readFileSync(new URL(name, files), "utf-8");
+      assert.ok(!text.includes("requestAnimationFrame"), `${folder}/${name}`);
+      assert.ok(!/^\s*transition(-\w+)?:/m.test(text), `${folder}/${name}`);
+    }
+  }
 });

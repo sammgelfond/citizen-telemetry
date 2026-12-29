@@ -89,12 +89,10 @@
   const angle = $derived(Math.max(4, Math.min(most, pitch + tilt))),
     walls = $derived(sides?.join() ?? ""),
     near = $derived(zoom * Math.min(1, 0.8 / (ship?.box[0] ?? 0.8))); // a wide ship is drawn a little smaller
-  /** Turned again this soon after the last time, it moves. */
+  /** Drawn in full this long after its last move. */
   const RESTS = 180;
   let waiting = 0,
     rests = 0,
-    last = 0,
-    was = [0, 0],
     /** In a frame already: drawn in that one, not the next. */ atOnce = false;
   const seen = $derived([yaw + spin, angle, near, tint, skin, body, show, walls].join("|"));
   $effect(() => {
@@ -112,18 +110,15 @@
       }
       if (!draw(to, s, look, moves)) got = false;
     };
-    const frame = (now: number) => {
-      const turned = look.yaw !== was[0] || look.pitch !== was[1];
-      was = [look.yaw, look.pitch];
-      // Turned by hand; or by its flight, on a device that does not keep up (pace.ts). Its shields alone do not count.
-      const moves = held || coming !== 0 || (turned && now - last < RESTS && document.documentElement.classList.contains("lighter"));
-      if (turned) last = now;
+    const frame = () => {
+      // Turned by hand, coming back, or being built. Its shields alone do not count.
+      const moves = held || coming !== 0 || look.show < 1;
       paint(moves);
       if (moves) rests = window.setTimeout(() => paint(false), RESTS);
     };
     cancelAnimationFrame(waiting);
     clearTimeout(rests);
-    if (atOnce) untrack(() => frame(performance.now()));
+    if (atOnce) untrack(frame);
     else waiting = requestAnimationFrame(frame);
     atOnce = false;
   });

@@ -190,6 +190,8 @@ function load(s: Ship3D) {
   kept.set(s, a);
   return a;
 }
+/** The ship of a card, its shields apart: in a fight they change many times a second, the ship does not. */
+const stills = new WeakMap<HTMLCanvasElement, { ship: Ship3D; look: string; picture: HTMLCanvasElement }>();
 const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
 /** Draws the ship, `yaw` and `pitch` in degrees: 0, 0 is seen from right behind it. `moves`: a lighter picture, for a moment. */
 export function draw(to: HTMLCanvasElement, ship: Ship3D, look: Look, moves = false): boolean {
@@ -203,8 +205,13 @@ export function draw(to: HTMLCanvasElement, ship: Ship3D, look: Look, moves = fa
   const fine = Math.max(w, h) > 900 ? 1.5 : 2,
     ss = moves ? Math.min(fine, Math.max(1, 2 / (devicePixelRatio || 1))) : fine,
     W = Math.round(w * ss),
-    H = Math.round(h * ss);
-  room(W, H);
+    H = Math.round(h * ss),
+    // The shields alone, those behind the ship beside those in front: one picture for both. A sharp screen needs no larger one.
+    alone = !!look.sides && !moves,
+    sharp = (devicePixelRatio || 1) >= 2 ? 1 : ss,
+    U = Math.round(w * sharp),
+    V = Math.round(h * sharp);
+  room(alone ? Math.max(W, U * 2) : W, H);
   const mesh = kept.get(ship) ?? load(ship);
   const y = (look.yaw * Math.PI) / 180,
     x = (look.pitch * Math.PI) / 180,
@@ -237,22 +244,27 @@ export function draw(to: HTMLCanvasElement, ship: Ship3D, look: Look, moves = fa
   const N = new Float32Array(9);
   for (let c = 0; c < 3; c++) for (let k = 0; k < 3; k++) N[c * 3 + k] = R[k][c];
   g.viewport(0, 0, W, H);
-  g.bindFramebuffer(g.FRAMEBUFFER, frame);
-  g.disable(g.BLEND);
-  g.enable(g.DEPTH_TEST);
   g.clearColor(0, 0, 0, 0);
-  g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
-  g.useProgram(shape);
-  g.uniformMatrix4fv(at(shape, "M"), false, M);
-  g.uniformMatrix3fv(at(shape, "R"), false, N);
-  g.bindVertexArray(mesh);
-  g.drawElements(g.TRIANGLES, ship.count, ship.wide ? g.UNSIGNED_INT : g.UNSIGNED_SHORT, 0);
-  g.bindFramebuffer(g.FRAMEBUFFER, null);
-  g.disable(g.DEPTH_TEST);
-  g.clear(g.COLOR_BUFFER_BIT);
-  g.enable(g.BLEND);
-  g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
-  g.bindVertexArray(none);
+  const shaped = () => {
+    g.bindFramebuffer(g.FRAMEBUFFER, frame);
+    g.disable(g.BLEND);
+    g.enable(g.DEPTH_TEST);
+    g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
+    g.useProgram(shape);
+    g.uniformMatrix4fv(at(shape, "M"), false, M);
+    g.uniformMatrix3fv(at(shape, "R"), false, N);
+    g.bindVertexArray(mesh);
+    g.drawElements(g.TRIANGLES, ship.count, ship.wide ? g.UNSIGNED_INT : g.UNSIGNED_SHORT, 0);
+  };
+  /** An empty picture, to draw on. */
+  const clean = () => {
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    g.disable(g.DEPTH_TEST);
+    g.clear(g.COLOR_BUFFER_BIT);
+    g.enable(g.BLEND);
+    g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
+    g.bindVertexArray(none);
+  };
   const walls = (behind: boolean) => {
     if (!look.sides) return;
     g.useProgram(wall);
@@ -268,23 +280,60 @@ export function draw(to: HTMLCanvasElement, ship: Ship3D, look: Look, moves = fa
       g.drawArrays(g.TRIANGLES, 0, 24 * 10 * 6);
     });
   };
-  walls(true);
-  g.useProgram(light);
-  g.activeTexture(g.TEXTURE0);
-  g.bindTexture(g.TEXTURE_2D, tex);
-  g.uniform1i(at(light, "S"), 0);
-  g.uniform3fv(at(light, "tint"), rgb(look.tint));
-  g.uniform3fv(at(light, "skin"), rgb(look.skin ?? look.tint));
-  g.uniform1f(at(light, "body"), look.body ?? 1);
-  g.uniform1f(at(light, "px"), Math.max(1, Math.round(ss * (devicePixelRatio || 1) * 0.5)));
-  g.uniform1f(at(light, "depth"), 60);
-  g.uniform1f(at(light, "show"), (look.show ?? 1) >= 1 ? 1e6 : (look.show ?? 1) * H);
-  g.drawArrays(g.TRIANGLES, 0, 3);
-  walls(false);
+  const lit = () => {
+    g.useProgram(light);
+    g.activeTexture(g.TEXTURE0);
+    g.bindTexture(g.TEXTURE_2D, tex);
+    g.uniform1i(at(light, "S"), 0);
+    g.uniform3fv(at(light, "tint"), rgb(look.tint));
+    g.uniform3fv(at(light, "skin"), rgb(look.skin ?? look.tint));
+    g.uniform1f(at(light, "body"), look.body ?? 1);
+    g.uniform1f(at(light, "px"), Math.max(1, Math.round(ss * (devicePixelRatio || 1) * 0.5)));
+    g.uniform1f(at(light, "depth"), 60);
+    g.uniform1f(at(light, "show"), (look.show ?? 1) >= 1 ? 1e6 : (look.show ?? 1) * H);
+    g.drawArrays(g.TRIANGLES, 0, 3);
+  };
+  const copy = (on: HTMLCanvasElement, x = 0, across = W, up = H) => {
+    const c = on.getContext("2d")!;
+    c.imageSmoothingQuality = moves || across === w ? "low" : "high";
+    c.drawImage(board, x, size[1] - up, across, up, 0, 0, w, h);
+  };
   const c = to.getContext("2d")!;
+  if (!alone) {
+    shaped();
+    clean();
+    walls(true);
+    lit();
+    walls(false);
+    c.clearRect(0, 0, w, h);
+    copy(to);
+    return true;
+  }
+  const same = JSON.stringify([w, h, { ...look, sides: null }]);
+  let still = stills.get(to);
+  if (still?.ship !== ship || still.look !== same) {
+    const picture = still?.picture ?? document.createElement("canvas");
+    // Also empties it.
+    picture.width = w;
+    picture.height = h;
+    shaped();
+    clean();
+    lit();
+    copy(picture);
+    still = { ship, look: same, picture };
+    // Lost meanwhile, it drew nothing: not to be kept.
+    if (g.isContextLost()) stills.delete(to);
+    else stills.set(to, still);
+  }
+  clean();
+  g.viewport(0, 0, U, V);
+  walls(true);
+  g.viewport(U, 0, U, V);
+  walls(false);
   c.clearRect(0, 0, w, h);
-  c.imageSmoothingQuality = moves ? "low" : "high";
-  c.drawImage(board, 0, size[1] - H, W, H, 0, 0, w, h);
+  copy(to, 0, U, V);
+  c.drawImage(still.picture, 0, 0);
+  copy(to, U, U, V);
   return true;
 }
 /** The last ships shown, the last one last: each weighs a few megabytes. */

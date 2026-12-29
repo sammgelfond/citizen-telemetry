@@ -34,14 +34,10 @@
     z = (size: number) => grown(size, $textScale),
     /** A text's size, grown as far as `room` lets it; never smaller than NORMAL draws it. */
     fit = (text: string, size: number, room: number) => Math.max(size, fitted(z(size), widthAtOne(text), room));
-  // The view follows the ship a little late, as a chase camera: a turn shows on the ship first.
   let got = $state<boolean | null>(null),
-    seen = $state(untrack(() => m.heading ?? 0)),
+    /** The last heading known. */ seen = $state(untrack(() => m.heading ?? 0)),
     spin = $state(0),
-    tilt = $state(0),
-    going = 0;
-  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches,
-    apart = (a: number, b: number) => ((((a - b) % 360) + 540) % 360) - 180;
+    tilt = $state(0);
   const cls = $derived(m.cls);
   $effect.pre(() => {
     void cls;
@@ -49,35 +45,11 @@
   });
   // Drawn flat: its model may come later.
   $effect(() => (got === false && cls ? whenShaped(cls, untrack(() => m.down), () => (got = null)) : undefined));
-  $effect(() => {
-    if (kind !== "disc") return;
-    const to = m.heading;
-    if (to === null) return;
-    untrack(() => {
-      if (calm) {
-        seen = to;
-        return;
-      }
-      if (going || Math.abs(apart(to, seen)) < 0.1) return;
-      let last = performance.now();
-      const step = (now: number) => {
-        const by = now - last;
-        const left = apart(m.heading ?? seen, seen);
-        if (by < (Math.abs(left) > 4 ? 30 : 95)) return void (going = requestAnimationFrame(step));
-        last = now;
-        if (Math.abs(left) < 0.08) {
-          going = 0;
-          return;
-        }
-        seen = (((seen + left * (1 - Math.exp(-by / 750))) % 360) + 360) % 360;
-        going = requestAnimationFrame(step);
-      };
-      going = requestAnimationFrame(step);
-    });
+  // As the game says it, like every other number: a compass that follows late tells a wrong heading.
+  $effect.pre(() => {
+    if (m.heading !== null) seen = m.heading;
   });
-  $effect(() => () => cancelAnimationFrame(going));
-  const lean = $derived(Math.round(Math.max(-40, Math.min(40, apart(m.heading ?? seen, seen))) * 2) / 2),
-    above = $derived(Math.max(4, Math.min(34, 24 + tilt)));
+  const above = $derived(Math.max(4, Math.min(34, 24 + tilt)));
   let art = $state<string | null>(null);
   const top = $derived(m.top_view);
   $effect(() => {
@@ -164,6 +136,33 @@
 </script>
 
 <div class="bits" style={more ? `--more:${$textScale}` : ""} bind:clientWidth={bw} bind:clientHeight={bh}>
+  {#if kind === "tape" || kind === "disc"}
+    <svg class="lit" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+      {#if kind === "tape"}
+        <path
+        d={`M14 ${H - 8}Q${W / 2} ${H - 22} ${W - 14} ${H - 8}`}
+        fill="none"
+        stroke="var(--sel)"
+        stroke-width="2.2"
+        class="glow"
+      />
+      {:else}
+        {@const d = disc}
+        <path
+        d={`M${d.cx - 34} ${H - 14}L${d.cx - d.rx * 0.8} ${d.cy + d.ry * 0.4}H${d.cx + d.rx * 0.8}L${d.cx + 34} ${H - 14}Z`}
+        fill={`url(#${id}c)`}
+      /><ellipse cx={d.cx} cy={H - 13} rx="38" ry="8" fill="var(--sel)" opacity=".5" class="glow" /><ellipse
+        cx={d.cx}
+        cy={H - 13}
+        rx="26"
+        ry="5"
+        fill="#fff"
+        opacity=".65"
+      />
+      <ellipse cx={d.cx} cy={d.cy} rx={d.rx} ry={d.ry} fill={`url(#${id}d)`} stroke="var(--sel)" stroke-width="2.4" class="glow" />
+      {/if}
+    </svg>
+  {/if}
   <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={kind}>
     <defs
       ><pattern id={`${id}h`} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"
@@ -259,27 +258,10 @@
         />{#if one.label}<text x={f(x)} y="26" font-size={z(15)} text-anchor="middle" fill={/[NESW]/.test(one.label) ? "var(--sel)" : "var(--v)"} opacity={o}
             >{one.label}</text
           >{/if}{/each}
-      <path d={`M${mid - 9} 60L${mid} 50L${mid + 9} 60`} fill="none" stroke="var(--v)" stroke-width="2.4" /><path
-        d={`M14 ${H - 8}Q${mid} ${H - 22} ${W - 14} ${H - 8}`}
-        fill="none"
-        stroke="var(--sel)"
-        stroke-width="2.2"
-        class="glow"
-      /><text class="lab" x="16" y="64">{clock.text}</text>
+      <path d={`M${mid - 9} 60L${mid} 50L${mid + 9} 60`} fill="none" stroke="var(--v)" stroke-width="2.4" /><text class="lab" x="16" y="64">{clock.text}</text>
     {:else if kind === "disc"}
       {@const d = disc}{@const s = d.rx * 1.42}
       <path
-        d={`M${d.cx - 34} ${H - 14}L${d.cx - d.rx * 0.8} ${d.cy + d.ry * 0.4}H${d.cx + d.rx * 0.8}L${d.cx + 34} ${H - 14}Z`}
-        fill={`url(#${id}c)`}
-      /><ellipse cx={d.cx} cy={H - 13} rx="38" ry="8" fill="var(--sel)" opacity=".5" class="glow" /><ellipse
-        cx={d.cx}
-        cy={H - 13}
-        rx="26"
-        ry="5"
-        fill="#fff"
-        opacity=".65"
-      />
-      <ellipse cx={d.cx} cy={d.cy} rx={d.rx} ry={d.ry} fill={`url(#${id}d)`} stroke="var(--sel)" stroke-width="2.4" class="glow" /><path
         d={d.small}
         stroke="var(--sel)"
         stroke-width="1.4"
@@ -385,14 +367,13 @@
   </svg>{#if kind === "disc" && got !== false}{@const d = disc}{@const side = d.rx * 2.3}
     <div
       class="ship3d"
-      style={`left:${f((d.cx - side / 2) * k)}px;top:${f((d.cy - lift - side * 0.36) * k)}px;width:${f(side * k)}px;height:${f(side * 0.72 * k)}px`}
+      style={`left:${f((d.cx - side / 2) * k)}px;top:${f((d.cy - side * 0.36) * k)}px;width:${f(side * k)}px;height:${f(side * 0.72 * k)}px;transform:translateY(${f(-lift * k)}px)`}
     >
       <Holo
         name={m.cls}
         down={m.down}
         tint={(m.hull ?? 100) <= 25 ? "#ff5148" : tint}
         skin={(m.hull ?? 100) <= 25 ? "#ff5148" : skin}
-        yaw={lean}
         zoom={1.36}
         most={34}
         bind:spin
@@ -429,6 +410,15 @@
     font-weight: 700;
     stroke: currentColor;
     stroke-width: 0;
+  }
+  /* What shines and does not move, on a layer of its own: a halo in the same drawing is painted again at each message. */
+  .lit {
+    position: absolute;
+    inset: 0;
+    will-change: transform;
+  }
+  .lit + svg {
+    position: relative;
   }
   .glow {
     filter: drop-shadow(0 0 6px color-mix(in srgb, var(--sel) 75%, transparent));

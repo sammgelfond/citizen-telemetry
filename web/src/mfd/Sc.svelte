@@ -220,6 +220,24 @@
   >{/snippet}
 
 <div class="sc" class:bare style={more ? `--more:${$textScale}` : ""} bind:clientWidth={bw} bind:clientHeight={bh}>
+  {#if !bare}
+    <svg class="lit" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+      <path d={`M0 34L26 6H${W - 26}L${W} 34V${H - 16}L${W - 14} ${H}H14L0 ${H - 16}Z`} fill={`url(#${id}b)`} stroke="var(--rim)" /><path
+        d={`M4 31L27 7H${W - 27}L${W - 4} 31`}
+        fill="none"
+        stroke={`url(#${id}top)`}
+        stroke-width="2.6"
+        class="glow"
+      />
+      {#each [[X0 - 12, Y0 + 14, 0], [X1 + 12, Y0 + 14, 1], [X0 - 12, Y1 - 6, 2], [X1 + 12, Y1 - 6, 3]] as [x, y, q] (q)}{#each [0, 1, 2, 3, 4] as i (i)}<circle
+            cx={x}
+            cy={y + (q < 2 ? i : -i) * 5}
+            r="1.1"
+            fill="var(--sel)"
+            opacity={0.75 - i * 0.12}
+          />{/each}{/each}
+    </svg>
+  {/if}
   <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Screen, ${name}`}>
     <defs>
       <linearGradient id={`${id}b`} x1="0" y1="0" x2="0" y2="1"
@@ -245,22 +263,6 @@
         ><path d="M0 0V6" style="stroke:var(--sel);stroke-width:1.6;opacity:.5" /></pattern
       ><pattern id={`${id}s`} width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 .5H3" stroke="#000" stroke-opacity=".17" /></pattern></defs
     >
-    {#if !bare}
-      <path d={`M0 34L26 6H${W - 26}L${W} 34V${H - 16}L${W - 14} ${H}H14L0 ${H - 16}Z`} fill={`url(#${id}b)`} stroke="var(--rim)" /><path
-        d={`M4 31L27 7H${W - 27}L${W - 4} 31`}
-        fill="none"
-        stroke={`url(#${id}top)`}
-        stroke-width="2.6"
-        class="glow"
-      />
-      {#each [[X0 - 12, Y0 + 14, 0], [X1 + 12, Y0 + 14, 1], [X0 - 12, Y1 - 6, 2], [X1 + 12, Y1 - 6, 3]] as [x, y, q] (q)}{#each [0, 1, 2, 3, 4] as i (i)}<circle
-            cx={x}
-            cy={y + (q < 2 ? i : -i) * 5}
-            r="1.1"
-            fill="var(--sel)"
-            opacity={0.75 - i * 0.12}
-          />{/each}{/each}
-    {/if}
     <path d={cut(X0, Y0, X1 - X0, Y1 - Y0, 12, "tltrblbr")} fill={`url(#${id}g)`} stroke="#000" stroke-width="2" />
 
     {#if !bare}
@@ -920,6 +922,15 @@
   }
   .chip {
     letter-spacing: 0.02em;
+  }
+  /* What shines and does not move, on a layer of its own: a halo in the same drawing is painted again at each message. */
+  .lit {
+    position: absolute;
+    inset: 0;
+    will-change: transform;
+  }
+  .lit + svg {
+    position: relative;
   }
   .glow {
     filter: drop-shadow(0 0 5px color-mix(in srgb, var(--sel) 80%, transparent));
