@@ -24,7 +24,7 @@ export const CONTROLS = ["hold-ring", "rocker", "rotary", "selector", "keypad"];
 export const DECORS = ["frame", "divider", "text", "stripe", "plate", "image"];
 export const DISPLAYS = ["number", "bar", "gauge", "lamp", "strip"];
 export const GRIDS = { "8x5": [8, 5], "16x10": [16, 10], "48x27": [48, 27] };
-export const THEMES = ["standard", "industrial", "luxury", "military", "holo", "clear"];
+export const THEMES = ["standard", "industrial", "luxury", "military", "holo", "clear", "starfighter", "fast-jet"];
 export const SHOW = ["foot", "ship", "turret", "nav", "scm"];
 /** The same lists and limits as `dashboards.rs` (a test compares them). */
 export const DASH = {

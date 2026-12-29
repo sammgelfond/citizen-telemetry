@@ -51,7 +51,7 @@
     keys?: boolean;
     /** The tab open; null: the first one. */
     tab?: GalleryTab | null;
-    /** MINE → GALLERY: widgets made by other players. Null where it is not offered. */
+    /** MINE → GALLERY: more widgets, ours and the players'. Null where it is not offered. */
     ongallery?: (() => void) | null;
   } = $props();
 
@@ -113,7 +113,7 @@
           }}
         />
       </label>
-      {#if ongallery}<button class="tool wide" disabled={busy} title="Widgets made by other players, and where to share yours" onclick={ongallery}>★ GALLERY · MADE BY PLAYERS</button>{/if}
+      {#if ongallery}<button class="tool wide" disabled={busy} title="Widgets ready to use: ours, and those of other players" onclick={ongallery}>★ FROM THE GALLERY</button>{/if}
     </div>
   {/if}
   <small class="hint">{target ? `Drag onto the grid, or click to add to ${target}.` : "Click to add to a new panel."}</small>
@@ -127,6 +127,8 @@
             <span class={`preview theme-${theme}`} style={`--ratio:${ratio(template.size)}`} inert>
               <CockpitWidget
                 {button}
+                {theme}
+                onHud={!keys}
                 {values}
                 {format}
                 editing={false}
@@ -153,6 +155,8 @@
           <span class={`preview theme-${theme}`} style={`--ratio:${ratio(template.size)}`} inert>
             <CockpitWidget
               {button}
+              {theme}
+              onHud={!keys}
               {values}
               {format}
               editing={false}

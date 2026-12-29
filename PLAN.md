@@ -230,7 +230,11 @@ work, no new default over a layout the player saved.
       Then, asked by the user the same day: no colours of their own on the screens, which follow the app's theme, and three new themes, HOLOGRAM, RADAR
       and AMBER (twelve in all: README says "eight other dark themes" until the release).
 - [ ] The looks of the new dashboards (FAST JET, STARFIGHTER) for the COCKPIT panels, their buttons and the HUDS (asked by the user, 2026-12-28): mockups first,
-      colours from the app's theme, saved panels and HUDs unchanged. Mockup approved by the user (2026-12-29): to code, for the version after 2.11.0.
+      colours from the app's theme, saved panels and HUDs unchanged. Mockup approved by the user (2026-12-29). Coded the same day, two more panel themes (`web/src/skins/`, see the note) and a ready-made panel for each. To see: in the
+      real game, on a real phone. Before its release: the gallery's server online again (the user's OK). For its release: README, CHANGELOG, WHAT'S NEW, pictures.
+- [ ] Everything ready to use in the GALLERY, ours first, + PANEL and ADD A HUD down to three and four choices (asked by the user, mockup approved, coded
+      2026-12-29; `web/src/ours.ts`, see the note). To see: in the app's own window and in the real game. The server's ours did not change. For its release:
+      README (+ PANEL, INSERT, the HUDS picture), CHANGELOG, WHAT'S NEW, the site's words, pictures (`huds`, `gallery`, `gallery-huds`).
 - [ ] The phone page's ↻ button, UPDATE when the PC has a newer page (asked by the user, 2026-12-29, after 2.11.0). To see on a real iPhone, in Safari,
       at the next update. For its release: CHANGELOG, WHAT'S NEW.
 - [ ] ↑ ↓ turn the COCKPIT's pages on the phone's page opened on another PC (asked by the user, 2026-12-29). For its release: CHANGELOG, WHAT'S NEW.

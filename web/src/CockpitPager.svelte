@@ -257,6 +257,7 @@
           <div class="cell" style={`grid-area:${pos.y + 1} / ${pos.x + 1} / span ${pos.h} / span ${pos.w}`}>
             <CockpitWidget
               {button}
+              theme={page.theme}
               {values}
               {format}
               {remote}

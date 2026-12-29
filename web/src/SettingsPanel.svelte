@@ -616,8 +616,8 @@
               </button>
               {#if onthemegallery}
                 <button class="theme new" onclick={() => onthemegallery(null)}>
-                  <span class="theme-name">GALLERY</span>
-                  <span class="theme-description">Themes made by other players.</span>
+                  <span class="theme-name">★ FROM THE GALLERY</span>
+                  <span class="theme-description">Themes ready to wear: ours, and those of other players.</span>
                 </button>
               {/if}
             </div>

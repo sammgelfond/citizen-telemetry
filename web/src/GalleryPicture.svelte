@@ -33,7 +33,7 @@
     <section class={`page theme-${panel.theme ?? "standard"}`} class:fine={grid.columns > 16} style={box} inert aria-hidden="true">
       {#each widgets as { button, pos } (button.id)}
         <div class="cell" style={area(pos)}>
-          <CockpitWidget {button} values={PANEL_VALUES} {format} editing={false} keyLabel={pressText(button, null)} onpress={() => {}} onselect={() => {}} />
+          <CockpitWidget {button} theme={panel.theme} values={PANEL_VALUES} {format} editing={false} keyLabel={pressText(button, null)} onpress={() => {}} onselect={() => {}} />
         </div>
       {/each}
     </section>

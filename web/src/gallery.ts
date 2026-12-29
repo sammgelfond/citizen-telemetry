@@ -1,4 +1,4 @@
-/** The GALLERY: cockpit panels, HUDs, dashboards, widgets and app themes made by players, from our server through the app (gallery.rs). Data only. */
+/** The GALLERY: cockpit panels, HUDs, dashboards, widgets and app themes, ours (ours.ts) and the players', from our server through the app (gallery.rs). Data only. */
 import {
   fromTemplate, frozenPlaces, gameActionLabel, gridOf, keyText, pageLayout, pressText, type BoundKey, type CockpitButton, type CockpitPanel
 } from "./cockpit.ts";
@@ -354,7 +354,7 @@ export const CHECKS: Record<What, readonly { id: string; text: string }[]> = {
     { id: "keys", text: "It presses nothing" },
     { id: "full", text: "Not empty, not broken" },
     { id: "words", text: "No insult in its names" },
-    { id: "new", text: "Neither in ADD A HUD nor in the gallery already" }
+    { id: "new", text: "Neither in the app nor in the gallery already" }
   ],
   dashboard: [
     { id: "panel", text: "Only a dashboard: no program, no link, no hidden file" },

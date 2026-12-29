@@ -187,7 +187,7 @@ export type HudPreset = {
 
 const IN_A_SHIP: HudShow = { when: "ship", field: null, equals: null };
 
-/** + NEW HUD starting points, all in the CLEAR theme; every one opens in the HUD editor to be changed at will. */
+/** The EMPTY one, and those of the GALLERY since before it (ours.ts), all in the CLEAR theme. */
 export const HUD_PRESETS: readonly HudPreset[] = [
   { id: "empty", name: "NEW HUD", kind: "shape", width: 400, height: 120, background: "glass", widgets: [] },
   {

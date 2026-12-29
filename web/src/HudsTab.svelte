@@ -6,7 +6,7 @@
 <script lang="ts">
   import { onMount, setContext, untrack } from "svelte";
   import { CARD_DATA, type CardData } from "./cards";
-  import { captureKey, fromTemplate, gridOf, isModifierCode, keyText, pageLayout, type CockpitPanel } from "./cockpit";
+  import { captureKey, gridOf, isModifierCode, keyText, pageLayout, type CockpitPanel } from "./cockpit";
   import {
     duplicateHud,
     HUD_PRESETS,
@@ -25,13 +25,11 @@
     showText,
     withEditedHud,
     type Hud,
-    type HudPreset,
     type Screen,
     type HudWindowsState
   } from "./huds";
   import HudFace from "./HudFace.svelte";
   import HudEditor from "./HudEditor.svelte";
-  import HudPicture from "./HudPicture.svelte";
   import type { PanelShelf, What } from "./gallery";
   import type { AccountStatus } from "./account";
   import GalleryView from "./GalleryView.svelte";
@@ -41,11 +39,10 @@
   import { placeSort, placeTitle, shipTitle, type Title, type TitleChoices } from "./titles";
   import TitlesPanel from "./TitlesPanel.svelte";
   import type { StreamCardState } from "./streamCard";
-  import { TEMPLATES } from "./templates";
 
   /**
    * The HUDS tab (PC only): the player's screen with its HUDs where they are, their list (shown or
-   * not, edited, duplicated, exported, deleted), and ADD A HUD: a ready-made one from its picture,
+   * not, edited, duplicated, exported, deleted), and ADD A HUD: one from the GALLERY, an empty one,
    * a cockpit page or a file. MOVE HUDS places their windows.
    */
   let {
@@ -89,10 +86,10 @@
     ontitles: (next: TitleChoices) => void;
     /** ALERTS & SOUNDS → SOUNDS ON. */
     soundsOn: boolean;
-    /** The HUD to show at first: just added from the GALLERY. */
-    see?: string | null;
+    /** The HUD to show at first; `added`: its name, when it comes from the GALLERY just now. */
+    see?: { id: string; added?: string } | null;
     format: (value: unknown) => string;
-    /** The cockpit's panels for the GALLERY; null: this app does not have it. */
+    /** The cockpit's panels for the GALLERY; null until they are there. */
     cockpit?: PanelShelf | null;
     /** For the GALLERY: the state's `account`, and how SETTINGS → CLOUD SAVE opens. */
     account?: AccountStatus | null;
@@ -101,7 +98,7 @@
     cansee?: (what: What) => boolean;
     /** Opens the GALLERY's own tab; null, in a window without it: in place of the HUDs. */
     ongallery?: ((what: What, back: string) => void) | null;
-    onsee?: (what: What, id: string) => void;
+    onsee?: (what: What, id: string, added?: string) => void;
   } = $props();
 
   // Every card in this tab (previews and the editor) reads it through CardFace.
@@ -128,7 +125,7 @@
   let editing = $state.raw<Hud | null>(reopen);
   reopen = null;
   /** The HUD picked, in the list and on the screen's picture. */
-  let pickedId = $state<string | null>(untrack(() => see));
+  let pickedId = $state<string | null>(untrack(() => see?.id ?? null));
   /** The GALLERY, in place of the tab. */
   let gallery = $state(false);
   let screens = $state.raw<Screen[]>(parseScreens(null));
@@ -228,21 +225,10 @@
     });
   }
 
-  function addPreset(preset: HudPreset) {
-    const taken = hudIds(huds);
-    const make = (id: string) => {
-      const template = TEMPLATES.find((item) => item.id === id);
-      return template ? fromTemplate(template.widget, taken) : null;
-    };
-    const hud = hudFromPreset(preset, make, taken);
-    if (!hud.buttons.length) {
-      addAndEdit(hud, `${hud.name} ADDED · add widgets, then DONE`);
-      return;
-    }
-    // Ready-made: over the game at once, where no other one is.
-    const place = newHudPlace(hud, huds.filter((item) => item.shown), screens);
-    const placed = { ...hud, shown: hudWindows.available, ...(place ?? {}) };
-    void save([...huds, placed], `${hud.name} ADDED · MOVE HUDS puts it where you want`).then(() => pick(hud.id));
+  /** Opens in the editor, to be filled. */
+  function addEmpty() {
+    const hud = hudFromPreset(HUD_PRESETS[0], () => null, hudIds(huds));
+    addAndEdit(hud, `${hud.name} ADDED · add widgets, then DONE`);
   }
 
   function pick(id: string) {
@@ -250,10 +236,13 @@
     screenAsked = null;
   }
 
+  /** Back from the GALLERY with a HUD. */
+  const sayAdded = (name: string) => say(hudWindows.available ? `✓ ${name} is over the game. Drag it where you want with MOVE HUDS.` : `✓ ${name} is in your HUDS.`);
+
   function openGallery() {
     // As for the editor: the windows let the mouse through again.
     if (hudWindows.moving) move(false);
-    if (ongallery) return ongallery("hud", "MY HUDS");
+    if (ongallery) return ongallery("hud", "HUDS");
     message = "";
     gallery = true;
   }
@@ -445,18 +434,8 @@
   const conditionText = (hud: Hud) =>
     showText(hud.show, (field) => fields.find((item) => item.path === field)?.label ?? field.split(".").pop() ?? field, (value) => enumLabels[value] ?? value);
 
-  const presetLabel = (preset: HudPreset) => preset.name.replace(/ HUD$/, "");
-  const [EMPTY] = HUD_PRESETS.filter((preset) => preset.kind === "shape");
-  const READY = HUD_PRESETS.filter((preset) => preset.kind === "activity");
-  const SHOWS: Record<string, string> = { quantum: "Shows during a jump", landing: "Shows when the gear is down" };
-  /** On the empty screen: a first HUD in one click, without looking for the gallery. */
-  const STARTERS = ["flight", "combat", "landing"];
-  const starters = $derived(READY.filter((preset) => STARTERS.includes(preset.id) && !huds.some((hud) => hud.name === preset.name)));
-  const presetShows = (preset: HudPreset) => SHOWS[preset.id] ?? (preset.show ? `Shows ${showText(preset.show)}` : "Always shows");
-  /** The hint without its last sentence, which says when it shows. */
-  const presetText = (preset: HudPreset) => (preset.hint ?? "").replace(/ [^.]*shown?s?\b[^.]*\.$/i, "");
-
   onMount(() => {
+    if (see?.added) sayAdded(see.added);
     void readScreens();
     void run(async () => {
       huds = parseHuds(await call("/api/huds"));
@@ -514,12 +493,14 @@
     {format}
     {fields}
     {enumLabels}
-    back="MY HUDS"
+    back="HUDS"
     {cansee}
-    onsee={(what, id) => {
+    onsee={(what, id, added) => {
       if (what !== "theme") closeGallery();
-      if (what === "hud") pick(id);
-      else onsee(what, id);
+      if (what === "hud") {
+        pick(id);
+        if (added) sayAdded(added);
+      } else onsee(what, id, added);
     }}
     onclose={closeGallery}
   />
@@ -607,17 +588,12 @@
         {:else}
           {#if seen}
             <!-- The title being looked at has the screen to itself. -->
-          {:else if huds.some((hud) => hud.shown) || full || !starters.length}
+          {:else if huds.some((hud) => hud.shown) || full}
             <p>{huds.some((hud) => hud.shown) ? "No HUD here right now." : "Every HUD is hidden: switch one on in the list."}</p>
           {:else}
-            <div class="starters">
-              <p>{huds.length ? "Every HUD is hidden: switch one on in the list, or add one." : "No HUD yet: add one."}</p>
-              {#each starters as preset (preset.id)}
-                <button disabled={busy} aria-label={`Add the ${preset.name}`} onclick={() => addPreset(preset)}>
-                  <HudPicture {preset} here={cardData.here} />
-                  <strong>+ {presetLabel(preset)}</strong>
-                </button>
-              {/each}
+            <div class="none">
+              {#if huds.length}<span>Every HUD is hidden: switch one on in the list, or</span>{:else}<b>No HUD yet</b>{/if}
+              <button class="button accent-button" disabled={busy || !cockpit} onclick={openGallery}>★ TAKE ONE IN THE GALLERY</button>
             </div>
           {/if}
         {/each}
@@ -670,65 +646,48 @@
       </ul>
       {#if hudWindows.available}{@render settings()}{:else}<p class="note settings">HUD windows open only in the desktop app.</p>{/if}
     </section>
+    <section class="card" aria-label="Add a HUD">
+      <header class="strip"><h3>ADD A HUD</h3>{#if full}<small>{MAX_HUDS} at most: delete one first.</small>{/if}</header>
+      <div class="choices">
+        <button class="first" disabled={busy || !cockpit} onclick={openGallery}><strong>★ FROM THE GALLERY</strong><small>Ready to use: ours, and those of other players.</small></button>
+        <button disabled={busy || full} onclick={addEmpty}><strong>EMPTY HUD</strong><small>Start from nothing.</small></button>
+        <button disabled={busy || full} aria-expanded={picking} onclick={() => (picking ? (picking = false) : void startPicking())}><strong>FROM A COCKPIT PAGE…</strong><small>Its screens and cards, over the game.</small></button>
+        {#if picking && panels}
+          <div class="pick">
+            {#if panels.some((panel) => panel.buttons.some(showsOnly))}
+              <label>
+                <span>PANEL</span>
+                <select bind:value={panelId}>
+                  {#each panels as panel (panel.id)}
+                    <option value={panel.id} disabled={!panel.buttons.some(showsOnly)}>{panel.title}</option>
+                  {/each}
+                </select>
+              </label>
+              <label>
+                <span>PAGE</span>
+                <select bind:value={pageIndex} disabled={usablePages.length < 2}>
+                  {#each usablePages as page (page.index)}
+                    <option value={page.index}>PAGE {page.index + 1} · {page.count} {page.count === 1 ? "reading" : "readings"}</option>
+                  {/each}
+                </select>
+              </label>
+              <button class="button accent-button" disabled={busy || full || !usablePages.length} onclick={addFromPage}>ADD AS HUD</button>
+            {:else}
+              <p class="note">No cockpit page holds a screen, a card or a decoration: buttons stay on the cockpit.</p>
+            {/if}
+            <button class="button" onclick={() => (picking = false)}>CANCEL</button>
+          </div>
+          {#if panels.some((panel) => panel.buttons.some(showsOnly))}
+            <p class="note">Only screens, dashboard cards and decorations come along: a HUD never presses a key.</p>
+          {/if}
+        {/if}
+        <button disabled={busy || full} onclick={() => fileInput?.click()}><strong>IMPORT FROM FILE…</strong><small>A HUD someone gave you.</small></button>
+        <input bind:this={fileInput} type="file" accept=".json,application/json" hidden onchange={importFile} />
+      </div>
+    </section>
     <TitlesPanel choices={titles} available={hudWindows.available} place={examplePlace} ship={exampleShip} reward={exampleReward} picture={placePicture} {soundsOn} onchange={ontitles} onsee={(title, choices) => void seeTitle(title, choices)} />
     </div>
   </div>
-
-  <section class="new-section" aria-label="Add a HUD">
-    <div class="row new-heading">
-      <h3>ADD A HUD</h3>
-      <small>{full ? `${MAX_HUDS} at most: delete one first.` : "Pictures with made-up values. Everything can be changed afterwards."}</small>
-      <button class="button" disabled={busy || full} onclick={() => addPreset(EMPTY)}>EMPTY</button>
-      <button class="button" disabled={busy || full} aria-expanded={picking} onclick={() => void startPicking()}>FROM A COCKPIT PAGE…</button>
-      <button class="button" disabled={busy || full} onclick={() => fileInput?.click()}>IMPORT FILE…</button>
-      {#if cockpit}<button class="button accent-button" disabled={busy} title="HUDs made by other players, and where to share yours" onclick={openGallery}>GALLERY · MADE BY PLAYERS</button>{/if}
-      <input bind:this={fileInput} type="file" accept=".json,application/json" hidden onchange={importFile} />
-    </div>
-
-    {#if picking && panels}
-      <div class="pick">
-        {#if panels.some((panel) => panel.buttons.some(showsOnly))}
-          <label>
-            <span>PANEL</span>
-            <select bind:value={panelId}>
-              {#each panels as panel (panel.id)}
-                <option value={panel.id} disabled={!panel.buttons.some(showsOnly)}>{panel.title}</option>
-              {/each}
-            </select>
-          </label>
-          <label>
-            <span>PAGE</span>
-            <select bind:value={pageIndex} disabled={usablePages.length < 2}>
-              {#each usablePages as page (page.index)}
-                <option value={page.index}>PAGE {page.index + 1} · {page.count} {page.count === 1 ? "reading" : "readings"}</option>
-              {/each}
-            </select>
-          </label>
-          <button class="button accent-button" disabled={busy || full || !usablePages.length} onclick={addFromPage}>ADD AS HUD</button>
-        {:else}
-          <p class="note">No cockpit page holds a screen, a card or a decoration: buttons stay on the cockpit.</p>
-        {/if}
-        <button class="button" onclick={() => (picking = false)}>CANCEL</button>
-      </div>
-      {#if panels.some((panel) => panel.buttons.some(showsOnly))}
-        <p class="note">Only screens, dashboard cards and decorations come along: a HUD never presses a key.</p>
-      {/if}
-    {/if}
-
-    <ul class="gallery">
-      {#each READY as preset (preset.id)}
-        <li class="card">
-          <div class="scene hud-scene"><HudPicture {preset} here={cardData.here} /></div>
-          <div class="about">
-            <strong>{presetLabel(preset)}</strong>
-            <button class="button add" aria-label={`Add the ${preset.name}`} disabled={busy || full} onclick={() => addPreset(preset)}>+ ADD</button>
-            <p>{presetText(preset)}</p>
-            <em>{presetShows(preset)}</em>
-          </div>
-        </li>
-      {/each}
-    </ul>
-  </section>
 
   {#if streamCard}<StreamCardPanel state={streamCard} {values} data={cardData} />{/if}
   {/if}
@@ -829,8 +788,7 @@
     background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, var(--panel-raised)), var(--panel));
   }
 
-  .strip small,
-  .new-heading small {
+  .strip small {
     color: var(--muted);
     font: 0.7rem var(--font-ui);
   }
@@ -893,42 +851,20 @@
     font-size: 0.9rem;
   }
 
-  .starters {
+  .none {
     position: absolute;
     inset: 0;
-    display: flex;
-    flex-wrap: wrap;
-    align-content: center;
-    justify-content: center;
-    gap: 12px;
-    padding: 14px;
-  }
-
-  .starters p {
-    flex: 1 0 100%;
-    margin: 0;
-    color: #d9d5ca;
-    font-size: 0.9rem;
-    text-align: center;
-  }
-
-  .starters button {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    min-width: 0;
-    flex: 0 1 260px;
-    padding: 0 0 10px;
-    border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-    border-radius: calc(6px * var(--round));
-    background: #0008;
-    color: var(--accent-bright);
-    font: 700 0.8rem var(--font-ui);
-    letter-spacing: 0.06em;
-    cursor: pointer;
+    gap: 14px;
+    place-content: center;
+    justify-items: center;
+    color: #d9d5ca;
+    font: 1.1rem var(--font-ui);
   }
 
-  .starters button:hover:not(:disabled) {
-    border-color: var(--accent-bright);
+  .none .button {
+    padding: 13px 22px;
+    font-size: 0.86rem;
   }
 
   .placed {
@@ -1077,60 +1013,49 @@
     padding: 12px;
   }
 
-  .new-heading h3 {
-    font-size: 0.9rem;
-  }
-
-  .new-heading small {
-    margin-right: auto;
-  }
-
-  .gallery {
+  .choices {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 10px;
   }
 
-  .gallery .scene {
-    border-radius: calc(5px * var(--round)) calc(5px * var(--round)) 0 0;
-  }
-
-  .about {
+  .choices > button {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 4px 8px;
-    padding: 9px 12px 12px;
-    border-top: 1px solid var(--edge);
+    gap: 3px;
+    padding: 9px 12px;
+    border: 1px solid var(--edge-soft);
+    border-radius: calc(5px * var(--round));
+    background: var(--panel-deep);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
   }
 
-  .about strong {
-    font: 700 0.92rem var(--font-ui);
-    letter-spacing: 0.05em;
+  .choices > button:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 
-  .about p,
-  .about em {
-    grid-column: 1 / -1;
-    margin: 0;
+  .choices > button:is(:hover, :focus-visible):not(:disabled) {
+    border-color: var(--accent);
+    outline: none;
   }
 
-  .about p {
-    min-height: 2.5em;
-    color: color-mix(in srgb, var(--text) 78%, var(--muted));
-    font-size: 0.79rem;
-    line-height: 1.25;
+  .choices > .first {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, var(--panel-deep));
   }
 
-  .about em {
-    color: var(--signal);
-    font: 0.7rem var(--font-mono);
-  }
-
-  .add:not(:disabled) {
-    border-color: color-mix(in srgb, var(--accent) 60%, var(--edge));
-    background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  .choices strong {
     color: var(--accent-bright);
+    font: 700 0.76rem var(--font-mono);
+    letter-spacing: 0.04em;
+  }
+
+  .choices small {
+    color: var(--muted);
+    font: 0.8rem var(--font-ui);
   }
 
   .row,

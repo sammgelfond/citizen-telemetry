@@ -245,3 +245,28 @@
   font-weight: 400;
   src: url("./electrolize-latin-400.woff2") format("woff2");
 }
+
+/* The letters of a jet's screens (FAST JET): ours, made from web/src/mfd/stroke.ts by tools/make_fonts.py. */
+@font-face {
+  font-family: "CT Strokes";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./ct-strokes-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "CT Strokes";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url("./ct-strokes-700.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "CT Seven";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./ct-seven.woff2") format("woff2");
+}

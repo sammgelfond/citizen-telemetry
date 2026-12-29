@@ -613,8 +613,8 @@
   let account: AccountStatus | null = null;
   /** Kept mounted: the GALLERY adds panels through it. */
   let cockpitTab: CockpitTab | undefined;
-  /** The HUD just added from the GALLERY of the COCKPIT, for the HUDS tab to show. */
-  let hudToSee: string | null = null;
+  /** The HUD the GALLERY sends the player to, for the HUDS tab to show. */
+  let hudToSee: { id: string; added?: string } | null = null;
   $: if (activeTab !== "huds") hudToSee = null;
   /** A window with one tab only shows what is in it. */
   const canSeeShared = (what: What): boolean =>
@@ -625,22 +625,22 @@
     galleryAt = { first, share, back, from: activeTab === "gallery" ? galleryAt.from : activeTab, times: galleryAt.times + 1 };
     activeTab = "gallery";
   }
-  $: desk.gallery = galleryOffered && !detachedView && !isPhone ? (share) => openGallery("dashboard", "MY DASHBOARD", share) : null;
+  $: desk.gallery = galleryOffered && !detachedView && !isPhone ? (share) => openGallery("dashboard", "DASHBOARD", share) : null;
   function openTab(tab: MainTab): void {
     if (tab !== "gallery") activeTab = tab;
     else if (activeTab !== tab) openGallery(null);
   }
-  function seeSharedHud(id: string): void {
+  function seeSharedHud(id: string, added?: string): void {
     activeTab = "huds";
-    hudToSee = id;
+    hudToSee = { id, added };
   }
-  function seeShared(what: What, id: string): void {
+  function seeShared(what: What, id: string, added?: string): void {
     if (what === "theme") return openSettings("appearance");
     if (what === "dashboard") {
       activeTab = "dashboard";
       return void desk.see(id);
     }
-    cockpitTab?.see(what, id);
+    cockpitTab?.see(what, id, added);
     activeTab = "cockpit";
   }
   let socialStatus: SocialStatus | null = null;
@@ -3539,7 +3539,7 @@
           enumLabels={ENUM_LABELS}
           back={galleryAt.back}
           cansee={canSeeShared}
-          onsee={(what, id) => (what === "hud" ? seeSharedHud(id) : seeShared(what, id))}
+          onsee={(what, id, added) => (what === "hud" ? seeSharedHud(id, added) : seeShared(what, id, added))}
           ontry={canSeeShared("dashboard")
             ? (dashboard, keep) => {
                 desk.try(dashboard, { back: () => (activeTab = "gallery"), keep });
@@ -3566,7 +3566,7 @@
       {soundsOn}
       see={hudToSee}
       format={(value) => formatValue(value as Scalar | undefined)}
-      cockpit={galleryOffered ? (cockpitTab?.shelf ?? null) : null}
+      cockpit={cockpitTab?.shelf ?? null}
       {account}
       oncloudsave={detachedView ? null : () => openSettings("cloud-save")}
       cansee={canSeeShared}

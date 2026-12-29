@@ -92,7 +92,7 @@ const kindOf = (what, panel, kind) => {
 const COLOUR_NAMES = { text: "Text", muted: "Quiet text", accent: "Main colour", signal: "ALL IS WELL", warning: "WORTH A LOOK", error: "DANGER" };
 const quote = (text) => `“${text}”`;
 
-/** `others`: [{title, print, insert}] of the gallery and of what waits (`insert`: every player has it in INSERT or ADD A HUD). `sentToday`: how many this person sent before this one. */
+/** `others`: [{title, print, insert}] of the gallery and of what waits (`insert`: every player has it in the app). `sentToday`: how many this person sent before this one. */
 export function look(data, others = [], sentToday = 0) {
   const checks = [];
   const doubts = [];
@@ -175,7 +175,7 @@ export function look(data, others = [], sentToday = 0) {
   // Twice the very same would only fill the list. One that starts from another is welcome.
   const same = others.find((one) => one.print.join() === mine.join());
   if (same) {
-    add("new", "bad", same.insert ? `${{ hud: "ADD A HUD", theme: "The app" }[what] ?? "INSERT"} already has it: ${quote(same.title)}` : `${quote(same.title)} is the same ${NAMES[what].en}`);
+    add("new", "bad", same.insert ? `${what === "widget" ? "INSERT" : "The app"} already has it: ${quote(same.title)}` : `${quote(same.title)} is the same ${NAMES[what].en}`);
     return ends("refused");
   }
   add("new", "ok");

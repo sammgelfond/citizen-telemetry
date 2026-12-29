@@ -12,6 +12,7 @@
   import { parseHere } from "./whereabouts";
   import { applyAppTheme } from "./appThemes";
   import { mapStyle, mapStyleOf } from "./mapStyle";
+  import { worn } from "./mfd/worn.svelte";
   import HudFace from "./HudFace.svelte";
   import { hudVisible, parseHuds, parseHudWindows, type Hud } from "./huds";
 
@@ -133,7 +134,7 @@
     mapStyle.set(mapStyleOf(message.mapStyle));
     if (typeof message.appTheme === "string" && message.appTheme !== themeId) {
       themeId = message.appTheme;
-      applyAppTheme(document.documentElement, themeId);
+      worn.wear(applyAppTheme(document.documentElement, themeId).colors);
     }
     const revision = (message.revisions as Record<string, { n?: unknown }> | undefined)?.huds?.n;
     if (typeof revision === "number" && revision !== hudsRevision) {

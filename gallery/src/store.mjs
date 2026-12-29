@@ -34,7 +34,7 @@ const reasonsOf = (why) => JSON.parse(why).map((one) => (typeof one === "string"
 const day = () => new Date().toISOString().slice(0, 10);
 
 export class Store {
-  /** `ours`: what comes with the server (`ours.mjs`). `insert`: the widgets and HUDs every player has already (`insert.mjs`). */
+  /** `ours`: what comes with the server (`ours.mjs`). `insert`: what every player has in the app already (`insert.mjs`). */
   constructor(state, env, ours, insert = []) {
     this.state = state;
     this.env = env;

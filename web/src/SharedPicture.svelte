@@ -62,7 +62,7 @@
     {#if width > 0}
       <div class="own" style={box} inert aria-hidden="true">
         {#if hud}<HudFace {hud} values={HUD_VALUES} live={true} tags={false} />
-        {:else}<CockpitWidget button={shape.buttons[0]} values={PANEL_VALUES} {format} editing={false} keyLabel={pressText(shape.buttons[0], null)} onpress={() => {}} onselect={() => {}} />{/if}
+        {:else}<CockpitWidget button={shape.buttons[0]} theme={theme ?? shape.theme} values={PANEL_VALUES} {format} editing={false} keyLabel={pressText(shape.buttons[0], null)} onpress={() => {}} onselect={() => {}} />{/if}
       </div>
       {#if targets.length}
         <div class="own targets" style={box} role="group" aria-label="Widgets of this HUD">

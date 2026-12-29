@@ -21,7 +21,9 @@ const DEFAULTS = [...source("keybinds").matchAll(/\("(\w+)", "([^"]+)", "([^"]+)
 }));
 const binds = (changes = {}) =>
   parseGameBinds({ actions: DEFAULTS.map((bind) => (bind.action in changes ? { ...bind, source: "yours", ...changes[bind.action] } : bind)) });
-const complete = () => ({ version: 1, panels: PRESETS.map((preset) => panelFromPreset(preset, TEMPLATES, [])) });
+/** Three panels, each command in one of them only. */
+const ONCE = PRESETS.filter(({ id }) => ["complete", "salvage", "mining"].includes(id));
+const complete = () => ({ version: 1, panels: ONCE.map((preset) => panelFromPreset(preset, TEMPLATES, [])) });
 const key = (code, more = {}) => ({ code, label: code.replace(/^Key/, ""), ctrl: false, shift: false, alt: false, ...more });
 
 test("every template with a key names the game action it is the default key of", () => {

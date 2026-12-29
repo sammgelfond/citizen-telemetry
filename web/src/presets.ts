@@ -1,5 +1,5 @@
 /**
- * Ready-made panels for "+ PANEL": each widget is an INSERT template (templates.ts) at a place on
+ * Our panels since before the GALLERY, which shows them with the others of ours (ours.ts); COMPLETE is a new player's first cockpit. Each widget is an INSERT template (templates.ts) at a place on
  * a page. Data only: `panelFromPreset()` in cockpit.ts builds the panel. A template with a
  * key keeps the game's default key; the others come without one, to set with FROM GAME.
  */
@@ -10,9 +10,8 @@ export type PresetWidget = { template: string; x: number; y: number; w: number; 
 
 export type PanelPreset = {
   id: string;
-  /** Panel title, and the name in the menu. */
+  /** The panel's title. */
   title: string;
-  description: string;
   theme: ThemeName;
   /** 8x5 when not given. */
   grid?: GridName;
@@ -37,7 +36,6 @@ export const PRESETS: readonly PanelPreset[] = [
   {
     id: "complete",
     title: "COMPLETE",
-    description: "The whole ship in two pages. Page 1, fly: depart, travel, land, systems. Page 2, fight and survive: targets, missiles, countermeasures, power, eject.",
     theme: "standard",
     grid: "16x10",
     pages: [
@@ -83,7 +81,6 @@ export const PRESETS: readonly PanelPreset[] = [
   {
     id: "salvage",
     title: "SALVAGE",
-    description: "Salvage on one page: aim the heads, space the beams, change module, then fracture and disintegrate.",
     theme: "industrial",
     grid: "16x10",
     pages: [
@@ -107,7 +104,6 @@ export const PRESETS: readonly PanelPreset[] = [
   {
     id: "mining",
     title: "MINING",
-    description: "Mining on one page: scan, pick the laser, use the modules, then bring the ore home, or jettison it before it explodes.",
     theme: "industrial",
     grid: "16x10",
     pages: [
@@ -127,6 +123,88 @@ export const PRESETS: readonly PanelPreset[] = [
         at("star-map", 5, 6, 5, 2),
         at("atc", 5, 8, 5, 2),
         at("jettison", 10, 6, 6, 4)
+      ]
+    ]
+  },
+  {
+    id: "starfighter",
+    title: "STARFIGHTER",
+    theme: "starfighter",
+    grid: "16x10",
+    pages: [
+      [
+        at("card-flight", 0, 0, 6, 4),
+        at("star-map", 0, 4, 3, 2),
+        at("cruise", 3, 4, 3, 2),
+        at("card-ship-shields", 6, 0, 4, 6),
+        at("flight-ready", 10, 0, 3, 2),
+        at("atc", 13, 0, 3, 2),
+        at("gear", 10, 2, 3, 2),
+        at("vtol", 13, 2, 3, 2),
+        at("lights", 10, 4, 3, 2),
+        at("night-vision", 13, 4, 3, 2),
+        at("coupled", 0, 6, 3, 2),
+        at("hydrogen-bar", 0, 8, 3, 1),
+        at("quantum-bar", 0, 9, 3, 1),
+        at("ship-systems", 3, 6, 10, 4),
+        at("doors", 13, 6, 3, 2),
+        at("door-locks", 13, 8, 3, 2)
+      ],
+      [
+        at("target-pad", 0, 0, 6, 6, ATTACK),
+        at("card-ship-shields", 6, 0, 4, 6),
+        at("decoy", 10, 0, 4, 3, DEFENCE),
+        at("noise", 10, 3, 4, 3, DEFENCE),
+        at("decoy-burst", 14, 0, 2, 6, DEFENCE),
+        at("missiles-arm", 0, 6, 2, 4, ATTACK),
+        at("quantum", 2, 6, 3, 2),
+        at("power-reset", 2, 8, 3, 2),
+        at("weapons-level", 5, 6, 2, 4),
+        at("engines-level", 7, 6, 2, 4),
+        at("shields-level", 9, 6, 2, 4),
+        at("eject", 11, 6, 3, 4),
+        at("emergency-exit", 14, 6, 2, 4)
+      ]
+    ]
+  },
+  {
+    id: "fast-jet",
+    title: "FAST JET",
+    theme: "fast-jet",
+    grid: "16x10",
+    pages: [
+      [
+        at("card-flight", 0, 0, 5, 4),
+        at("flight-ready", 5, 0, 3, 2),
+        at("atc", 8, 0, 3, 2),
+        at("star-map", 5, 2, 3, 2),
+        at("night-vision", 8, 2, 3, 2),
+        at("card-ship-shields", 11, 0, 5, 4),
+        at("gear", 0, 4, 3, 2),
+        at("vtol", 3, 4, 3, 2),
+        at("lights", 6, 4, 4, 2),
+        at("coupled", 10, 4, 3, 2),
+        at("cruise", 13, 4, 3, 2),
+        at("hydrogen-bar", 0, 6, 3, 2),
+        at("quantum-bar", 0, 8, 3, 2),
+        at("ship-systems", 3, 6, 10, 4),
+        at("doors", 13, 6, 3, 2),
+        at("door-locks", 13, 8, 3, 2)
+      ],
+      [
+        at("target-pad", 0, 0, 5, 6, ATTACK),
+        at("weapons-level", 5, 0, 2, 4),
+        at("engines-level", 7, 0, 2, 4),
+        at("shields-level", 9, 0, 2, 4),
+        at("card-ship-shields", 5, 4, 6, 6),
+        at("decoy", 11, 0, 3, 4, DEFENCE),
+        at("decoy-burst", 14, 0, 2, 4, DEFENCE),
+        at("noise", 11, 4, 5, 2, DEFENCE),
+        at("missiles-arm", 0, 6, 2, 4, ATTACK),
+        at("quantum", 2, 6, 3, 2),
+        at("power-reset", 2, 8, 3, 2),
+        at("eject", 11, 6, 3, 4),
+        at("emergency-exit", 14, 6, 2, 4)
       ]
     ]
   }

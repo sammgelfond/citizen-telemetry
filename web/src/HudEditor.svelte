@@ -35,6 +35,7 @@
     SHAPES,
     TEXT_SIZES,
     THEMES,
+    themeLabel,
     displayKind,
     fromTemplate,
     isDecor,
@@ -490,7 +491,7 @@
     <label class="theme">
       <span>THEME</span>
       <select bind:value={draft.theme} aria-label="Theme of the widgets">
-        {#each THEMES as theme (theme)}<option value={theme}>{theme.toUpperCase()}</option>{/each}
+        {#each THEMES as theme (theme)}<option value={theme}>{themeLabel(theme)}</option>{/each}
       </select>
     </label>
     <div class="field">
@@ -756,6 +757,8 @@
           <div class={`look-preview theme-${draft.theme}`} aria-label="Preview" inert>
             <CockpitWidget
               button={selected}
+              theme={draft.theme}
+              onHud
               {values}
               {format}
               editing={false}

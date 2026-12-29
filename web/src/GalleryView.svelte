@@ -11,6 +11,7 @@
     kind: Kind | "ALL";
     sort: Sort;
     find: string;
+    every: boolean;
     share: { mineId: string; about: string; by: string; mineKind: Kind; updating: Sent | null } | null;
     /** The dashboard being tried in its tab, and whether its own page was open: BACK comes back to it. */
     tried: { id: string; open: boolean } | null;
@@ -26,9 +27,9 @@
   import { appTheme } from "./appThemes";
   import AccountDialog from "./AccountDialog.svelte";
   import { CARD_DATA, type CardData } from "./cards";
-  import { gridOf, pageLayout, type CockpitButton, type CockpitPanel, type ThemeName } from "./cockpit";
+  import { gridOf, pageLayout, themeLabel, type CockpitButton, type CockpitPanel, type ThemeName } from "./cockpit";
   import {
-    ANSWERS, changesOf, CHECKS, checkText, countText, dashboardOfShape, doesTag, forGallery, hasSomething, hudOfShape, inSentence, KINDS, kindsFor, makerText, OUR_DASHBOARDS, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, NAMES, newerPanels, newsText, parseAnswer, pressesOf,
+    ANSWERS, changesOf, CHECKS, checkText, countText, dashboardOfShape, doesTag, forGallery, hasSomething, hudOfShape, inSentence, KINDS, kindsFor, makerText, MAX_ABOUT, MAX_AT_ONCE, MAX_BY, NAMES, newerPanels, newsText, parseAnswer, pressesOf,
     REASONS, REPORTS, RISK_TITLES, riskTag, riskText, SENT_STATUS, shapeOfDashboard, shapeOfHud, shapeOfTemplate, shapeOfTheme, shownPanels, showsOf, templateOfShape, themeKind, themeOfShape, UPDATED, widgetKind, whatOf, WHATS, whenShows, WORDS,
     type Answer, type GalleryList, type Kind, type Maker, type Mark, type PanelShelf, type Press, type Sent, type Shape, type SharedPanel, type Sort, type What
   } from "./gallery";
@@ -37,6 +38,7 @@
   import { VIEW_NAMES } from "./dashboardViews";
   import { sampleCardData } from "./hudSample";
   import { freshId, hudIds, MAX_HUDS, newHudPlace, parseHuds, parseScreens, type Hud } from "./huds";
+  import { OURS } from "./ours";
   import SharedPicture from "./SharedPicture.svelte";
   import { MAX_TEMPLATE_NAME, MAX_USER_TEMPLATES, parseUserTemplates, templateFrom, type UserTemplate } from "./templates";
   import ThemeFrame from "./ThemeFrame.svelte";
@@ -44,7 +46,10 @@
   import { lookText, MAX_THEMES, parseThemes, type MadeTheme } from "./themeShapes";
   import { themeTrial } from "./themeTrial";
 
-  /** The GALLERY (PC only): cockpit panels, HUDs, dashboards, widgets and app themes made by players, to add to one's own, and one's own to share. */
+  /**
+   * The GALLERY (PC only): cockpit panels, HUDs, dashboards, widgets and app themes to add to one's own, and one's own to share. Ours come
+   * first and with the app; the players' are read from our server.
+   */
   let { first = null, toShare = null, cockpit, account, oncloudsave, hudsAvailable, here, format, fields, enumLabels, back, cansee, onsee, ontry = null, onclose }: {
     /** What it opens on; null: what it showed last. */
     first?: What | null;
@@ -63,11 +68,11 @@
     /** The names of the game's values, for when a HUD shows. */
     fields: { path: string; label: string }[];
     enumLabels: Record<string, string>;
-    /** The button that leaves the gallery; null: there is none. */
+    /** Where the player came from for one of `first`: BACK TO it, and adding one leads there. Null: they are only looking. */
     back: string | null;
-    /** Whether this window can show what was just added, and does it. */
+    /** Whether this window can show one of the player's own, and does it; `added`: its name, when it was just added. */
     cansee: (what: What) => boolean;
-    onsee: (what: What, id: string) => void;
+    onsee: (what: What, id: string, added?: string) => void;
     /** Shows a dashboard in its tab, on the real values, until the player keeps it or comes back. */
     ontry?: ((dashboard: Dashboard, keep: (dashboard: Dashboard) => Promise<string>) => void) | null;
     onclose: () => void;
@@ -227,26 +232,41 @@
   let maker = $state.raw<Maker | null>(null);
 
   const marks = $derived(list?.marks ?? {});
-  /** Our own dashboards that the server does not have, or while it does not answer: they come with the app. */
-  const local = $derived(new Map(OUR_DASHBOARDS.filter(({ panel }) => !list?.panels.some(({ id }) => id === panel.id)).map((one) => [one.panel.id, one])));
-  const entries = $derived([...(list?.panels ?? []), ...[...local.values()].map(({ panel }) => panel)].filter((panel) => panel.what === what));
+  /** Ours come with the app: the server only says how often they were added. */
+  const OUR_SHAPES = new Map(OURS.map(({ panel, shape }) => [panel.id, shape]));
+  const entries = $derived.by(() => {
+    const told = new Map(list?.panels.map((panel) => [panel.id, panel]));
+    return [...OURS.map(({ panel }) => ({ ...panel, added: told.get(panel.id)?.added ?? 0 })), ...(list?.panels ?? []).filter(({ id }) => !OUR_SHAPES.has(id))].filter((panel) => panel.what === what);
+  });
   const marked = (mark: Mark) => entries.filter((panel) => marks[panel.id] === mark).length;
   /** Those of the gallery the player has. */
   const haveIds = $derived(new Set(Object.entries(list?.added ?? {}).filter(([, id]) => ownIds.has(id)).map(([id]) => id)));
   const newer = $derived(list ? newerPanels({ ...list, panels: entries }, haveIds) : new Set<string>());
   const shown = $derived(shownPanels(entries, { kind, find, sort, marks, only, newer, maker }));
+  /** In our order; one this app does not know yet comes last. */
+  const PLACES = new Map(OURS.map(({ panel }, index) => [panel.id, index]));
+  const ours = $derived(shown.filter((panel) => panel.ours).sort((a, b) => (PLACES.get(a.id) ?? OURS.length) - (PLACES.get(b.id) ?? OURS.length)));
+  const theirs = $derived(shown.filter((panel) => !panel.ours));
+  /** The player's own choices or one maker: only what is there. */
+  const narrowed = $derived(only !== null || maker !== null);
+  const filtered = $derived(narrowed || kind !== "ALL" || find.trim() !== "");
+  /** All of ours, or one row: the players' are then in sight. */
+  let every = $state(false);
+  let wide = $state(0);
+  /** The cards of one row, as `.cards` lays them out. */
+  const across = $derived(Math.max(1, Math.floor((wide + 14) / (330 + 14))));
 
   function choose(next: What) {
     if (next === what) return;
-    [what, kind, find, only, maker] = [next, "ALL", "", null, null];
-    justHidden = null;
+    [what, kind, find, only, maker, every] = [next, "ALL", "", null, null, false];
+    justHidden = toast = null;
   }
 
   let readAt = 0;
   // Without them, the gallery still opens: it only does not say what is here already.
   const readOwn = () => void Promise.allSettled([readHuds(), readDashboards(), readTemplates(), readThemes()]);
 
-  /** Until the server answers, and when it does not: what the player has, for the dashboards that come with the app. */
+  /** Until the server answers, and when it does not: what the player has of ours. */
   const readKept = () => ask("/kept").then((found) => (list ??= { open: false, sends: false, panels: [], mine: [], marks: {}, added: {}, versions: {}, ...found }), () => undefined);
 
   async function load() {
@@ -273,7 +293,7 @@
     } else void load();
     if (toShare) void (what === "dashboard" ? readDashboards() : readThemes()).then(() => (mineId = toShare), () => undefined).then(share);
     else if (last && (!first || last.tried)) {
-      [kind, sort, find] = [last.kind, last.sort, last.find];
+      [kind, sort, find, every] = [last.kind, last.sort, last.find, last.every];
       const tried = last.tried?.open && entries.find(({ id }) => id === last.tried?.id);
       if (tried) open(tried);
       if (last.share) {
@@ -283,7 +303,7 @@
     }
   });
   onDestroy(() => {
-    if (list) kept = { list, at: readAt, connected: account?.connected ?? false, what, kind, sort, find, share: view === "share" ? { mineId, about, by, mineKind, updating } : null, tried };
+    if (list) kept = { list, at: readAt, connected: account?.connected ?? false, what, kind, sort, find, every, share: view === "share" ? { mineId, about, by, mineKind, updating } : null, tried };
   });
 
   // --- the player's favourites, and what they hid ------------------------------------------------------------------------
@@ -313,7 +333,7 @@
 
   // --- the panels themselves, read when their card comes near the screen -------------------------------------------------
 
-  let drawings = $state.raw<Record<string, Shape>>({});
+  let drawings = $state.raw<Record<string, Shape>>(Object.fromEntries(OUR_SHAPES));
   /** Asked for already; one the app did not take stays without a picture. */
   let missing = $state.raw<Set<string>>(new Set());
   const asked = new Set<string>();
@@ -334,10 +354,8 @@
     void readDrawings();
   }
   function want(id: string) {
-    if (asked.has(id)) return;
+    if (asked.has(id) || OUR_SHAPES.has(id)) return;
     asked.add(id);
-    const ours = local.get(id);
-    if (ours) return void (drawings = { ...drawings, [id]: ours.shape });
     waiting.push(id);
     if (waiting.length === 1) window.setTimeout(readDrawings, 60);
   }
@@ -371,8 +389,8 @@
   let one = $state.raw<SharedPanel | null>(null);
   let page = $state(0);
   let toast = $state.raw<
-    | { kind: "added"; id: string; before: Had | null }
-    | { kind: "replaced"; old: Shape; file: string; before: Had }
+    | { kind: "added"; item: SharedPanel; id: string; before: Had | null }
+    | { kind: "replaced"; item: SharedPanel; old: Shape; file: string; before: Had }
     | { kind: "widget"; template: UserTemplate; from: string }
     | { kind: "kept" } | { kind: "reported" } | null
   >(null);
@@ -385,7 +403,7 @@
   let closeUp = $state(false);
   /** The panel's theme a widget is shown in. */
   let theme = $state<ThemeName>("standard");
-  const WIDGET_THEMES: readonly ThemeName[] = ["standard", "military", "holo", "luxury"];
+  const WIDGET_THEMES: readonly ThemeName[] = ["standard", "military", "holo", "luxury", "starfighter", "fast-jet"];
   let failed = $state("");
   let reporting = $state(false);
   let why = $state(REPORTS[0].id);
@@ -522,15 +540,13 @@
     // It is there whatever the app says.
     await ask("/added", { id, ...had }).catch(() => {});
   }
-  /** A dashboard already the player's is shown, not tried: taken again, it would be there twice. */
-  const seeOwn = (panel: SharedPanel) => {
-    const own = panel.what === "dashboard" && cansee("dashboard") ? had(panel.id) : null;
-    return own && (() => onsee("dashboard", own.panel));
-  };
   const had = (id: string): Had | null => (haveIds.has(id) && list ? { panel: list.added[id], version: list.versions[id] ?? 0 } : null);
+  /** The player's own of it. One of ours may have come without the gallery (the first cockpit, the HUDs before 2.12.0): it has its name. */
+  const mineOf = (panel: SharedPanel): string | null =>
+    had(panel.id)?.panel ?? (panel.ours ? own[panel.what].find(({ title }) => title === panel.title || title === `${panel.title} HUD`)?.id : undefined) ?? null;
 
   /** Saving takes a moment: the player may be back in the list, or on another one, when it ends. */
-  const stillOn = (item: SharedPanel) => view === "panel" && one?.id === item.id;
+  const stillOn = (item: SharedPanel) => (view === "panel" ? one?.id === item.id : view === "list" && what === item.what);
 
   const replace = () => run(async () => {
     if (!one || !drawing || !mine) return;
@@ -540,7 +556,7 @@
     if ("error" in done) throw new Error(done.error);
     await has(item.id, { panel: before.panel, version: item.version });
     if (!stillOn(item)) return;
-    toast = { kind: "replaced", ...done, before };
+    toast = { kind: "replaced", item, ...done, before };
     comparing = false;
   });
 
@@ -553,25 +569,28 @@
     comparing = false;
   });
 
-  const add = () => run(async () => {
-    if (!one || !drawing) return;
-    const item = one;
+  const add = (item: SharedPanel, shape: Shape | undefined) => run(async () => {
+    if (!shape) return;
     const before = had(item.id);
-    const done = await addOwn(drawing);
+    const on = view;
+    const done = await addOwn(shape);
     if ("error" in done) throw new Error(done.error);
-    if (stillOn(item)) {
-      toast = { kind: "added", id: done.id, before };
-      comparing = false;
-    }
-    await has(item.id, { panel: done.id, version: item.version });
+    const told = has(item.id, { panel: done.id, version: item.version });
+    if (view !== on || !stillOn(item)) return told;
+    // They came for one of these: back where they were, with it.
+    if (back && first === item.what && cansee(item.what)) return onsee(item.what, done.id, item.title);
+    toast = { kind: "added", item, id: done.id, before };
+    comparing = false;
+    await told;
   });
 
   const undo = () => run(async () => {
-    if (!one || !toast) return;
-    const [item, last] = [one, toast];
-    const done = last.kind === "added" ? await removeOwn(item.what, last.id) : last.kind === "replaced" && (await putOwn(last.old));
+    const last = toast;
+    if (last?.kind !== "added" && last?.kind !== "replaced") return;
+    const { item } = last;
+    const done = last.kind === "added" ? await removeOwn(item.what, last.id) : await putOwn(last.old);
     if (!done) return;
-    if ("before" in last && last.before) await has(item.id, last.before);
+    if (last.before) await has(item.id, last.before);
     if (!stillOn(item)) return;
     toast = null;
     comparing = newer.has(item.id);
@@ -748,12 +767,26 @@
   {/each}
 {/snippet}
 
-{#snippet markButtons(panel: SharedPanel)}
+{#snippet markButtons(panel: SharedPanel, hides = true)}
   {@const mark = marks[panel.id]}
   <button class="button mark star" class:on={mark === "favourite"} disabled={working} aria-pressed={mark === "favourite"} aria-label={`Favourite: ${panel.title}`}
     title={mark === "favourite" ? "Take it out of your favourites" : "Add it to your favourites"} onclick={() => setMark(panel, mark === "favourite" ? null : "favourite")}>{mark === "favourite" ? "★" : "☆"}</button>
-  <button class="button mark" disabled={working} aria-label={`${mark === "hidden" ? "Show" : "Hide"} ${panel.title}`}
-    title={mark === "hidden" ? "Show it in the gallery again" : "Hide it, on this PC only"} onclick={() => setMark(panel, mark === "hidden" ? null : "hidden")}>{mark === "hidden" ? "SHOW" : "HIDE"}</button>
+  {#if hides || mark === "hidden"}<button class="button mark" disabled={working} aria-label={`${mark === "hidden" ? "Show" : "Hide"} ${panel.title}`}
+    title={mark === "hidden" ? "Show it in the gallery again" : "Hide it, on this PC only"} onclick={() => setMark(panel, mark === "hidden" ? null : "hidden")}>{mark === "hidden" ? "SHOW" : "HIDE"}</button>{/if}
+{/snippet}
+
+{#snippet addedToast(item: SharedPanel, id: string)}
+  {@const sort = item.what}
+  <div class="toast" role="status">
+    <span>{#if sort === "hud"}{item.title} is in your HUDS. {hudsAvailable && drawings[item.id] ? `It shows ${showsWhen(drawings[item.id])}, and MOVE HUDS puts it where you want.` : "Switch it on there to show it over the game."}
+      {:else if sort === "widget"}{item.title} is in INSERT → MINE. Drag it onto any of your panels, as often as you want.
+      {:else if sort === "dashboard"}{item.title} is with your dashboards: DASHBOARD → DASHBOARDS ▾.
+      {:else if sort === "theme"}{item.title} is with your themes, in SETTINGS → APPEARANCE.
+      {:else}{item.title} is in your cockpit. {cockpit.editing ? "Press DONE in the editor to keep it." : "Your other panels did not change."}{/if}</span><span class="grow"></span>
+    {#if sort === "theme"}<button class="button accent-button" disabled={working} onclick={() => run(async () => { await wear(id); toast = null; })}>WEAR IT</button>
+    {:else if cansee(sort)}<button class="button accent-button" onclick={() => onsee(sort, id)}>SEE IT</button>{/if}
+    <button class="button" disabled={working || cockpit.busy} onclick={undo}>UNDO</button>
+  </div>
 {/snippet}
 
 {#snippet pagePicker(count: number)}
@@ -832,114 +865,122 @@
   </div>
 {/snippet}
 
+{#snippet card(panel: SharedPanel)}
+  {@const drawn = drawings[panel.id]}
+  {@const mine = mineOf(panel)}
+  <div class="card" use:seen={panel.id}>
+    <button class="open" onclick={() => open(panel)}>
+      <span class="shot" class:page={what === "dashboard"}>
+        {#if drawn && near.has(panel.id)}<SharedPicture shape={drawn} {format} />{:else if missing.has(panel.id)}<small>NO PICTURE</small>{/if}
+      </span>
+      <span class="text">
+        <span class="line"><b>{panel.title}</b></span>
+        <span class="about">{panel.about}</span>
+        <span class="tags">
+          {#if newer.has(panel.id)}<span class="tag new">NEW VERSION</span>{:else if mine}<span class="tag good">{WORDS[panel.what].added}</span>{/if}
+          <span class="tag gold">{panel.kind}</span>
+          {#if drawn?.hud}<span class="tag">SHOWS: {(showsText(drawn) || "always").toUpperCase()}</span><span class="tag">{drawn.hud.width} × {drawn.hud.height}</span>
+          {:else if drawn?.dash}<span class="tag">{VIEW_NAMES[drawn.dash.view]}</span><span class="tag">{BACK_NAMES[drawn.dash.back.kind][0].toUpperCase()}</span>
+          {:else if drawn?.size}<span class="tag">{doesTag(drawn)}</span>
+          {:else if drawn && !drawn.look}{@const count = pageLayout(drawn.buttons, gridOf(drawn)).length}<span class="tag">{countText(drawn.buttons.length, "WIDGET")} · {countText(count, "PAGE")}</span>{/if}
+          {#each panel.risks as risk (risk)}<span class="tag red">{riskTag(risk, panel.what)}</span>{/each}
+        </span>
+      </span>
+    </button>
+    <div class="foot"><span class="by who">{@render makerName(panel)}{#if !panel.ours}<span>{newsText(panel, Date.now())}</span>{/if}</span><span class="grow"></span>
+      {@render markButtons(panel, !panel.ours)}
+      {#if panel.what === "theme"}<button class="button" disabled={!drawn} aria-label={`Try ${panel.title}`} title="On the whole app, until you say no" onclick={() => tryOn(panel, drawn)}>TRY IT</button>
+      {:else if panel.what === "dashboard" && ontry && !mine}<button class="button" disabled={!drawn} aria-label={`Try ${panel.title}`} title="In your DASHBOARD tab, on the real values" onclick={() => tryDashboard(panel, drawn)}>TRY IT</button>
+      {:else if mine && !newer.has(panel.id) && cansee(panel.what)}<button class="button" aria-label={`See your ${panel.title}`} title="Yours, where you use it" onclick={() => onsee(panel.what, mine)}>SEE MINE</button>
+      {:else if !panel.ours}<button class="button" aria-label={`See ${panel.title}`} onclick={() => open(panel)}>SEE IT</button>{/if}
+      {#if panel.ours && !mine}<button class="button accent-button" disabled={!drawn || working || cockpit.busy || full[panel.what] !== null} aria-label={`Add ${panel.title}`} title={full[panel.what]?.title ?? (cockpit.busy ? "Your cockpit is being read or saved" : undefined)} onclick={() => add(panel, drawn)}>+ ADD</button>{/if}</div>
+  </div>
+{/snippet}
+
 <div class="gallery">
   {#if view === "list"}
     <header>
-      <div><p class="eye">MADE BY PLAYERS</p><h2>GALLERY</h2></div>
-      {#if list}{@render whatPicker("many", choose)}{/if}
+      <div><p class="eye">EVERYTHING READY TO USE</p><h2>GALLERY</h2></div>
+      {@render whatPicker("many", choose)}
       <span class="grow"></span>
-      {#if back}<button class="button" onclick={onclose}>← {back}</button>{/if}
+      {#if back}<button class="button" onclick={onclose}>← BACK TO {back}</button>{/if}
       {#if list?.open}
         <button class="button accent-button" title={`Share ${WORDS[what].a.toLowerCase().replace("hud", "HUD")}, or see how yours stand`} onclick={share}>SHARE MINE</button>
       {/if}
     </header>
-    {#if problem && what !== "dashboard"}
-      <div class="blank" role="alert"><b>THE GALLERY CANNOT BE READ</b><span>{problem}</span><button class="button" onclick={load}>TRY AGAIN</button></div>
-    {:else if !list || (reading && !list.open && what !== "dashboard")}
-      <div class="blank" role="status"><span>Reading the gallery…</span></div>
-    {:else if !list.open && what !== "dashboard"}
-      <div class="blank"><b>THE GALLERY IS PAUSED</b><span>What you already added stays yours and keeps working.</span></div>
-    {:else}
-      <div class="row">
-        <input type="search" placeholder={`Find a ${NAMES[what]} or a player`} aria-label={`Find a ${NAMES[what]} or a player`} bind:value={find} />
-        <div class="pick" role="group" aria-label="Kind">
-          {#each ["ALL", ...KINDS[what]] as const as name (name)}<button class:on={kind === name} aria-pressed={kind === name} onclick={() => (kind = name)}>{name}</button>{/each}
-        </div>
-        {#if newer.size > 0}
-          <button class="button" class:accent-button={only !== "newer"} aria-pressed={only === "newer"} title="Yours that their maker changed" onclick={() => (only = only === "newer" ? null : "newer")}>NEW VERSION · {newer.size}</button>
-        {/if}
-        {#if marked("favourite") || marked("hidden")}
-          <div class="pick" role="group" aria-label="My choices">
-            {#each [["favourite", "★ FAVOURITES"], ["hidden", "HIDDEN"]] as const as [mark, name] (mark)}
-              {@const count = marked(mark)}
-              {#if count}<button class:on={only === mark} aria-pressed={only === mark} onclick={() => (only = only === mark ? null : mark)}>{name} · {count}</button>{/if}
-            {/each}
-          </div>
-        {/if}
-        <span class="grow"></span>
-        <div class="pick" role="group" aria-label="Order">
-          {#each ["MOST ADDED", "NEWEST"] as const as name (name)}<button class:on={sort === name} aria-pressed={sort === name} onclick={() => (sort = name)}>{name}</button>{/each}
-        </div>
+    <div class="row">
+      <input type="search" placeholder="Find by name or by player" aria-label={`Find a ${NAMES[what]} by name or by player`} bind:value={find} />
+      <div class="pick" role="group" aria-label="Kind">
+        {#each ["ALL", ...KINDS[what]] as const as name (name)}<button class:on={kind === name} aria-pressed={kind === name} onclick={() => (kind = name)}>{name}</button>{/each}
       </div>
-      {#if maker}
-        <div class="row"><span class="tag gold">BY {maker.by.toUpperCase()} · {countText(shown.length, WORDS[what].one)}</span><button class="button" onclick={() => (maker = null)}>✕ EVERY MAKER</button></div>
+      {#if newer.size > 0}
+        <button class="button" class:accent-button={only !== "newer"} aria-pressed={only === "newer"} title="Yours that their maker changed" onclick={() => (only = only === "newer" ? null : "newer")}>NEW VERSION · {newer.size}</button>
       {/if}
-      {#if justHidden}
-        {@const { panel, before } = justHidden}
-        <div class="toast" role="status">
-          <span>{panel.title} is hidden, for you only. HIDDEN shows it again.</span><span class="grow"></span>
-          <button class="button" disabled={working} onclick={() => setMark(panel, before)}>UNDO</button>
+      {#if marked("favourite") || marked("hidden")}
+        <div class="pick" role="group" aria-label="My choices">
+          {#each [["favourite", "★ FAVOURITES"], ["hidden", "HIDDEN"]] as const as [mark, name] (mark)}
+            {@const count = marked(mark)}
+            {#if count}<button class:on={only === mark} aria-pressed={only === mark} onclick={() => (only = only === mark ? null : mark)}>{name} · {count}</button>{/if}
+          {/each}
         </div>
       {/if}
-      {#if failed}<p class="problem" role="alert">{failed}</p>{/if}
-      {#if !list.open && !reading}
-        <div class="toast" role="status">
-          <span>{problem ? `Only ours for now: the players' cannot be read. ${problem}` : "Only ours for now: the gallery is paused."}</span><span class="grow"></span>
-          {#if problem}<button class="button" onclick={load}>TRY AGAIN</button>{/if}
-        </div>
-      {/if}
-      <div class="cards">
-        {#each shown as panel (panel.id)}
-          {@const drawn = drawings[panel.id]}
-          <div class="card" use:seen={panel.id}>
-            <button class="open" onclick={() => open(panel)}>
-              <span class="shot" class:page={what === "dashboard"}>
-                {#if drawn && near.has(panel.id)}<SharedPicture shape={drawn} {format} />{:else if missing.has(panel.id)}<small>NO PICTURE</small>{/if}
-              </span>
-              <span class="text">
-                <span class="line"><b>{panel.title}</b></span>
-                <span class="about">{panel.about}</span>
-                <span class="tags">
-                  {#if newer.has(panel.id)}<span class="tag new">NEW VERSION</span>{:else if haveIds.has(panel.id)}<span class="tag good">{WORDS[panel.what].added}</span>{/if}
-                  <span class="tag gold">{panel.kind}</span>
-                  {#if drawn?.hud}<span class="tag">SHOWS: {(showsText(drawn) || "always").toUpperCase()}</span><span class="tag">{drawn.hud.width} × {drawn.hud.height}</span>
-                  {:else if drawn?.dash}<span class="tag">{VIEW_NAMES[drawn.dash.view]}</span><span class="tag">{BACK_NAMES[drawn.dash.back.kind][0].toUpperCase()}</span>
-                  {:else if drawn?.size}<span class="tag">{doesTag(drawn)}</span>
-                  {:else if drawn && !drawn.look}{@const count = pageLayout(drawn.buttons, gridOf(drawn)).length}<span class="tag">{countText(drawn.buttons.length, "WIDGET")} · {countText(count, "PAGE")}</span>{/if}
-                  {#each panel.risks as risk (risk)}<span class="tag red">{riskTag(risk, panel.what)}</span>{/each}
-                </span>
-              </span>
-            </button>
-            <div class="foot"><span class="by who">{@render makerName(panel)}<span>{newsText(panel, Date.now())}</span></span><span class="grow"></span>
-              {#if panel.what === "theme"}<button class="button" disabled={!drawn} aria-label={`Try ${panel.title}`} title="On the whole app, until you say no" onclick={() => tryOn(panel, drawn)}>TRY IT</button>
-              {:else if seeOwn(panel)}<button class="button" aria-label={`See ${panel.title}`} title="In your DASHBOARD tab" onclick={seeOwn(panel)}>SEE IT</button>
-              {:else if panel.what === "dashboard" && ontry}<button class="button" disabled={!drawn} aria-label={`Try ${panel.title}`} title="In your DASHBOARD tab, on the real values" onclick={() => tryDashboard(panel, drawn)}>TRY IT</button>{/if}
-              {@render markButtons(panel)}</div>
-          </div>
-        {:else}
-          <p class="note">{entries.length ? `No ${NAMES[what]} like that yet.` : `No ${NAMES[what]} here yet: SHARE MINE puts the first one.`}</p>
-        {/each}
+    </div>
+    {#if maker}
+      <div class="row"><span class="tag gold">BY {maker.by.toUpperCase()} · {countText(shown.length, WORDS[what].one)}</span><button class="button" onclick={() => (maker = null)}>✕ EVERY MAKER</button></div>
+    {/if}
+    {#if justHidden}
+      {@const { panel, before } = justHidden}
+      <div class="toast" role="status">
+        <span>{panel.title} is hidden, for you only. HIDDEN shows it again.</span><span class="grow"></span>
+        <button class="button" disabled={working} onclick={() => setMark(panel, before)}>UNDO</button>
       </div>
     {/if}
+    {#if failed}<p class="problem" role="alert">{failed}</p>{/if}
+    {#if toast?.kind === "added"}{@render addedToast(toast.item, toast.id)}{/if}
+    <div class="lists" bind:clientWidth={wide}>
+      {#if ours.length || !narrowed}
+        <section aria-label="Ours">
+          <div class="title"><h3>★ OURS</h3><span>Made by Citizen Telemetry. They come with the app, even without Internet.</span><i></i></div>
+          <div class="cards">
+            {#each filtered || every ? ours : ours.slice(0, across) as panel (panel.id)}{@render card(panel)}{:else}<p class="note">None of ours like that.</p>{/each}
+          </div>
+          {#if !filtered && ours.length > across}
+            <button class="button more" aria-expanded={every} onclick={() => (every = !every)}>{every ? "SHOW LESS ▴" : `SHOW ALL ${ours.length} OF OURS ▾`}</button>
+          {/if}
+        </section>
+      {/if}
+      {#if theirs.length || !narrowed}
+        <section aria-label="Made by players">
+          <div class="title"><h3>MADE BY PLAYERS</h3><span>Shared by those who use the app.</span><i></i>
+            {#if theirs.length > 1}
+              <div class="pick" role="group" aria-label="Order">
+                {#each ["MOST ADDED", "NEWEST"] as const as name (name)}<button class:on={sort === name} aria-pressed={sort === name} onclick={() => (sort = name)}>{name}</button>{/each}
+              </div>
+            {/if}
+          </div>
+          {#if problem}
+            <div class="blank" role="alert"><b>THEY CANNOT BE READ NOW</b><span>{problem}</span><button class="button" onclick={load}>TRY AGAIN</button></div>
+          {:else if !list || (reading && !list.open)}
+            <div class="blank" role="status"><span>Reading what players shared…</span></div>
+          {:else if !list.open}
+            <div class="blank"><b>THE GALLERY IS PAUSED</b><span>What you already added stays yours and keeps working.</span></div>
+          {:else}
+            <div class="cards">
+              {#each theirs as panel (panel.id)}{@render card(panel)}
+              {:else}<p class="note">{entries.some((panel) => !panel.ours) ? `No player shared a ${NAMES[what]} like that yet.` : `No player shared a ${NAMES[what]} yet: SHARE MINE puts the first one.`}</p>{/each}
+            </div>
+          {/if}
+        </section>
+      {/if}
+    </div>
   {:else if view === "panel" && one}
     <header><button class="button" onclick={() => go("list")}>← GALLERY</button></header>
     {#if toast?.kind === "added"}
-      {@const { id } = toast}
-      {@const sort = one.what}
-      <div class="toast" role="status">
-        <span>{#if sort === "hud"}{one.title} is in your HUDS. {hudsAvailable && drawing ? `It shows ${showsWhen(drawing)}, and MOVE HUDS puts it where you want.` : "Switch it on there to show it over the game."}
-          {:else if sort === "widget"}{one.title} is in INSERT → MINE. Drag it onto any of your panels, as often as you want.
-          {:else if sort === "dashboard"}{one.title} is with your dashboards: DASHBOARD → DASHBOARDS ▾.
-          {:else if sort === "theme"}{one.title} is with your themes, in SETTINGS → APPEARANCE.
-          {:else}{one.title} is in your cockpit. {cockpit.editing ? "Press DONE in the editor to keep it." : "Your other panels did not change."}{/if}</span><span class="grow"></span>
-        {#if sort === "theme"}<button class="button accent-button" disabled={working} onclick={() => run(async () => { await wear(id); toast = null; })}>WEAR IT</button>
-        {:else if cansee(sort)}<button class="button accent-button" onclick={() => onsee(sort, id)}>SEE IT</button>{/if}
-        <button class="button" disabled={working || cockpit.busy} onclick={undo}>UNDO</button>
-      </div>
+      {@render addedToast(toast.item, toast.id)}
     {:else if toast?.kind === "replaced"}
       <div class="toast" role="status">
         <span>{one.title} is the new version now.
-          {#if one.what === "hud"}{toast.file ? `Yours is saved in ${toast.file}: HUDS → IMPORT FILE brings it back.` : ""}
+          {#if one.what === "hud"}{toast.file ? `Yours is saved in ${toast.file}: HUDS → IMPORT FROM FILE brings it back.` : ""}
           {:else if one.what === "dashboard"}{toast.file ? `Yours is saved in ${toast.file}: DASHBOARDS ▾ → IMPORT brings it back.` : ""}
           {:else if one.what === "widget"}Those you already put on a panel did not change.
           {:else if one.what === "theme"}UNDO brings yours back.
@@ -974,7 +1015,7 @@
           {:else if one.what === "widget"}
             <span class="by">IN A PANEL OF THE THEME</span>
             <div class="pick" role="group" aria-label="Theme">
-              {#each WIDGET_THEMES as name (name)}<button class:on={theme === name} aria-pressed={theme === name} onclick={() => (theme = name)}>{name.toUpperCase()}</button>{/each}
+              {#each WIDGET_THEMES as name (name)}<button class:on={theme === name} aria-pressed={theme === name} onclick={() => (theme = name)}>{themeLabel(name)}</button>{/each}
             </div>
           {/if}
           {@render pagePicker(pages)}
@@ -1005,7 +1046,7 @@
       </div>
       <div class="side">
         <div class="box">
-          <div><p class="eye">{WORDS[one.what].one} · {one.kind}</p><h2>{one.title}</h2><span class="by">by {@render makerName(one)} · {newsText(one, Date.now())}</span></div>
+          <div><p class="eye">{WORDS[one.what].one} · {one.kind}</p><h2>{one.title}</h2><span class="by">by {@render makerName(one)} · {one.ours ? "COMES WITH THE APP" : newsText(one, Date.now())}</span></div>
           {#if one.about}<p>{one.about}</p>{/if}
           {@render warnings(dangers, one.what === "widget" ? "button" : "panel")}
           {#if one.what === "hud"}<div class="safe"><b>✓ It presses nothing.</b> A HUD only shows values: no key, no eject, no self-destruct.</div>
@@ -1013,7 +1054,7 @@
           {:else if one.what === "theme"}<div class="safe"><b>✓ Only colours.</b> Everything in it can be read, and a danger cannot be missed.</div>
           {:else if one.what === "widget" && drawing && !presses.length}<div class="safe"><b>✓ It presses nothing.</b></div>{/if}
           {#if one.what === "theme"}<button class="button" disabled={!drawing} title="On the whole app, until you say no" onclick={() => one && tryOn(one, drawing)}>TRY IT ON THE WHOLE APP</button>
-          {:else if seeOwn(one)}<button class="button" title="In your DASHBOARD tab" onclick={seeOwn(one)}>SEE IT</button>
+          {:else if !toast && mineOf(one) && cansee(one.what)}<button class="button" title="Yours, where you use it" onclick={() => one && onsee(one.what, mineOf(one)!)}>SEE MINE</button>
           {:else if one.what === "dashboard" && ontry}<button class="button" disabled={!drawing} title="In your DASHBOARD tab" onclick={() => one && tryDashboard(one, drawing)}>TRY IT LIVE</button>{/if}
           {#if comparing && mine}
             <div class="changes">
@@ -1026,17 +1067,17 @@
               {/if}
             </div>
             <button class="button accent-button go" disabled={!drawing || working || cockpit.busy} onclick={replace}>REPLACE MINE</button>
-            <button class="button" disabled={!drawing || working || cockpit.busy || full[one.what] !== null} title={full[one.what]?.title} onclick={add}>ADD IT NEXT TO MINE</button>
+            <button class="button" disabled={!drawing || working || cockpit.busy || full[one.what] !== null} title={full[one.what]?.title} onclick={() => one && add(one, drawing)}>ADD IT NEXT TO MINE</button>
             {#if newer.has(one.id)}<button class="button" disabled={working} onclick={keepMine}>KEEP MINE</button>{/if}
             <p class="note">{one.what === "widget" ? "REPLACE MINE changes your template, with the changes you made to it. Those you already put on a panel stay." : one.what === "theme" ? "REPLACE MINE changes your theme, with the changes you made to it." : "REPLACE MINE saves yours in a file first, with the changes you made to it."}</p>
           {:else}
             {#if !added && full[one.what]}<div class="warn"><b>{full[one.what]?.title}</b><span>{full[one.what]?.text}</span></div>{/if}
-            <button class="button accent-button go" disabled={added || full[one.what] !== null || !drawing || working || cockpit.busy} onclick={add}>{added ? WORDS[one.what].added : WORDS[one.what].add}</button>
+            <button class="button accent-button go" disabled={added || full[one.what] !== null || !drawing || working || cockpit.busy} onclick={() => one && add(one, drawing)}>{added ? WORDS[one.what].added : WORDS[one.what].add}</button>
             {#if added && !toast}<button class="button" disabled={!drawing} onclick={() => { comparing = true; side = "new"; }}>COMPARE WITH MINE</button>{/if}
           {/if}
           <div class="row">
             {@render markButtons(one)}<span class="grow"></span>
-            {#if !local.has(one.id)}<button class="button" disabled={toast?.kind === "reported"} onclick={() => (reporting = true)}>REPORT…</button>{/if}
+            {#if !one.ours}<button class="button" disabled={toast?.kind === "reported"} onclick={() => (reporting = true)}>REPORT…</button>{/if}
           </div>
         </div>
         {#if one.what === "hud"}
@@ -1282,6 +1323,45 @@
     width: 250px;
   }
 
+  .lists {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+
+  .title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    min-height: 33px;
+    margin-bottom: 10px;
+  }
+
+  .title h3 {
+    margin: 0;
+    color: var(--accent-bright);
+    font: 700 1.12rem var(--font-ui);
+    letter-spacing: 0.06em;
+  }
+
+  .title span {
+    color: var(--muted);
+    font: 0.88rem var(--font-ui);
+  }
+
+  .title i {
+    flex: 1;
+    height: 1px;
+    background: var(--edge);
+  }
+
+  .more {
+    display: block;
+    margin: 12px auto 0;
+  }
+
+  /* `across` counts on the 330px and the 14px. */
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));

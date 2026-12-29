@@ -7,6 +7,9 @@
   import CockpitWidget from "./CockpitWidget.svelte";
   import type { Back } from "./dashboards";
   import Backdrop from "./dashboards/Backdrop.svelte";
+  import { worn } from "./mfd/worn.svelte";
+  import Frame from "./skins/Frame.svelte";
+  import { skinOf } from "./skins/skin";
   import {
     canPlace,
     cellsOn,
@@ -118,6 +121,7 @@
    * the game), then zoomed to fill the room, at most 420 px tall (a dashboard, the window's size, 640).
    */
   let roomWidth = $state(0);
+  const skin = $derived(skinOf(panel.theme));
   const hudZoom = $derived(hud && roomWidth > 30 ? Math.min((roomWidth - 28) / hud.width, (hud.back ? 640 : 420) / hud.height) : 1);
   /** 48×27: no gap between cells (it would eat the page), each widget keeps a thin margin instead. */
   const fine = $derived(grid.columns > 16);
@@ -381,8 +385,10 @@
   <div class="phone" bind:clientWidth={roomWidth}>
     <div
       class={hud ? `screen hud-screen hud-background-${hud.background}` : "screen"}
-      style={hud ? `width:${hud.width}px;height:${hud.height}px;zoom:${hudZoom}` : undefined}
+      class:skinned={skin !== null}
+      style={hud ? `${skin ? `${worn.look.vars};` : ""}width:${hud.width}px;height:${hud.height}px;zoom:${hudZoom}` : undefined}
     >
+    {#if hud && skin && hud.background !== "none"}<Frame {skin} part="hud" solid={hud.background === "solid"} />{/if}
     {#if hud?.back}<Backdrop back={hud.back} {values} />{/if}
     <div
       class={`canvas theme-${panel.theme ?? "standard"}`}
@@ -414,10 +420,12 @@
         >
           <CockpitWidget
             {button}
+            theme={panel.theme}
+            onHud={!!hud}
             {values}
             {format}
             editing={true}
-            whole={panel.theme === "clear"}
+            whole={panel.theme === "clear" || (!!hud && skin !== null)}
             selected={selectedId === button.id}
             keyLabel={keyLabel(button)}
             onpress={() => {}}
@@ -588,6 +596,12 @@
   .hud-background-solid {
     border-color: var(--edge);
     background: var(--panel);
+  }
+
+  /* STARFIGHTER and FAST JET: Frame.svelte draws the glass, as in HudFace. */
+  .hud-screen.skinned {
+    border-color: transparent;
+    background: none;
   }
 
   /* No background over the game: the window's edge is drawn only here. */

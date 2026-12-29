@@ -91,7 +91,7 @@ export type WidgetLook = { idle: LookState; active: LookState };
  */
 export type ZoneAction = { id: string; label: string; key: BoundKey | null; press: "tap" | "hold"; holdMs: number; /** In-game action sent instead of the key (5.0). */ gameAction?: string | null };
 export type GridName = "8x5" | "16x10" | "48x27";
-export type ThemeName = "standard" | "industrial" | "luxury" | "military" | "holo" | "clear";
+export type ThemeName = "standard" | "industrial" | "luxury" | "military" | "holo" | "clear" | "starfighter" | "fast-jet";
 export type Grid = { columns: number; rows: number };
 /** A button drawn as a tile (tiles.ts): its icon, and a second reading beside its state. */
 export type Tile = { icon: string | null; detail: string | null };
@@ -265,11 +265,12 @@ export const DEFAULT_GRID: GridName = "8x5";
 export const PAGE_COLUMNS = 8;
 export const PAGE_ROWS = 5;
 export const MAX_PAGES = 6;
-/** Same list as THEMES in controls.py. */
-export const THEMES: readonly ThemeName[] = ["standard", "industrial", "luxury", "military", "holo", "clear"];
+/** Same list as THEMES in controls.rs. The last two are the looks of the dashboards' screens (skins/), in the app theme's colours. */
+export const THEMES: readonly ThemeName[] = ["standard", "industrial", "luxury", "military", "holo", "clear", "starfighter", "fast-jet"];
 /** CLEAR has no faces to press: it is for the HUDs. */
 export const PANEL_THEMES: readonly ThemeName[] = THEMES.filter((theme) => theme !== "clear");
 export const DEFAULT_THEME: ThemeName = "standard";
+export const themeLabel = (theme: ThemeName): string => theme.replace("-", " ").toUpperCase();
 /** Must match PANEL_SHOW in controls.py. */
 export const PANEL_SHOW: readonly PanelShow[] = ["foot", "ship", "turret", "nav", "scm"];
 export const PANEL_SHOW_NAMES: Record<PanelShow, string> = {

@@ -209,7 +209,7 @@ test("a clean HUD is in at once, and whatever could press a key is refused", () 
 test("what every player has already is not shared, whatever its name and its size", () => {
   const same = look(hud((panel) => (panel.buttons[0].style.accent = ready(HUD_PRESETS.find((one) => one.id === "combat").widgets[0].template).style.accent)), insert);
   assert.equal(state(same, "new"), "bad");
-  assert.match(same.checks.find((one) => one.id === "new").note, /^ADD A HUD already has it: “COMBAT HUD”$/);
+  assert.match(same.checks.find((one) => one.id === "new").note, /^The app already has it: “COMBAT HUD”$/);
   for (const id of ["eject", "card-fuel", "gear"]) {
     const seen = look(widget(id, (button) => (button.style = JSON.parse(JSON.stringify(ready(id).style)))), insert);
     assert.match(seen.checks.find((one) => one.id === "new").note, /^INSERT already has it/, id);

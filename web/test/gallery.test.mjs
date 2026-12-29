@@ -196,7 +196,7 @@ test("a HUD goes to the gallery and comes back the same, hidden and placed nowhe
     assert.deepEqual([back.shown, back.x, back.y], [false, null, null]);
     assert.deepEqual(back.buttons.map((one) => [one.label, one.pos]), mine.buttons.map((one) => [one.label, one.pos]));
     assert.equal(new Set([...hudIds([mine]), ...hudIds([back])]).size, 2 * hudIds([mine]).size, "identifiers of its own");
-    assert.match(look({ what: "hud", panel, kind: "FLYING" }, insert.map((one) => ({ ...one, insert: true }))).checks.find((one) => one.id === "new").note, /^ADD A HUD already has it/);
+    assert.match(look({ what: "hud", panel, kind: "FLYING" }, insert.map((one) => ({ ...one, insert: true }))).checks.find((one) => one.id === "new").note, /^The app already has it/);
   }
 });
 

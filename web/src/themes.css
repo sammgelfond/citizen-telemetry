@@ -125,3 +125,9 @@
 .theme-clear .widget.tile {
   box-shadow: none;
 }
+
+/* The looks of the dashboards' screens (skins/skins.css): only the page is here, a dark console lit by the app's theme. */
+.theme-starfighter,
+.theme-fast-jet {
+  --p-bg: radial-gradient(90% 70% at 50% 30%, color-mix(in srgb, var(--accent) 5%, #101214), #060708 80%);
+}

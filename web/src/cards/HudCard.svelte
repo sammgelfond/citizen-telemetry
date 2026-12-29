@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CardData, CardName } from "../cards";
+  import type { Skin } from "../skins/skin";
   import { litBlocks, vitalBars } from "../hudParts";
   import { END_LABELS, missionFocus, missionTitle, progressText, recentEnd, timeLeft } from "../missions";
   import { quantumView } from "../quantum";
@@ -7,7 +8,10 @@
   import { countermeasureAmount, nextPeak, recordsAt, summarizeWeapons } from "../weapons";
 
   /** The parts made for the HUDs (cards named hud-…): big digits on glass, filling their widget. They only show. */
-  let { card, label, values, data }: { card: CardName; label: string; values: Record<string, unknown>; data: CardData } = $props();
+  let { card, label, values, data, skin = null }: { card: CardName; label: string; values: Record<string, unknown>; data: CardData; skin?: Skin | null } = $props();
+
+  /** On a jet, a ring is drawn in strokes. */
+  const dash = (span: number) => (skin === "jet" ? `${"1.9 1.9 ".repeat(Math.max(1, Math.round(span / 3.8)))}0 360` : `${span} 360`);
 
   // --- hud-shields: the ring of the dashboard's card, around the hull ---
   const ARCS = shieldArcs(SHIELD_QUADRANTS, 14);
@@ -57,9 +61,9 @@
       {#each ARCS as arc (arc.index)}
         {@const level = faces[arc.index] ?? null}
         {@const left = arcLeft(arc, level ?? 0)}
-        <circle class="track" cx="62" cy="62" r="53" pathLength="360" stroke-dasharray={`${arc.span} 360`} transform={`rotate(${arc.start - 90} 62 62)`} />
+        <circle class="track" cx="62" cy="62" r="53" pathLength="360" stroke-dasharray={dash(arc.span)} transform={`rotate(${arc.start - 90} 62 62)`} />
         {#if left.span > 0}
-          <circle class={`arc tone-${levelTone(level)}`} cx="62" cy="62" r="53" pathLength="360" stroke-dasharray={`${left.span} 360`} transform={`rotate(${left.start - 90} 62 62)`} />
+          <circle class={`arc tone-${levelTone(level)}`} cx="62" cy="62" r="53" pathLength="360" stroke-dasharray={dash(left.span)} transform={`rotate(${left.start - 90} 62 62)`} />
         {/if}
       {/each}
       <text class="name" x="62" y="52">HULL</text>

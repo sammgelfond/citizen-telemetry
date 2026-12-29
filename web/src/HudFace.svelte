@@ -1,5 +1,8 @@
 <script lang="ts">
   import CockpitWidget from "./CockpitWidget.svelte";
+  import { worn } from "./mfd/worn.svelte";
+  import Frame from "./skins/Frame.svelte";
+  import { skinOf } from "./skins/skin";
   import { clampHudSide, formatHudValue, hudArea, type Hud } from "./huds";
 
   /**
@@ -62,18 +65,21 @@
   }
 
   const widgets = $derived(hud.buttons.filter((button) => !button.hidden && hudArea(button) !== null));
-  const clear = $derived(hud.theme === "clear");
-  /** CLEAR: a thin line between two readings side by side. */
+  const skin = $derived(skinOf(hud.theme));
+  /** CLEAR and the looks of the screens: the readings straight on the glass, edge to edge. */
+  const clear = $derived(hud.theme === "clear" || skin !== null);
+  /** There: a thin line between two readings side by side. */
   const ruled = (button: Hud["buttons"][number]) => clear && button.type !== "decor" && (button.pos?.x ?? 0) > 0;
   // Decorations first: they sit under the widgets, as on the cockpit pages.
   const ordered = $derived([...widgets.filter((button) => button.type === "decor"), ...widgets.filter((button) => button.type !== "decor")]);
 </script>
 
-<div class={`hud background-${hud.background}`} class:clear class:moving class:waiting={!live} style={`opacity:${hud.opacity / 100}`}>
+<div class={`hud background-${hud.background}`} class:clear class:skinned={skin !== null} class:moving class:waiting={!live} style={`${skin ? `${worn.look.vars};` : ""}opacity:${hud.opacity / 100}`}>
+  {#if skin && hud.background !== "none"}<Frame {skin} part="hud" solid={hud.background === "solid"} />{/if}
   <div class={`grid theme-${hud.theme}`}>
     {#each ordered as button (button.id)}
       <div class="cell" class:ruled={ruled(button)} style={`grid-area:${hudArea(button)}`}>
-        <CockpitWidget {button} {values} format={formatHudValue} editing={false} whole={clear} keyLabel="" onpress={() => {}} onselect={() => {}} />
+        <CockpitWidget {button} theme={hud.theme} onHud {values} format={formatHudValue} editing={false} whole={clear} keyLabel="" onpress={() => {}} onselect={() => {}} />
       </div>
     {/each}
   </div>
@@ -132,6 +138,22 @@
   .clear.background-solid {
     border-color: color-mix(in srgb, var(--accent) 42%, #11120e);
     background: color-mix(in srgb, var(--accent) 4%, #11120e);
+  }
+
+  /* STARFIGHTER and FAST JET: Frame.svelte draws the glass. */
+  .hud.skinned.skinned {
+    border-color: transparent;
+    background: none;
+  }
+
+  /* No glass: a dark edge keeps the thin letters readable over a bright planet. */
+  .skinned.background-none {
+    --ink-shadow: 0 0 2px #000c, 0 1px 1px #000a;
+    text-shadow: var(--ink-shadow);
+  }
+
+  .skinned .grid {
+    position: relative;
   }
 
   .ruled {

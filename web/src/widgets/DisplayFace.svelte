@@ -1,6 +1,7 @@
 <script lang="ts">
   import { barSegments, displayKind, displayReading, fullDisplay, safeColor, shownAsPercent, thresholdRanges, type CockpitButton } from "../cockpit";
   import { stripStatus } from "../hudParts";
+  import { skinReading, type Skin } from "../skins/skin";
 
   /**
    * Display: shows one telemetry value on a small instrument screen, as a number, a status name,
@@ -12,7 +13,8 @@
     label,
     values,
     format,
-    whole = false
+    whole = false,
+    skin = null
   }: {
     button: CockpitButton;
     /** Text shown as the name: the look's text, or the widget name. */
@@ -21,6 +23,8 @@
     format: (value: unknown) => string;
     /** Numbers without needless decimals (displayReading). */
     whole?: boolean;
+    /** STARFIGHTER or FAST JET. */
+    skin?: Skin | null;
   } = $props();
 
   const display = $derived(fullDisplay(button.display));
@@ -31,8 +35,10 @@
   const digits = $derived(unit ? reading.text.slice(0, -unit.length) : reading.text);
   const strip = $derived(kind === "strip" ? stripStatus(button.state.field, values) ?? { text: reading.missing ? "" : reading.text, tone: "good" } : null);
   const percent = $derived(reading.percent ?? 0);
+  /** In the looks of the screens, the ready-made colours are the theme's. */
+  const own = (color: string | null) => skinReading(color, skin);
   // The threshold's colour replaces the accent on the reading, the fill and the lamp.
-  const color = $derived(safeColor(reading.threshold?.color));
+  const color = $derived(own(safeColor(reading.threshold?.color)));
   const tint = $derived(color ? `--reading:${color}` : "");
   const statusName = $derived(kind === "status" ? reading.threshold?.label ?? "" : "");
   const ranges = $derived(display.style === "gauge" ? thresholdRanges(display) : []);
@@ -72,7 +78,7 @@
         <!-- Each threshold as a coloured band outside the scale, like a red line. -->
         {#each ranges as range (range.threshold.from)}
           <path class="band" pathLength="100"
-            style={`stroke:${safeColor(range.threshold.color)};stroke-dasharray:${range.end - range.start} 100;stroke-dashoffset:${-range.start}`}
+            style={`stroke:${own(safeColor(range.threshold.color)) || "var(--sel)"};stroke-dasharray:${range.end - range.start} 100;stroke-dashoffset:${-range.start}`}
             d={`M${CX - R - 3} ${CY} A${R + 3} ${R + 3} 0 0 1 ${CX + R + 3} ${CY}`} />
         {/each}
         <path class="arc-fill" pathLength="100" style={`stroke-dasharray:${percent} 100`}
@@ -100,7 +106,7 @@
       {#if kind === "segments"}
         <span class="segments" aria-hidden="true">
           {#each blocks as block, index (index)}
-            <i class:lit={block.lit} style={block.color ? `--block:${block.color}` : ""}></i>
+            <i class:lit={block.lit} style={own(block.color) ? `--block:${own(block.color)}` : ""}></i>
           {/each}
         </span>
       {:else if display.style === "bar"}

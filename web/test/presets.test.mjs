@@ -61,8 +61,9 @@ test("the first cockpit of a new player is the COMPLETE panel (UPDATE=1 writes i
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), panel);
 });
 
-test("ready-made panels: COMPLETE, SALVAGE and MINING", () => {
-  assert.deepEqual(PRESETS.map((preset) => preset.id), ["complete", "salvage", "mining"]);
+test("ready-made panels: COMPLETE, SALVAGE and MINING, then one for each look of the screens", () => {
+  assert.deepEqual(PRESETS.map((preset) => preset.id), ["complete", "salvage", "mining", "starfighter", "fast-jet"]);
+  for (const id of ["starfighter", "fast-jet"]) assert.equal(PRESETS.find((preset) => preset.id === id).theme, id);
 });
 
 test("Ready-made panels: no command twice on a page", () => {

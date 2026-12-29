@@ -1,5 +1,6 @@
 <script lang="ts">
   import "./themes.css";
+  import "./skins/skins.css";
   import { buttonState, lookCss, lookStateFor, TEXT_SCALE, zonesOnly, type CockpitButton, type Light } from "./cockpit";
   import ButtonFace from "./widgets/ButtonFace.svelte";
   import CardFace from "./widgets/CardFace.svelte";
@@ -13,6 +14,9 @@
   import SelectorFace from "./widgets/SelectorFace.svelte";
   import TileFace from "./widgets/TileFace.svelte";
   import ToggleFace from "./widgets/ToggleFace.svelte";
+  import { worn } from "./mfd/worn.svelte";
+  import Frame from "./skins/Frame.svelte";
+  import { skinAccent, skinOf } from "./skins/skin";
   import { tileDetail } from "./tiles";
 
   /**
@@ -26,6 +30,8 @@
    */
   let {
     button,
+    theme,
+    onHud = false,
     values,
     format,
     editing,
@@ -44,6 +50,10 @@
     onselect
   }: {
     button: CockpitButton;
+    /** The theme of its panel or HUD. */
+    theme: string | undefined;
+    /** In a HUD: STARFIGHTER and FAST JET give it no frame of its own. */
+    onHud?: boolean;
     values: Record<string, unknown>;
     format: (value: unknown) => string;
     editing: boolean;
@@ -73,12 +83,18 @@
   const lookState = $derived(lookStateFor(button, status.light));
   const look = $derived(lookCss(button.look, lookState));
   const label = $derived(look.text ?? button.label);
+  const skin = $derived(skinOf(theme));
+  const accent = $derived(skinAccent(button.style.accent, skin));
+  /** The player gave it a background, a border or a picture: it keeps them, and has no frame of these looks. */
+  const ownFace = $derived(look.image !== null || look.declarations.some((one) => /^(--top|--w-border|--w-texture|--radius|--look-glow|border-width):/.test(one)));
+  const bare = $derived(skin !== null && !ownFace && button.type !== "decor");
   const detail = $derived(tileDetail(button.tile, values, format));
   /** A tile whose own face stays, under a strip with its name: a card, or a control with several keys. */
   const strips = $derived(!!button.tile && (button.type === "card" || zonesOnly(button)));
   const styleVars = $derived(
     [
-      button.style.accent ? `--widget-accent:${button.style.accent}` : "",
+      skin ? worn.look.vars : "",
+      accent ? `--widget-accent:${accent}` : "",
       button.style.backlight ? `--widget-light:${button.style.backlight}` : "",
       `--text-scale:${TEXT_SCALE[button.style.textSize] ?? 1}`,
       `--label-word:${Math.max(1, ...label.split(/\s+/).map((word) => word.length))}`,
@@ -102,6 +118,9 @@
     button.tile ? "tile" : "",
     strips ? "zones" : "",
     button.tile && (strips || button.type === "guarded" || button.control === "hold-ring" || button.press === "sequence") ? "titled" : "",
+    ...(skin ? [`skin skin-${skin}`, bare ? "bare" : "", onHud ? "on-hud" : ""] : []),
+    skin && look.declarations.some((one) => one.startsWith("--w-text:")) ? "own-ink" : "",
+    skin && look.declarations.some((one) => one.startsWith("--w-label-font:")) ? "own-letters" : "",
     ...look.classes
   ].join(" ")}
   class:editing
@@ -116,12 +135,22 @@
     <span class="picture" style={`background-image:url("${look.image}")`} aria-hidden="true"></span>
   {/if}
   <span class="decor" aria-hidden="true"></span>
+  {#if skin && bare && !onHud}
+    <Frame
+      {skin}
+      part={button.type === "display" || button.type === "card" ? "glass" : strips ? "plate" : "key"}
+      light={button.type === "display" || strips ? "none" : status.light}
+      hue={accent || button.style.backlight || "var(--sel)"}
+      guard={button.type === "guarded"}
+      shape={button.style.shape}
+    />
+  {/if}
   {#if button.type === "decor"}
     <DecorFace {button} {label} {editing} picture={look.image !== null} />
   {:else if button.type === "display"}
-    <DisplayFace {button} {label} {values} {format} {whole} />
+    <DisplayFace {button} {label} {values} {format} {whole} {skin} />
   {:else if button.type === "card"}
-    <CardFace {button} {label} {values} {format} {editing} busy={!editing && disabled} {press} />
+    <CardFace {button} {label} {skin} flat={onHud} {values} {format} {editing} busy={!editing && disabled} {press} />
   {:else if button.tile && (button.type === "toggle" || (button.type === "button" && !button.control))}
     <TileFace {button} {label} {status} {detail} {keyLabel} {step} {editing} disabled={!editing && disabled} {press} />
   {:else if button.type === "toggle"}

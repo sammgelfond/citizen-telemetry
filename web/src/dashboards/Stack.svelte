@@ -23,7 +23,7 @@
 <div class="stack theme-clear" class:waiting={!live} style={`--columns:${columns}`} bind:clientWidth={width}>
   {#each placed as { button, span, height } (button.id)}
     <div style={`grid-column:span ${span};height:${height}px`}>
-      <CockpitWidget {button} {values} format={formatHudValue} editing={false} whole keyLabel="" onpress={() => {}} onselect={() => {}} />
+      <CockpitWidget {button} theme="clear" {values} format={formatHudValue} editing={false} whole keyLabel="" onpress={() => {}} onselect={() => {}} />
     </div>
   {/each}
 </div>

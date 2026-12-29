@@ -45,7 +45,7 @@ const MAX_SEGMENTS: i64 = 20;
 const GRIDS: [(&str, i64, i64); 3] = [("8x5", 8, 5), ("16x10", 16, 10), ("48x27", 48, 27)];
 const DEFAULT_GRID: &str = "8x5";
 const MAX_PAGES: i64 = 6;
-const THEMES: [&str; 6] = ["standard", "industrial", "luxury", "military", "holo", "clear"];
+const THEMES: [&str; 8] = ["standard", "industrial", "luxury", "military", "holo", "clear", "starfighter", "fast-jet"];
 pub const DEFAULT_THEME: &str = "standard";
 /// When the cockpit turns to a page by itself. Must match PANEL_SHOW in cockpit.ts.
 const PANEL_SHOW: [&str; 5] = ["foot", "ship", "turret", "nav", "scm"];

@@ -20,6 +20,8 @@
   import ShipSystems from "../cards/ShipSystems.svelte";
   import { CARD_DATA, CARD_LAYOUT_WIDTH, isHudCard, isInstrument, NO_CARD_DATA, type CardData } from "../cards";
   import { specsFor } from "../shipSpecs";
+  import SkinCard, { isDrawn } from "../skins/Card.svelte";
+  import type { Skin } from "../skins/skin";
   import { textScale } from "../textSize";
   import { keyText, gameActionLabel, canPress, type CockpitButton } from "../cockpit";
 
@@ -31,6 +33,8 @@
   let {
     button,
     label,
+    skin = null,
+    flat = false,
     values,
     format,
     editing,
@@ -39,6 +43,10 @@
   }: {
     button: CockpitButton;
     label: string;
+    /** Three cards are drawn again in the looks of the screens. */
+    skin?: Skin | null;
+    /** Nothing in 3D: a HUD. */
+    flat?: boolean;
     values: Record<string, unknown>;
     format: (value: unknown) => string;
     editing: boolean;
@@ -70,9 +78,10 @@
   let boxHeight = $state(0);
   let contentHeight = $state(0);
   // TEXT SIZE does not change a panel: the card gets that much more room, then shrinks back.
-  const layoutWidth = $derived(Math.max(narrowest, boxWidth) * $textScale);
+  // The letters of STARFIGHTER and FAST JET are wider: the card gets more room for them too.
+  const layoutWidth = $derived(Math.max(narrowest, boxWidth) * $textScale * (skin ? 1.14 : 1));
   const scale = $derived(
-    layoutWidth && boxWidth && boxHeight && contentHeight ? Math.min(1 / $textScale, boxWidth / layoutWidth, boxHeight / contentHeight) : 1
+    layoutWidth && boxWidth && boxHeight && contentHeight ? Math.min(1 / ($textScale * (skin ? 1.14 : 1)), boxWidth / layoutWidth, boxHeight / contentHeight) : 1
   );
   const scaledStyle = $derived(
     `--panel-height:${boxWidth ? (boxHeight * layoutWidth) / boxWidth : 0}px;width:${layoutWidth}px;top:${Math.max(0, (boxHeight - contentHeight * scale) / 2)}px;transform:translateX(-50%) scale(${scale})`
@@ -82,10 +91,12 @@
   const formatShown = $derived(format as (value: string | number | boolean | null | undefined) => string);
 </script>
 
-{#if isInstrument(button.card)}
+{#if skin && isDrawn(button.card)}
+<SkinCard card={button.card} {skin} {flat} {values} {data} {zones} onzone={(id) => press(id)} />
+{:else if isInstrument(button.card)}
 <div class="face hud-face"><Instrument {button} card={button.card} {values} {data} /></div>
 {:else if button.card && isHudCard(button.card)}
-<div class="face hud-face"><HudCard card={button.card} {label} {values} {data} /></div>
+<div class="face hud-face"><HudCard card={button.card} {label} {values} {data} {skin} /></div>
 {:else}
 <div class="face card-face" class:dashboard-card={button.card !== "ship-systems" && button.card !== "gear-vtol"}>
   <span class="label">{label}</span>

@@ -26,7 +26,7 @@
     type UserTemplate,
     type WidgetTemplate
   } from "./templates";
-  import { PRESETS, type PanelPreset } from "./presets";
+  import OurPictures from "./OurPictures.svelte";
   import { CARD_DATA, CARD_ZONE_LIST, NO_CARD_DATA, type CardData } from "./cards";
   import CockpitPager from "./CockpitPager.svelte";
   import PanelCanvas from "./PanelCanvas.svelte";
@@ -103,7 +103,6 @@
     ENUM_PREFIXES,
     type DecorKind,
     frozenPlaces,
-    panelFromPreset,
     MAX_PANELS,
     MAX_PANEL_FILE_BYTES,
     readPanelPack,
@@ -114,6 +113,7 @@
     SHAPES,
     TEXT_SIZES,
     PANEL_THEMES,
+    themeLabel,
     vibrationFor,
     gameActionLabel,
     canPress,
@@ -695,8 +695,6 @@
   let panelBusy = $state(false);
   /** The message is about a fresh EXPORT: SHOW FILE sits beside it. */
   let exported = $state(false);
-  /** Without the GALLERY: where players share their panels (GitHub Discussions, category "panels"). */
-  const SHARED_PANELS_URL = "https://github.com/sammgelfond/citizen-telemetry/discussions/categories/panels";
 
   /** EXPORT: the panel as shown (saved or not), with its pictures, in a file to share. */
   async function exportPanel(panel: CockpitPanel) {
@@ -713,7 +711,7 @@
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Could not export the panel.");
-      say(`${panel.title || "The panel"} exported to ${body.file}. ${galleryOffered ? "+ PANEL → IMPORT FROM FILE adds it on another PC; the GALLERY shares it with every player." : "Share it in + PANEL → BROWSE SHARED PANELS; + PANEL → IMPORT FROM FILE adds it on another PC."}`, "good");
+      say(`${panel.title || "The panel"} exported to ${body.file}. ${galleryOffered ? "+ PANEL → IMPORT FROM FILE adds it on another PC; the GALLERY shares it with every player." : "+ PANEL → IMPORT FROM FILE adds it on another PC."}`, "good");
       exported = true;
     } catch (error) {
       say(error instanceof Error ? error.message : String(error), "error");
@@ -779,7 +777,7 @@
     addButton(panel.id);
   }
 
-  /** The "+ PANEL" menu: an empty panel or a ready-made one (presets.ts). */
+  /** The "+ PANEL" menu: one from the GALLERY, an empty one, or a file. */
   let presetMenu = $state(false);
   let presetBox: HTMLDivElement | undefined = $state();
   $effect(() => {
@@ -791,39 +789,23 @@
     return () => document.removeEventListener("pointerdown", close);
   });
 
-  const presetWidgets = (preset: PanelPreset) => preset.pages.reduce((sum, page) => sum + page.length, 0);
-
   /** The "+ PANEL" menu opens under its button; with many panels, that is near the window's edge. */
   function keepInWindow(menu: HTMLElement) {
     const over = menu.getBoundingClientRect().right - document.documentElement.clientWidth + 14;
     if (over > 0) menu.style.left = `${-over}px`;
   }
 
-  function addPreset(preset: PanelPreset) {
-    presetMenu = false;
-    if (!roomForPanel()) return;
-    const panel = panelFromPreset(preset, TEMPLATES, [...controls.panels.map((item) => item.id), ...allButtonIds(controls)]);
-    controls.panels.push(panel);
-    editPanelId = panel.id;
-    selected = null;
-    capturing = false;
-    say(
-      `${preset.title} panel added: ${panel.buttons.length} widgets on ${preset.pages.length} ${preset.pages.length === 1 ? "page" : "pages"}. Keys are the game's defaults: if you changed one, pick the widget, then FROM GAME.`,
-      "good"
-    );
-  }
-
-  /** GALLERY: what players share, in place of the cockpit, which comes back on the page it left. What it opens on; null: closed. */
+  /** The GALLERY in place of the cockpit, which comes back on the page it left. What it opens on; null: closed. */
   let gallery = $state<What | null>(null);
   /** The open tab of INSERT. */
   let insertTab = $state<GalleryTab | null>(null);
   let comeBack = $state<{ panelId: string; page: number } | null>(null);
 
-  const back = $derived(editing ? "MY PANELS" : "MY COCKPIT");
+  const BACK = "COCKPIT";
   function openGallery(what: What) {
     presetMenu = false;
     capturing = false;
-    if (ongallery) return ongallery(what, back);
+    if (ongallery) return ongallery(what, BACK);
     comeBack = place;
     gallery = what;
   }
@@ -902,8 +884,8 @@
     remove: removeFromGallery
   };
 
-  /** SEE IT: the panel, or the widget in INSERT → MINE, which is only in the editor. */
-  export function see(what: What, id: string) {
+  /** SEE IT: the panel, or the widget in INSERT → MINE, which is only in the editor. `added`: its name, when it comes from the GALLERY just now. */
+  export function see(what: What, id: string, added?: string) {
     if (what === "panel") {
       comeBack = { panelId: id, page: 0 };
       if (editing) showPanel(id);
@@ -912,6 +894,8 @@
       if (!editing) startEditing();
     }
     closeGallery();
+    if (added && what === "widget") say(`✓ ${added} is in INSERT → MINE. Drag it onto your panel.`, "good");
+    else if (added) say(`✓ ${added} is in your cockpit. ${editing ? "Change what you want, then DONE." : "EDIT PANELS changes it."}`, "good");
   }
 
   function showPanel(panelId: string) {
@@ -1484,7 +1468,7 @@
     {#if exported}
       <button class="button" onclick={showExportedFile} title="Open the folder of the file just exported">SHOW FILE</button>
     {/if}
-    {#if galleryOffered}<button class="button" onclick={() => openGallery("panel")} disabled={!loaded} title="Panels, HUDs and widgets made by other players, and where to share yours">GALLERY</button>{/if}
+    {#if galleryOffered}<button class="button" onclick={() => openGallery("panel")} disabled={!loaded} title="Everything ready to use: ours, and what players share">GALLERY</button>{/if}
     <button class="button accent-button" onclick={startEditing} disabled={!loaded}>EDIT PANELS</button>
   {/if}
   {#if loaded && controls.panels.length > 0}
@@ -1506,14 +1490,14 @@
     {format}
     {fields}
     {enumLabels}
-    {back}
+    back={BACK}
     {cansee}
-    onsee={(what, id) => {
+    onsee={(what, id, added) => {
       if (what === "hud") {
         closeGallery();
         onseehud(id);
       } else if (what === "theme") onseetheme();
-      else see(what, id);
+      else see(what, id, added);
     }}
     onclose={closeGallery}
   />
@@ -1534,22 +1518,18 @@
             <button class="panel-tab add-tab" aria-haspopup="menu" aria-expanded={presetMenu} onclick={() => (presetMenu = !presetMenu)}>+ PANEL</button>
             {#if presetMenu}
               <div class="preset-menu" use:keepInWindow role="menu" aria-label="New panel" tabindex="-1" onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); presetMenu = false; } }}>
+                <button class="first" role="menuitem" onclick={() => openGallery("panel")}>
+                  <OurPictures ids={["ours-starfighter", "ours-fast-jet", "ours-salvage"]} here={cardData.here ?? NO_CARD_DATA.here} {format} />
+                  <strong>★ FROM THE GALLERY</strong>
+                  <small>Panels ready to use: ours, and those of other players.</small>
+                </button>
                 <button role="menuitem" onclick={() => { presetMenu = false; addPanel(); }}>
                   <strong>EMPTY PANEL</strong>
-                  <small>Start from nothing and add widgets from INSERT.</small>
+                  <small>Start from nothing and add your buttons.</small>
                 </button>
-                <span class="preset-group">READY-MADE</span>
-                {#each PRESETS as preset (preset.id)}
-                  <button role="menuitem" onclick={() => addPreset(preset)}>
-                    <strong>{preset.title}</strong>
-                    <small>{preset.description}</small>
-                    <em>{presetWidgets(preset)} WIDGETS · {preset.pages.length} {preset.pages.length === 1 ? "PAGE" : "PAGES"} · {preset.theme.toUpperCase()}</em>
-                  </button>
-                {/each}
-                <span class="preset-group">SHARED</span>
                 <label class="preset-file" class:disabled={panelBusy}>
                   <strong>IMPORT FROM FILE…</strong>
-                  <small>A panel someone exported (its EXPORT button), with its pictures.</small>
+                  <small>A panel someone gave you.</small>
                   <input
                     type="file"
                     accept=".json,application/json"
@@ -1563,17 +1543,6 @@
                     }}
                   />
                 </label>
-                {#if galleryOffered}
-                  <button role="menuitem" onclick={() => openGallery("panel")}>
-                    <strong>GALLERY</strong>
-                    <small>Panels made by other players, and where to share yours.</small>
-                  </button>
-                {:else}
-                  <a class="preset-link" role="menuitem" href={SHARED_PANELS_URL} target="_blank" rel="noreferrer" onclick={() => (presetMenu = false)}>
-                    <strong>BROWSE SHARED PANELS ↗</strong>
-                    <small>Panels made by other players, and where to share yours (opens GitHub in your browser).</small>
-                  </a>
-                {/if}
               </div>
             {/if}
           </div>
@@ -1690,7 +1659,7 @@
                 aria-label="Panel name"
               />
               <select class="theme-select" bind:value={panel.theme} aria-label="Panel theme" title="Look of every button in this panel">
-                {#each PANEL_THEMES as theme (theme)}<option value={theme}>{theme.toUpperCase()}</option>{/each}
+                {#each PANEL_THEMES as theme (theme)}<option value={theme}>{themeLabel(theme)}</option>{/each}
               </select>
               <div class="panel-tools">
                 {#if panel.buttons.some((button) => canBeTile(button) && !button.tile)}
@@ -2035,6 +2004,7 @@
             <div class={`look-preview theme-${selectedPanel?.theme ?? "standard"}`} aria-label="Preview" inert>
               <CockpitWidget
                 button={selectedButton}
+                theme={selectedPanel?.theme}
                 {values}
                 {format}
                 editing={false}
@@ -2373,8 +2343,11 @@
     left: 0;
     z-index: 50;
     display: grid;
-    gap: 4px;
-    width: 320px;
+    gap: 6px;
+    width: 370px;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 110px);
+    overflow-y: auto;
     padding: 8px;
     border: 1px solid var(--edge);
     border-radius: calc(8px * var(--round));
@@ -2399,7 +2372,7 @@
     display: grid;
     gap: 3px;
     padding: 8px 10px;
-    border: 1px dashed var(--edge);
+    border: 1px solid var(--edge-soft);
     border-radius: calc(6px * var(--round));
     background: var(--panel-deep);
     cursor: pointer;
@@ -2417,18 +2390,6 @@
     cursor: default;
   }
 
-  .preset-link {
-    display: grid;
-    gap: 3px;
-    padding: 8px 10px;
-    border: 1px solid var(--edge-soft);
-    border-radius: calc(6px * var(--round));
-    background: var(--panel-deep);
-    text-decoration: none;
-  }
-
-  .preset-link:hover,
-  .preset-link:focus-visible,
   .preset-file:hover,
   .preset-file:focus-within,
   .preset-menu button:hover,
@@ -2450,18 +2411,9 @@
     white-space: normal;
   }
 
-  .preset-menu em {
-    color: var(--signal);
-    font: 600 0.6rem var(--font-mono);
-    font-style: normal;
-    letter-spacing: 0.08em;
-  }
-
-  .preset-group {
-    margin: 6px 2px 0;
-    color: var(--muted);
-    font: 700 0.6rem var(--font-mono);
-    letter-spacing: 0.12em;
+  .preset-menu .first {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, var(--panel-deep));
   }
 
   .panel-list {
@@ -2637,7 +2589,7 @@
 
   .theme-select {
     flex: 0 1 auto;
-    width: 92px;
+    width: 108px;
     min-width: 0;
     min-height: 30px;
     padding: 0 6px;

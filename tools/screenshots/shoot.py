@@ -345,6 +345,7 @@ class Page:
 
 
 TICK, TITLES, SHAPE = "(tick every box)", "(turn TITLES on)", "(wait for the ship in 3D)"
+TAKE = "★ FROM THE GALLERY"
 
 # name: (tab, height, buttons pressed, the part kept: a CSS selector, or None for the whole page)
 PICTURES = {
@@ -356,13 +357,13 @@ PICTURES = {
     "sound-alert-rule": ("alerts", 900, ["Edit Gear down"], ".editor"),
     # Before "huds", whose HUDs would be under the title. "huds" is better alone: TITLES stays on and open here.
     "titles": ("huds", 740, [TITLES, "▶ PLACE"], None),
-    "huds": ("huds", 1290, ["Add the COMBAT HUD", "Add the LANDING HUD", "Add the MISSION HUD", TICK], None),
+    "huds": ("huds", 1290, [TAKE, "Add COMBAT", TAKE, "Add LANDING", TAKE, "SHOW ALL", "Add MISSION", TICK], None),
     "logbook": ("logbook", 1100, ["Marauder · Gladiator"], None),
     "logbook-stats": ("logbook", 900, ["STATS"], None),
     "blueprints": ("blueprints", 1100, ["TO CRAFT", "SHIP WEAPON"], None),
     # With `node gallery/local.mjs` and CT_GALLERY_API: only what is ours, never what players shared.
     "gallery": ("cockpit", 900, ["GALLERY"], None),
-    "gallery-huds": ("huds", 900, ["GALLERY · MADE BY PLAYERS"], None),
+    "gallery-huds": ("huds", 900, [TAKE], None),
     "theme-maker": ("dashboard", 900, ["Settings", "APPEARANCE", "+ MAKE YOURS"], None),
     # The last ones: the dashboard chosen stays.
     "dashboard-fast-jet": ("dashboard", 900, ["DASHBOARDS ▾", "FAST JET"], None),

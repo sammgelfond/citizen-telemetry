@@ -27,18 +27,18 @@ const TAB_STOPS: Record<MainTab, { text: string; start: string; opens: boolean }
   },
   cockpit: {
     text: "Buttons for your ship. Each one presses a key of the game when you press it, and lights up with what the ship really does.",
-    start: "Try the ready-made panel first. EDIT PANELS changes the buttons, or makes a panel for one ship.",
+    start: "Try the ready-made panel first. EDIT PANELS changes the buttons, and + PANEL adds one from the GALLERY.",
     opens: true
   },
   huds: {
     text: "Small windows over the game: shields, landing, mission… The game must be in Borderless mode.",
-    start: "Add a HUD, show it, then MOVE HUDS puts it where you want.",
+    start: "★ FROM THE GALLERY gives you a ready one, then MOVE HUDS puts it where you want.",
     opens: true
   },
   // Not opened: the app promises to read the gallery only when the player opens it.
   gallery: {
-    text: "Panels, HUDs, widgets and themes made by players, and some of ours. One click adds one to your app.",
-    start: "Open it when you want ideas. It needs the internet, but no account.",
+    text: "Everything ready to use: cockpit panels, HUDs, dashboards, widgets and themes. Ours come first, then what players share.",
+    start: "+ ADD puts one in your app, and you can change it. No account needed.",
     opens: false
   },
   logbook: {
