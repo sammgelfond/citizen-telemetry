@@ -13,8 +13,8 @@ feedback and with Star Citizen's patches: nothing here has a date.
 
 ```mermaid
 flowchart LR
-    NOW["🧪 <b>NOW</b><br/>2.11.0<br/><br/>Your own DASHBOARDS<br/>Your ship in 3D<br/>A better phone page"]
-    NEXT["🎯 <b>NEXT</b><br/>2.12.0<br/><br/>New looks for COCKPIT and HUDS<br/>Fixes from your reports"]
+    NOW["🧪 <b>NOW</b><br/>2.12.0<br/><br/>New looks for COCKPIT and HUDS<br/>All ready-made in the GALLERY<br/>Quicker phones and tablets"]
+    NEXT["🎯 <b>NEXT</b><br/>2.13.0<br/><br/>Fixes from your reports<br/>Your ideas"]
     LATER["💡 <b>LATER</b><br/><br/>The app in French<br/>LOGBOOK export"]
 
     NOW --> NEXT --> LATER
@@ -34,10 +34,15 @@ flowchart LR
 | 💡 | Planned or being considered |
 | 🚫 | Not planned, and why |
 
-## 🧪 Now: 2.11.0
+## 🧪 Now: 2.12.0
 
-Dashboards of your own with your ship in 3D, and a better page on phones and tablets ([what changed](CHANGELOG.md)). Your reports count most on these parts:
+Two new looks for the COCKPIT and the HUDS, everything ready-made in the GALLERY, and quicker phones and tablets ([what changed](CHANGELOG.md)). Your reports count most on these parts:
 
+- [ ] **STARFIGHTER and FAST JET** on your COCKPIT panels and your HUDs: is everything easy to read in play?
+- [ ] **The GALLERY**, ours first: do you find a panel or a HUD at once, and does **+ ADD** bring you back where you were?
+- [ ] **COCKPIT buttons on a phone and a tablet**: quick enough, and never one pressed when you slide?
+- [ ] **An old phone or tablet**: does the page keep up, and FULL SCREEN too?
+- [ ] **TEXT SIZE** at LARGE and LARGER on every dashboard: is a text cut?
 - [ ] **DASHBOARDS of your own** in real play: the screens, their pages, and those that change by themselves.
 - [ ] **Your ship in 3D**: which ship looks wrong, or stays flat?
 - [ ] **Dashboards on a phone and a tablet**, and those of the **GALLERY**.
@@ -82,10 +87,10 @@ Dashboards of your own with your ship in 3D, and a better page on phones and tab
 - [ ] **LOGBOOK** with your own past sessions: restarts joined, the blueprints you received and those still to get, aUEC won or spent, and the summary when you quit the game.
 - [ ] **Cockpit buttons on a double-tap bind**, and **ground vehicles** such as the Ursa.
 
-## 🎯 Next: 2.12.0
+## 🎯 Next: 2.13.0
 
-- [ ] **New looks for COCKPIT and HUDS**: those of the FAST JET and STARFIGHTER dashboards, for your panels, their buttons and your HUDs. Those you have do not change.
-- [ ] Fix what the 2.11.0 testing turns up.
+- [ ] Fix what the 2.12.0 testing turns up.
+- [ ] What you ask for most: [tell us](../../issues/new/choose).
 
 ## 💡 Later
 

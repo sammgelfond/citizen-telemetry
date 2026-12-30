@@ -38,8 +38,10 @@ sys.dont_write_bytecode = True  # the Python app's folder is only read
 from fake_game import ParseDict, pb, pb_grpc, unflatten  # noqa: E402
 
 EDGE = Path("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe")
-DESKTOP = "CitizenTelemetryPictures"
-GAME_PORT, EDGE_PORT = 2961, 9378
+# SLOT=1, 2…: several runs at the same time, each with its own WORK_DIR.
+SLOT = int(os.environ.get("SLOT", "0"))
+DESKTOP = f"CitizenTelemetryPictures{SLOT or ''}"
+GAME_PORT, EDGE_PORT = 2961 + SLOT, 9378 + SLOT
 WIDTH = 1440
 SHIP = "DRAK_Marauder"
 NO_MISSION = "00000000-0000-0000-0000-000000000000"
@@ -356,15 +358,18 @@ PICTURES = {
     "sound-alerts": ("alerts", 900, [], None),
     "sound-alert-rule": ("alerts", 900, ["Edit Gear down"], ".editor"),
     # Before "huds", whose HUDs would be under the title. "huds" is better alone: TITLES stays on and open here.
-    "titles": ("huds", 740, [TITLES, "▶ PLACE"], None),
+    "titles": ("huds", 1050, [TITLES, "▶ PLACE"], None),
     "huds": ("huds", 1290, [TAKE, "Add COMBAT", TAKE, "Add LANDING", TAKE, "SHOW ALL", "Add MISSION", TICK], None),
     "logbook": ("logbook", 1100, ["Marauder · Gladiator"], None),
     "logbook-stats": ("logbook", 900, ["STATS"], None),
     "blueprints": ("blueprints", 1100, ["TO CRAFT", "SHIP WEAPON"], None),
     # With `node gallery/local.mjs` and CT_GALLERY_API: only what is ours, never what players shared.
-    "gallery": ("cockpit", 900, ["GALLERY"], None),
-    "gallery-huds": ("huds", 900, [TAKE], None),
+    "gallery": ("cockpit", 900, ["GALLERY", "SHOW ALL"], None),
+    "gallery-huds": ("huds", 900, [TAKE, "SHOW ALL"], None),
     "theme-maker": ("dashboard", 900, ["Settings", "APPEARANCE", "+ MAKE YOURS"], None),
+    # Better alone: the panel added stays.
+    "cockpit-starfighter": ("cockpit", 900, ["EDIT PANELS", "+ PANEL", TAKE, "Add STARFIGHTER", "DONE", SHAPE], None),
+    "cockpit-fast-jet": ("cockpit", 900, ["EDIT PANELS", "+ PANEL", TAKE, "Add FAST JET", "DONE"], None),
     # The last ones: the dashboard chosen stays.
     "dashboard-fast-jet": ("dashboard", 900, ["DASHBOARDS ▾", "FAST JET"], None),
     "dashboard-starfighter": ("dashboard", 900, ["DASHBOARDS ▾", "STARFIGHTER", SHAPE], None),

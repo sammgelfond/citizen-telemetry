@@ -130,6 +130,10 @@ The Python app stays the one players get until the Rust one does everything it d
       update from 2.10.0 tried. Found while preparing it: the ship in 3D was never kept on the PC (its POST had no type the server takes),
       so no phone could show it; corrected, with a test on every POST of the pages. To see: in the real game, on a real phone, and
       KEEP SCREEN ON on a real iPhone or iPad. Released 2026-12-29.
+- [x] 33. 2.12.0 (2026-12-30): the STARFIGHTER and FAST JET looks for COCKPIT and HUDS, everything ready-made in the GALLERY, quicker phones and tablets, TEXT SIZE on
+      every dashboard, the same things at the same place on every tab, one title for each arrival. Prepared 2026-12-30: version, README, CHANGELOG, the
+      WHAT'S NEW recap, ROADMAP, pictures and the site. The gallery's server is online with the two
+      looks, and the update from 2.11.0 tried. Released 2026-12-30.
 
 ## The interface of 2.1.0
 
@@ -223,12 +227,12 @@ work, no new default over a layout the player saved.
       first name came from the seat's, before the game sent the ship's), and a station, Delta, then "Nyx". Corrected in `frame.rs` and
       `titles.ts`, with tests; the order in which the game names Delta and Nyx was not seen, so each possible one is tested. Tried in
       the real game by the user the same day: "it works". For its release: CHANGELOG, WHAT'S NEW.
-- [ ] TITLES, none when getting up from a ship (2026-12-29, seen in the real game by the user: "GOLEM" on leaving a Golem WWS). Its cause was worked out from
+- [x] TITLES, none when getting up from a ship (2026-12-29, seen in the real game by the user: "GOLEM" on leaving a Golem WWS). Its cause was worked out from
       Game.log and a screenshot, the telemetry of that moment was not seen. Corrected in `titles.ts`, with tests. In the quick build of
-      2026-12-29. To see: in the real game, on leaving the same ship. For its release: CHANGELOG, WHAT'S NEW.
-- [ ] TITLES, a ship told each time the player sits in it (2026-12-30, asked for by the user, who saw nothing on coming back in an M60 10 s after a
+      2026-12-29. Tried in the real game by the user (2026-12-30). For its release: CHANGELOG, WHAT'S NEW.
+- [x] TITLES, a ship told each time the player sits in it (2026-12-30, asked for by the user, who saw nothing on coming back in an M60 10 s after a
       death in Arena Commander): the wait of 1 minute is gone, the seat's number tells a new ship from the same one (`titles.ts`, with tests).
-      To see: in the real game, up and back in the seat, and a respawn: one title each time. For its release: CHANGELOG, WHAT'S NEW.
+      Tried in the real game by the user the same day. For its release: CHANGELOG, WHAT'S NEW.
 - [ ] THE PLAYER'S OWN DASHBOARDS (2026-12-28, mockups approved by the user): nine of ours in the GALLERY, screens like a jet's or a ship's of the game, the
       ship in 3D, the editor, the phone and the tablet, the GALLERY. Tried in a browser with made-up values and a made-up gallery only. To see: in the
       app's own window, in the real game, on a real phone. Before its release: the gallery's server online again (`build:owner` first; the
@@ -236,13 +240,13 @@ work, no new default over a layout the player saved.
       Then, asked by the user the same day: no colours of their own on the screens, which follow the app's theme, and three new themes, HOLOGRAM, RADAR
       and AMBER (twelve in all: README says "eight other dark themes" until the release).
 - [ ] The looks of the new dashboards (FAST JET, STARFIGHTER) for the COCKPIT panels, their buttons and the HUDS (asked by the user, 2026-12-28): mockups first,
-      colours from the app's theme, saved panels and HUDs unchanged. Mockup approved by the user (2026-12-29). Coded the same day, two more panel themes (`web/src/skins/`, see the note) and a ready-made panel for each. To see: in the
-      real game, on a real phone. Before its release: the gallery's server online again (the user's OK). For its release: README, CHANGELOG, WHAT'S NEW, pictures.
-      Then four ready-made HUDs in these looks, in the GALLERY (asked by the user, 2026-12-29). To see: over the real game.
-- [ ] TEXT SIZE on every dashboard: the new ones ignored it (the user, 2026-12-29); now a rule, with a test. To see: LARGE and LARGER in the app's own
-      window and on a real phone. For its release: CHANGELOG, WHAT'S NEW.
+      colours from the app's theme, saved panels and HUDs unchanged. Mockup approved by the user (2026-12-29). Coded the same day, two more panel themes (`web/src/skins/`, see the note) and a ready-made panel for each. A panel and a
+      HUD tried in the real game by the user (2026-12-30). To see: the panel on a real phone. Before its release: the gallery's server online again (the user's OK). For its release: README, CHANGELOG, WHAT'S NEW, pictures.
+      Then four ready-made HUDs in these looks, in the GALLERY (asked by the user, 2026-12-29).
+- [x] TEXT SIZE on every dashboard: the new ones ignored it (the user, 2026-12-29); now a rule, with a test. LARGE and LARGER
+      tried by the user on the PC and the phone (2026-12-30). For its release: CHANGELOG, WHAT'S NEW.
 - [ ] Everything ready to use in the GALLERY, ours first, + PANEL and ADD A HUD down to three and four choices (asked by the user, mockup approved, coded
-      2026-12-29; `web/src/ours.ts`, see the note). To see: in the app's own window and in the real game. The server's ours did not change. For its release:
+      2026-12-29; `web/src/ours.ts`, see the note). To see: in the app's own window, a panel and HUDs added: done in a quick build with a made-up game (2026-12-30), not yet by the user. The server's ours did not change. For its release:
       README (+ PANEL, INSERT, the HUDS picture), CHANGELOG, WHAT'S NEW, the site's words, pictures (`huds`, `gallery`, `gallery-huds`).
 - [ ] The phone page's ↻ button, UPDATE when the PC has a newer page (asked by the user, 2026-12-29, after 2.11.0). To see on a real iPhone, in Safari,
       at the next update. For its release: CHANGELOG, WHAT'S NEW.

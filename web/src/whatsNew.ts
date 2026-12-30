@@ -10,6 +10,19 @@ export type Recap = {
 /** The newest first. Each X.Y.0 gets one before its release, and so does a fix version with something to show. */
 export const RECAPS: readonly Recap[] = [
   {
+    version: "2.12.0",
+    items: [
+      { name: "TWO NEW LOOKS FOR COCKPIT AND HUDS", text: "STARFIGHTER and FAST JET, after the dashboards of the same names: panels, buttons and cards, in your theme's colours. What you have does not change." },
+      { name: "EVERYTHING READY IN THE GALLERY", text: "Each list starts with ★ OURS, then what players made. + PANEL and ADD A HUD lead there, and + ADD brings you back with it in place." },
+      { name: "QUICKER COCKPIT ON PHONE AND TABLET", text: "A button sends its key as you touch it, no longer when you lift your finger. Slide to change page: nothing is sent." },
+      { name: "SMOOTHER PHONES AND TABLETS", text: "The page keeps up with your flight, and a slow device gets a lighter one by itself. Your ship in 3D turns with your finger, then comes back." },
+      { name: "TEXT SIZE ON EVERY DASHBOARD", text: "FAST JET, STARFIGHTER and your own follow it too. SETTINGS → APPEARANCE on the PC, Aa on the phone." },
+      { name: "FULL SCREEN, ALWAYS AT THE SAME PLACE", text: "In the bar at the top, on the PC and the phone. The pages of LOGBOOK, BLUEPRINTS and TRADE are at the right of the title." },
+      { name: "TITLES, ONE AT A TIME", text: "Your ship's name each time you sit in it, and only once. None when you get up, and a station is no longer followed by its system." },
+      { name: "↻ ON THE PHONE'S PAGE", text: "It loads the page again, and says UPDATE when your PC has a newer one. On another PC, ↑ ↓ turn the pages of the COCKPIT." }
+    ]
+  },
+  {
     version: "2.11.0",
     items: [
       { name: "DASHBOARDS OF YOUR OWN", text: "DASHBOARD → DASHBOARDS ▾ (it was STYLE): start from one of our nine or an empty one, and lay it out like a HUD. ORIGINAL, BRIDGE and your layouts stay." },

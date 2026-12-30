@@ -30,9 +30,13 @@ The screenshots show illustrative preview data.
 | --- | --- |
 | ![The ready-made COMPLETE panel: tiles with their key and the state of the game, beside dashboard cards](screenshots/cockpit.png) | ![Sequence button editor with steps, and the per-ship profile picker](screenshots/cockpit-sequence.png) |
 
-| The gallery | HUDs made by players |
+| The STARFIGHTER look for the COCKPIT | The FAST JET look |
 | --- | --- |
-| ![The GALLERY: cockpit panels with their picture, what they are for and their maker](screenshots/gallery.png) | ![The GALLERY's HUDs, each drawn with made-up values](screenshots/gallery-huds.png) |
+| ![The ready-made STARFIGHTER panel: the ship in 3D in the middle, the buttons around it, in glass like the screens of a Star Citizen ship](screenshots/cockpit-starfighter.png) | ![The ready-made FAST JET panel: a fighter jet's screen on each side, and the buttons between them](screenshots/cockpit-fast-jet.png) |
+
+| The gallery | HUDs, ready to use |
+| --- | --- |
+| ![The GALLERY: cockpit panels of ours, each with its picture and what it is for](screenshots/gallery.png) | ![The GALLERY's HUDs, each drawn with made-up values](screenshots/gallery-huds.png) |
 
 | Titles over the game | Make your own theme |
 | --- | --- |
@@ -48,7 +52,7 @@ The screenshots show illustrative preview data.
 
 | HUDs over the game | Logbook |
 | --- | --- |
-| ![The HUDS tab: the screen with four HUDs in place, and the seven ready-made ones](screenshots/huds.png) | ![The LOGBOOK: every session read from the game's logs, with totals, and one open with its missions and blueprints](screenshots/logbook.png) |
+| ![The HUDS tab: the screen with four HUDs in place, their list, and the ways to add one](screenshots/huds.png) | ![The LOGBOOK: every session read from the game's logs, with totals, and one open with its missions and blueprints](screenshots/logbook.png) |
 
 | Blueprints: what to craft, and where to mine it |
 | --- |
@@ -67,9 +71,9 @@ The screenshots show illustrative preview data.
 - See at a glance what needs a look: the frame of a card turns orange, then red, on low hull, shields, fuel or boost, a system alert or a vital sign.
 - Know where you are with the **MAP** card: your system in 3D, your place, your jump as it goes, and a flag where a mission sends you. Click a place for its distance, zoom with the wheel, look at Stanton, Pyro or Nyx. Add it with **EDIT LAYOUT → + ADD CARD**; it also goes in the cockpit, the HUDs and on the phone. Two styles in **⚙ SETTINGS → APPEARANCE**.
 - Switch the DASHBOARD between **SHIP** and **ON FOOT**. ON FOOT shows only what matters out of a seat (your health, oxygen, food and water, the environment, missions and recent activity) with its own layout. With **AUTO** on, it switches by itself when you stand up or sit down. You can also swipe sideways on a touch screen.
-- Click **⛶ FULL SCREEN** to show the dashboard alone on the whole screen, like the COCKPIT pages.
+- Click **⛶ FULL SCREEN**, in the bar at the top, to show the dashboard alone on the whole screen. It does the same for the COCKPIT's pages.
 - Press **F11** to put any window of the app full screen, with no title bar; **F11** or **Esc** brings it back. Each window opens again where you left it, full screen if it was.
-- Put **HUDs** over the game: see-through windows the mouse goes through. In the **HUDS** tab, pick one of seven from its picture (FLIGHT, COMBAT, QUANTUM, LANDING, ON FOOT, MISSION, MAP) or build your own, choose when it shows, and place it with **MOVE HUDS**. Star Citizen has to be in **Borderless** window mode.
+- Put **HUDs** over the game: see-through windows the mouse goes through. In the **HUDS** tab, **ADD A HUD → ★ FROM THE GALLERY** has 19 of ours (FLIGHT, COMBAT, QUANTUM, LANDING, ON FOOT, MISSION, MAP…), with their picture. Or build your own, choose when it shows, and place it with **MOVE HUDS**. Star Citizen has to be in **Borderless** window mode.
 - See the name of the place you reach, or of the ship you get into, for a few seconds over the game: **TITLES**, in the **HUDS** tab. Also what you earn: a mission's money and items, a blueprint received. Four styles, six sounds or your own, and what is low in that ship. Off until you turn it on.
 - Add one of twelve ready-made alerts in one click (shields low, fuel low, gear down, oxygen low…), or create sound alerts for telemetry values and game events, with repeat intervals and per-alert volume. Type in the list's search box to find a value fast.
 - Make an alert speak instead of beeping: pick one of 49 ready-made lines ("Shields down", "Fuel low", "Gear down"…) in three voices, plain, after a cockpit chime or over the radio. Need another line? Make it with **[Citizen Telemetry Voices](https://github.com/sammgelfond/citizen-telemetry-voices)**, a free companion tool with the same voices: one click and it shows up under **MY LINES**.
@@ -88,9 +92,9 @@ The screenshots show illustrative preview data.
   - controls: switches, guarded buttons, hold rings, rockers, rotary knobs, 3-position selectors and keypads;
   - screens that show a game value as a number, a bar, a gauge or a lamp, coloured by thresholds you set;
   - frames, text and pictures;
-  - up to 6 pages per panel, with themes and your own colours.
-  Start from a ready-made panel (COMPLETE, SALVAGE, MINING) or the **INSERT** gallery: drag a widget onto the grid, and drag it back onto INSERT to delete it. Save your own widgets as templates, and move a whole panel, with its pictures, as a file with **EXPORT** and **+ PANEL → IMPORT FROM FILE**.
-- Take what other players made, and share yours, in the **GALLERY** tab: cockpit panels, each with what its buttons press, HUDs, dashboards, single widgets and themes, added in one click. 45 of ours are there to begin with. **SHARE MINE** sends yours, without an account, and **TAKE BACK** removes it. When the maker of a panel you took changes it, you compare and choose.
+  - up to 6 pages per panel, with eight looks and your own colours. **STARFIGHTER** and **FAST JET** are those of the dashboards of the same names; HUDs have them too.
+  Start from a ready-made panel (**+ PANEL → ★ FROM THE GALLERY**: COMPLETE, SALVAGE, MINING, STARFIGHTER, FAST JET…) or from an empty one, and fill it from **INSERT**: drag a widget onto the grid, and drag it back onto INSERT to delete it. Save your own widgets as templates, and move a whole panel, with its pictures, as a file with **EXPORT** and **+ PANEL → IMPORT FROM FILE**.
+- Find everything ready-made in the **GALLERY** tab, ours first, then what other players made: cockpit panels, each with what its buttons press, HUDs, dashboards, single widgets and themes, added in one click. The 58 of ours come with the app. **SHARE MINE** sends yours, without an account, and **TAKE BACK** removes it. When the maker of a panel you took changes it, you compare and choose.
 - Find your shares and your settings on another PC with an account, if you want one: **CONNECT WITH DISCORD**, then **⚙ SETTINGS → CLOUD SAVE** keeps your panels, HUDs, dashboards, alerts, themes and choices (the 3 last saves). Pictures, voice lines and the sound file of your TITLES are not in it, the LOGBOOK only if you turn it on, and nothing comes to a PC by itself.
 - Read in the FUEL card how long your hydrogen lasts, at the current burn rate or, at rest, the way you usually fly this ship, and how far your quantum fuel still takes you, in Gm: measured on your own jumps.
 - See your actual ship from above in the SHIP & SHIELDS, SHIELDS and SHIP & SYSTEMS cards, tinted to match the app; with its shields around it, it turns orange, then red, with your hull. Images come from [FleetYards.net](https://fleetyards.net). If a ship shows the wrong picture or none, click **⚙ SETTINGS → CLEAR CACHE**.
@@ -104,7 +108,7 @@ The screenshots show illustrative preview data.
 - **Paused for now, while we [ask CIG](https://github.com/cig-oss/starcitizen-sdk/issues/12) whether players may share their telemetry in a party.** Play with friends in the **SOCIAL** tab: create a party, give them its code, and see each other's ship, shields, hull, health and injuries, a map of where everyone is (the game's own planets and stations; **MY POSITION** places you exactly, after `/showlocation` in the game's chat), the mission they track and the latest news (who jumps, who is hit, who arrives). Up to 16 players, each with the app, in teams if you like (Alpha 1, Bravo 1, or your own names). You choose what you share, and nothing is sent outside a party.
 - Follow your missions in the MISSIONS card: the app reads the game's `Game.log` (read only) and shows the mission you are most likely tracking, with its objectives, the blueprints it can give and the game's brief, then your other active missions.
 - See the real names of your ship and weapons, and your ship's specs (career and role, crew, size, speeds, fuel tank sizes) in the SHIP, FLIGHT, FUEL and WEAPONS cards. The app reads them from the game's `Data.p4k` on your PC; after a patch, **⚙ SETTINGS → RELOAD GAME DATA** reads them again.
-- Pick a look for the whole app in **⚙ SETTINGS → APPEARANCE**: BRASS (the default), or eleven other dark themes, one of them for Christmas. Or make yours with **+ MAKE YOURS**: six colours are enough, you see it live on a dashboard, and **FIX IT** mends what could not be read. The phone follows the PC. **TEXT SIZE**, beside it, makes the text larger, on the PC and on the phone. **Aa**, at the top of the phone's page, gives that device its own size.
+- Pick a look for the whole app in **⚙ SETTINGS → APPEARANCE**: BRASS (the default), or eleven other dark themes, one of them for Christmas. Or make yours with **+ MAKE YOURS**: six colours are enough, you see it live on a dashboard, and **FIX IT** mends what could not be read. The phone follows the PC. **TEXT SIZE**, beside it, makes the text larger, on every dashboard, on the PC and on the phone. **Aa**, at the top of the phone's page, gives that device its own size.
 - Optionally record telemetry changes to timestamped JSONL log files.
 - Keep everything you set up in one file with **BACKUP**, in **⚙ SETTINGS → HELP**: cockpit, dashboards, HUDs, alerts, voice lines, pictures and LOGBOOK. Restore it after a mistake or on a new PC. The passphrase, your phones, the Stream Deck's key, your party and your account are never in it. It holds what makes your shares in the gallery yours: do not give the file to anyone.
 - Turn on **START WITH WINDOWS** in **⚙ SETTINGS → GAME** to have the app open when you sign in to Windows. Closing its window still closes it.
@@ -177,11 +181,11 @@ The app connects to `127.0.0.1:2942` by default. You can enter another server ad
 2. Click **PAIR A PHONE** and scan the QR code with the phone's camera, or open the address shown in Chrome on the phone and type the 6-digit code.
 3. The phone stays paired. Remove it at any time from the same panel.
 
-A tablet or another PC works the same way. Its browser must be from 2023 or later (Chrome or Edge 111, Firefox 113, Safari 16.2): an older one does not draw the ship nor the gauges. The screen stays on while the page is linked to the PC; on an iPhone, an iPad or in Safari, touch **KEEP SCREEN ON** first.
+A tablet or another PC works the same way. Its browser must be from 2023 or later (Chrome or Edge 111, Firefox 113, Safari 16.2): an older one does not draw the ship nor the gauges. The screen stays on while the page is linked to the PC; on an iPhone, an iPad or in Safari, touch **KEEP SCREEN ON** first. **↻**, at the top, loads the page again: it says **UPDATE** when the PC has a newer one. With a keyboard, **← →** change the tab and **↑ ↓** the page of the COCKPIT.
 
 The first time, Windows asks whether Citizen Telemetry may use the network: allow it on **private networks** only. The phone and the PC must be on the same Wi-Fi, and that network's profile must be **Private** in Windows settings. If the PC has several addresses (for example with a VPN), pick the one of your home Wi-Fi (usually `192.168…`).
 
-From the phone you can view telemetry, press COCKPIT buttons and write the notes of your LOGBOOK. Panels, alerts and the telemetry connection are only changed on the PC. A phone button only presses its key while Star Citizen is the active window on the PC; it never brings the game to the front.
+From the phone you can view telemetry, press COCKPIT buttons (the key leaves as you touch one; slide to change page, nothing is sent) and write the notes of your LOGBOOK. Panels, alerts and the telemetry connection are only changed on the PC. A phone button only presses its key while Star Citizen is the active window on the PC; it never brings the game to the front.
 
 ## Privacy and safety
 

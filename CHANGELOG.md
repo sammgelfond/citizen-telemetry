@@ -3,6 +3,26 @@
 What changed in each version of Citizen Telemetry. The full notes, with install steps and known
 limits, are on the [releases page](https://github.com/sammgelfond/citizen-telemetry/releases).
 
+## 2.12.0 (2026-12-30)
+
+- **Two new looks for your COCKPIT and your HUDS**, those of the **STARFIGHTER** and **FAST JET** dashboards: on the panels, their
+  buttons and their cards, in the colours of your theme. Two panels of ours use them, each with a page to fly and one to fight, and
+  four HUDs. What you already have does not change.
+- **Everything ready-made is in the GALLERY.** Each list starts with **★ OURS**, 58 in all, which come with the app, then **MADE BY
+  PLAYERS**. **★ FROM THE GALLERY**, in **+ PANEL**, **ADD A HUD** and **INSERT → MINE**, opens the right list, and **+ ADD** brings
+  you back with it in place.
+- **Phones and tablets, quicker and smoother.** A COCKPIT button sends its key as you touch it, not when you lift your finger, and a
+  finger that slides sends nothing. The panel no longer dims at each press. A device that cannot keep up gets a lighter page by itself.
+- **Your ship in 3D** follows your finger, comes back to its place by itself, and asks much less of a tablet.
+- **On the phone's page**, **↻** loads it again, and says **UPDATE** when the PC has a newer one. Opened on another PC, **↑ ↓** turn the
+  pages of the COCKPIT.
+- **TEXT SIZE works on every dashboard**, FAST JET, STARFIGHTER and your own included, and a long mission or eight guns no longer go
+  over the edge.
+- **The same things at the same place on every tab**: **FULL SCREEN** in the bar at the top, on the PC and the phone, and the pages of
+  LOGBOOK, BLUEPRINTS and TRADE at the right of the title. A low card of the DASHBOARD tightens before it is cut.
+- **TITLES**: one title for each arrival, none when you get up, and your ship's name each time you sit in it.
+- STARFIGHTER: the compass under the ship no longer lags behind your heading.
+
 ## 2.11.0 (2026-12-29)
 
 - **DASHBOARDS of your own.** **DASHBOARDS ▾**, in the DASHBOARD tab (it was STYLE), keeps up to 16: for the ship or on foot, from an

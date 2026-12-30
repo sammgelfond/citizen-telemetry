@@ -30,9 +30,13 @@ Les captures montrent des données de démonstration.
 | --- | --- |
 | ![Le panneau tout prêt COMPLETE : des tuiles avec leur touche et l’état du jeu, à côté de cartes du tableau de bord](screenshots/cockpit.png) | ![Éditeur de bouton séquence et choix du profil par vaisseau](screenshots/cockpit-sequence.png) |
 
-| La galerie | Des HUDs faits par les joueurs |
+| L’aspect STARFIGHTER pour le COCKPIT | L’aspect FAST JET |
 | --- | --- |
-| ![La GALLERY : des panneaux de cockpit avec leur image, à quoi ils servent et leur auteur](screenshots/gallery.png) | ![Les HUDs de la GALLERY, chacun dessiné avec des valeurs inventées](screenshots/gallery-huds.png) |
+| ![Le panneau tout prêt STARFIGHTER : le vaisseau en 3D au milieu, les boutons autour, en verre comme les écrans d’un vaisseau de Star Citizen](screenshots/cockpit-starfighter.png) | ![Le panneau tout prêt FAST JET : un écran d’avion de chasse de chaque côté, et les boutons entre les deux](screenshots/cockpit-fast-jet.png) |
+
+| La galerie | Des HUDs prêts à l’emploi |
+| --- | --- |
+| ![La GALLERY : nos panneaux de cockpit, chacun avec son image et à quoi il sert](screenshots/gallery.png) | ![Les HUDs de la GALLERY, chacun dessiné avec des valeurs inventées](screenshots/gallery-huds.png) |
 
 | Des titres par-dessus le jeu | Créez votre thème |
 | --- | --- |
@@ -48,7 +52,7 @@ Les captures montrent des données de démonstration.
 
 | HUDs par-dessus le jeu | Journal de bord |
 | --- | --- |
-| ![L’onglet HUDS : l’écran avec quatre HUDs en place, et les sept HUDs prêts à l’emploi](screenshots/huds.png) | ![Le LOGBOOK : chaque session lue dans les journaux du jeu, avec les totaux](screenshots/logbook.png) |
+| ![L’onglet HUDS : l’écran avec quatre HUDs en place, leur liste, et les façons d’en ajouter un](screenshots/huds.png) | ![Le LOGBOOK : chaque session lue dans les journaux du jeu, avec les totaux](screenshots/logbook.png) |
 
 | Blueprints : quoi fabriquer, et où miner |
 | --- |
@@ -67,9 +71,9 @@ Les captures montrent des données de démonstration.
 - Repérez d’un coup d’œil ce qui demande votre attention : le cadre d’une carte passe à l’orange puis au rouge quand la coque, les boucliers, le carburant ou le boost sont bas, ou pour une alerte d’un système ou un signe vital.
 - Sachez où vous êtes avec la carte **MAP** : votre système en 3D, votre lieu, votre saut en direct, et un drapeau là où une mission vous envoie. Cliquez sur un lieu pour sa distance, zoomez à la molette, regardez Stanton, Pyro ou Nyx. Ajoutez-la avec **EDIT LAYOUT → + ADD CARD** ; elle va aussi dans le cockpit, les HUDs et sur le téléphone. Deux styles dans **⚙ SETTINGS → APPEARANCE**.
 - Passez le tableau de bord de **SHIP** à **ON FOOT**. La vue ON FOOT n’affiche que ce qui sert hors d’un siège (votre santé, l’oxygène, la faim et la soif, l’environnement, les missions et l’activité récente), avec sa propre disposition. Avec **AUTO** coché, elle bascule toute seule quand vous vous levez ou vous asseyez. Sur un écran tactile, vous pouvez aussi glisser le doigt de côté.
-- Cliquez sur **⛶ FULL SCREEN** pour afficher le tableau de bord seul sur tout l’écran, comme les pages du COCKPIT.
+- Cliquez sur **⛶ FULL SCREEN**, dans la barre du haut, pour afficher le tableau de bord seul sur tout l’écran. Il fait de même pour les pages du COCKPIT.
 - Appuyez sur **F11** pour mettre n’importe quelle fenêtre de l’application en plein écran, sans barre de titre ; **F11** ou **Échap** la remet comme avant. Chaque fenêtre se rouvre là où vous l’aviez laissée, en plein écran si elle l’était.
-- Affichez des **HUDs** par-dessus le jeu : des fenêtres transparentes que la souris traverse. Dans l’onglet **HUDS**, choisissez-en un parmi sept d’après son image (FLIGHT, COMBAT, QUANTUM, LANDING, ON FOOT, MISSION, MAP) ou créez le vôtre, décidez quand il s’affiche, et placez-le avec **MOVE HUDS**. Star Citizen doit être en mode de fenêtre **Borderless**.
+- Affichez des **HUDs** par-dessus le jeu : des fenêtres transparentes que la souris traverse. Dans l’onglet **HUDS**, **ADD A HUD → ★ FROM THE GALLERY** en a 19 à nous (FLIGHT, COMBAT, QUANTUM, LANDING, ON FOOT, MISSION, MAP…), avec leur image. Ou créez le vôtre, décidez quand il s’affiche, et placez-le avec **MOVE HUDS**. Star Citizen doit être en mode de fenêtre **Borderless**.
 - Voyez le nom du lieu où vous arrivez, ou du vaisseau où vous montez, quelques secondes par-dessus le jeu : **TITLES**, dans l’onglet **HUDS**. Et ce que vous gagnez : l’argent et les objets d’une mission, un plan reçu. Quatre styles, six sons ou le vôtre, et ce qui est bas dans ce vaisseau. Désactivé tant que vous ne l’activez pas.
 - Ajoutez en un clic une des douze alertes toutes prêtes (boucliers bas, carburant bas, train sorti, oxygène bas…), ou créez des alertes sonores à partir des valeurs télémétriques et des événements du jeu, avec répétition et volume par alerte. Tapez dans le champ de recherche de la liste pour trouver une valeur rapidement.
 - Faites parler une alerte au lieu d'un bip : choisissez une des 49 phrases prêtes (« Shields down », « Fuel low », « Gear down »…) avec trois voix, seule, après un carillon cockpit ou façon radio. Il vous faut une autre phrase ? Créez-la avec **[Citizen Telemetry Voices](https://github.com/sammgelfond/citizen-telemetry-voices)**, un outil compagnon gratuit avec les mêmes voix : un clic et elle apparaît sous **MY LINES**.
@@ -88,9 +92,9 @@ Les captures montrent des données de démonstration.
   - commandes : interrupteurs, boutons à capot, anneaux à maintenir, basculeurs, boutons rotatifs, sélecteurs 3 positions et pavés de touches ;
   - écrans qui affichent une valeur du jeu en nombre, barre, cadran ou voyant, colorés selon des seuils que vous choisissez ;
   - cadres, textes et images ;
-  - jusqu’à 6 pages par panneau, avec des thèmes et vos propres couleurs.
-  Partez d’un panneau tout prêt (COMPLETE, SALVAGE, MINING) ou de la galerie **INSERT** : glissez un widget sur la grille, et ramenez-le sur INSERT pour le supprimer. Enregistrez vos propres widgets comme modèles, et déplacez un panneau entier, avec ses images, sous forme de fichier avec **EXPORT** et **+ PANEL → IMPORT FROM FILE**.
-- Prenez ce que d’autres joueurs ont fait, et partagez le vôtre, dans l’onglet **GALLERY** : panneaux de cockpit, chacun avec ce que ses boutons envoient, HUDs, tableaux de bord, widgets seuls et thèmes, ajoutés en un clic. 45 des nôtres y sont pour commencer. **SHARE MINE** envoie le vôtre, sans compte, et **TAKE BACK** le retire. Quand l’auteur d’un panneau que vous avez pris le change, vous comparez et vous choisissez.
+  - jusqu’à 6 pages par panneau, avec huit aspects et vos propres couleurs. **STARFIGHTER** et **FAST JET** sont ceux des tableaux de bord du même nom ; les HUDs les ont aussi.
+  Partez d’un panneau tout prêt (**+ PANEL → ★ FROM THE GALLERY** : COMPLETE, SALVAGE, MINING, STARFIGHTER, FAST JET…) ou d’un vide, et remplissez-le avec **INSERT** : glissez un widget sur la grille, et ramenez-le sur INSERT pour le supprimer. Enregistrez vos propres widgets comme modèles, et déplacez un panneau entier, avec ses images, sous forme de fichier avec **EXPORT** et **+ PANEL → IMPORT FROM FILE**.
+- Trouvez tout ce qui est prêt à l’emploi dans l’onglet **GALLERY**, les nôtres d’abord, puis ce que les joueurs ont fait : panneaux de cockpit, chacun avec ce que ses boutons envoient, HUDs, tableaux de bord, widgets seuls et thèmes, ajoutés en un clic. Les 58 nôtres viennent avec l’application. **SHARE MINE** envoie le vôtre, sans compte, et **TAKE BACK** le retire. Quand l’auteur d’un panneau que vous avez pris le change, vous comparez et vous choisissez.
 - Retrouvez vos partages et vos réglages sur un autre PC avec un compte, si vous en voulez un : **CONNECT WITH DISCORD**, puis **⚙ SETTINGS → CLOUD SAVE** garde vos panneaux, HUDs, tableaux de bord, alertes, thèmes et choix (les 3 dernières sauvegardes). Les images, les phrases et le fichier audio de vos TITLES n’y sont pas, le LOGBOOK seulement si vous l’activez, et rien n’arrive tout seul sur un PC.
 - Lisez dans la carte FUEL combien de temps votre hydrogène tiendra, au rythme actuel ou, à l’arrêt, selon votre façon de piloter ce vaisseau, et jusqu’où votre carburant quantique peut encore vous mener, en Gm : mesuré sur vos propres sauts.
 - Voyez votre vrai vaisseau vu de dessus dans les cartes SHIP & SHIELDS, SHIELDS et SHIP & SYSTEMS, teinté aux couleurs de l’application ; entouré de ses boucliers, il passe à l’orange puis au rouge selon l’état de la coque. Les images viennent de [FleetYards.net](https://fleetyards.net). Si un vaisseau affiche une mauvaise image ou aucune, cliquez sur **⚙ SETTINGS → CLEAR CACHE**.
@@ -104,7 +108,7 @@ Les captures montrent des données de démonstration.
 - **En pause pour le moment : nous [demandons à CIG](https://github.com/cig-oss/starcitizen-sdk/issues/12) si les joueurs peuvent partager leur télémétrie dans un groupe.** Jouez avec vos amis dans l’onglet **SOCIAL** : créez un groupe, donnez-leur son code, et voyez le vaisseau de chacun, ses boucliers, sa coque, sa santé et ses blessures, une carte où chacun se trouve (les vraies planètes et stations du jeu ; **MY POSITION** vous place exactement, après `/showlocation` dans le chat du jeu), la mission suivie et les dernières nouvelles (qui saute, qui est touché, qui arrive). Jusqu’à 16 joueurs, chacun avec l’application, en équipes si vous voulez (Alpha 1, Bravo 1, ou vos propres noms). Vous choisissez ce que vous partagez, et rien ne part en dehors d’un groupe.
 - Suivez vos missions dans la carte MISSIONS : l’application lit le `Game.log` du jeu (en lecture seule) et affiche la mission que vous suivez le plus probablement, avec ses objectifs, les blueprints qu’elle peut donner et le descriptif du jeu, puis vos autres missions en cours.
 - Voyez les vrais noms de votre vaisseau et de vos armes, et les caractéristiques du vaisseau (carrière et rôle, équipage, taille, vitesses, contenance des réservoirs) dans les cartes SHIP, FLIGHT, FUEL et WEAPONS. L’application les lit dans le `Data.p4k` du jeu sur votre PC ; après une mise à jour, **⚙ SETTINGS → RELOAD GAME DATA** les relit.
-- Choisissez l’apparence de toute l’application dans **⚙ SETTINGS → APPEARANCE** : BRASS (par défaut), ou onze autres thèmes sombres, dont un pour Noël. Ou créez le vôtre avec **+ MAKE YOURS** : six couleurs suffisent, vous le voyez en direct sur un tableau de bord, et **FIX IT** corrige ce qui serait illisible. Le téléphone suit le PC. Juste à côté, **TEXT SIZE** agrandit le texte, sur le PC et sur le téléphone. **Aa**, en haut de la page du téléphone, donne à cet appareil sa propre taille.
+- Choisissez l’apparence de toute l’application dans **⚙ SETTINGS → APPEARANCE** : BRASS (par défaut), ou onze autres thèmes sombres, dont un pour Noël. Ou créez le vôtre avec **+ MAKE YOURS** : six couleurs suffisent, vous le voyez en direct sur un tableau de bord, et **FIX IT** corrige ce qui serait illisible. Le téléphone suit le PC. Juste à côté, **TEXT SIZE** agrandit le texte, sur tous les tableaux de bord, sur le PC et sur le téléphone. **Aa**, en haut de la page du téléphone, donne à cet appareil sa propre taille.
 - En option, enregistrez les changements de télémétrie dans des fichiers JSONL horodatés.
 - Gardez tous vos réglages dans un seul fichier avec **BACKUP**, dans **⚙ SETTINGS → HELP** : cockpit, tableaux de bord, HUDs, alertes, phrases, images et LOGBOOK. Restaurez-le après une erreur ou sur un nouveau PC. La passphrase, vos téléphones, la clé du Stream Deck, votre groupe et votre compte n’y sont jamais. Il contient ce qui prouve que vos partages dans la galerie sont à vous : ne le donnez à personne.
 - Activez **START WITH WINDOWS** dans **⚙ SETTINGS → GAME** pour que l’application s’ouvre quand vous ouvrez votre session Windows. Fermer sa fenêtre la ferme toujours.
@@ -177,11 +181,11 @@ Par défaut, l’application se connecte à `127.0.0.1:2942`. Vous pouvez saisir
 2. Cliquez sur **PAIR A PHONE** et scannez le QR code avec l’appareil photo du téléphone, ou ouvrez l’adresse affichée dans Chrome sur le téléphone et tapez le code à 6 chiffres.
 3. Le téléphone reste appairé. Vous pouvez le retirer à tout moment depuis le même panneau.
 
-Une tablette ou un autre PC fonctionne de la même façon. Son navigateur doit dater de 2023 ou après (Chrome ou Edge 111, Firefox 113, Safari 16.2) : un plus ancien ne dessine ni le vaisseau ni les jauges. L’écran reste allumé tant que la page est reliée au PC ; sur iPhone, iPad ou dans Safari, touchez d’abord **KEEP SCREEN ON**.
+Une tablette ou un autre PC fonctionne de la même façon. Son navigateur doit dater de 2023 ou après (Chrome ou Edge 111, Firefox 113, Safari 16.2) : un plus ancien ne dessine ni le vaisseau ni les jauges. L’écran reste allumé tant que la page est reliée au PC ; sur iPhone, iPad ou dans Safari, touchez d’abord **KEEP SCREEN ON**. **↻**, en haut, recharge la page : il affiche **UPDATE** quand le PC en a une plus récente. Avec un clavier, **← →** changent d’onglet et **↑ ↓** de page dans le COCKPIT.
 
 La première fois, Windows demande si Citizen Telemetry peut utiliser le réseau : autorisez-le sur les **réseaux privés** uniquement. Le téléphone et le PC doivent être sur le même Wi-Fi, et le profil de ce réseau doit être **Privé** dans les paramètres de Windows. Si le PC a plusieurs adresses (par exemple avec un VPN), choisissez celle de votre Wi-Fi (en général `192.168…`).
 
-Depuis le téléphone, vous pouvez consulter la télémétrie, appuyer sur les boutons du COCKPIT et écrire les notes de votre LOGBOOK. Les panneaux, les alertes et la connexion à la télémétrie ne se modifient que sur le PC. Un bouton du téléphone n’appuie sur sa touche que si Star Citizen est la fenêtre active sur le PC ; il ne met jamais le jeu au premier plan.
+Depuis le téléphone, vous pouvez consulter la télémétrie, appuyer sur les boutons du COCKPIT (la touche part dès que vous touchez le bouton ; glissez pour changer de page, rien n’est envoyé) et écrire les notes de votre LOGBOOK. Les panneaux, les alertes et la connexion à la télémétrie ne se modifient que sur le PC. Un bouton du téléphone n’appuie sur sa touche que si Star Citizen est la fenêtre active sur le PC ; il ne met jamais le jeu au premier plan.
 
 ## Confidentialité et sécurité
 
