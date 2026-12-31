@@ -225,7 +225,7 @@ test("free places: same size when it fits, smaller when not, null when the page 
   const widget = (id, pos) => ({ ...make([]), id, pos });
   const placed = pageLayout([widget("a", { page: 0, x: 0, y: 0, w: 6, h: 5 })]).flat();
   assert.deepEqual(findFreePlace(placed, "new", 0, 2, 2), { page: 0, x: 6, y: 0, w: 2, h: 2 });
-  assert.deepEqual(findFreePlace(placed, "new", 0, 3, 3), { page: 0, x: 6, y: 0, w: 2, h: 2 });
+  assert.deepEqual(findFreePlace(placed, "new", 0, 3, 3), { page: 0, x: 6, y: 0, w: 2, h: 3 }); // the biggest free place
   assert.deepEqual(findFreePlace(placed, "new", 1, 3, 3), { page: 1, x: 0, y: 0, w: 3, h: 3 });
   const full = pageLayout([widget("a", { page: 0, x: 0, y: 0, w: 8, h: 5 })]).flat();
   assert.equal(findFreePlace(full, "new", 0, 1, 1), null);
@@ -466,7 +466,7 @@ test("phone minimum size: a card keeps room for its zones wherever it is placed"
   // DUPLICATE, page moves and the INSERT gallery never place a card below its minimum.
   const placed = pageLayout([widget("a", { page: 0, x: 0, y: 0, w: 6, h: 5 })]).flat();
   assert.equal(findFreePlace(placed, "new", 0, 4, 2, undefined, { w: 4, h: 2 }), null);
-  assert.deepEqual(findFreePlace(placed, "new", 0, 4, 2), { page: 0, x: 6, y: 0, w: 2, h: 1 }, "a button may shrink");
+  assert.deepEqual(findFreePlace(placed, "new", 0, 4, 2), { page: 0, x: 6, y: 0, w: 2, h: 2 }, "a button may shrink, only as much as it must");
   assert.deepEqual(findFreePlace(placed, "new", 1, 2, 1, undefined, { w: 4, h: 2 }), { page: 1, x: 0, y: 0, w: 4, h: 2 });
   const panel = { buttons: [widget("a", { page: 0, x: 0, y: 0, w: 6, h: 5 })] };
   assert.deepEqual(insertPlace(panel, { w: 4, h: 2 }, { w: 4, h: 2 }), { page: 1, x: 0, y: 0, w: 4, h: 2 });
@@ -496,6 +496,13 @@ test("drop from the gallery: centred on the pointer, inside the page, smaller wh
   // A gap one cell wide: it shrinks to fit there.
   const gap = pageLayout([widget("a", { page: 0, x: 0, y: 0, w: 2, h: 5 }), widget("b", { page: 0, x: 3, y: 0, w: 5, h: 5 })], grid).flat();
   assert.deepEqual(dropPlace(gap, { x: 2.5, y: 2 }, { w: 2, h: 2 }, one, grid, 0), { pos: { page: 0, x: 2, y: 1, w: 1, h: 2 }, valid: true });
+  // A gap of two cells at the page's edge, for a button four wide: it takes the gap, not NO ROOM.
+  const fine = GRIDS["16x10"];
+  const edge = pageLayout([widget("a", { page: 0, x: 0, y: 0, w: 16, h: 8 }), widget("b", { page: 0, x: 0, y: 8, w: 14, h: 2 })], fine).flat();
+  for (const at of [{ x: 15, y: 9 }, { x: 14.1, y: 8.1 }, { x: 15.9, y: 9.9 }, { x: 13.5, y: 9 }]) {
+    assert.deepEqual(dropPlace(edge, at, { w: 4, h: 2 }, one, fine, 0), { pos: { page: 0, x: 14, y: 8, w: 2, h: 2 }, valid: true }, `${at.x}, ${at.y}`);
+  }
+  assert.equal(dropPlace(edge, { x: 3, y: 3 }, { w: 4, h: 2 }, one, fine, 0).valid, false, "far from the gap: refused, not sent there");
   // A 1×1 dropped on the widget lands beside it.
   assert.deepEqual(dropPlace(placed, { x: 2.5, y: 1.5 }, { w: 1, h: 1 }, one, grid, 0).pos, { page: 0, x: 1, y: 1, w: 1, h: 1 });
   // No room even at the minimum: refused, the preview keeps the full size.

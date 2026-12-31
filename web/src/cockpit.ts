@@ -2,6 +2,7 @@
 import type { CardName, InstrumentName } from "./cards";
 import type { Piece } from "./dashboards";
 import type { PanelPreset } from "./presets";
+import { covers, freeRect } from "./freeRect.ts";
 
 /** A key and its modifiers. right*: the right-hand modifier (only set when true, with the modifier). */
 export type BoundKey = {
@@ -834,9 +835,10 @@ function pagesFrom(first: number): number[] {
 
 /**
  * Where an inserted widget goes. A panel laid out automatically (no widget has a place) keeps
- * flowing: null. Otherwise the first page with room for the full size, scanning rows from the
- * top and starting with `page` (the one shown in the editor); then the first page with room for
- * a smaller size; null when every page is full.
+ * flowing: null. Otherwise on `page` (the one shown in the editor), at the full size or, when only
+ * a smaller place is free there, made smaller to fit it, down to half its width and height. Without
+ * that, the first other page with room for the full size; then the first page with room for any
+ * size down to `min`; null when every page is full.
  */
 export function insertPlace(
   panel: { buttons: CockpitButton[]; grid?: GridName },
@@ -850,16 +852,15 @@ export function insertPlace(
   const w = Math.max(min.w, scaled.w);
   const h = Math.max(min.h, scaled.h);
   const placed = pageLayout(panel.buttons, grid).flat();
-  const order = pagesFrom(page);
-  for (const at of order) {
-    for (let y = 0; y + h <= grid.rows; y++) {
-      for (let x = 0; x + w <= grid.columns; x++) {
-        const pos = { page: at, x, y, w, h };
-        if (canPlace(placed, "", pos, grid)) return pos;
-      }
-    }
+  const [shown, ...others] = pagesFrom(page);
+  const half = { w: Math.max(min.w, Math.ceil(w / 2)), h: Math.max(min.h, Math.ceil(h / 2)) };
+  const here = findFreePlace(placed, "", shown, w, h, grid, half);
+  if (here) return here;
+  for (const at of others) {
+    const pos = findFreePlace(placed, "", at, w, h, grid, { w, h });
+    if (pos) return pos;
   }
-  for (const at of order) {
+  for (const at of [shown, ...others]) {
     const pos = findFreePlace(placed, "", at, w, h, grid, min);
     if (pos) return pos;
   }
@@ -914,8 +915,8 @@ export function decorPlace(panel: { grid?: GridName }, size: Size, page = 0): Wi
 /**
  * Where a widget dragged in from the INSERT gallery lands: centred on the pointer (`at`, in
  * cells from the page's top left corner) and kept inside the page. When its size does not fit
- * there, it moves one cell (the closest to the pointer first), then shrinks toward `min` where it
- * was dropped, keeping its top left corner, the biggest size first. `valid`
+ * there, it moves one cell (the closest to the pointer first), then shrinks toward `min`: the biggest
+ * free place under the pointer, else the biggest one inside what it would have covered. `valid`
  * is false when even the smallest size covers a widget. A decoration always fits: it sits on its
  * own layer.
  */
@@ -946,15 +947,13 @@ export function dropPlace(
   const distance = (pos: WidgetPos) => Math.hypot(pos.x - centre.x, pos.y - centre.y);
   nearby.sort((a, b) => distance(a) - distance(b));
   for (const pos of nearby) if (canPlace(placed, "", pos, grid, decor)) return { pos, valid: true };
-  const sizes: Size[] = [];
-  for (let width = w; width >= Math.min(w, min.w); width--) {
-    for (let height = h; height >= Math.min(h, min.h); height--) sizes.push({ w: width, h: height });
-  }
-  sizes.sort((a, b) => b.w * b.h - a.w * a.h);
-  for (const smaller of sizes) {
-    const pos = { page, x, y, ...smaller };
-    if (canPlace(placed, "", pos, grid, decor)) return { pos, valid: true };
-  }
+  const taken = placed.filter((item) => item.pos.page === page && !isDecor(item.button)).map((item) => item.pos);
+  const under = freeRect(taken, grid, { w, h }, min, at);
+  if (under && covers(under, at)) return { pos: { page, ...under }, valid: true };
+  // The pointer is on a widget: the free part of the place asked for, measured from its corner.
+  const inFull = taken.map((other) => ({ ...other, x: other.x - x, y: other.y - y }));
+  const part = freeRect(inFull, { columns: w, rows: h }, { w, h }, min, { x: at.x - x, y: at.y - y });
+  if (part) return { pos: { page, ...part, x: x + part.x, y: y + part.y }, valid: true };
   return { pos: full, valid: false };
 }
 
@@ -1726,7 +1725,7 @@ export function regrid(buttons: CockpitButton[], from: GridName, to: GridName): 
 
 /**
  * First free place of size w×h on a page, scanning rows from the top; if that size does not fit,
- * smaller sizes are tried down to 1×1. Null when the page is full.
+ * the biggest free place below it, down to `min`. Null when the page is full.
  */
 export function findFreePlace(
   placed: PlacedWidget[],
@@ -1738,17 +1737,13 @@ export function findFreePlace(
   min: Size = ONE_CELL,
   decor = false
 ): WidgetPos | null {
-  for (let size = 0; ; size++) {
-    const width = Math.max(min.w, Math.min(grid.columns, w - size));
-    const height = Math.max(min.h, Math.min(grid.rows, h - size));
-    for (let y = 0; y + height <= grid.rows; y++) {
-      for (let x = 0; x + width <= grid.columns; x++) {
-        const pos = { page, x, y, w: width, h: height };
-        if (canPlace(placed, id, pos, grid, decor)) return pos;
-      }
-    }
-    if (width <= min.w && height <= min.h) return null;
-  }
+  if (page < 0 || page >= MAX_PAGES) return null;
+  const want = { w: Math.max(min.w, Math.min(grid.columns, w)), h: Math.max(min.h, Math.min(grid.rows, h)) };
+  const taken = decor
+    ? []
+    : placed.filter((item) => item.pos.page === page && item.button.id !== id && !isDecor(item.button)).map((item) => item.pos);
+  const rect = freeRect(taken, grid, want, min);
+  return rect && { page, ...rect };
 }
 
 // --- In-game actions (Star Citizen 5.0): sent by a press instead of the key ---

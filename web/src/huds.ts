@@ -4,6 +4,7 @@
  * size in CSS pixels, background, opacity, shown or not. Data only (Node tests load this file).
  */
 import type { BoundKey, CockpitButton } from "./cockpit";
+import { freeRect, type Rect } from "./freeRect.ts";
 
 export const HUD_BACKGROUNDS = ["none", "glass", "solid"] as const;
 export type HudBackground = (typeof HUD_BACKGROUNDS)[number];
@@ -499,62 +500,15 @@ export function hudCellsFor(size: { w: number; h: number }, hud: Pick<Hud, "widt
   };
 }
 
-type Rect = { x: number; y: number; w: number; h: number };
-
 /** The smallest a HUD widget may be: nothing on a HUD is pressed, so only readability limits it. */
 export const HUD_MIN_CELLS = { w: 3, h: 3 } as const;
 
-/**
- * Room on the HUD for a new widget that wants `want` cells: the biggest free rectangle up to that
- * size (and at least `min`), so a widget shrinks to fit rather than being refused. With `at` (the
- * pointer, in cells) it is one that covers that point if any, the closest to it otherwise; else
- * the top left first. `taken` are the other widgets (decorations excepted: they cover nothing).
- * Null when not even `min` fits anywhere.
- */
+/** Room on the HUD for a new widget that wants `want` cells, smaller when it must: see freeRect. */
 export function hudFreeRect(
   taken: readonly Rect[],
   want: { w: number; h: number },
   min: { w: number; h: number } = HUD_MIN_CELLS,
   at: { x: number; y: number } | null = null
 ): Rect | null {
-  const { columns, rows } = HUD_GRID;
-  const used = Array.from({ length: rows }, () => Array<boolean>(columns).fill(false));
-  for (const { x, y, w, h } of taken) {
-    for (let row = Math.max(0, y); row < Math.min(rows, y + h); row++) {
-      for (let column = Math.max(0, x); column < Math.min(columns, x + w); column++) used[row][column] = true;
-    }
-  }
-  const wantW = Math.min(columns, Math.max(1, want.w));
-  const wantH = Math.min(rows, Math.max(1, want.h));
-  const minW = Math.min(wantW, Math.max(1, min.w));
-  const minH = Math.min(wantH, Math.max(1, min.h));
-  // Free cells to the right of each cell, on its row.
-  const run = used.map((line) => {
-    const out = Array<number>(columns).fill(0);
-    for (let column = columns - 1; column >= 0; column--) out[column] = line[column] ? 0 : 1 + (out[column + 1] ?? 0);
-    return out;
-  });
-  const covers = (rect: Rect) => at !== null && at.x >= rect.x && at.x < rect.x + rect.w && at.y >= rect.y && at.y < rect.y + rect.h;
-  const distance = (rect: Rect) => (at ? Math.hypot(rect.x + rect.w / 2 - at.x, rect.y + rect.h / 2 - at.y) : rect.y * columns + rect.x);
-  let best: Rect | null = null;
-  const better = (rect: Rect, than: Rect) => {
-    if (at && covers(rect) !== covers(than)) return covers(rect);
-    const area = rect.w * rect.h;
-    const other = than.w * than.h;
-    if (area !== other) return area > other;
-    return distance(rect) < distance(than);
-  };
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < columns; x++) {
-      let width = wantW;
-      for (let h = 1; h <= wantH && y + h <= rows; h++) {
-        width = Math.min(width, run[y + h - 1][x]);
-        if (width < minW) break;
-        if (h < minH) continue;
-        const rect = { x, y, w: width, h };
-        if (!best || better(rect, best)) best = rect;
-      }
-    }
-  }
-  return best;
+  return freeRect(taken, HUD_GRID, want, min, at);
 }

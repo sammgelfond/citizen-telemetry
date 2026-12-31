@@ -79,8 +79,17 @@ test("templates: where an inserted widget goes", () => {
   // Doubled on a fine grid.
   assert.deepEqual(insertPlace({ buttons: [placed("a", at(0, 0, 0, 4, 4))], grid: "16x10" }, { w: 2, h: 1 }), at(0, 4, 0, 4, 2));
 
+  // Only a smaller place on the page shown: made smaller to fit it, though the next page is free.
+  const oneCell = [placed("a", at(0, 0, 0, 8, 4)), placed("b", at(0, 0, 4, 7, 1))];
+  assert.deepEqual(insertPlace({ buttons: oneCell }, { w: 2, h: 1 }), at(0, 7, 4, 1, 1));
+  assert.deepEqual(insertPlace({ buttons: oneCell }, { w: 2, h: 2 }), at(0, 7, 4, 1, 1));
+  const twoByTwo = [placed("a", at(0, 0, 0, 16, 8)), placed("b", at(0, 0, 8, 14, 2)), placed("c", at(1, 0, 0, 4, 2))];
+  assert.deepEqual(insertPlace({ buttons: twoByTwo, grid: "16x10" }, { w: 2, h: 1 }), at(0, 14, 8, 2, 2), "it keeps its height");
+  // Not below half its size, nor below its minimum: the next page, at full size.
+  assert.deepEqual(insertPlace({ buttons: oneCell }, { w: 4, h: 1 }), at(1, 0, 0, 4, 1));
+  assert.deepEqual(insertPlace({ buttons: oneCell }, { w: 2, h: 2 }, { w: 2, h: 2 }), at(1, 0, 0, 2, 2));
   // A full page: the next page, at full size.
-  const full = [placed("a", at(0, 0, 0, 8, 4)), placed("b", at(0, 0, 4, 7, 1))];
+  const full = [placed("a", at(0, 0, 0, 8, 5))];
   assert.deepEqual(insertPlace({ buttons: full }, { w: 2, h: 2 }), at(1, 0, 0, 2, 2));
 
   // Every page full but one cell: a smaller widget in that cell.

@@ -87,6 +87,7 @@
     type ZonePatch,
     MAX_ACTIONS,
     setZone,
+    cellsOn,
     findFreePlace,
     MAIN_ACTION,
     pressTarget,
@@ -966,7 +967,9 @@
     target.buttons.push(button);
     selected = { panelId: target.id, buttonId: button.id };
     capturing = false;
-    say(`${template.name} added to ${target.title}${button.pos ? `, page ${button.pos.page + 1}` : ""}. ${
+    const wanted = cellsOn(template.size, gridOf(target));
+    const shrunk = button.pos !== null && (button.pos.w < wanted.w || button.pos.h < wanted.h);
+    say(`${template.name} added to ${target.title}${button.pos ? `, page ${button.pos.page + 1}` : ""}${shrunk ? ", made smaller to fit" : ""}. ${
       button.type === "decor"
         ? "It sits under the widgets and never presses anything."
         : button.type === "card"
